@@ -31,11 +31,11 @@ couples_budget/
 ├─ .env.example                   # VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY / VITE_VAPID_PUBLIC_KEY
 ├─ .github/workflows/deploy.yml   # main 푸시 → tsc && vite build → Pages
 ├─ public/
-│  ├─ manifest.json               # PWA (name·short_name·#F9F6EF·standalone·192/512 아이콘)
+│  ├─ manifest.json               # PWA (name·short_name·theme #F2F4F6·background #3182F6·standalone·192/512 아이콘)
 │  ├─ sw.js                       # Service Worker — push · notificationclick
 │  ├─ icon-192.png, icon-512.png  # PWA 아이콘 (apple-touch-icon.png에서 생성)
 │  ├─ apple-touch-icon.png, favicon.svg
-│  ├─ about.html                  # 서비스 소개 (크림·테라코타, 반응형)
+│  ├─ about.html                  # 서비스 소개 (토스 모던 블루, 반응형)
 │  ├─ privacy.html                # 개인정보처리방침
 │  └─ terms.html                  # 서비스 이용약관
 ├─ supabase/
@@ -44,7 +44,7 @@ couples_budget/
 ├─ src/
 │  ├─ App.tsx                     # 세션→동의→워크스페이스→화면(budget/calendar/settings)→공유 링크
 │  ├─ main.tsx                    # React 루트 + 서비스 워커 등록
-│  ├─ index.css                   # 디자인 시스템 + Phase 3 스타일 (라이트/다크)
+│  ├─ index.css                   # 디자인 시스템 — 토스 모던 토큰(:root 변수) + 화면 스타일 (라이트/다크)
 │  ├─ types.ts
 │  ├─ lib/
 │  │  ├─ supabase.ts              # 클라이언트·인증·CRUD·멤버·프로필·공유 링크·푸시 저장
@@ -442,7 +442,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 ### 6.1 PWA
 
-- `public/manifest.json`: `name` 함께 쓰는 공용 가계부, `short_name` 공용 가계부, `display: standalone`, `theme_color`/`background_color` `#F9F6EF`, 아이콘 192/512.
+- `public/manifest.json`: `name` 함께 쓰는 공용 가계부, `short_name` 공용 가계부, `display: standalone`, `theme_color` `#F2F4F6` / `background_color` `#3182F6`, 아이콘 192/512.
 - `index.html`에 `<link rel="manifest">`, `apple-mobile-web-app-*` 메타.
 - `src/main.tsx`에서 `navigator.serviceWorker.register('./sw.js')` (실패해도 앱은 그대로).
 - `public/sw.js`: `push` → `showNotification(title, {body, icon, data:{url}})` / `notificationclick` → 열린 창 focus 또는 `openWindow`.
@@ -540,7 +540,9 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **진행률**은 예산이 아니라 **이번 달 수입 대비 지출**입니다.
 - **날짜 색**: `src/lib/holidays.ts` 한 표(2025~2027). 임시공휴일은 `'YYYY-MM-DD': '이름'` 한 줄 추가.
 - **지출 달력**: `ExpenseCalendar.tsx`가 `tx_date`별 지출 합계를 내 날짜 아래에 `-24,960` / `-2.5만`으로 표기. 날짜를 누르면 `dayFilter`로 내역을 그 날만 거르고, 한 번 더 누르거나 `전체 보기`로 돌아옵니다.
-- **카테고리**: `src/lib/categories.ts`. 수입에는 `🔄 잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).
+- **카테고리**: `src/lib/categories.ts`(이름·색). 아이콘은 `src/components/Icons.tsx`의 `CategoryIcon`이 이름으로 고릅니다. 수입에는 `잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).
+- **디자인 토큰**: `src/index.css` `:root` — 바탕 `#F2F4F6`, 카드 `#FFFFFF`, 글자 `#191F28`/`#4E5968`/`#8B95A1`, 선 `#E5E8EB`, 액센트 `#3182F6`(진한 `#1B64DA`, 연한 칩 `#E8F3FF`), 수입 파랑·지출 `#F04452`. 카드 라운드 22~26px.
+- **아이콘**: 화면 아이콘은 `src/components/Icons.tsx`의 라인·듀오톤 SVG(`currentColor`). 이모지를 쓰지 않습니다.
 - **첫 사용 안내**: 약관 동의 뒤 계정별 `localStorage.cb_onboarded_v1`(미니앱은 `cb_onboarded:<email>`) 기록이 없으면 `OnboardingDialog`가 한 번 뜹니다.
 - **안내 문서**: 로그인·동의 화면·My Page·서랍 바닥의 `서비스 소개 / 개인정보처리방침 / 이용약관`은 `src/data/info.ts` + `InfoDialog`로 앱 안 팝업에 띄웁니다. 같은 내용의 정적 페이지(`public/*.html`)는 Google OAuth 브랜딩용으로 유지합니다.
 - **제스처**: `App`의 가장자리 터치(dx≥52, 가로 우세)로 사이드 패널을 열고, `SidePanel`의 왼쪽 쓸기로 닫습니다. 모달이 열려(`body.is-locked`) 있으면 열지 않습니다.

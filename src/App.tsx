@@ -3,6 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import CalendarCard from './components/CalendarCard';
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
+import { IconEye, IconPlus } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
@@ -1335,7 +1336,7 @@ export default function App() {
 
               {myRole === 'viewer' ? (
                 <p className="view-banner" role="status">
-                  👀 읽기 전용으로 보고 있어요 · 내역과 일정 고치기는 막혀 있어요
+                  <IconEye className="banner-ico" /> 읽기 전용으로 보고 있어요 · 내역과 일정 고치기는 막혀 있어요
                 </p>
               ) : null}
               {syncText ? <p className="sync warn">{syncText}</p> : null}
@@ -1420,7 +1421,7 @@ export default function App() {
           aria-label="일정 추가"
           onClick={() => setEventDialog({ initial: null })}
         >
-          +
+          <IconPlus />
         </button>
       ) : null}
 
@@ -1443,7 +1444,7 @@ export default function App() {
           </button>
           {canWrite ? (
             <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
-              +
+              <IconPlus />
             </button>
           ) : null}
         </>

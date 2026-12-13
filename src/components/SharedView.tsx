@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import CalendarCard from './CalendarCard';
 import EntryList from './EntryList';
+import { IconClock } from './Icons';
 import MoneyBag from './MoneyBag';
 import MonthBar from './MonthBar';
 import SummaryCard from './SummaryCard';
@@ -155,7 +156,7 @@ export default function SharedView({ token }: SharedViewProps) {
         </header>
 
         <p className="shared-badge" role="status">
-          ⏱️ 1시간 임시 보기 전용 · {left}분 남음
+          <IconClock className="badge-ico" /> 1시간 임시 보기 전용 · {left}분 남음
         </p>
 
         <MonthBar

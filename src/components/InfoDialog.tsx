@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { IconClose } from './Icons';
 import { INFO_DOCS, type InfoKind } from '../data/info';
 
 interface InfoDialogProps {
@@ -37,7 +38,7 @@ export default function InfoDialog({ initial, onClose }: InfoDialogProps) {
         <div className="invite-head">
           <h3 id="infoTitle">{doc.title}</h3>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
-            ✕
+            <IconClose />
           </button>
         </div>
 

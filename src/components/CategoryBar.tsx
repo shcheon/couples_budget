@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { CategoryIcon } from './Icons';
 import { categoryMeta } from '../lib/categories';
 import { won } from '../lib/format';
 import type { CategoryTotal } from '../types';
@@ -71,8 +72,13 @@ export default function CategoryBar({ items, total }: CategoryBarProps) {
             const percent = sum > 0 ? Math.round((item.amount / sum) * 100) : 0;
             return (
               <li key={item.name}>
-                <span className="dot" style={{ background: meta.color }} />
-                <span className="emoji">{meta.emoji}</span>
+                <span
+                  className="cat-ico"
+                  aria-hidden="true"
+                  style={{ color: meta.color, background: `${meta.color}1f` }}
+                >
+                  <CategoryIcon name={item.name} />
+                </span>
                 <span className="cname">{item.name}</span>
                 <span className="camt">{won(item.amount)}</span>
                 <span className="cpct">{percent}%</span>

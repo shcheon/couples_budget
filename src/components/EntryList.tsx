@@ -1,3 +1,4 @@
+import { CategoryIcon, IconClose } from './Icons';
 import { categoryMeta } from '../lib/categories';
 import { dayCore, oneLine, won } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
@@ -79,8 +80,12 @@ function EntryRow({
             }
       }
     >
-      <span className="tx-emoji" aria-hidden="true">
-        {meta.emoji}
+      <span
+        className="tx-ico"
+        aria-hidden="true"
+        style={{ color: meta.color, background: `${meta.color}1f` }}
+      >
+        <CategoryIcon name={entry.category} />
       </span>
       <div className="tx-main">
         <div className="tx-top">
@@ -151,7 +156,8 @@ export default function EntryList({
 
       {dayFilter ? (
         <button className="day-chip" type="button" onClick={onClearDay}>
-          <b>{dayFilter.slice(5).replace('-', '월 ')}일</b> 내역만 보는 중 · 전체 보기 ✕
+          <b>{dayFilter.slice(5).replace('-', '월 ')}일</b> 내역만 보는 중 · 전체 보기
+          <IconClose className="chip-x" />
         </button>
       ) : null}
 
@@ -172,7 +178,7 @@ export default function EntryList({
         />
         {needle ? (
           <button className="search-clear" type="button" aria-label="검색어 지우기" onClick={() => onQueryChange('')}>
-            ✕
+            <IconClose />
           </button>
         ) : null}
       </div>

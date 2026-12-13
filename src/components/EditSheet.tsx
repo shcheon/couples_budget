@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import EntryForm from './EntryForm';
+import { IconClose } from './Icons';
 import type { PickerEvent } from './DatePicker';
 import { toDraft } from '../lib/entries';
 import type { BudgetEntry, EntryDraft } from '../types';
@@ -39,7 +40,7 @@ export default function EditSheet({ entry, people, entries, events = [], onClose
         <div className="sheet-head">
           <h3 id="editTitle">내역 수정</h3>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
-            ✕
+            <IconClose />
           </button>
         </div>
         <div className="sheet-body">

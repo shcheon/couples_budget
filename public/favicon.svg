@@ -1,12 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-<defs><linearGradient id="bg" x1="17" y1="24" x2="49" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#C87A5A"/><stop offset=".55" stop-color="#BB6647"/><stop offset="1" stop-color="#AC5A3C"/></linearGradient></defs>
-<rect width="64" height="64" rx="15" fill="#F5E7DE"/>
-<path d="M32 26.2c-5 0-10 3.6-12.4 9.1-2 4.3-1.6 10.6.9 13.8 3.1 2.2 7 3.3 11.5 3.3s8.4-1.1 11.5-3.3c2.5-3.2 2.9-9.5.9-13.8-2.4-5.5-7.4-9.1-12.4-9.1Z" fill="url(#bg)"/>
-<ellipse cx="26.5" cy="37" rx="3.1" ry="5.4" transform="rotate(-18 26.5 37)" fill="#E4A98D" opacity=".42"/>
-<path d="M27.4 25.4c1.2-3.6 2.9-5.5 4.6-5.5s3.4 1.9 4.6 5.5" fill="#C98A69"/>
-<path d="M25.6 22.7h12.8" stroke="#E3C49B" stroke-width="4.6" stroke-linecap="round"/>
-<path d="M27.2 26.2c-3 2-4.9 4.2-5.9 7.1" fill="none" stroke="#E3C49B" stroke-width="2.4" stroke-linecap="round"/>
-<path d="M36.8 26.2c3 2 4.9 4.2 5.9 7.1" fill="none" stroke="#E3C49B" stroke-width="2.4" stroke-linecap="round"/>
-<circle cx="32" cy="23.6" r="3" fill="#D8A87F"/>
-<circle cx="32" cy="23.6" r="1.4" fill="#B87A54"/>
+<defs>
+<linearGradient id="bg" x1="10" y1="2" x2="54" y2="62" gradientUnits="userSpaceOnUse">
+<stop offset="0" stop-color="#5DA4FF"/>
+<stop offset=".55" stop-color="#3182F6"/>
+<stop offset="1" stop-color="#1B64DA"/>
+</linearGradient>
+</defs>
+<rect width="64" height="64" rx="16" fill="url(#bg)"/>
+<g transform="translate(32 32) scale(1.16) translate(-32 -37.6)">
+<path d="M26.6 29.4c-6.6 3.2-9.8 8.6-9.2 14.4.6 5.6 6.6 9.4 14.4 9.4s13.8-3.8 14.4-9.4c.6-5.8-2.6-11.2-9.2-14.4Z" fill="#FFFFFF"/>
+<path d="M28.6 24h6.8a1.6 1.6 0 0 1 1.6 1.6v4.6a1.6 1.6 0 0 1-1.6 1.6h-6.8a1.6 1.6 0 0 1-1.6-1.6v-4.6A1.6 1.6 0 0 1 28.6 24Z" fill="#FFFFFF"/>
+<path d="M28.4 26.4 23.6 24.8l1.8 3.6Z" fill="#FFFFFF"/>
+<path d="M35.6 26.4l4.8-1.6-1.8 3.6Z" fill="#FFFFFF"/>
+<path d="M25.8 27.4h12.4" stroke="#3182F6" stroke-width="1.4" stroke-linecap="round"/>
+<ellipse cx="26.4" cy="39.4" rx="2.9" ry="5" transform="rotate(-16 26.4 39.4)" fill="#CFE3FF" opacity=".85"/>
+</g>
 </svg>

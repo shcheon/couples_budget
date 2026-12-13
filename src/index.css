@@ -1,5 +1,5 @@
 /* ==========================================================================
-   부부 공용 가계부 — 크림 바탕 · 테라코타 포인트 · 둥근 흰 카드
+   부부 공용 가계부 — 토스 모던: 회색 바탕(#F2F4F6) · 흰 카드 · 블루 포인트
    모바일 세로(360~430px) 우선, 넓은 화면에서는 같은 한 줄을 가운데에
    ========================================================================== */
 
@@ -14,58 +14,69 @@ html {
 }
 
 :root {
-  --paper: #f9f6ef;
-  --paper-2: #fbf8f2;
+  /* 바탕 · 카드 · 선 */
+  --paper: #f2f4f6;
+  --paper-2: #f2f4f6;
   --card: #ffffff;
-  --ink: #2a2623;
-  --ink-2: #6f6961;
-  --ink-3: #9e978d;
-  --line: #ede6da;
-  --line-2: #e3dacb;
-  --terra: #bb6647;
-  --terra-ink: #a85539;
-  --terra-soft: #f5e7de;
-  --green: #4e7a62;
-  --green-ink: #3f6f57;
-  --hyun-bg: #e6edf7;
-  --hyun-ink: #4c7ba8;
-  --serin-bg: #f7e7e2;
-  --serin-ink: #ae6a55;
-  --red: #b93a2e;
-  --blue: #2f6c9c;
-  --shared-bg: #e7efe3;
-  --shared-ink: #5e8552;
-  --float-bg: rgba(255, 252, 247, 0.86);
-  --shadow: 0 1px 2px rgba(70, 52, 38, 0.05), 0 6px 18px -14px rgba(70, 52, 38, 0.35);
-  --radius: 18px;
+  --line: #eef1f4;
+  --line-2: #e5e8eb;
+  /* 글자 */
+  --ink: #191f28;
+  --ink-2: #4e5968;
+  --ink-3: #8b95a1;
+  /* 메인 액센트 — 토스 블루 */
+  --terra: #3182f6;
+  --terra-ink: #1b64da;
+  --terra-soft: #e8f3ff;
+  /* 수입 · 지출 · 상태 */
+  --green: #0fa968;
+  --green-ink: #0b8a5b;
+  --red: #f04452;
+  --red-soft: #ffebee;
+  --warn: #f5a623;
+  --warn-soft: #fff6e5;
+  --blue: #3182f6;
+  /* 사람 색 */
+  --hyun-bg: #e8f3ff;
+  --hyun-ink: #1b64da;
+  --serin-bg: #ffecef;
+  --serin-ink: #d93a4d;
+  --shared-bg: #e6f7f0;
+  --shared-ink: #0b8a5b;
+  --float-bg: rgba(255, 255, 255, 0.92);
+  --shadow: 0 1px 3px rgba(25, 31, 40, 0.04), 0 10px 28px -20px rgba(25, 31, 40, 0.18);
+  --radius: 22px;
   --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --paper: #141210;
-    --paper-2: #1d1a17;
-    --card: #231f1b;
-    --ink: #f4ede1;
-    --ink-2: #b6ada0;
-    --ink-3: #8a8175;
-    --line: #2e2823;
-    --line-2: #3b332c;
-    --terra: #d18c6a;
-    --terra-ink: #e3a182;
-    --terra-soft: #2e211a;
-    --green: #8dbfa1;
-    --green-ink: #9dcdb0;
-    --hyun-bg: rgba(124, 164, 208, 0.2);
-    --hyun-ink: #a3c7e6;
-    --serin-bg: rgba(203, 141, 117, 0.2);
-    --serin-ink: #e6ae95;
-    --red: #f19584;
-    --blue: #93c0e4;
-    --shared-bg: rgba(140, 190, 155, 0.2);
-    --shared-ink: #a3ccae;
-    --float-bg: rgba(38, 33, 29, 0.82);
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px -16px rgba(0, 0, 0, 0.8);
+    --paper: #17171c;
+    --paper-2: #23242b;
+    --card: #1f2027;
+    --line: #2a2b33;
+    --line-2: #34363f;
+    --ink: #f2f4f6;
+    --ink-2: #b9c0c9;
+    --ink-3: #7d8792;
+    --terra: #4593fc;
+    --terra-ink: #8dbdff;
+    --terra-soft: rgba(49, 130, 246, 0.18);
+    --green: #34c77b;
+    --green-ink: #7fe0ac;
+    --red: #ff6b76;
+    --red-soft: rgba(240, 68, 82, 0.18);
+    --warn: #ffc861;
+    --warn-soft: rgba(245, 166, 35, 0.16);
+    --blue: #6ea8ff;
+    --hyun-bg: rgba(69, 147, 252, 0.2);
+    --hyun-ink: #a7c9ff;
+    --serin-bg: rgba(255, 107, 118, 0.18);
+    --serin-ink: #ffaab1;
+    --shared-bg: rgba(52, 199, 123, 0.18);
+    --shared-ink: #8ee7b9;
+    --float-bg: rgba(31, 32, 39, 0.92);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -20px rgba(0, 0, 0, 0.9);
   }
 }
 
@@ -75,6 +86,8 @@ body {
   background: var(--paper);
   color: var(--ink);
   line-height: 1.42;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
   overflow-x: hidden;
@@ -122,7 +135,7 @@ input {
   /* 고정된 ☰ 자리(단추 38 + 사이 20)만큼 왼쪽을 비운다 — 스크롤해도 겹치지 않게 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
   padding: calc(28px + env(safe-area-inset-top)) 2px 12px 58px;
-  background: radial-gradient(120% 130% at 50% -30%, rgba(245, 231, 222, 0.95) 0%, rgba(245, 231, 222, 0) 72%);
+  background: transparent;
 }
 
 .brand {
@@ -136,8 +149,9 @@ input {
   width: 46px;
   height: 46px;
   flex: none;
-  border-radius: 14px;
-  background: var(--terra-soft);
+  border-radius: 15px;
+  background: var(--card);
+  box-shadow: 0 2px 10px rgba(25, 31, 40, 0.08);
   display: grid;
   place-items: center;
 }
@@ -155,9 +169,9 @@ input {
 
 .brand h1 {
   margin: 0;
-  font-size: 19px;
+  font-size: 20px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   line-height: 1.25;
 }
 
@@ -191,10 +205,10 @@ input {
 
 .head-pill {
   height: 25px;
-  padding: 0 9px;
+  padding: 0 10px;
   border-radius: 999px;
-  border: 1px solid var(--line-2);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
   font-size: 11.5px;
   font-weight: 700;
@@ -231,12 +245,12 @@ input {
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  border: 1px solid var(--line-2);
+  border: 0;
   background: var(--float-bg);
-  color: var(--ink-2);
+  color: var(--ink);
   display: grid;
   place-items: center;
-  box-shadow: 0 1px 2px rgba(70, 52, 38, 0.06), 0 8px 18px -12px rgba(70, 52, 38, 0.5);
+  box-shadow: 0 2px 12px rgba(25, 31, 40, 0.1);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
   transition: transform 0.16s ease, background 0.16s ease;
@@ -312,23 +326,23 @@ input {
 /* ---------- 카드 ---------- */
 .card {
   background: var(--card);
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  padding: 16px;
+  padding: 18px;
   min-width: 0;
   margin-top: 12px;
 }
 
 .card.dash {
-  padding: 16px 16px 6px;
+  padding: 18px 18px 8px;
 }
 
 /* 대시보드 안 구역 사이는 얇은 점선으로만 나눈다 */
 .cat-sec {
-  margin-top: 15px;
-  padding-top: 13px;
-  border-top: 1px dashed var(--line-2);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 
@@ -417,9 +431,9 @@ input {
 }
 
 .m-value b {
-  font-size: clamp(15px, 4.3vw, 19px);
+  font-size: clamp(16px, 4.6vw, 20px);
   font-weight: 800;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
@@ -437,28 +451,28 @@ input {
 }
 
 .exp {
-  color: var(--terra-ink);
+  color: var(--red);
 }
 
 .inc {
-  color: var(--green-ink);
+  color: var(--blue);
 }
 
 .metric.is-neg .m-value b {
-  color: var(--terra-ink);
+  color: var(--red);
 }
 
 .budget {
-  margin-top: 14px;
-  padding-top: 13px;
-  border-top: 1px dashed var(--line-2);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .bar {
-  height: 10px;
+  height: 8px;
   border-radius: 999px;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
+  background: var(--line-2);
+  border: 0;
   margin-top: 0;
   overflow: hidden;
 }
@@ -495,9 +509,9 @@ input {
 }
 
 .mine {
-  margin-top: 14px;
-  padding-top: 13px;
-  border-top: 1px dashed var(--line-2);
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .mine-head {
@@ -518,9 +532,9 @@ input {
 .mine-cell {
   min-width: 0;
   background: var(--paper-2);
-  border: 1px solid var(--line);
-  border-radius: 13px;
-  padding: 9px 8px 10px;
+  border: 0;
+  border-radius: 16px;
+  padding: 11px 8px 12px;
   text-align: center;
 }
 
@@ -576,9 +590,9 @@ input {
 
 .card-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 .note {
@@ -595,8 +609,7 @@ input {
   margin: 12px 0 2px;
   border-radius: 999px;
   overflow: hidden;
-  background: var(--line);
-  box-shadow: inset 0 1px 1px rgba(70, 52, 38, 0.06);
+  background: var(--line-2);
 }
 
 .cat-bar-seg {
@@ -644,10 +657,18 @@ input {
   border-radius: 50%;
 }
 
-.legend .emoji {
-  font-size: 15px;
-  line-height: 1;
+.legend .cat-ico {
+  width: 26px;
+  height: 26px;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
   flex: none;
+}
+
+.legend .cat-ico svg {
+  width: 16px;
+  height: 16px;
 }
 
 .legend .cname {
@@ -726,9 +747,9 @@ input {
   grid-auto-columns: 1fr;
   gap: 3px;
   background: var(--paper-2);
-  border: 1px solid var(--line-2);
-  border-radius: 13px;
-  padding: 3px;
+  border: 0;
+  border-radius: 14px;
+  padding: 4px;
 }
 
 .seg-btn {
@@ -747,11 +768,11 @@ input {
 .seg-btn.is-on {
   background: var(--card);
   color: var(--terra-ink);
-  box-shadow: 0 1px 3px rgba(70, 52, 38, 0.12);
+  box-shadow: 0 1px 3px rgba(25, 31, 40, 0.08);
 }
 
 .seg-btn[data-type='income'].is-on {
-  color: var(--green-ink);
+  color: var(--terra-ink);
 }
 
 .amount {
@@ -762,13 +783,13 @@ input {
 
 .amount-input {
   width: 100%;
-  height: 64px;
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
+  height: 68px;
+  border: 0;
+  border-radius: 16px;
   background: var(--paper-2);
   color: var(--ink);
   text-align: right;
-  font-size: 26px;
+  font-size: 28px;
   font-weight: 800;
   letter-spacing: -0.03em;
   padding: 0 38px 0 14px;
@@ -797,10 +818,11 @@ input {
 
 .g-label {
   display: block;
-  font-size: 11.5px;
+  font-size: 12px;
+  font-weight: 700;
   color: var(--ink-2);
-  margin-bottom: 7px;
-  letter-spacing: 0.01em;
+  margin-bottom: 8px;
+  letter-spacing: 0;
 }
 
 .chips {
@@ -811,12 +833,12 @@ input {
 }
 
 .p-chip {
-  border: 1px solid var(--line-2);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 8px 13px;
+  padding: 9px 14px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -827,7 +849,7 @@ input {
 .p-chip.is-on {
   background: var(--terra);
   border-color: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   font-weight: 700;
 }
 
@@ -836,12 +858,12 @@ input {
 }
 
 .cat-chip {
-  border: 1px solid var(--line-2);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
-  padding: 7px 11px;
+  padding: 8px 12px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -856,13 +878,26 @@ input {
 .cat-chip.is-on {
   background: var(--terra);
   border-color: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   font-weight: 700;
 }
 
-.cat-chip .emoji {
-  font-size: 13px;
-  line-height: 1;
+.cat-chip .chip-ico {
+  width: 15px;
+  height: 15px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  color: var(--cat, var(--ink-2));
+}
+
+.cat-chip .chip-ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+.cat-chip.is-on .chip-ico {
+  color: #ffffff;
 }
 
 .date-field {
@@ -878,13 +913,13 @@ input {
   align-items: center;
   gap: 6px;
   text-align: left;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 14px;
   background: var(--paper-2);
   color: var(--ink);
-  padding: 12px;
-  font-size: 14px;
-  font-weight: 700;
+  padding: 13px 12px;
+  font-size: 15px;
+  font-weight: 600;
   letter-spacing: -0.01em;
   cursor: pointer;
 }
@@ -894,8 +929,7 @@ input {
 }
 
 .date-btn[aria-expanded='true'] {
-  border-color: var(--terra);
-  box-shadow: 0 0 0 2px var(--terra-soft);
+  box-shadow: inset 0 0 0 1.5px var(--terra);
 }
 
 .date-text {
@@ -943,9 +977,9 @@ input {
 /* 달력 */
 .cal {
   margin-top: 8px;
-  padding: 10px 10px 9px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  padding: 12px 12px 10px;
+  border: 0;
+  border-radius: 18px;
   background: var(--card);
   box-shadow: var(--shadow);
 }
@@ -1034,7 +1068,7 @@ input {
 }
 
 .cal-day.is-today {
-  box-shadow: inset 0 0 0 1.5px var(--line-2);
+  box-shadow: inset 0 0 0 1.5px var(--terra);
   color: var(--terra-ink);
   font-weight: 800;
 }
@@ -1059,7 +1093,7 @@ input {
 
 .cal-day.is-on {
   background: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   font-weight: 800;
   box-shadow: none;
 }
@@ -1112,12 +1146,12 @@ input {
 
 .text-input {
   width: 100%;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 14px;
   background: var(--paper-2);
   color: var(--ink);
-  font-size: 14px;
-  padding: 12px 12px;
+  font-size: 15px;
+  padding: 13px 12px;
   min-width: 0;
 }
 
@@ -1133,8 +1167,9 @@ button:focus-visible {
 
 .suggest {
   margin-top: 6px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 14px;
+  box-shadow: var(--shadow);
   background: var(--card);
   overflow: hidden;
 }
@@ -1166,7 +1201,7 @@ button:focus-visible {
 .form-error {
   margin: 11px 0 0;
   font-size: 12.5px;
-  color: var(--terra-ink);
+  color: var(--red);
   font-weight: 700;
 }
 
@@ -1174,15 +1209,15 @@ button:focus-visible {
   width: 100%;
   margin-top: 16px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 16px;
   background: var(--terra);
-  color: #fff9f4;
-  font-size: 15.5px;
-  font-weight: 800;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
   letter-spacing: -0.01em;
-  padding: 15px 14px;
+  padding: 16px 14px;
   cursor: pointer;
-  box-shadow: 0 8px 18px -12px rgba(187, 102, 71, 0.9);
+  box-shadow: none;
 }
 
 .save-btn:active {
@@ -1196,9 +1231,9 @@ button:focus-visible {
 .del-btn {
   width: 100%;
   margin-top: 9px;
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  background: transparent;
+  border: 0;
+  border-radius: 16px;
+  background: var(--paper-2);
   color: var(--ink-2);
   font-size: 14px;
   font-weight: 700;
@@ -1208,7 +1243,7 @@ button:focus-visible {
 
 /* ---------- 내역 목록 ---------- */
 .list-card {
-  padding: 16px 14px 6px;
+  padding: 18px 16px 8px;
 }
 
 .list-head {
@@ -1221,14 +1256,14 @@ button:focus-visible {
 
 .list-head h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 .csv-btn {
-  border: 1px solid var(--line-2);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
   font-size: 12px;
   font-weight: 700;
@@ -1258,8 +1293,8 @@ button:focus-visible {
 
 .f-chip {
   flex: none;
-  border: 1px solid var(--line-2);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 600;
@@ -1272,7 +1307,7 @@ button:focus-visible {
 .f-chip.is-on {
   background: var(--terra);
   border-color: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   font-weight: 700;
 }
 
@@ -1329,8 +1364,8 @@ button:focus-visible {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 10px;
-  padding: 11px 0;
+  gap: 12px;
+  padding: 12px 0;
   border-bottom: 1px solid var(--line);
   cursor: pointer;
   min-width: 0;
@@ -1344,17 +1379,18 @@ button:focus-visible {
   background: var(--paper-2);
 }
 
-.tx-emoji {
+.tx-ico {
   width: 46px;
   height: 46px;
-  border-radius: 14px;
-  background: var(--paper-2);
-  border: 1px solid var(--line);
+  border-radius: 15px;
   display: grid;
   place-items: center;
-  font-size: 22px;
-  line-height: 1;
   flex: none;
+}
+
+.tx-ico svg {
+  width: 22px;
+  height: 22px;
 }
 
 .tx-main {
@@ -1369,7 +1405,7 @@ button:focus-visible {
 }
 
 .tx-cat {
-  font-size: 14.5px;
+  font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.02em;
   overflow: hidden;
@@ -1425,16 +1461,16 @@ button:focus-visible {
 }
 
 .tx-amt {
-  font-size: 14.5px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--terra-ink);
+  color: var(--ink);
 }
 
 .tx-amt.income {
-  color: var(--green-ink);
+  color: var(--blue);
 }
 
 .tx-del {
@@ -1469,15 +1505,20 @@ button:focus-visible {
   border: 0;
   border-radius: 50%;
   background: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   font-size: 30px;
   font-weight: 400;
   line-height: 1;
   display: grid;
   place-items: center;
   cursor: pointer;
-  box-shadow: 0 10px 22px -10px rgba(120, 62, 40, 0.75);
+  box-shadow: 0 8px 20px -6px rgba(49, 130, 246, 0.55);
   transition: transform 0.16s ease;
+}
+
+.fab svg {
+  width: 26px;
+  height: 26px;
 }
 
 .fab:active {
@@ -1501,7 +1542,7 @@ body.is-locked .fab {
 .backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(30, 24, 20, 0.42);
+  background: rgba(25, 31, 40, 0.5);
   border: 0;
   padding: 0;
 }
@@ -1515,10 +1556,10 @@ body.is-locked .fab {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   background: var(--card);
-  border-radius: 22px 22px 0 0;
-  padding: 0 16px calc(18px + env(safe-area-inset-bottom));
+  border-radius: 26px 26px 0 0;
+  padding: 0 18px calc(20px + env(safe-area-inset-bottom));
   animation: sheetIn 0.22s ease-out;
-  box-shadow: 0 -8px 30px -18px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 -10px 40px -22px rgba(25, 31, 40, 0.45);
 }
 
 @keyframes sheetIn {
@@ -1537,7 +1578,7 @@ body.is-locked .fab {
   height: 4px;
   border-radius: 2px;
   background: var(--line-2);
-  margin: 9px auto 2px;
+  margin: 10px auto 4px;
 }
 
 .sheet-head {
@@ -1556,16 +1597,23 @@ body.is-locked .fab {
 }
 
 .icon-btn {
-  width: 36px;
-  height: 36px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
-  border: 1px solid var(--line-2);
-  background: transparent;
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
   font-size: 13px;
   cursor: pointer;
   line-height: 1;
   flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.icon-btn svg {
+  width: 17px;
+  height: 17px;
 }
 
 .sheet-body {
@@ -1585,19 +1633,19 @@ body.is-locked .fab {
 .dialog {
   position: relative;
   width: 100%;
-  max-width: 330px;
+  max-width: 340px;
   background: var(--card);
-  border-radius: 20px;
-  padding: 20px 18px 16px;
-  box-shadow: 0 20px 50px -20px rgba(0, 0, 0, 0.5);
+  border-radius: 24px;
+  padding: 22px 20px 18px;
+  box-shadow: 0 24px 60px -26px rgba(25, 31, 40, 0.45);
   animation: sheetIn 0.18s ease-out;
 }
 
 .dialog h3 {
   margin: 0;
-  font-size: 15.5px;
+  font-size: 17px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 .dialog p {
@@ -1616,23 +1664,23 @@ body.is-locked .fab {
 
 .dialog-actions button {
   flex: 1;
-  border-radius: 12px;
-  padding: 12px 10px;
-  font-size: 14px;
+  border-radius: 14px;
+  padding: 13px 10px;
+  font-size: 14.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .d-ghost {
-  border: 1px solid var(--line-2);
-  background: transparent;
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-2);
 }
 
 .d-danger {
   border: 0;
-  background: var(--terra);
-  color: #fff9f4;
+  background: var(--red);
+  color: #ffffff;
 }
 
 /* ---------- 사이드 패널 ---------- */
@@ -1649,7 +1697,7 @@ body.is-locked .fab {
   inset: 0;
   border: 0;
   padding: 0;
-  background: rgba(30, 24, 20, 0.42);
+  background: rgba(25, 31, 40, 0.5);
   opacity: 0;
   transition: opacity 0.24s ease;
 }
@@ -1664,10 +1712,10 @@ body.is-locked .fab {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--paper);
-  border-radius: 0 22px 22px 0;
-  padding: calc(12px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom));
-  box-shadow: 24px 0 44px -30px rgba(0, 0, 0, 0.6);
+  background: var(--card);
+  border-radius: 0 26px 26px 0;
+  padding: calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  box-shadow: 24px 0 48px -30px rgba(25, 31, 40, 0.5);
   transform: translateX(-102%);
   transition: transform 0.26s cubic-bezier(0.22, 0.68, 0.28, 1);
   overflow-y: auto;
@@ -1697,7 +1745,7 @@ body.is-locked .fab {
 .drawer-head .icon-btn {
   width: 32px;
   height: 32px;
-  background: var(--card);
+  background: var(--paper-2);
   font-size: 12px;
 }
 
@@ -1713,8 +1761,8 @@ body.is-locked .fab {
   gap: 7px;
   font-size: 15px;
   font-weight: 800;
-  color: var(--ink-2);
-  letter-spacing: -0.01em;
+  color: var(--ink);
+  letter-spacing: -0.02em;
 }
 
 .dr-count {
@@ -1738,15 +1786,15 @@ body.is-locked .fab {
   gap: 10px;
   min-width: 0;
   background: var(--card);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 11px 12px;
+  border: 0;
+  border-radius: 16px;
+  padding: 12px;
   box-shadow: var(--shadow);
 }
 
 .dr-book.is-on {
-  border-color: var(--line-2);
-  box-shadow: 0 0 0 1px var(--terra-soft), var(--shadow);
+  background: var(--terra-soft);
+  box-shadow: inset 0 0 0 1.5px var(--terra);
 }
 
 .dr-book-ico {
@@ -1755,10 +1803,16 @@ body.is-locked .fab {
   flex: none;
   border-radius: 11px;
   background: var(--terra-soft);
+  color: var(--terra-ink);
   display: grid;
   place-items: center;
   font-size: 17px;
   line-height: 1;
+}
+
+.dr-book-ico svg {
+  width: 19px;
+  height: 19px;
 }
 
 .dr-book-txt {
@@ -1808,8 +1862,8 @@ body.is-locked .fab {
   border: 1px dashed var(--line-2);
   background: transparent;
   color: var(--ink-2);
-  border-radius: 13px;
-  padding: 11px 12px;
+  border-radius: 15px;
+  padding: 12px 13px;
   font-size: 12.5px;
   font-weight: 700;
   cursor: pointer;
@@ -1823,6 +1877,13 @@ body.is-locked .fab {
   font-weight: 800;
   line-height: 1;
   flex: none;
+  display: grid;
+  place-items: center;
+}
+
+.dr-add b svg {
+  width: 15px;
+  height: 15px;
 }
 
 .dr-add:active {
@@ -1835,8 +1896,9 @@ body.is-locked .fab {
   padding: 0;
   min-width: 0;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: var(--shadow);
   overflow: hidden;
 }
 
@@ -1890,11 +1952,11 @@ body.is-locked .fab {
   justify-content: space-between;
   gap: 10px;
   text-align: left;
-  border: 1px solid var(--line);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink);
-  border-radius: 13px;
-  padding: 14px 13px;
+  border-radius: 16px;
+  padding: 15px 14px;
   min-height: 48px;
   font-size: 15px;
   font-weight: 700;
@@ -1917,6 +1979,16 @@ body.is-locked .fab {
   flex: none;
 }
 
+.chev svg {
+  width: 15px;
+  height: 15px;
+  display: block;
+}
+
+.flip {
+  transform: scaleX(-1);
+}
+
 .dr-foot {
   margin: auto 2px 0;
   padding-top: 18px;
@@ -1928,10 +2000,10 @@ body.is-locked .fab {
 @keyframes flashRing {
   0%,
   100% {
-    box-shadow: 0 0 0 0 rgba(187, 102, 71, 0);
+    box-shadow: 0 0 0 0 rgba(49, 130, 246, 0);
   }
   28% {
-    box-shadow: 0 0 0 3px rgba(187, 102, 71, 0.34);
+    box-shadow: 0 0 0 3px rgba(49, 130, 246, 0.34);
   }
 }
 
@@ -2067,26 +2139,26 @@ body.is-locked .fab {
 
 /* 사람 색 계열 (이름이 고정 목록이 아니게 되면서 이름마다 색을 계산한다) */
 :root {
-  --sage-bg: #e3ecdc;
-  --sage-ink: #52795f;
-  --amber-bg: #f6ead4;
-  --amber-ink: #95702f;
-  --lilac-bg: #e8e3f3;
-  --lilac-ink: #6d5d9b;
-  --rose-bg: #f7e1e6;
-  --rose-ink: #a4506a;
+  --sage-bg: #e6f7f0;
+  --sage-ink: #0b8a5b;
+  --amber-bg: #fff4e2;
+  --amber-ink: #a76a00;
+  --lilac-bg: #efeafd;
+  --lilac-ink: #6b4fc9;
+  --rose-bg: #ffecf2;
+  --rose-ink: #d2355f;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --sage-bg: rgba(140, 190, 155, 0.2);
-    --sage-ink: #a9d3b6;
-    --amber-bg: rgba(206, 170, 96, 0.2);
-    --amber-ink: #e4c187;
+    --sage-bg: rgba(52, 199, 123, 0.18);
+    --sage-ink: #8ee7b9;
+    --amber-bg: rgba(245, 166, 35, 0.18);
+    --amber-ink: #ffd18a;
     --lilac-bg: rgba(160, 140, 214, 0.2);
-    --lilac-ink: #c3b4ea;
-    --rose-bg: rgba(206, 120, 148, 0.2);
-    --rose-ink: #eda6bd;
+    --lilac-ink: #c9bcf7;
+    --rose-bg: rgba(255, 107, 154, 0.16);
+    --rose-ink: #ffa7c1;
   }
 }
 
@@ -2117,7 +2189,7 @@ body.is-locked .fab {
 .p-chip.p-amber.is-on,
 .p-chip.p-lilac.is-on,
 .p-chip.p-rose.is-on {
-  color: #fff9f4;
+  color: #ffffff;
 }
 
 /* ---------- 여는 화면 ---------- */
@@ -2162,7 +2234,7 @@ body.is-locked .fab {
   justify-content: center;
   gap: 14px;
   background:
-    radial-gradient(120% 90% at 50% -10%, rgba(245, 231, 222, 0.9) 0%, rgba(245, 231, 222, 0) 68%),
+    radial-gradient(120% 80% at 50% -10%, rgba(49, 130, 246, 0.12) 0%, rgba(49, 130, 246, 0) 70%),
     var(--paper);
 }
 
@@ -2170,18 +2242,18 @@ body.is-locked .fab {
   width: 100%;
   max-width: 380px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 22px;
+  border: 0;
+  border-radius: 26px;
   box-shadow: var(--shadow);
-  padding: 26px 20px 20px;
+  padding: 30px 22px 22px;
   text-align: center;
 }
 
 .login-bag {
   width: 60px;
   height: 60px;
-  margin: 0 auto 12px;
-  border-radius: 18px;
+  margin: 0 auto 14px;
+  border-radius: 20px;
   background: var(--terra-soft);
   display: grid;
   place-items: center;
@@ -2195,9 +2267,9 @@ body.is-locked .fab {
 
 .login-card h1 {
   margin: 0;
-  font-size: 21px;
+  font-size: 22px;
   font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
 }
 
 .login-sub {
@@ -2224,10 +2296,10 @@ body.is-locked .fab {
 .login-input,
 .login-code {
   width: 100%;
-  border: 1px solid var(--line-2);
+  border: 0;
   background: var(--paper-2);
-  border-radius: 13px;
-  padding: 13px 14px;
+  border-radius: 14px;
+  padding: 14px;
   font-size: 16px;
   color: var(--ink);
   outline: none;
@@ -2235,8 +2307,7 @@ body.is-locked .fab {
 
 .login-input:focus,
 .login-code:focus {
-  border-color: var(--terra);
-  box-shadow: 0 0 0 3px var(--terra-soft);
+  box-shadow: inset 0 0 0 2px var(--terra);
   background: var(--card);
 }
 
@@ -2258,14 +2329,14 @@ body.is-locked .fab {
   width: 100%;
   margin-top: 4px;
   border: 0;
-  border-radius: 13px;
-  padding: 14px;
+  border-radius: 14px;
+  padding: 15px;
   background: var(--terra);
-  color: #fff9f4;
-  font-size: 14.5px;
-  font-weight: 800;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
   cursor: pointer;
-  box-shadow: 0 6px 16px -12px rgba(120, 60, 40, 0.9);
+  box-shadow: none;
 }
 
 .login-btn:active {
@@ -2286,14 +2357,14 @@ body.is-locked .fab {
   justify-content: center;
   gap: 10px;
   border: 1px solid var(--line-2);
-  border-radius: 13px;
+  border-radius: 14px;
   background: var(--card);
   color: var(--ink);
-  font-size: 14.5px;
-  font-weight: 800;
+  font-size: 15px;
+  font-weight: 700;
   letter-spacing: -0.01em;
   cursor: pointer;
-  box-shadow: 0 4px 14px -12px rgba(70, 50, 40, 0.9);
+  box-shadow: none;
 }
 
 .login-google:active {
@@ -2347,9 +2418,9 @@ body.is-locked .fab {
   color: var(--ink-2);
   letter-spacing: -0.01em;
   background: var(--paper-2);
-  border: 1px dashed var(--line-2);
-  border-radius: 12px;
-  padding: 11px 12px;
+  border: 0;
+  border-radius: 14px;
+  padding: 13px;
 }
 
 .login-sent b {
@@ -2399,8 +2470,8 @@ body.is-locked .fab {
 }
 
 .login-error {
-  background: var(--terra-soft);
-  color: var(--terra-ink);
+  background: var(--red-soft);
+  color: var(--red);
   font-weight: 700;
 }
 
@@ -2416,17 +2487,16 @@ body.is-locked .fab {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 2px 0 8px;
-  padding: 0 11px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
+  margin: 4px 0 10px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 14px;
   background: var(--paper-2);
   min-width: 0;
 }
 
 .search:focus-within {
-  border-color: var(--terra);
-  box-shadow: 0 0 0 2px var(--terra-soft);
+  box-shadow: inset 0 0 0 1.5px var(--terra);
   background: var(--card);
 }
 
@@ -2572,16 +2642,16 @@ body.is-locked .fab {
 }
 
 .cal-day.is-on .cal-ev-dot {
-  background: #fff9f4;
+  background: #ffffff;
 }
 
 .cal-evs {
   list-style: none;
   margin: 8px 0 0;
   padding: 8px 10px;
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--paper-2);
-  border: 1px dashed var(--line-2);
+  border: 0;
   display: flex;
   flex-direction: column;
   gap: 3px;
@@ -2671,7 +2741,7 @@ button.dr-book.is-on {
 .dr-sub {
   margin-top: 14px;
   padding-top: 12px;
-  border-top: 1px dashed var(--line-2);
+  border-top: 1px solid var(--line);
   border-radius: 12px;
   min-width: 0;
 }
@@ -2733,11 +2803,11 @@ button.dr-book.is-on {
   align-items: center;
   gap: 9px;
   min-width: 0;
-  background: var(--card);
-  border: 1px solid var(--line-2);
-  border-radius: 14px;
-  padding: 11px 12px;
-  box-shadow: var(--shadow);
+  background: var(--paper-2);
+  border: 0;
+  border-radius: 16px;
+  padding: 12px 13px;
+  box-shadow: none;
   margin-bottom: 8px;
 }
 
@@ -2750,19 +2820,18 @@ button.dr-book.is-on {
 
 .dr-input {
   width: 100%;
-  border: 1px solid var(--line-2);
+  border: 0;
   background: var(--paper-2);
-  border-radius: 11px;
-  padding: 10px 11px;
-  font-size: 13px;
+  border-radius: 13px;
+  padding: 12px;
+  font-size: 14px;
   color: var(--ink);
   outline: none;
   min-width: 0;
 }
 
 .dr-input:focus {
-  border-color: var(--terra);
-  box-shadow: 0 0 0 2px var(--terra-soft);
+  box-shadow: inset 0 0 0 1.5px var(--terra);
   background: var(--card);
 }
 
@@ -2781,7 +2850,7 @@ button.dr-book.is-on {
   border-radius: 11px;
   padding: 10px 12px;
   background: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   font-size: 12.5px;
   font-weight: 800;
   cursor: pointer;
@@ -2818,8 +2887,8 @@ button.dr-book.is-on {
 }
 
 .dr-error {
-  background: var(--terra-soft);
-  color: var(--terra-ink);
+  background: var(--red-soft);
+  color: var(--red);
   font-weight: 700;
 }
 
@@ -2849,9 +2918,9 @@ button.dr-book.is-on {
 .invite-dialog .invite-error {
   margin: 2px 0 0;
   padding: 8px 10px;
-  border-radius: 10px;
-  background: var(--terra-soft);
-  color: var(--terra-ink);
+  border-radius: 12px;
+  background: var(--red-soft);
+  color: var(--red);
   font-size: 11.5px;
   font-weight: 700;
   line-height: 1.5;
@@ -2879,9 +2948,9 @@ button.dr-book.is-on {
   max-width: min(330px, 86vw);
   padding: 10px 14px;
   border-radius: 12px;
-  background: rgba(42, 38, 35, 0.92);
-  color: #fdf8f1;
-  font-size: 12.5px;
+  background: rgba(25, 31, 40, 0.94);
+  color: #ffffff;
+  font-size: 13px;
   font-weight: 600;
   line-height: 1.45;
   text-align: center;
@@ -2941,7 +3010,7 @@ button.dr-book.is-on {
   inset: 0;
   width: 45%;
   border-radius: 999px;
-  background: linear-gradient(90deg, rgba(187, 102, 71, 0.35), var(--terra));
+  background: linear-gradient(90deg, rgba(49, 130, 246, 0.3), var(--terra));
   animation: bootSlide 1.25s ease-in-out infinite;
 }
 
@@ -2993,10 +3062,10 @@ button.dr-book.is-on {
 /* ---------- 읽기 전용 표시 ---------- */
 .view-badge {
   flex: none;
-  padding: 3px 8px;
+  padding: 4px 9px;
   border-radius: 999px;
   background: var(--paper-2);
-  border: 1px solid var(--line-2);
+  border: 0;
   color: var(--ink-3);
   font-size: 10.5px;
   font-weight: 800;
@@ -3008,10 +3077,20 @@ button.dr-book.is-on {
   padding: 10px 12px;
   border-radius: 12px;
   background: var(--paper-2);
-  border: 1px dashed var(--line-2);
+  border: 0;
   color: var(--ink-2);
   font-size: 12px;
   line-height: 1.45;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.banner-ico {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--ink-3);
 }
 
 /* ---------- 오른쪽 아래 공유 단추 ---------- */
@@ -3022,8 +3101,8 @@ button.dr-book.is-on {
   right: 21px;
   background: var(--card);
   color: var(--terra);
-  border: 1px solid var(--line-2);
-  box-shadow: 0 10px 22px -12px rgba(70, 52, 38, 0.5);
+  border: 0;
+  box-shadow: 0 4px 16px rgba(25, 31, 40, 0.14);
 }
 
 .fab.fab-share svg {
@@ -3079,8 +3158,16 @@ button.dr-book.is-on {
 }
 
 .invite-lookup.is-warn {
-  color: var(--terra-ink);
+  color: var(--warn);
   font-weight: 600;
+}
+
+.lookup-ico {
+  width: 13px;
+  height: 13px;
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 2px;
 }
 
 .invite-roles {
@@ -3095,9 +3182,9 @@ button.dr-book.is-on {
   flex-direction: column;
   gap: 2px;
   text-align: left;
-  padding: 10px 11px;
-  border-radius: 12px;
-  border: 1px solid var(--line-2);
+  padding: 12px;
+  border-radius: 14px;
+  border: 0;
   background: var(--paper-2);
   color: var(--ink-2);
   cursor: pointer;
@@ -3118,9 +3205,8 @@ button.dr-book.is-on {
 }
 
 .role-chip.is-on {
-  border-color: var(--terra);
   background: var(--terra-soft);
-  box-shadow: 0 0 0 1px var(--terra) inset;
+  box-shadow: 0 0 0 1.5px var(--terra) inset;
 }
 
 .role-chip.is-on b {
@@ -3129,8 +3215,8 @@ button.dr-book.is-on {
 
 .invite-members {
   margin-top: 16px;
-  padding-top: 13px;
-  border-top: 1px dashed var(--line-2);
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
 }
 
 .invite-members-head {
@@ -3207,24 +3293,24 @@ button.dr-book.is-on {
   font-weight: 700;
   color: var(--ink-2);
   background: var(--paper-2);
-  border: 1px solid var(--line-2);
-  border-radius: 8px;
-  padding: 5px 4px;
+  border: 0;
+  border-radius: 9px;
+  padding: 6px 5px;
 }
 
 .im-remove {
-  border: 1px solid var(--line-2);
-  background: transparent;
-  color: var(--terra-ink);
-  border-radius: 8px;
-  padding: 5px 7px;
+  border: 0;
+  background: var(--red-soft);
+  color: var(--red);
+  border-radius: 9px;
+  padding: 6px 8px;
   font-size: 10.5px;
   font-weight: 700;
   cursor: pointer;
 }
 
 .im-remove:active {
-  background: var(--terra-soft);
+  background: var(--paper-2);
 }
 
 .im-role {
@@ -3298,26 +3384,26 @@ button.dr-book.is-on {
 
 .time-input {
   width: 100%;
-  border: 1px solid var(--line-2);
+  border: 0;
   background: var(--paper-2);
   color: var(--ink);
-  border-radius: 11px;
-  padding: 10px 11px;
+  border-radius: 13px;
+  padding: 12px;
   font-family: inherit;
   font-size: 14px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .time-input:focus {
   outline: none;
-  border-color: var(--terra);
+  box-shadow: inset 0 0 0 1.5px var(--terra);
   background: var(--card);
 }
 
 .event-delete-ask {
   margin-top: 12px;
   padding-top: 10px;
-  border-top: 1px dashed var(--line-2);
+  border-top: 1px solid var(--line);
 }
 
 .event-delete-ask p {
@@ -3360,10 +3446,10 @@ button.dr-book.is-on {
 .sched-gcal {
   font-size: 10px;
   font-weight: 800;
-  padding: 4px 7px;
+  padding: 5px 8px;
   border-radius: 999px;
   background: var(--paper-2);
-  border: 1px solid var(--line-2);
+  border: 0;
   color: var(--ink-3);
   white-space: nowrap;
 }
@@ -3380,10 +3466,10 @@ button.dr-book.is-on {
   align-items: center;
   gap: 10px;
   margin: 0 0 10px;
-  padding: 10px 11px;
-  border: 1px solid var(--terra);
+  padding: 12px;
+  border: 0;
   background: var(--terra-soft);
-  border-radius: 12px;
+  border-radius: 14px;
 }
 
 .gcal-banner-txt {
@@ -3413,7 +3499,7 @@ button.dr-book.is-on {
   border: 0;
   border-radius: 999px;
   background: var(--terra);
-  color: #fff9f4;
+  color: #ffffff;
   padding: 8px 13px;
   font-family: inherit;
   font-size: 11.5px;
@@ -3427,11 +3513,14 @@ button.dr-book.is-on {
 }
 
 .sched-add {
-  border: 1px solid var(--terra);
+  border: 0;
   background: var(--terra-soft);
   color: var(--terra-ink);
   border-radius: 999px;
-  padding: 5px 9px;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
   font-size: 11px;
   font-weight: 800;
   cursor: pointer;
@@ -3678,7 +3767,7 @@ button.day-row:active {
 
 /* ---------- 설정 ---------- */
 .set-card {
-  padding: 15px 14px 14px;
+  padding: 18px 16px 16px;
 }
 
 .set-card + .set-card {
@@ -3790,20 +3879,20 @@ button.day-row:active {
 }
 
 .set-note.is-warn {
-  color: var(--terra-ink);
-  background: var(--terra-soft);
-  border-radius: 9px;
-  padding: 7px 9px;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border-radius: 10px;
+  padding: 8px 10px;
 }
 
 .set-btn {
   margin-top: 10px;
   width: 100%;
-  border: 1px solid var(--line-2);
+  border: 0;
   background: var(--paper-2);
   color: var(--ink);
-  border-radius: 12px;
-  padding: 11px 12px;
+  border-radius: 14px;
+  padding: 13px 12px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 800;
@@ -3827,19 +3916,18 @@ button.day-row:active {
 }
 
 .set-btn.is-primary {
-  border-color: var(--terra);
-  background: var(--terra-soft);
-  color: var(--terra-ink);
+  background: var(--terra);
+  color: #ffffff;
 }
 
 .set-btn.is-primary:active {
-  background: var(--terra);
-  color: #fff9f4;
+  background: var(--terra-ink);
+  color: #ffffff;
 }
 
 .set-btn.is-danger {
-  color: var(--terra-ink);
-  border-color: var(--terra);
+  color: var(--red);
+  background: var(--red-soft);
 }
 
 .set-ask {
@@ -3863,11 +3951,11 @@ button.day-row:active {
   gap: 8px;
   text-align: left;
   text-decoration: none;
-  border: 1px solid var(--line);
-  background: var(--card);
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink);
-  border-radius: 12px;
-  padding: 11px 12px;
+  border-radius: 14px;
+  padding: 13px 12px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 700;
@@ -3886,11 +3974,11 @@ button.day-row:active {
 .set-signout {
   margin-top: 14px;
   width: 100%;
-  border: 1px solid var(--line-2);
-  background: transparent;
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-3);
-  border-radius: 12px;
-  padding: 12px;
+  border-radius: 14px;
+  padding: 13px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 700;
@@ -3989,16 +4077,18 @@ button.day-row:active {
   display: grid;
   place-items: center;
   padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
-  background: radial-gradient(120% 90% at 50% -10%, rgba(245, 231, 222, 0.9) 0%, rgba(245, 231, 222, 0) 68%), var(--paper);
+  background:
+    radial-gradient(120% 80% at 50% -10%, rgba(49, 130, 246, 0.12) 0%, rgba(49, 130, 246, 0) 70%),
+    var(--paper);
 }
 
 .shared-card {
   width: 100%;
   max-width: 360px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 22px;
-  padding: 26px 22px 22px;
+  border: 0;
+  border-radius: 26px;
+  padding: 28px 22px 22px;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
@@ -4084,7 +4174,7 @@ button.day-row:active {
   place-items: center;
   padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   background:
-    radial-gradient(120% 90% at 50% -10%, rgba(245, 231, 222, 0.9) 0%, rgba(245, 231, 222, 0) 68%),
+    radial-gradient(120% 80% at 50% -10%, rgba(49, 130, 246, 0.12) 0%, rgba(49, 130, 246, 0) 70%),
     var(--paper);
 }
 
@@ -4092,8 +4182,8 @@ button.day-row:active {
   width: 100%;
   max-width: 440px;
   background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 24px;
+  border: 0;
+  border-radius: 26px;
   padding: 24px 20px 18px;
   box-shadow: var(--shadow);
   display: flex;
@@ -4143,10 +4233,10 @@ button.day-row:active {
 .consent-points {
   list-style: none;
   margin: 6px 0 2px;
-  padding: 12px 13px;
+  padding: 14px;
   background: var(--paper-2);
-  border: 1px dashed var(--line-2);
-  border-radius: 14px;
+  border: 0;
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -4195,9 +4285,9 @@ button.day-row:active {
   gap: 9px;
   margin-top: 4px;
   padding: 11px 12px;
-  border: 1px solid var(--line-2);
-  border-radius: 12px;
-  background: var(--card);
+  border: 0;
+  border-radius: 14px;
+  background: var(--paper-2);
   cursor: pointer;
 }
 
@@ -4521,11 +4611,11 @@ button.day-row:active {
 .day-chip {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  margin: 8px 0 0;
-  padding: 6px 10px;
+  gap: 5px;
+  margin: 10px 0 0;
+  padding: 7px 11px;
   border-radius: 999px;
-  border: 1px solid var(--terra);
+  border: 0;
   background: var(--terra-soft);
   color: var(--terra-ink);
   font-family: inherit;
@@ -4536,6 +4626,13 @@ button.day-row:active {
 
 .day-chip b {
   font-weight: 800;
+}
+
+.chip-x {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  opacity: 0.75;
 }
 
 @media (max-width: 359px) {
@@ -4565,8 +4662,8 @@ button.day-row:active {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  border: 1px solid var(--line);
-  background: transparent;
+  border: 0;
+  background: var(--paper-2);
   color: var(--ink-3);
   border-radius: 999px;
   padding: 7px 11px;
@@ -4615,7 +4712,7 @@ button.day-row:active {
 }
 
 .cl-entry {
-  border-top: 1px dashed var(--line-2);
+  border-top: 1px solid var(--line);
   padding-top: 12px;
 }
 
@@ -4677,7 +4774,7 @@ button.day-row:active {
   display: flex;
   flex-direction: column;
   gap: 1px;
-  border-top: 1px dashed var(--line-2);
+  border-top: 1px solid var(--line);
   padding-top: 8px;
   margin-bottom: 2px;
 }
@@ -4764,11 +4861,11 @@ button.day-row:active {
 .info-tabs {
   display: flex;
   gap: 5px;
-  margin-top: 10px;
-  padding: 3px;
+  margin-top: 12px;
+  padding: 4px;
   background: var(--paper-2);
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  border: 0;
+  border-radius: 14px;
 }
 
 .info-tab {
@@ -4788,7 +4885,7 @@ button.day-row:active {
 .info-tab.is-on {
   background: var(--card);
   color: var(--terra-ink);
-  box-shadow: 0 1px 2px rgba(70, 52, 38, 0.08);
+  box-shadow: 0 1px 4px rgba(25, 31, 40, 0.1);
 }
 
 .info-body {
@@ -4843,7 +4940,7 @@ button.day-row:active {
   overflow-x: auto;
   margin: 4px 0 8px;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .info-table {
@@ -4892,9 +4989,9 @@ button.day-row:active {
 
 /* ---------- 대시보드 안 지출 달력 ---------- */
 .dash-extra {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px dashed var(--line-2);
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
   min-width: 0;
 }
 
@@ -4918,8 +5015,8 @@ button.day-row:active {
   display: grid;
   place-items: center;
   padding: calc(22px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom));
-  background: rgba(30, 24, 20, 0.45);
-  backdrop-filter: blur(2px);
+  background: rgba(25, 31, 40, 0.55);
+  backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(2px);
 }
 
@@ -4930,8 +5027,8 @@ button.day-row:active {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   background: var(--card);
-  border-radius: 24px;
-  padding: 24px 20px 18px;
+  border-radius: 26px;
+  padding: 26px 20px 20px;
   box-shadow: 0 26px 60px -24px rgba(0, 0, 0, 0.55);
   display: flex;
   flex-direction: column;
@@ -4968,21 +5065,27 @@ button.day-row:active {
   display: flex;
   gap: 10px;
   align-items: flex-start;
-  padding: 11px 12px;
-  border-radius: 14px;
+  padding: 12px;
+  border-radius: 16px;
   background: var(--paper-2);
-  border: 1px solid var(--line);
+  border: 0;
 }
 
 .ob-ico {
   width: 32px;
   height: 32px;
   flex: none;
-  border-radius: 10px;
+  border-radius: 11px;
   background: var(--terra-soft);
+  color: var(--terra-ink);
   display: grid;
   place-items: center;
   font-size: 16px;
+}
+
+.ob-ico svg {
+  width: 18px;
+  height: 18px;
 }
 
 .ob-txt {
@@ -5030,7 +5133,7 @@ button.day-row:active {
   font-weight: 700;
   color: var(--ink-2);
   background: var(--paper-2);
-  border: 1px solid var(--line-2);
+  border: 0;
   border-radius: 999px;
   padding: 3px 8px;
   max-width: 44vw;
@@ -5060,11 +5163,11 @@ button.day-row:active {
 .set-test {
   width: 100%;
   margin-top: 10px;
-  border: 1px dashed var(--line-2);
+  border: 0;
   background: var(--paper-2);
   color: var(--ink-2);
-  border-radius: 11px;
-  padding: 11px 12px;
+  border-radius: 14px;
+  padding: 13px 12px;
   font-family: inherit;
   font-size: 12.5px;
   font-weight: 800;
@@ -5109,4 +5212,79 @@ button.day-row:active {
 .cat-toggle:active {
   transform: scale(0.96);
   background: var(--paper-2);
+}
+
+/* ==========================================================================
+   토스 모던 — 아이콘 크기와 마무리 손질 (v1.5.0)
+   ========================================================================== */
+
+.month-btn svg {
+  width: 20px;
+  height: 20px;
+}
+
+.cal-nav svg {
+  width: 18px;
+  height: 18px;
+}
+
+.btn-ico {
+  width: 13px;
+  height: 13px;
+  flex: none;
+}
+
+.badge-ico {
+  width: 14px;
+  height: 14px;
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 3px;
+}
+
+/* 머리의 초대·나가기 — 회색 바탕 위에 흰 원 */
+.head-icon {
+  border: 0;
+  background: var(--card);
+  box-shadow: 0 1px 3px rgba(25, 31, 40, 0.06);
+}
+
+/* 제목 옆 이름 바꾸기 연필 — 글자에 붙는 조용한 단추 */
+.name-edit {
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  box-shadow: none;
+}
+
+.name-edit:active {
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+}
+
+/* 요약 숫자 위 여백을 조금 더 */
+.metrics {
+  padding: 2px 0 4px;
+}
+
+/* 범례는 아이콘·이름·금액·비율 네 칸 */
+.legend li {
+  gap: 9px;
+}
+
+/* 입력칸 안의 작은 단추들 */
+.login-google {
+  background: var(--card);
+}
+
+.login-google:active {
+  background: var(--paper-2);
+}
+
+/* 다크 모드에서 카드 그림자가 사라지지 않게 */
+@media (prefers-color-scheme: dark) {
+  .head-icon,
+  .brand-icon {
+    box-shadow: none;
+  }
 }

@@ -1,5 +1,6 @@
-import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import DatePicker, { type PickerEvent } from './DatePicker';
+import { CategoryIcon } from './Icons';
 import { categoryMeta } from '../lib/categories';
 import { categoryOptions, digitsOnly, memoSuggestions, validateDraft } from '../lib/entries';
 import { formatAmount, oneLine } from '../lib/format';
@@ -147,7 +148,9 @@ export default function EntryForm({ initial, people, entries, events = [], submi
                   setError(null);
                 }}
               >
-                <span className="emoji">{meta.emoji}</span>
+                <span className="chip-ico" aria-hidden="true" style={{ '--cat': meta.color } as CSSProperties}>
+                  <CategoryIcon name={name} />
+                </span>
                 {name}
               </button>
             );

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { IconClose } from './Icons';
 import { CHANGELOG } from '../data/changelog';
 import { APP_VERSION } from '../lib/version';
 
@@ -28,7 +29,7 @@ export default function ChangelogDialog({ onClose }: ChangelogDialogProps) {
         <div className="invite-head">
           <h3 id="changelogTitle">변경이력</h3>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
-            ✕
+            <IconClose />
           </button>
         </div>
         <p>버전별로 무엇이 달라졌는지 모아 두었어요. 지금은 {APP_VERSION}을 쓰고 있어요.</p>

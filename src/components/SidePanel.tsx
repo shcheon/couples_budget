@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { IconChevron, IconClose, IconPlus, IconWallet } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
@@ -146,7 +147,7 @@ export default function SidePanel({
         <div className="drawer-head">
           <h2 id="drawerTitle">공용 가계부</h2>
           <button ref={closeRef} className="icon-btn" type="button" aria-label="닫기" onClick={requestClose}>
-            ✕
+            <IconClose />
           </button>
         </div>
 
@@ -174,7 +175,7 @@ export default function SidePanel({
                   }}
                 >
                   <span className="dr-book-ico" aria-hidden="true">
-                    💰
+                    <IconWallet />
                   </span>
                   <span className="dr-book-txt">
                     <b>{ledger.name}</b>
@@ -220,7 +221,9 @@ export default function SidePanel({
                 setInline('newBook');
               }}
             >
-              <b>＋</b> 새 가계부 만들기
+              <b>
+                <IconPlus />
+              </b> 새 가계부 만들기
             </button>
           )}
 
@@ -248,7 +251,7 @@ export default function SidePanel({
               <i className="dr-quick-sub">달력 · 가족 일정 · 구글 캘린더</i>
             </span>
             <span className="chev" aria-hidden="true">
-              ›
+              <IconChevron />
             </span>
           </button>
         </section>
@@ -269,7 +272,7 @@ export default function SidePanel({
               <span className="dr-m-mail">{shortEmail(myEmail)}</span>
             </span>
             <span className="chev" aria-hidden="true">
-              ›
+              <IconChevron />
             </span>
           </button>
         </section>
@@ -278,15 +281,21 @@ export default function SidePanel({
         <div className="dr-stack">
           <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('about')}>
             <span>서비스 소개</span>
-            <span className="chev" aria-hidden="true">›</span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
           </button>
           <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('privacy')}>
             <span>개인정보처리방침</span>
-            <span className="chev" aria-hidden="true">›</span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
           </button>
           <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('terms')}>
             <span>이용약관</span>
-            <span className="chev" aria-hidden="true">›</span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
           </button>
           <button className="dr-stack-btn" type="button" onClick={onOpenChangelog}>
             <span>변경이력</span>

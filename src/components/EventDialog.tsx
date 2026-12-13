@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import DatePicker from './DatePicker';
+import { IconClose } from './Icons';
 import { PRIMARY_CALENDAR, type GcalCalendar } from '../lib/gcal';
 import type { CalendarEvent, EventDraft } from '../types';
 
@@ -94,7 +95,7 @@ export default function EventDialog({
         <div className="invite-head">
           <h3 id="eventTitle">{initial ? '일정 수정' : '새 일정'}</h3>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
-            ✕
+            <IconClose />
           </button>
         </div>
 

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { findUserByEmail, type ProfileHit } from '../lib/supabase';
+import { IconCheck, IconClose } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { roleLabel, roleOf } from '../lib/roles';
 import type { LedgerMember, MemberRole } from '../types';
@@ -144,7 +145,7 @@ export default function InviteDialog({
         <div className="invite-head">
           <h3 id="inviteTitle">함께 쓰는 사람</h3>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
-            ✕
+            <IconClose />
           </button>
         </div>
         <p>{ledgerName}에 초대하거나, 지금 함께 쓰는 사람의 권한을 봐요.</p>
@@ -172,7 +173,7 @@ export default function InviteDialog({
           {looking ? <p className="invite-lookup">가입한 사람인지 찾아보는 중…</p> : null}
           {!looking && lookup ? (
             <p className="invite-lookup is-found">
-              ✓ 가입한 사용자 <b>{lookup.display_name || lookup.email}</b> — 이름을 채웠어요.
+              <IconCheck className="lookup-ico" /> 가입한 사용자 <b>{lookup.display_name || lookup.email}</b> — 이름을 채웠어요.
             </p>
           ) : null}
           {!looking && !lookup && email.trim().length > 0 && !already ? (

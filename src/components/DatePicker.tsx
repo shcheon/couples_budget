@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { IconChevron } from './Icons';
 import { currentMonth, dayLabel, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 
@@ -151,11 +152,11 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
         <div className="cal" role="dialog" aria-label="날짜 선택">
           <div className="cal-head">
             <button className="cal-nav" type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
-              ‹
+              <IconChevron className="flip" />
             </button>
             <b>{monthText(month)}</b>
             <button className="cal-nav" type="button" aria-label="다음 달" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
-              ›
+              <IconChevron />
             </button>
           </div>
           <div className="cal-wd" aria-hidden="true">

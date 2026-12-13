@@ -1,30 +1,31 @@
-import { useEffect } from 'react';
+import { useEffect, type ReactElement } from 'react';
 import MoneyBag from './MoneyBag';
+import { IconCalendar, IconMenu, IconPlus, IconUsers } from './Icons';
 
 interface OnboardingDialogProps {
   onDone: () => void;
 }
 
-const TIPS: { icon: string; title: string; body: string }[] = [
+const TIPS: { icon: ReactElement; title: string; body: string }[] = [
   {
-    icon: '➕',
+    icon: <IconPlus />,
     title: '내역은 + 로',
     body: '오른쪽 아래 + 버튼(또는 `내역 추가` 카드)을 누르면 지출·수입을 한 줄로 남길 수 있어요.',
   },
   {
-    icon: '📅',
+    icon: <IconCalendar />,
     title: '날짜를 누르면 그 날만',
     body: '대시보드의 지출 달력에서 날짜를 누르면 그 날 내역만 모아 봅니다. 한 번 더 누르면 전체로 돌아와요.',
   },
   {
-    icon: '👥',
+    icon: <IconUsers />,
     title: '함께 쓰기',
     body: '오른쪽 위 초대(사람+) 아이콘으로 이메일 초대·권한을, 오른쪽 아래 공유 버튼으로 1시간 보기 링크를 만들어요.',
   },
   {
-    icon: '☰',
+    icon: <IconMenu />,
     title: '메뉴는 세 칸',
-    body: '왼쪽 ☰(또는 화면 왼쪽 가장자리에서 오른쪽으로 쓸기) → ① 가계부 · ② 일정관리 · ③ My Page 로 이동해요.',
+    body: '왼쪽 메뉴(또는 화면 왼쪽 가장자리에서 오른쪽으로 쓸기) → ① 가계부 · ② 일정관리 · ③ My Page 로 이동해요.',
   },
 ];
 

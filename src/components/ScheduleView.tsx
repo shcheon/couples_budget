@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { IconChevron, IconPlus } from './Icons';
 import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import { type GcalCalendar } from '../lib/gcal';
@@ -106,11 +107,11 @@ export default function ScheduleView({
     <>
       <section className="card month" role="group" aria-label="월 이동">
         <button className="month-btn" type="button" aria-label="이전 달" onClick={onPrev}>
-          ‹
+          <IconChevron className="flip" />
         </button>
         <div className="month-label">{monthText(month)}</div>
         <button className="month-btn" type="button" aria-label="다음 달" onClick={onNext}>
-          ›
+          <IconChevron />
         </button>
       </section>
 
@@ -125,7 +126,7 @@ export default function ScheduleView({
             </span>
             {canEdit ? (
               <button className="sched-add" type="button" onClick={onAdd}>
-                ＋ 일정
+                <IconPlus className="btn-ico" /> 일정
               </button>
             ) : null}
           </div>
@@ -224,7 +225,7 @@ export default function ScheduleView({
           </div>
           {canEdit ? (
             <button className="head-pill" type="button" onClick={onAdd}>
-              ＋ 일정 추가
+              <IconPlus className="btn-ico" /> 일정 추가
             </button>
           ) : (
             <span className="view-badge">읽기 전용</span>
@@ -236,7 +237,7 @@ export default function ScheduleView({
         {dayEvents.length === 0 ? (
           <div className="empty">
             <div>{holiday ? `${holiday}이에요.` : '이 날은 일정이 없어요.'}</div>
-            <div>{canEdit ? '오른쪽 위 ＋ 로 일정을 남겨 보세요.' : '읽기 전용으로 보고 있어요.'}</div>
+            <div>{canEdit ? '오른쪽 아래 + 로 일정을 남겨 보세요.' : '읽기 전용으로 보고 있어요.'}</div>
           </div>
         ) : (
           <ul className="day-list">
