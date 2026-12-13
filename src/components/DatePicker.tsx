@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { currentMonth, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
+import { currentMonth, dayLabel, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -109,6 +109,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
+        aria-label={`날짜 선택: ${titleOf(value)} ${weekdayOf(value)}요일`}
         onClick={() => {
           if (open) {
             close();
@@ -150,6 +151,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
                     cell.date === today && !selected ? ' is-today' : ''
                   }${selected ? ' is-on' : ''}`}
                   aria-current={selected ? 'date' : undefined}
+                  aria-label={dayLabel(cell.date)}
                   onClick={() => pick(cell.date)}
                 >
                   {cell.day}

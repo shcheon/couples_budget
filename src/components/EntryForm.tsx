@@ -147,9 +147,7 @@ export default function EntryForm({ initial, entries, submitLabel = '저장하�
       </div>
 
       <div className="group">
-        <label className="g-label" htmlFor={dateId}>
-          날짜
-        </label>
+        <span className="g-label">날짜</span>
         <DatePicker
           id={dateId}
           value={draft.tx_date}
