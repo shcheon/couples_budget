@@ -23,7 +23,6 @@ export default function Login({ notice }: LoginProps) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(notice ?? null);
-  const [info, setInfo] = useState<string | null>(null);
   const [cooldown, setCooldown] = useState(0);
 
   const emailRef = useRef<HTMLInputElement>(null);
@@ -42,13 +41,11 @@ export default function Login({ notice }: LoginProps) {
   const requestCode = async (address: string): Promise<void> => {
     setBusy(true);
     setError(null);
-    setInfo(null);
     try {
       await sendLoginCode(address);
       setStep('code');
       setCooldown(RESEND_SECONDS);
-      setInfo(`${shortEmail(address)} 로 6자리 코드와 로그인 링크를 보냈어요.`);
-      window.setTimeout(() => codeRef.current?.focus(), 60);
+        window.setTimeout(() => codeRef.current?.focus(), 60);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '메일을 보내지 못했어요.');
     } finally {
@@ -68,10 +65,10 @@ export default function Login({ notice }: LoginProps) {
     await requestCode(address);
   };
 
-  const submitCode = async (event?: FormEvent<HTMLFormElement>) => {
+  const submitCode = async (event?: FormEvent<HTMLFormElement>, typed?: string) => {
     event?.preventDefault();
     if (busy) return;
-    const token = code.replace(/[^\d]/g, '');
+    const token = (typed ?? code).replace(/[^\d]/g, '');
     if (token.length !== 6) {
       setError('메일에 적힌 6자리 숫자를 넣어 주세요.');
       codeRef.current?.focus();
@@ -124,7 +121,7 @@ export default function Login({ notice }: LoginProps) {
               {busy ? '보내는 중…' : '로그인 코드 받기'}
             </button>
             <p className="login-help">
-              비밀번호 없이, 메일로 오는 <b>6자리 코드</b>나 <b>로그인 링크</b>로 들어와요.
+              메일로 오는 <b>6자리 코드</b>나 <b>로그인 링크</b>로 들어와요.
               <br />
               초대받은 가계부는 이 주소로 처음 들어오면 바로 열려요.
             </p>
@@ -153,7 +150,7 @@ export default function Login({ notice }: LoginProps) {
                 const next = event.target.value.replace(/[^\d]/g, '').slice(0, 6);
                 setCode(next);
                 setError(null);
-                if (next.length === 6 && !busy) void submitCode();
+                if (next.length === 6 && !busy) void submitCode(undefined, next);
               }}
             />
             <button className="login-btn" type="submit" disabled={busy || code.length !== 6}>
@@ -176,8 +173,7 @@ export default function Login({ notice }: LoginProps) {
                   setStep('email');
                   setCode('');
                   setError(null);
-                  setInfo(null);
-                  window.setTimeout(() => emailRef.current?.focus(), 40);
+                                window.setTimeout(() => emailRef.current?.focus(), 40);
                 }}
               >
                 다른 이메일로
@@ -186,11 +182,6 @@ export default function Login({ notice }: LoginProps) {
           </form>
         )}
 
-        {info && !error ? (
-          <p className="login-note" role="status">
-            {info}
-          </p>
-        ) : null}
         {error ? (
           <p className="login-error" role="alert">
             {error}
