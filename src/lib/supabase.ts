@@ -516,6 +516,15 @@ export async function getSharedLedger(token: string): Promise<SharedLookup> {
     const { data, error } = await supabase.rpc('get_shared_ledger', { share_token: clean });
     if (error) {
       const text = `${error.message} ${error.code ?? ''}`.toLowerCase();
+      // 함수 자체가 아직 없으면 '못 찾음'이 아니라 '아직 준비 전'이다.
+      if (
+        text.includes('could not find the function') ||
+        text.includes('does not exist') ||
+        text.includes('pgrst202') ||
+        text.includes('schema cache')
+      ) {
+        return { status: 'unavailable' };
+      }
       if (text.includes('expired') || text.includes('만료')) return { status: 'expired' };
       if (text.includes('not found') || text.includes('no rows') || text.includes('missing')) {
         return { status: 'missing' };

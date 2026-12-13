@@ -21,6 +21,9 @@ interface EntryListProps {
   readOnly?: boolean;
   /** CSV 내보내기 단추를 보일지 (주인장만) */
   showExport?: boolean;
+  /** 지출 달력에서 고른 날 (YYYY-MM-DD) */
+  dayFilter?: string | null;
+  onClearDay?: () => void;
 }
 
 function groupByDay(entries: readonly BudgetEntry[]): { date: string; items: BudgetEntry[] }[] {
@@ -123,6 +126,8 @@ export default function EntryList({
   onExport,
   readOnly = false,
   showExport = true,
+  dayFilter = null,
+  onClearDay,
 }: EntryListProps) {
   const filters: Filter[] = [ALL_FILTER, ...people];
   const needle = query.trim();
@@ -143,6 +148,12 @@ export default function EntryList({
           <span className="view-badge">읽기 전용</span>
         )}
       </div>
+
+      {dayFilter ? (
+        <button className="day-chip" type="button" onClick={onClearDay}>
+          <b>{dayFilter.slice(5).replace('-', '월 ')}일</b> 내역만 보는 중 · 전체 보기 ✕
+        </button>
+      ) : null}
 
       <div className="search">
         <svg className="search-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">

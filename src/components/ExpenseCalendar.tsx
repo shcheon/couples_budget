@@ -1,0 +1,130 @@
+import { useMemo } from 'react';
+import { formatAmount, pad2, todayISO } from '../lib/format';
+import { dateTone, holidayName } from '../lib/holidays';
+import type { BudgetEntry } from '../types';
+
+interface ExpenseCalendarProps {
+  /** 'YYYY-MM' */
+  month: string;
+  /** 지금 보고 있는 달의 내역 (수입 포함) */
+  entries: readonly BudgetEntry[];
+  /** 고른 날 (YYYY-MM-DD) — null 이면 월 전체 */
+  selected: string | null;
+  /** 날짜를 누르면 그 날만, 한 번 더 누르면 월 전체(null) */
+  onSelect: (date: string | null) => void;
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+interface Cell {
+  date: string;
+  day: number;
+  outside: boolean;
+}
+
+function cellsOf(month: string): Cell[] {
+  const [year, m] = month.split('-').map(Number);
+  const lead = new Date(year, m - 1, 1).getDay();
+  const last = new Date(year, m, 0).getDate();
+  const total = Math.ceil((lead + last) / 7) * 7;
+  const out: Cell[] = [];
+  for (let i = 0; i < total; i += 1) {
+    const day = new Date(year, m - 1, 1 - lead + i);
+    out.push({
+      date: `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`,
+      day: day.getDate(),
+      outside: day.getMonth() !== m - 1,
+    });
+  }
+  return out;
+}
+
+/** 좁은 칸에 들어가게 — 10만원부터는 '2.5만'처럼. */
+function compactWon(value: number): string {
+  if (value >= 100_000) {
+    const man = value / 10_000;
+    const text = man >= 100 ? String(Math.round(man)) : man.toFixed(1).replace(/\.0$/, '');
+    return `-${text}만`;
+  }
+  return `-${formatAmount(value)}`;
+}
+
+/**
+ * 이번 달 지출 달력 — 카테고리별 지출 바로 아래에 놓는다.
+ * 지출이 있는 날은 날짜 아래에 그날 합계를 작게 적고, 날짜를 누르면 그 날 내역만 걸러 본다.
+ */
+export default function ExpenseCalendar({ month, entries, selected, onSelect }: ExpenseCalendarProps) {
+  const cells = useMemo(() => cellsOf(month), [month]);
+  const today = todayISO();
+
+  const daily = useMemo(() => {
+    const map = new Map<string, number>();
+    entries.forEach((entry) => {
+      if (entry.tx_type !== 'expense') return;
+      map.set(entry.tx_date, (map.get(entry.tx_date) ?? 0) + entry.amount);
+    });
+    return map;
+  }, [entries]);
+
+  const spent = useMemo(
+    () => entries.reduce((sum, entry) => (entry.tx_type === 'expense' ? sum + entry.amount : sum), 0),
+    [entries],
+  );
+
+  return (
+    <section className="card exp-cal" aria-label="이번 달 지출 달력">
+      <div className="card-head">
+        <h2>지출 달력</h2>
+        <span className="note">{selected ? '날짜를 한 번 더 누르면 전체' : '날짜를 눌러 그 날만 보기'}</span>
+      </div>
+
+      <div className="ec-wd" aria-hidden="true">
+        {WEEKDAYS.map((name) => (
+          <span key={name}>{name}</span>
+        ))}
+      </div>
+
+      <div className="ec-grid" role="grid" aria-label="이번 달 지출 달력">
+        {cells.map((cell) => {
+          const tone = dateTone(cell.date);
+          const amount = daily.get(cell.date) ?? 0;
+          const isOn = cell.date === selected;
+          const label = `${cell.date.slice(5).replace('-', '월 ')}일${holidayName(cell.date) ? ` ${holidayName(cell.date)}` : ''}${amount ? ` 지출 ${formatAmount(amount)}원` : ''}`;
+          return (
+            <button
+              key={cell.date}
+              type="button"
+              role="gridcell"
+              className={[
+                'ec-day',
+                cell.outside ? 'is-out' : '',
+                tone ? `is-${tone}` : '',
+                cell.date === today ? 'is-today' : '',
+                isOn ? 'is-on' : '',
+                amount ? 'has-spend' : '',
+              ]
+                .filter(Boolean)
+                .join(' ')}
+              aria-current={isOn ? 'date' : undefined}
+              aria-label={label}
+              aria-pressed={isOn}
+              onClick={() => onSelect(isOn ? null : cell.date)}
+            >
+              <span className="ec-num">{cell.day}</span>
+              {amount ? <span className="ec-amt">{compactWon(amount)}</span> : null}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="ec-foot">
+        <span>이번 달 지출 {formatAmount(spent)}원</span>
+        {selected ? (
+          <button className="ec-clear" type="button" onClick={() => onSelect(null)}>
+            전체 보기
+          </button>
+        ) : null}
+      </div>
+    </section>
+  );
+}

@@ -4299,3 +4299,180 @@ button.day-row:active {
 .dr-links a:hover {
   color: var(--terra-ink);
 }
+
+/* ---------- 머리 오른쪽: 초대·나가기 아이콘 단추 ---------- */
+.head-icon {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--ink-2);
+  padding: 0;
+  cursor: pointer;
+}
+
+.head-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.head-icon:active {
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+  border-color: var(--terra);
+}
+
+.head-icon:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: 2px;
+}
+
+/* ---------- 대시보드 지출 달력 ---------- */
+.exp-cal {
+  padding-bottom: 12px;
+}
+
+.ec-wd {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  margin-bottom: 2px;
+}
+
+.ec-wd span {
+  text-align: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  padding: 2px 0;
+}
+
+.ec-wd span:first-child {
+  color: var(--red);
+}
+
+.ec-wd span:last-child {
+  color: var(--blue);
+}
+
+.ec-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+
+.ec-day {
+  min-width: 0;
+  min-height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 4px 1px 3px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.ec-day:active {
+  background: var(--paper-2);
+}
+
+.ec-num {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.ec-day.is-red .ec-num {
+  color: var(--red);
+}
+
+.ec-day.is-blue .ec-num {
+  color: var(--blue);
+}
+
+.ec-day.is-out {
+  visibility: hidden;
+}
+
+.ec-day.is-today {
+  border-color: var(--line-2);
+  background: var(--paper-2);
+}
+
+.ec-day.is-on {
+  border-color: var(--terra);
+  background: var(--terra-soft);
+}
+
+.ec-day.is-on .ec-num {
+  color: var(--terra-ink);
+}
+
+.ec-amt {
+  max-width: 100%;
+  font-size: 8.5px;
+  font-weight: 800;
+  color: var(--terra-ink);
+  letter-spacing: -0.04em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ec-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+.ec-clear {
+  border: 0;
+  background: transparent;
+  color: var(--terra-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 2px 0;
+  cursor: pointer;
+}
+
+.day-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--terra);
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.day-chip b {
+  font-weight: 800;
+}
+
+@media (max-width: 359px) {
+  .ec-amt {
+    font-size: 7.5px;
+  }
+  .ec-day {
+    min-height: 40px;
+  }
+}

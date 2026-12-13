@@ -28,6 +28,8 @@ export const INCOME_CATEGORIES: readonly CategoryMeta[] = [
   { name: '급여', emoji: '💰', color: '#4E7A62' },
   { name: '부수입', emoji: '💼', color: '#6F93A6' },
   { name: '이자·배당', emoji: '🏦', color: '#CF9C5B' },
+  // 지난달 남은 돈을 이번 달로 넘길 때 쓰는 태그
+  { name: '잔액이월', emoji: '🔄', color: '#5F7F9A' },
   { name: '기타', emoji: '📌', color: '#8B8EAD' },
 ];
 
@@ -36,6 +38,8 @@ const CATEGORY_ALIAS: Record<string, string> = {
   '주거·공과': '주거·공과금',
   '문화·여가': '데이트·여가',
   '경조·선물': '경조사·선물',
+  '이월': '잔액이월',
+  '잔액 이월': '잔액이월',
 };
 
 const BY_NAME = new Map<string, CategoryMeta>();

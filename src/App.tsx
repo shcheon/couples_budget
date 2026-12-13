@@ -7,6 +7,7 @@ import EditSheet from './components/EditSheet';
 import EntryForm from './components/EntryForm';
 import EntryList from './components/EntryList';
 import EventDialog from './components/EventDialog';
+import ExpenseCalendar from './components/ExpenseCalendar';
 import InviteDialog from './components/InviteDialog';
 import LoadingScreen from './components/LoadingScreen';
 import Login from './components/Login';
@@ -179,6 +180,8 @@ export default function App() {
 
   const [filter, setFilter] = useState<Filter>(readFilter);
   const [query, setQuery] = useState('');
+  /** 지출 달력에서 고른 날 — 있으면 내역을 그 날만 보여 준다. */
+  const [dayFilter, setDayFilter] = useState<string | null>(null);
   const [addOpen, setAddOpen] = useState(false);
   const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<BudgetEntry | null>(null);
@@ -432,6 +435,7 @@ export default function App() {
     }
     // 달이 바뀌면 추가 폼의 날짜 기본값도 그 달로 다시 만든다.
     setAddKey((key) => key + 1);
+    setDayFilter(null);
   }, [period]);
 
   useEffect(() => {
@@ -505,8 +509,9 @@ export default function App() {
   const totals = useMemo(() => totalsOf(monthEntries, peopleForMonth), [monthEntries, peopleForMonth]);
   const visible = useMemo(() => {
     const byFilter = filter === ALL_FILTER ? monthEntries : monthEntries.filter((entry) => entry.person === filter);
-    return searchEntries(byFilter, query);
-  }, [monthEntries, filter, query]);
+    const byDay = dayFilter ? byFilter.filter((entry) => entry.tx_date === dayFilter) : byFilter;
+    return searchEntries(byDay, query);
+  }, [monthEntries, filter, query, dayFilter]);
 
   const defaultDate = period === currentMonth() ? todayISO() : `${period}-01`;
   const defaultPerson = useMemo(() => {
@@ -1007,11 +1012,42 @@ export default function App() {
                 <p>{subtitle}</p>
                 {!noLedger && view === 'budget' ? (
                   <div className="head-actions">
-                    <button className="head-pill invite" type="button" onClick={() => setInviting(true)}>
-                      초대
+                    <button
+                      className="head-icon"
+                      type="button"
+                      aria-label="함께 쓸 사람 초대"
+                      title="초대"
+                      onClick={() => setInviting(true)}
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                        <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                        <path
+                          d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                        />
+                        <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+                      </svg>
                     </button>
-                    <button className="head-pill" type="button" onClick={() => setAskLeave(true)}>
-                      나가기
+                    <button
+                      className="head-icon"
+                      type="button"
+                      aria-label="가계부에서 나가기"
+                      title="나가기"
+                      onClick={() => setAskLeave(true)}
+                    >
+                      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                        <path
+                          d="M4 3.6h6.6a1.4 1.4 0 0 1 1.4 1.4v10a1.4 1.4 0 0 1-1.4 1.4H4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.7"
+                          strokeLinecap="round"
+                        />
+                        <path d="M12.6 10h5.8M16 7.6 18.4 10 16 12.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
                     </button>
                   </div>
                 ) : null}
@@ -1099,6 +1135,13 @@ export default function App() {
 
               <SummaryCard totals={totals} people={peopleForMonth} />
 
+              <ExpenseCalendar
+                month={period}
+                entries={monthEntries}
+                selected={dayFilter}
+                onSelect={(date) => setDayFilter(date)}
+              />
+
               <CalendarCard month={period} events={calendar} />
 
               {canWrite ? (
@@ -1151,6 +1194,8 @@ export default function App() {
                 onExport={handleExport}
                 readOnly={!canWrite}
                 showExport={isOwner}
+                dayFilter={dayFilter}
+                onClearDay={() => setDayFilter(null)}
               />
             </>
           )}
@@ -1212,6 +1257,7 @@ export default function App() {
             setSideOpen(false);
             setQuery('');
             setFilter(ALL_FILTER);
+            setDayFilter(null);
             setCurrentLedgerId(id);
           }}
           onSelectView={(next) => {
