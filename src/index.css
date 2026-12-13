@@ -331,7 +331,7 @@ input {
   min-width: 0;
 }
 
-.cat-sec .donut-wrap {
+.cat-sec .cat-bar {
   margin-top: 12px;
 }
 
@@ -586,41 +586,36 @@ input {
   flex: none;
 }
 
-.donut-wrap {
-  position: relative;
-  width: clamp(120px, 31vw, 168px);
-  margin: 16px auto 6px;
-  aspect-ratio: 1 / 1;
-}
-
-.donut {
+/* 한 줄 스택 비율 막대 */
+.cat-bar {
+  display: flex;
   width: 100%;
+  height: 11px;
+  margin: 12px 0 2px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--line);
+  box-shadow: inset 0 1px 1px rgba(70, 52, 38, 0.06);
+}
+
+.cat-bar-seg {
+  display: block;
+  flex: 1 1 0;
+  min-width: 3px;
   height: 100%;
-  display: block;
 }
 
-.donut-center {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  text-align: center;
-  pointer-events: none;
+/* 끝 세그먼트가 둥근 끝을 따라가도록 */
+.cat-bar-seg:first-child {
+  border-radius: 999px 0 0 999px;
 }
 
-.donut-center span {
-  display: block;
-  font-size: 11px;
-  color: var(--ink-3);
+.cat-bar-seg:last-child {
+  border-radius: 0 999px 999px 0;
 }
 
-.donut-center b {
-  display: block;
-  margin-top: 2px;
-  font-size: clamp(13px, 3.9vw, 15px);
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
+.cat-bar-seg:only-child {
+  border-radius: 999px;
 }
 
 .legend {

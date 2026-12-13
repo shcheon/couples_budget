@@ -1,7 +1,7 @@
 import { formatAmount, won } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { Totals } from '../types';
-import CategoryDonut from './CategoryDonut';
+import CategoryBar from './CategoryBar';
 
 interface SummaryCardProps {
   totals: Totals;
@@ -80,7 +80,7 @@ export default function SummaryCard({ totals, people }: SummaryCardProps) {
       ) : null}
 
       <div className="cat-sec">
-        <CategoryDonut items={totals.byCategory} total={totals.expense} />
+        <CategoryBar items={totals.byCategory} total={totals.expense} />
       </div>
     </section>
   );

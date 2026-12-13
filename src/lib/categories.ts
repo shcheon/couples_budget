@@ -18,6 +18,9 @@ export const EXPENSE_CATEGORIES: readonly CategoryMeta[] = [
   { name: '의료·건강', emoji: '💊', color: '#909962' },
   { name: '경조사·선물', emoji: '🎁', color: '#C46F52' },
   { name: '데이트·여가', emoji: '🎬', color: '#6F93A6' },
+  { name: '숙박', emoji: '🏨', color: '#5B8DBE' },
+  { name: '항공·이동', emoji: '✈️', color: '#3D9A8B' },
+  { name: '투어·입장권', emoji: '🎟️', color: '#D67A9A' },
   { name: '기타', emoji: '📌', color: '#8B8EAD' },
 ];
 
