@@ -8,7 +8,7 @@ React + TypeScript + Vite + Supabase로 만들었고, `main`에 푸시하면 Git
 - **소개 페이지**: [about.html](https://shcheon.github.io/couples_budget/about.html) · 소스 [`public/about.html`](./public/about.html)
 - **개인정보처리방침**: [privacy.html](https://shcheon.github.io/couples_budget/privacy.html) · 소스 [`public/privacy.html`](./public/privacy.html)
 - **서비스 이용약관**: [terms.html](https://shcheon.github.io/couples_budget/terms.html) · 소스 [`public/terms.html`](./public/terms.html)
-- **변경이력**: [CHANGELOG.md](./CHANGELOG.md) · 앱의 `☰ → 변경이력`에서도 버전별 기록을 볼 수 있어요
+- **변경이력**: [CHANGELOG.md](./CHANGELOG.md) · 앱의 `메뉴 → 변경이력`에서도 버전별 기록을 볼 수 있어요
 - **문의**: thrkfl00@gmail.com
 
 > 🛠️ 상세 아키텍처·DB·OAuth·Supabase 설정은 [Technical Guide](./TECHNICAL_GUIDE.md)를 참고하세요.
