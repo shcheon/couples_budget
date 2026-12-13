@@ -4,51 +4,38 @@ import CategoryDonut from './CategoryDonut';
 
 interface SummaryCardProps {
   totals: Totals;
-  /** 이번 달에 따로 정한 예산 (수입은 여기에 더해진다) */
-  budget: number;
-  onEditBudget: () => void;
 }
 
 /**
- * 이번 달 대시보드 — 지출·수입·잔액 → 예산 진행률 → 개인별 지출 → 카테고리별 도넛까지
+ * 이번 달 대시보드 — 수입·지출·잔액 → 수입 대비 지출 진행률 → 개인별 지출 → 카테고리별 도넛까지
  * 한 카드 안에 담고, 사이는 얇은 점선으로만 나눈다.
  */
-export default function SummaryCard({ totals, budget, onEditBudget }: SummaryCardProps) {
-  const total = budget + totals.income;
+export default function SummaryCard({ totals }: SummaryCardProps) {
   const used = totals.expense;
-  const left = total - used;
-  const percent = total > 0 ? Math.round((used / total) * 100) : 0;
-  const barWidth = total > 0 ? Math.min(100, Math.max(used > 0 ? 2 : 0, percent)) : 0;
-  const over = total > 0 && used > total;
+  const left = totals.income - used;
+  const percent = totals.income > 0 ? Math.round((used / totals.income) * 100) : 0;
+  const barWidth = totals.income > 0 ? Math.min(100, Math.max(used > 0 ? 2 : 0, percent)) : 0;
+  const over = totals.income > 0 && used > totals.income;
 
   let leftText: string;
-  if (total <= 0) leftText = '예산을 설정해 보세요';
+  if (totals.income <= 0) leftText = '수입을 넣으면 지출 비율이 보여요';
   else if (left >= 0) leftText = `${won(left)} 남음 · ${percent}% 사용`;
   else leftText = `${won(-left)} 초과 · ${percent}% 사용`;
-
-  let banner = '';
-  if (budget > 0 && totals.income > 0) {
-    banner = `이번 달 수입 ${won(totals.income)}과 예산 ${won(budget)}을 합쳐 ${won(total)}으로 봐요`;
-  } else if (totals.income > 0) {
-    banner = `이번 달 수입 ${won(totals.income)}을 예산에 반영했어요`;
-  } else if (budget > 0) {
-    banner = `이번 달 예산 ${won(budget)}으로 보고 있어요`;
-  }
 
   return (
     <section className="card dash" aria-label="이번 달 현황">
       <div className="metrics">
         <div className="metric">
-          <span className="m-label">지출</span>
-          <span className="m-value exp">
-            <b>{formatAmount(totals.expense)}</b>
+          <span className="m-label">수입</span>
+          <span className="m-value inc">
+            <b>{formatAmount(totals.income)}</b>
             <i>원</i>
           </span>
         </div>
         <div className="metric">
-          <span className="m-label">수입</span>
-          <span className="m-value inc">
-            <b>{formatAmount(totals.income)}</b>
+          <span className="m-label">지출</span>
+          <span className="m-value exp">
+            <b>{formatAmount(totals.expense)}</b>
             <i>원</i>
           </span>
         </div>
@@ -62,28 +49,17 @@ export default function SummaryCard({ totals, budget, onEditBudget }: SummaryCar
       </div>
 
       <div className="budget">
-        <div className="budget-row">
-          <span className="budget-cap">월 예산 + 수입 · 전체 지출 기준</span>
-          <span className="budget-total">
-            총 {won(total)} 중 {won(used)}
-          </span>
-        </div>
         <div className="bar">
           <span className={over ? 'is-over' : undefined} style={{ width: `${barWidth}%` }} />
         </div>
         <div className="budget-row2">
           <span className="budget-left">{leftText}</span>
-          <button className="link" type="button" onClick={onEditBudget}>
-            예산 설정
-          </button>
         </div>
-        {banner ? <p className="banner">{banner}</p> : null}
       </div>
 
       <div className="mine">
         <div className="mine-head">
           <span>개인별 지출</span>
-          <span>{totals.expense > 0 ? `합계 ${won(totals.expense)}` : ''}</span>
         </div>
         <div className="mine-grid">
           <div className="mine-cell">

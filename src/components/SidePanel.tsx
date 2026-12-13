@@ -4,12 +4,11 @@ interface SidePanelProps {
   /** 어디를 보고 열었는지 — members 면 '함께 쓰는 사람'을 잠깐 강조한다. */
   focus?: 'top' | 'members';
   onClose: () => void;
-  onOpenBudget: () => void;
   onExport: () => void;
 }
 
 /** 왼쪽에서 미끄러지는 가계부 서랍 — 가계부 목록 · 함께 쓰는 사람 · 빠른 메뉴. */
-export default function SidePanel({ focus = 'top', onClose, onOpenBudget, onExport }: SidePanelProps) {
+export default function SidePanel({ focus = 'top', onClose, onExport }: SidePanelProps) {
   const [open, setOpen] = useState(false);
   const [hint, setHint] = useState<'newBook' | 'invite' | null>(null);
   const [flash, setFlash] = useState(focus === 'members');
@@ -134,12 +133,6 @@ export default function SidePanel({ focus = 'top', onClose, onOpenBudget, onExpo
 
         <section className="dr-sec" aria-label="빠른 메뉴">
           <h3 className="dr-label">빠른 메뉴</h3>
-          <button className="dr-quick" type="button" onClick={onOpenBudget}>
-            <span>예산 설정</span>
-            <span className="chev" aria-hidden="true">
-              ›
-            </span>
-          </button>
           <button className="dr-quick" type="button" onClick={onExport}>
             <span>CSV 내보내기</span>
             <span className="chev" aria-hidden="true">

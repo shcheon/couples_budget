@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import BudgetSheet from './components/BudgetSheet';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
 import EntryForm from './components/EntryForm';
@@ -8,7 +7,6 @@ import MoneyBag from './components/MoneyBag';
 import MonthBar from './components/MonthBar';
 import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
-import { readBudget, writeBudget } from './lib/budget';
 import { downloadCsv } from './lib/csv';
 import {
   buildEntry,
@@ -64,11 +62,9 @@ export default function App() {
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
   const [period, setPeriod] = useState<string>(readPeriod);
   const [filter, setFilter] = useState<Filter>(readFilter);
-  const [budget, setBudget] = useState<number>(() => readBudget(readPeriod()));
   const [addOpen, setAddOpen] = useState(false);
   const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<BudgetEntry | null>(null);
-  const [budgetOpen, setBudgetOpen] = useState(false);
   const [sideOpen, setSideOpen] = useState<'top' | 'members' | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BudgetEntry | null>(null);
 
@@ -114,7 +110,6 @@ export default function App() {
     } catch {
       /* 저장 못 해도 화면은 그대로 돈다 */
     }
-    setBudget(readBudget(period));
     // 달이 바뀌면 추가 폼의 날짜 기본값도 그 달로 다시 만든다.
     setAddKey((key) => key + 1);
   }, [period]);
@@ -192,15 +187,6 @@ export default function App() {
     downloadCsv(visible, period);
   }, [visible, period]);
 
-  const saveBudget = useCallback(
-    (value: number) => {
-      writeBudget(period, value);
-      setBudget(value > 0 ? Math.round(value) : 0);
-      setBudgetOpen(false);
-    },
-    [period],
-  );
-
   const closeSide = useCallback(() => {
     setSideOpen(null);
     menuBtnRef.current?.focus({ preventScroll: true });
@@ -267,7 +253,7 @@ export default function App() {
           <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
         ) : null}
 
-        <SummaryCard totals={totals} budget={budget} onEditBudget={() => setBudgetOpen(true)} />
+        <SummaryCard totals={totals} />
 
         <section className="card add" ref={addCardRef} aria-label="내역 추가">
           <button
@@ -317,10 +303,6 @@ export default function App() {
         <SidePanel
           focus={sideOpen}
           onClose={closeSide}
-          onOpenBudget={() => {
-            setSideOpen(null);
-            setBudgetOpen(true);
-          }}
           onExport={() => {
             setSideOpen(null);
             handleExport();
@@ -336,10 +318,6 @@ export default function App() {
           onSave={(entry, draft) => handleSave(draft, entry)}
           onDelete={(entry) => setPendingDelete(entry)}
         />
-      ) : null}
-
-      {budgetOpen ? (
-        <BudgetSheet month={period} budget={budget} onClose={() => setBudgetOpen(false)} onSave={saveBudget} />
       ) : null}
 
       {pendingDelete ? (
