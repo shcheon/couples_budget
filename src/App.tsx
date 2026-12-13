@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
+import AddSheet from './components/AddSheet';
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { IconEye, IconPlus } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
+import DayEntries from './components/DayEntries';
 import EditSheet from './components/EditSheet';
-import EntryForm from './components/EntryForm';
 import EntryList from './components/EntryList';
 import EventDialog from './components/EventDialog';
 import ExpenseCalendar from './components/ExpenseCalendar';
@@ -201,10 +202,10 @@ export default function App() {
 
   const [filter, setFilter] = useState<Filter>(readFilter);
   const [query, setQuery] = useState('');
-  /** 지출 달력에서 고른 날 — 있으면 내역을 그 날만 보여 준다. */
+  /** 지출 달력에서 고른 날 — 있으면 달력 바로 아래에 그 날 세부 내역을 보여 준다. */
   const [dayFilter, setDayFilter] = useState<string | null>(null);
+  /** 오른쪽 아래 + 로 여는 내역 추가 시트 */
   const [addOpen, setAddOpen] = useState(false);
-  const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<BudgetEntry | null>(null);
   const [sideOpen, setSideOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<BudgetEntry | null>(null);
@@ -239,7 +240,6 @@ export default function App() {
   const [, setOnboardTick] = useState(0);
   const [onboardedOnce, setOnboardedOnce] = useState(false);
 
-  const addCardRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const entriesRef = useRef<BudgetEntry[]>([]);
   const gcalTokenRef = useRef<string | null>(gcalToken);
@@ -568,9 +568,9 @@ export default function App() {
     } catch {
       /* 저장 못 해도 화면은 그대로 돈다 */
     }
-    // 달이 바뀌면 추가 폼의 날짜 기본값도 그 달로 다시 만든다.
-    setAddKey((key) => key + 1);
+    // 달이 바뀌면 고른 날·추가 시트의 날짜 기본값도 그 달 기준으로 다시 잡는다.
     setDayFilter(null);
+    setAddOpen(false);
   }, [period]);
 
   useEffect(() => {
@@ -642,11 +642,16 @@ export default function App() {
   }, [people, monthEntries]);
 
   const totals = useMemo(() => totalsOf(monthEntries, peopleForMonth), [monthEntries, peopleForMonth]);
-  const visible = useMemo(() => {
+  /** 아래 내역 목록 — 작성자 필터와 검색어만 적용한 이번 달 전체 */
+  const monthVisible = useMemo(() => {
     const byFilter = filter === ALL_FILTER ? monthEntries : monthEntries.filter((entry) => entry.person === filter);
-    const byDay = dayFilter ? byFilter.filter((entry) => entry.tx_date === dayFilter) : byFilter;
-    return searchEntries(byDay, query);
-  }, [monthEntries, filter, query, dayFilter]);
+    return searchEntries(byFilter, query);
+  }, [monthEntries, filter, query]);
+  /** 지출 달력에서 고른 날의 세부 내역 — 달력 바로 아래에 보여 준다 */
+  const dayEntries = useMemo(
+    () => (dayFilter ? monthEntries.filter((entry) => entry.tx_date === dayFilter) : []),
+    [monthEntries, dayFilter],
+  );
 
   const defaultDate = period === currentMonth() ? todayISO() : `${period}-01`;
   const defaultPerson = useMemo(() => {
@@ -656,15 +661,20 @@ export default function App() {
     return people[0] ?? myName;
   }, [people, myName]);
 
-  const openAdd = useCallback(() => {
-    setAddOpen(true);
-    window.setTimeout(() => {
-      const card = addCardRef.current;
-      if (!card) return;
-      const top = card.getBoundingClientRect().top + window.pageYOffset - 10;
-      window.scrollTo({ top, behavior: 'smooth' });
-    }, 30);
-  }, []);
+  /** 추가 시트에 처음 채워 둘 값 — 고른 날이 있으면 그 날짜로 연다. */
+  const addDraft = useMemo<EntryDraft>(
+    () => ({
+      tx_type: 'expense',
+      amount: '',
+      tx_date: dayFilter ?? defaultDate,
+      person: defaultPerson,
+      category: '식비',
+      memo: '',
+    }),
+    [dayFilter, defaultDate, defaultPerson],
+  );
+
+  const openAdd = useCallback(() => setAddOpen(true), []);
 
   /* -------------------------------------------------------------- 쓰기 */
 
@@ -685,16 +695,17 @@ export default function App() {
         if (base) {
           setEditing(null);
         } else {
-          // 저장한 달이 화면에 보이도록 기간을 맞춰 준다.
+          // 저장한 달이 화면에 보이도록 기간을 맞추고, 추가 시트는 닫는다.
           setPeriod(monthOf(saved.tx_date));
-          setAddKey((key) => key + 1);
+          setAddOpen(false);
+          showToast('내역을 저장했어요.');
         }
         return null;
       } catch {
         return '저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite],
+    [currentLedgerId, canWrite, showToast],
   );
 
   const handleDelete = useCallback(
@@ -953,9 +964,9 @@ export default function App() {
   }, []);
 
   const handleExport = useCallback(() => {
-    if (!visible.length) return;
-    downloadCsv(visible, period);
-  }, [visible, period]);
+    if (!monthVisible.length) return;
+    downloadCsv(monthVisible, period);
+  }, [monthVisible, period]);
 
   const handleRenameLedger = useCallback(
     async (name: string): Promise<string | null> => {
@@ -1352,43 +1363,24 @@ export default function App() {
                   onSelect={(date) => setDayFilter(date)}
                   embedded
                 />
+                {dayFilter ? (
+                  <DayEntries
+                    date={dayFilter}
+                    entries={dayEntries}
+                    readOnly={!canWrite}
+                    onSelect={(entry) => {
+                      if (canWrite) setEditing(entry);
+                    }}
+                    onDelete={(entry) => {
+                      if (canWrite) setPendingDelete(entry);
+                    }}
+                    onAdd={openAdd}
+                  />
+                ) : null}
               </SummaryCard>
 
-              {canWrite ? (
-                <section className="card add" ref={addCardRef} aria-label="내역 추가">
-                  <button
-                    className="add-head"
-                    type="button"
-                    aria-expanded={addOpen}
-                    aria-controls="addBody"
-                    onClick={() => setAddOpen((open) => !open)}
-                  >
-                    <span>내역 추가</span>
-                    <span className="add-state">{addOpen ? '접기' : '펼치기'}</span>
-                  </button>
-                  {addOpen ? (
-                    <div className="add-body" id="addBody">
-                      <EntryForm
-                        key={addKey}
-                        initial={{
-                          tx_type: 'expense',
-                          amount: '',
-                          tx_date: defaultDate,
-                          person: defaultPerson,
-                          category: '식비',
-                          memo: '',
-                        }}
-                        people={peopleForMonth}
-                        entries={entries}
-                        onSave={(draft) => handleSave(draft, null)}
-                      />
-                    </div>
-                  ) : null}
-                </section>
-              ) : null}
-
               <EntryList
-                entries={visible}
+                entries={monthVisible}
                 people={peopleForMonth}
                 filter={filter}
                 onFilterChange={setFilter}
@@ -1403,8 +1395,6 @@ export default function App() {
                 onExport={handleExport}
                 readOnly={!canWrite}
                 showExport={isOwner}
-                dayFilter={dayFilter}
-                onClearDay={() => setDayFilter(null)}
               />
             </>
           )}
@@ -1555,6 +1545,16 @@ export default function App() {
           onClose={() => setEditing(null)}
           onSave={(entry, draft) => handleSave(draft, entry)}
           onDelete={(entry) => setPendingDelete(entry)}
+        />
+      ) : null}
+
+      {addOpen && canWrite ? (
+        <AddSheet
+          initial={addDraft}
+          people={peopleForMonth}
+          entries={entries}
+          onClose={() => setAddOpen(false)}
+          onSave={(draft) => handleSave(draft, null)}
         />
       ) : null}
 

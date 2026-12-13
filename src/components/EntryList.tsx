@@ -1,8 +1,7 @@
-import { CategoryIcon, IconClose } from './Icons';
-import { categoryMeta } from '../lib/categories';
-import { dayCore, oneLine, won } from '../lib/format';
+import EntryRow from './EntryRow';
+import { IconClose } from './Icons';
+import { dayCore, oneLine } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
-import { personTone } from '../lib/people';
 import { ALL_FILTER, type BudgetEntry, type Filter } from '../types';
 
 interface EntryListProps {
@@ -22,9 +21,6 @@ interface EntryListProps {
   readOnly?: boolean;
   /** CSV 내보내기 단추를 보일지 (주인장만) */
   showExport?: boolean;
-  /** 지출 달력에서 고른 날 (YYYY-MM-DD) */
-  dayFilter?: string | null;
-  onClearDay?: () => void;
 }
 
 function groupByDay(entries: readonly BudgetEntry[]): { date: string; items: BudgetEntry[] }[] {
@@ -35,87 +31,6 @@ function groupByDay(entries: readonly BudgetEntry[]): { date: string; items: Bud
     else groups.set(entry.tx_date, [entry]);
   });
   return [...groups.entries()].map(([date, items]) => ({ date, items }));
-}
-
-function EntryRow({
-  entry,
-  onSelect,
-  onDelete,
-  readOnly,
-}: {
-  entry: BudgetEntry;
-  onSelect: (entry: BudgetEntry) => void;
-  onDelete: (entry: BudgetEntry) => void;
-  readOnly?: boolean;
-}) {
-  const income = entry.tx_type === 'income';
-  const meta = categoryMeta(entry.category);
-  const tone = personTone(entry.person);
-  const label = [
-    income ? '수입' : '지출',
-    won(entry.amount),
-    entry.person,
-    entry.category,
-    entry.memo || null,
-    readOnly ? null : '눌러서 수정',
-  ]
-    .filter(Boolean)
-    .join(', ');
-
-  return (
-    <div
-      className="tx"
-      role={readOnly ? undefined : 'button'}
-      tabIndex={readOnly ? undefined : 0}
-      aria-label={label}
-      onClick={readOnly ? undefined : () => onSelect(entry)}
-      onKeyDown={
-        readOnly
-          ? undefined
-          : (event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                onSelect(entry);
-              }
-            }
-      }
-    >
-      <span
-        className="tx-ico"
-        aria-hidden="true"
-        style={{ color: meta.color, background: `${meta.color}1f` }}
-      >
-        <CategoryIcon name={entry.category} />
-      </span>
-      <div className="tx-main">
-        <div className="tx-top">
-          <span className="tx-cat">{entry.category}</span>
-          <span className={`badge ${tone}`}>{entry.person}</span>
-        </div>
-        <div className={entry.memo ? 'tx-memo' : 'tx-memo is-empty'}>
-          {entry.memo ? oneLine(entry.memo, 44) : '메모 없음'}
-        </div>
-      </div>
-      <div className="tx-side">
-        <span className={income ? 'tx-amt income' : 'tx-amt'}>
-          {income ? '+' : '-'}
-          {won(entry.amount)}
-        </span>
-        {readOnly ? null : (
-          <button
-            className="tx-del"
-            type="button"
-            onClick={(event) => {
-              event.stopPropagation();
-              onDelete(entry);
-            }}
-          >
-            삭제
-          </button>
-        )}
-      </div>
-    </div>
-  );
 }
 
 /** 내역 — 검색, 작성자 필터, 날짜별 구분선, CSV 내보내기. */
@@ -131,8 +46,6 @@ export default function EntryList({
   onExport,
   readOnly = false,
   showExport = true,
-  dayFilter = null,
-  onClearDay,
 }: EntryListProps) {
   const filters: Filter[] = [ALL_FILTER, ...people];
   const needle = query.trim();
@@ -153,13 +66,6 @@ export default function EntryList({
           <span className="view-badge">읽기 전용</span>
         )}
       </div>
-
-      {dayFilter ? (
-        <button className="day-chip" type="button" onClick={onClearDay}>
-          <b>{dayFilter.slice(5).replace('-', '월 ')}일</b> 내역만 보는 중 · 전체 보기
-          <IconClose className="chip-x" />
-        </button>
-      ) : null}
 
       <div className="search">
         <svg className="search-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">

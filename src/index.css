@@ -717,39 +717,7 @@ input {
   padding: 14px 0 16px;
 }
 
-/* ---------- 내역 추가 ---------- */
-.add {
-  padding: 0;
-}
-
-.add-head {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  background: transparent;
-  border: 0;
-  padding: 17px 16px;
-  cursor: pointer;
-  text-align: left;
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  border-radius: var(--radius);
-}
-
-.add-state {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--terra-ink);
-  flex: none;
-  min-height: 1em;
-}
-
-.add-body {
-  padding: 0 16px 16px;
-}
+/* ---------- 내역 입력 폼 (추가 시트·수정 시트 공용) ---------- */
 
 .seg {
   display: grid;
@@ -2121,14 +2089,6 @@ body.is-locked .fab {
 
   .list-card {
     padding: 14px 12px 6px;
-  }
-
-  .add-head {
-    padding: 16px 14px;
-  }
-
-  .add-body {
-    padding: 0 14px 14px;
   }
 
   .m-label {
@@ -4579,33 +4539,6 @@ button.day-row:active {
   cursor: pointer;
 }
 
-.day-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  margin: 10px 0 0;
-  padding: 7px 11px;
-  border-radius: 999px;
-  border: 0;
-  background: var(--terra-soft);
-  color: var(--terra-ink);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.day-chip b {
-  font-weight: 800;
-}
-
-.chip-x {
-  width: 12px;
-  height: 12px;
-  flex: none;
-  opacity: 0.75;
-}
-
 @media (max-width: 359px) {
   .ec-amt {
     font-size: 7.5px;
@@ -4976,6 +4909,80 @@ button.day-row:active {
 
 .exp-cal.is-embedded .card-head h2 {
   font-size: 13px;
+}
+
+/* ---------- 지출 달력 — 고른 날 세부 내역 (달력 바로 아래) ---------- */
+.day-panel {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  min-width: 0;
+}
+
+.dp-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  min-width: 0;
+}
+
+.dp-txt {
+  min-width: 0;
+}
+
+.dp-txt h3 {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.dp-txt h3.is-red {
+  color: var(--red);
+}
+
+.dp-txt h3.is-blue {
+  color: var(--blue);
+}
+
+.dp-hol {
+  font-size: 11.5px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.dp-txt p {
+  margin: 3px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dp-add {
+  flex: none;
+  gap: 3px;
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+}
+
+.dp-list {
+  margin-top: 2px;
+}
+
+.dp-list .tx {
+  padding: 10px 0;
+}
+
+.dp-empty {
+  padding: 16px 4px 6px;
+  font-size: 12.5px;
 }
 
 /* ---------- 첫 사용 안내 ---------- */

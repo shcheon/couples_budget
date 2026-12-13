@@ -58,8 +58,8 @@ couples_budget/
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
 │     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ My Page(계정·푸시·로그아웃) + 바닥 안내 스택
-│     ├─ SummaryCard.tsx, ExpenseCalendar.tsx
-│     ├─ EntryForm.tsx, EntryList.tsx, EditSheet.tsx, DatePicker.tsx
+│     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, DayEntries.tsx   # 대시보드·지출 달력·고른 날 세부 내역
+│     ├─ EntryForm.tsx, EntryList.tsx, EntryRow.tsx, AddSheet.tsx, EditSheet.tsx, DatePicker.tsx
 │     ├─ ScheduleView.tsx, EventDialog.tsx, SettingsView.tsx
 │     ├─ InviteDialog.tsx, RenameLedgerDialog.tsx, ConfirmDialog.tsx
 │     ├─ InfoDialog.tsx, ChangelogDialog.tsx  # 소개·방침·약관, 변경이력 팝업
@@ -542,7 +542,8 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **진행률**은 예산이 아니라 **이번 달 수입 대비 지출**입니다.
 - **일정관리 목록**: 날짜를 고르지 않으면 그 달 전체 일정(`eventsInMonth`), 날짜를 누르면 그 날만(`eventsOn`), 한 번 더 누르거나 `전체 보기`면 전체로. 달을 넘기면 선택이 풀립니다. 가계부 화면(대시보드·지출 달력·1시간 보기 링크)에는 일정을 보여 주지 않고 `일정관리`에서만 보여 줍니다.
 - **날짜 색**: `src/lib/holidays.ts` 한 표(2025~2027). 임시공휴일은 `'YYYY-MM-DD': '이름'` 한 줄 추가.
-- **지출 달력**: `ExpenseCalendar.tsx`가 `tx_date`별 지출 합계를 내 날짜 아래에 `-24,960` / `-2.5만`으로 표기. 날짜를 누르면 `dayFilter`로 내역을 그 날만 거르고, 한 번 더 누르거나 `전체 보기`로 돌아옵니다.
+- **지출 달력**: `ExpenseCalendar.tsx`가 `tx_date`별 지출 합계를 내 날짜 아래에 `-24,960` / `-2.5만`으로 표기. 날짜를 누르면 `dayFilter`가 그 날을 가리키고, 달력 바로 아래 `DayEntries`가 그 날 세부 내역(지출·수입 합계, 내역 목록 — 누르면 `EditSheet`, 빈 날 안내 + `이 날 추가`)을 보여 줍니다. 한 번 더 누르거나 `전체 보기`로 `dayFilter`를 비웁니다. 아래 `내역` 목록(`EntryList`)은 `dayFilter`와 무관하게 이 달 전체를 보여 줍니다.
+- **내역 추가**: 메인 화면에 펼쳐 둔 `내역 추가` 카드는 없앴습니다. 오른쪽 아래 `+`(`fab`)가 `AddSheet`를 열고, `AddSheet`·`EditSheet`가 같은 `EntryForm`을 씁니다. `dayFilter`가 있으면 추가 시트의 날짜 기본값이 그 날입니다.
 - **카테고리**: `src/lib/categories.ts`(이름·색). 아이콘은 `src/components/Icons.tsx`의 `CategoryIcon`이 이름으로 고릅니다. 수입에는 `잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).
 - **디자인 토큰**: `src/index.css` `:root` — 바탕 `#F2F4F6`, 카드 `#FFFFFF`, 글자 `#191F28`/`#4E5968`/`#8B95A1`, 선 `#E5E8EB`, 액센트 `#3182F6`(진한 `#1B64DA`, 연한 칩 `#E8F3FF`), 수입 파랑·지출 `#F04452`. 카드 라운드 22~26px.
 - **아이콘**: 화면 아이콘은 `src/components/Icons.tsx`의 라인·듀오톤 SVG(`currentColor`). 이모지를 쓰지 않습니다.
