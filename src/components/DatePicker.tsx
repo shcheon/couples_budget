@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { currentMonth, dayLabel, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
+import { dateTone, holidayName } from '../lib/holidays';
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -68,6 +69,8 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
 
   const cells = useMemo(() => cellsOf(month), [month]);
   const today = todayISO();
+  const tone = dateTone(value);
+  const holiday = holidayName(value);
 
   const close = () => {
     setOpen(false);
@@ -119,8 +122,9 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
           setOpen(true);
         }}
       >
-        <span className="date-text">{titleOf(value)}</span>
-        <span className="date-wd">{weekdayOf(value)}</span>
+        <span className={`date-text${tone ? ` is-${tone}` : ''}`}>{titleOf(value)}</span>
+        <span className={`date-wd${tone ? ` is-${tone}` : ''}`}>{weekdayOf(value)}</span>
+        {holiday ? <span className="date-hol">{holiday}</span> : null}
         {CAL_ICON}
       </button>
 
@@ -143,13 +147,14 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
           <div className="cal-grid" aria-label={`${monthText(month)} 달력`}>
             {cells.map((cell) => {
               const selected = cell.date === value;
+              const cellTone = dateTone(cell.date);
               return (
                 <button
                   key={cell.date}
                   type="button"
                   className={`cal-day${cell.outside ? ' is-out' : ''}${
-                    cell.date === today && !selected ? ' is-today' : ''
-                  }${selected ? ' is-on' : ''}`}
+                    cellTone ? ` is-${cellTone}` : ''
+                  }${cell.date === today && !selected ? ' is-today' : ''}${selected ? ' is-on' : ''}`}
                   aria-current={selected ? 'date' : undefined}
                   aria-label={dayLabel(cell.date)}
                   onClick={() => pick(cell.date)}
@@ -160,6 +165,7 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
             })}
           </div>
           <div className="cal-foot">
+            <span className={holiday ? 'cal-hol is-red' : 'cal-hol'}>{holiday}</span>
             <button className="cal-today" type="button" onClick={() => pick(today)}>
               오늘
             </button>

@@ -1,5 +1,7 @@
 /** 숫자·날짜를 화면에 쓰는 모양으로 바꾸는 함수들. */
 
+import { holidayName } from './holidays';
+
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
 
 export function pad2(value: number): string {
@@ -63,14 +65,21 @@ function parseDateParts(date: string): [number, number, number] | null {
   return [year, month, day];
 }
 
-/** 'YYYY-MM-DD' -> '12월 13일 (일)' */
-export function dayLabel(date: string): string {
+/** 'YYYY-MM-DD' -> '12월 13일 (일)' — 요일까지만 */
+export function dayCore(date: string): string {
   const parsed = parseDateParts(date);
   if (!parsed) return date;
   const [year, month, day] = parsed;
   const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
   const head = year === new Date().getFullYear() ? '' : `${year}년 `;
   return `${head}${month}월 ${day}일 (${weekday})`;
+}
+
+/** 'YYYY-MM-DD' -> '12월 13일 (일)' — 공휴일이면 ' · 성탄절'을 붙인다. */
+export function dayLabel(date: string): string {
+  const holiday = holidayName(date);
+  const core = dayCore(date);
+  return holiday ? `${core} · ${holiday}` : core;
 }
 
 /** 밀리초 -> 'HH:MM' */

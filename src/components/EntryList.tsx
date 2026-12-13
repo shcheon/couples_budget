@@ -1,5 +1,6 @@
 import { categoryMeta } from '../lib/categories';
-import { dayLabel, oneLine, won } from '../lib/format';
+import { dayCore, oneLine, won } from '../lib/format';
+import { dateTone, holidayName } from '../lib/holidays';
 import { PEOPLE, personClass, type BudgetEntry, type Filter } from '../types';
 
 interface EntryListProps {
@@ -123,14 +124,21 @@ export default function EntryList({ entries, filter, onFilterChange, onSelect, o
           <div>아래 + 버튼으로 남겨 보세요.</div>
         </div>
       ) : (
-        groupByDay(entries).map((group) => (
-          <div className="tx-group" key={group.date}>
-            <div className="tx-day">{dayLabel(group.date)}</div>
-            {group.items.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} onSelect={onSelect} onDelete={onDelete} />
-            ))}
-          </div>
-        ))
+        groupByDay(entries).map((group) => {
+          const tone = dateTone(group.date);
+          const holiday = holidayName(group.date);
+          return (
+            <div className="tx-group" key={group.date}>
+              <div className={`tx-day${tone ? ` is-${tone}` : ''}`}>
+                <span className="tx-day-main">{dayCore(group.date)}</span>
+                {holiday ? <span className="tx-hol">· {holiday}</span> : null}
+              </div>
+              {group.items.map((entry) => (
+                <EntryRow key={entry.id} entry={entry} onSelect={onSelect} onDelete={onDelete} />
+              ))}
+            </div>
+          );
+        })
       )}
     </section>
   );
