@@ -14,7 +14,7 @@ import ExpenseCalendar from './components/ExpenseCalendar';
 import InviteDialog from './components/InviteDialog';
 import LoadingScreen from './components/LoadingScreen';
 import Login from './components/Login';
-import MoneyBag from './components/MoneyBag';
+import PiggyBank from './components/PiggyBank';
 import OnboardingDialog from './components/OnboardingDialog';
 import MonthBar from './components/MonthBar';
 import RenameLedgerDialog from './components/RenameLedgerDialog';
@@ -980,7 +980,7 @@ export default function App() {
     setShareBusy(true);
     try {
       const link = await createShareLink(currentLedgerId, email, 60);
-      const outcome = await shareOrCopy(link.url, `${currentLedger?.name ?? '함께 쓰는 공용 가계부'} 보기`);
+      const outcome = await shareOrCopy(link.url, `${currentLedger?.name ?? '리치봉봉'} 보기`);
       if (outcome === 'copied') showToast('1시간 동안 유효한 보기 링크가 복사됐어요');
       else if (outcome === 'shared') showToast('1시간 동안 유효한 보기 링크를 공유했어요');
       else showToast(`보기 링크를 만들었어요 · ${link.url}`);
@@ -1127,12 +1127,12 @@ export default function App() {
   else if (sync === 'stale') syncText = '지난번에 불러온 내역을 보고 있어요';
 
   const noLedger = ledgers.length === 0;
-  let title = currentLedger?.name ?? '함께 쓰는 공용 가계부';
+  let title = currentLedger?.name ?? '리치봉봉';
   if (view === 'calendar') title = '일정관리';
   else if (view === 'settings') title = 'My Page';
 
   let subtitle = '함께 쓰는 경비 기록';
-  if (view === 'calendar') subtitle = `${currentLedger?.name ?? '함께 쓰는 공용 가계부'} · 가족 일정`;
+  if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
   else if (view === 'settings') subtitle = '내 계정과 알림';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
 
@@ -1172,9 +1172,10 @@ export default function App() {
               </svg>
             </button>
             <span className="brand-icon">
-              <MoneyBag />
+              <PiggyBank />
             </span>
             <div className="brand-txt">
+              <p className="brand-kicker">리치봉봉</p>
               <div className="title-row">
                 <h1 title={title}>{title}</h1>
                 {view === 'budget' && currentLedger && canWrite ? (
@@ -1499,7 +1500,7 @@ export default function App() {
 
       {inviting && !noLedger ? (
         <InviteDialog
-          ledgerName={currentLedger?.name ?? '함께 쓰는 공용 가계부'}
+          ledgerName={currentLedger?.name ?? '리치봉봉'}
           members={currentMembers}
           myRole={myRole}
           myEmail={email}

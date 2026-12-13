@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import CalendarCard from './CalendarCard';
 import EntryList from './EntryList';
 import { IconClock } from './Icons';
-import MoneyBag from './MoneyBag';
+import PiggyBank from './PiggyBank';
 import MonthBar from './MonthBar';
 import SummaryCard from './SummaryCard';
 import { filterByMonth, totalsOf } from '../lib/entries';
@@ -76,14 +76,14 @@ export default function SharedView({ token }: SharedViewProps) {
       <div className="shared">
         <div className="shared-card">
           <span className="boot-bag">
-            <MoneyBag />
+            <PiggyBank />
           </span>
           <h1>만료된 공유 링크예요</h1>
           <p>
             이 링크는 1시간 동안만 열려요. 함께 쓰는 사람에게 새 보기 링크를 받아 주세요.
           </p>
           <a className="save-btn shared-btn" href="./">
-            함께 쓰는 공용 가계부로 가기
+            리치봉봉으로 가기
           </a>
         </div>
       </div>
@@ -94,9 +94,9 @@ export default function SharedView({ token }: SharedViewProps) {
     return (
       <div className="boot" role="status">
         <span className="boot-bag">
-          <MoneyBag />
+          <PiggyBank />
         </span>
-        <p className="boot-label">공유된 장부를 펴는 중…</p>
+        <p className="boot-label">장부 펴는 중</p>
         <span className="boot-bar" aria-hidden="true">
           <span />
         </span>
@@ -109,7 +109,7 @@ export default function SharedView({ token }: SharedViewProps) {
       <div className="shared">
         <div className="shared-card">
           <span className="boot-bag">
-            <MoneyBag />
+            <PiggyBank />
           </span>
           <h1>{lookup.status === 'missing' ? '링크를 찾을 수 없어요' : '아직 열 수 없어요'}</h1>
           <p>
@@ -118,7 +118,7 @@ export default function SharedView({ token }: SharedViewProps) {
               : '보기 링크 기능을 준비 중이에요. 잠시 뒤 다시 열어 주세요.'}
           </p>
           <a className="save-btn shared-btn" href="./">
-            함께 쓰는 공용 가계부로 가기
+            리치봉봉으로 가기
           </a>
         </div>
       </div>
@@ -135,7 +135,7 @@ export default function SharedView({ token }: SharedViewProps) {
         <header className="top shared-top">
           <div className="brand">
             <span className="brand-icon">
-              <MoneyBag />
+              <PiggyBank />
             </span>
             <div className="brand-txt">
               <div className="title-row">
@@ -185,7 +185,7 @@ export default function SharedView({ token }: SharedViewProps) {
       </div>
 
       <p className="shared-foot">
-        읽기 전용으로 보고 있어요 · <a href="./">함께 쓰는 공용 가계부 열기</a>
+        읽기 전용으로 보고 있어요 · <a href="./">리치봉봉 열기</a>
       </p>
     </>
   );

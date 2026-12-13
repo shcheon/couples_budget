@@ -577,7 +577,7 @@ export async function getSharedLedger(token: string): Promise<SharedLookup> {
       data: {
         ledger: {
           id: String(ledgerRow.id ?? ''),
-          name: String(ledgerRow.name ?? '함께 쓰는 공용 가계부'),
+          name: String(ledgerRow.name ?? '리치봉봉'),
           owner_email: String(ledgerRow.owner_email ?? ''),
           created_at: String(ledgerRow.created_at ?? ''),
         },

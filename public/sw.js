@@ -1,4 +1,4 @@
-/* 부부 가계부 서비스 워커 — 웹 푸시 받기 + 알림 누르면 앱 열기.
+/* 리치봉봉 서비스 워커 — 웹 푸시 받기 + 알림 누르면 앱 열기.
  *
  * 빌드 도구 없이 public/ 에 그대로 두는 파일이라, 캐시·오프라인은 다루지 않는다.
  * (앱 화면은 늘 네트워크에서 최신 장부를 불러온다.)
@@ -27,7 +27,7 @@ function readPayload(event) {
 
 self.addEventListener('push', (event) => {
   const data = readPayload(event);
-  const title = data.title || '부부 가계부';
+  const title = data.title || '리치봉봉';
   const options = {
     body: data.body || '새 소식이 있어요.',
     icon: './icon-192.png',

@@ -1,5 +1,5 @@
 import { useEffect, type ReactElement } from 'react';
-import MoneyBag from './MoneyBag';
+import PiggyBank from './PiggyBank';
 import { IconCalendar, IconMenu, IconPlus, IconUsers } from './Icons';
 
 interface OnboardingDialogProps {
@@ -42,7 +42,7 @@ export default function OnboardingDialog({ onDone }: OnboardingDialogProps) {
     <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
       <div className="onboarding-card">
         <span className="consent-bag">
-          <MoneyBag />
+          <PiggyBank />
         </span>
         <h1 id="onboardingTitle">처음 오셨네요!</h1>
         <p className="onboarding-sub">세 가지만 알면 바로 시작할 수 있어요.</p>

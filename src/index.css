@@ -150,21 +150,31 @@ input {
   height: 46px;
   flex: none;
   border-radius: 14px;
-  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
-  box-shadow: 0 4px 12px -4px rgba(49, 130, 246, 0.5);
+  background: linear-gradient(160deg, #fff3f8 0%, #ffdcea 55%, #ffc7df 100%);
+  box-shadow: 0 4px 12px -4px rgba(236, 72, 153, 0.42);
   display: grid;
   place-items: center;
 }
 
 .brand-bag {
-  width: auto;
-  height: 34px;
+  width: 32px;
+  height: 32px;
   display: block;
 }
 
 .brand-txt {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+/* 앱 이름 — 가계부 이름 위에 작게 얹는 브랜드 줄 */
+.brand-kicker {
+  margin: 0 0 1px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  color: #ec4899;
 }
 
 .brand h1 {
@@ -1737,9 +1747,29 @@ body.is-locked .fab {
 
 .drawer-head h2 {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 16px;
   font-weight: 800;
   letter-spacing: -0.02em;
+}
+
+.dr-brand {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  background: linear-gradient(160deg, #fff3f8 0%, #ffdcea 55%, #ffc7df 100%);
+  box-shadow: 0 3px 9px -5px rgba(236, 72, 153, 0.5);
+  display: grid;
+  place-items: center;
+}
+
+.dr-brand-svg {
+  width: 21px;
+  height: 21px;
+  display: block;
 }
 
 .drawer-head .icon-btn {
@@ -2047,7 +2077,8 @@ body.is-locked .fab {
   }
 
   .brand-bag {
-    height: 29px;
+    width: 28px;
+    height: 28px;
   }
 
   .brand h1 {
@@ -2207,16 +2238,15 @@ body.is-locked .fab {
   width: 54px;
   height: 54px;
   border-radius: 16px;
-  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
-  box-shadow: 0 6px 16px -8px rgba(49, 130, 246, 0.6);
+  background: linear-gradient(160deg, #fff3f8 0%, #ffdcea 55%, #ffc7df 100%);
+  box-shadow: 0 6px 16px -8px rgba(236, 72, 153, 0.45);
   display: grid;
   place-items: center;
 }
 
 .boot-bag svg {
-  height: 36px;
-  width: auto;
-  opacity: 0.8;
+  height: 38px;
+  width: 38px;
   animation: bootBob 1.6s ease-in-out infinite;
 }
 
@@ -2255,15 +2285,15 @@ body.is-locked .fab {
   height: 60px;
   margin: 0 auto 14px;
   border-radius: 18px;
-  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
-  box-shadow: 0 8px 20px -10px rgba(49, 130, 246, 0.65);
+  background: linear-gradient(160deg, #fff3f8 0%, #ffdcea 55%, #ffc7df 100%);
+  box-shadow: 0 8px 20px -10px rgba(236, 72, 153, 0.5);
   display: grid;
   place-items: center;
 }
 
 .login-bag-svg {
   height: 42px;
-  width: auto;
+  width: 42px;
   display: block;
 }
 
@@ -3026,12 +3056,6 @@ button.dr-book.is-on {
   100% {
     transform: translateX(240%);
   }
-}
-
-.boot-hint {
-  margin: -4px 0 0;
-  font-size: 11px;
-  color: var(--ink-3);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -4199,8 +4223,8 @@ button.day-row:active {
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
-  box-shadow: 0 6px 16px -9px rgba(49, 130, 246, 0.6);
+  background: linear-gradient(160deg, #fff3f8 0%, #ffdcea 55%, #ffc7df 100%);
+  box-shadow: 0 6px 16px -9px rgba(236, 72, 153, 0.45);
   display: grid;
   place-items: center;
   align-self: center;
@@ -4208,7 +4232,7 @@ button.day-row:active {
 
 .consent-bag svg {
   height: 34px;
-  width: auto;
+  width: 34px;
 }
 
 .consent-card h1 {

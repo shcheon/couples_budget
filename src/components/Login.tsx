@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import InfoDialog from './InfoDialog';
-import MoneyBag from './MoneyBag';
+import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 import { shortEmail } from '../lib/people';
 import { googleLoginEnabled, sendLoginCode, signInWithGoogle, verifyLoginCode } from '../lib/supabase';
@@ -182,9 +182,9 @@ export default function Login({ notice }: LoginProps) {
     <div className="login">
       <div className="login-card">
         <span className="login-bag">
-          <MoneyBag className="login-bag-svg" />
+          <PiggyBank className="login-bag-svg" />
         </span>
-        <h1>함께 쓰는 공용 가계부</h1>
+        <h1>리치봉봉</h1>
         <p className="login-sub">부부·가족·여행·모임의 경비 기록</p>
 
         {mode === 'google' ? (
@@ -327,7 +327,7 @@ export default function Login({ notice }: LoginProps) {
           </p>
         ) : null}
       </div>
-      <p className="login-foot">함께 쓰는 공용 가계부 · 부부·가족·여행·모임의 경비 기록</p>
+      <p className="login-foot">리치봉봉 · 부부·가족·여행·모임의 경비 기록</p>
       <p className="login-legal">
         <button type="button" onClick={() => setInfo('about')}>
           서비스 소개

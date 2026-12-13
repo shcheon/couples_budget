@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { IconChevron, IconClose, IconPlus, IconWallet } from './Icons';
+import PiggyBank from './PiggyBank';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
@@ -145,7 +146,12 @@ export default function SidePanel({
         }}
       >
         <div className="drawer-head">
-          <h2 id="drawerTitle">공용 가계부</h2>
+          <h2 id="drawerTitle">
+            <span className="dr-brand" aria-hidden="true">
+              <PiggyBank className="dr-brand-svg" />
+            </span>
+            리치봉봉
+          </h2>
           <button ref={closeRef} className="icon-btn" type="button" aria-label="닫기" onClick={requestClose}>
             <IconClose />
           </button>
@@ -302,7 +308,7 @@ export default function SidePanel({
             <span className="dr-ver">{APP_VERSION}</span>
           </button>
         </div>
-        <p className="dr-foot">함께 쓰는 공용 가계부</p>
+        <p className="dr-foot">리치봉봉</p>
       </aside>
     </div>
   );

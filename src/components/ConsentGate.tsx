@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import InfoDialog from './InfoDialog';
-import MoneyBag from './MoneyBag';
+import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 
 interface ConsentGateProps {
@@ -21,11 +21,11 @@ export default function ConsentGate({ email, onAgree, onDecline }: ConsentGatePr
     <div className="consent">
       <div className="consent-card" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
         <span className="consent-bag">
-          <MoneyBag />
+          <PiggyBank />
         </span>
         <h1 id="consentTitle">시작하기 전에 확인해 주세요</h1>
         <p className="consent-sub">
-          <b>{email}</b> 계정으로 들어왔어요. 함께 쓰는 공용 가계부를 쓰려면 아래 두 문서를 한 번 확인해 주세요.
+          <b>{email}</b> 계정으로 들어왔어요. 리치봉봉을 쓰려면 아래 두 문서를 한 번 확인해 주세요.
         </p>
 
         <ul className="consent-points">

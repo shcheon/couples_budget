@@ -1,4 +1,4 @@
-# 함께 쓰는 공용 가계부 · Couple Budget
+# 리치봉봉 · Couple Budget
 
 부부·가족·여행·모임이 **경비를 함께 기록하는 웹 앱**입니다. Google 계정으로 로그인해 여러 가계부를 만들고,
 함께 쓸 사람을 이메일로 초대하며, 읽기/쓰기 권한과 1시간 보기 링크, 구글 캘린더 일정까지 한 화면에서 다룹니다.
@@ -117,4 +117,4 @@ React + TypeScript + Vite + Supabase로 만들었고, `main`에 푸시하면 Git
 
 ## 문의
 
-함께 쓰는 공용 가계부 · thrkfl00@gmail.com
+리치봉봉 · thrkfl00@gmail.com

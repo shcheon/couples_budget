@@ -1,4 +1,4 @@
-# 함께 쓰는 공용 가계부 · Technical Guide
+# 리치봉봉 · Technical Guide
 
 부부·가족·여행·모임이 함께 쓰는 경비 기록 앱의 **개발·인프라 문서**입니다.
 사용법은 [README.md](./README.md#user-guide-사용-안내)에 있고, 이 문서는 그 뒤에서 무엇이 어떻게 돌아가는지를 정리합니다.
@@ -401,7 +401,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 1. <https://console.cloud.google.com> → 프로젝트 선택 → **API 및 서비스 → 라이브러리**에서 **Google Calendar API** 사용 설정.
 2. **OAuth 동의 화면**
-   - 앱 이름: `함께 쓰는 공용 가계부`, 사용자 지원 이메일: `thrkfl00@gmail.com`
+   - 앱 이름: `리치봉봉`, 사용자 지원 이메일: `thrkfl00@gmail.com`
    - 범위(scopes): `openid`, `email`, `profile`, `https://www.googleapis.com/auth/calendar.events`
    - 테스트 상태면 **테스트 사용자**에 함께 쓸 사람들의 Gmail 주소를 넣습니다.
    - 앱 아이콘·개인정보처리방침 URL(`https://shcheon.github.io/couples_budget/privacy.html`)·이용약관 URL(`.../terms.html`)은 브랜딩 화면에 넣습니다.
@@ -442,7 +442,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 ### 6.1 PWA
 
-- `public/manifest.json`: `name` 함께 쓰는 공용 가계부, `short_name` 공용 가계부, `display: standalone`, `theme_color` `#F2F4F6` / `background_color` `#3182F6`, 아이콘 192/512.
+- `public/manifest.json`: `name` 리치봉봉, `short_name` 공용 가계부, `display: standalone`, `theme_color` `#F2F4F6` / `background_color` `#3182F6`, 아이콘 192/512.
 - `index.html`에 `<link rel="manifest">`, `apple-mobile-web-app-*` 메타.
 - `src/main.tsx`에서 `navigator.serviceWorker.register('./sw.js')` (실패해도 앱은 그대로).
 - `public/sw.js`: `push` → `showNotification(title, {body, icon, data:{url}})` / `notificationclick` → 열린 창 focus 또는 `openWindow`.
@@ -508,7 +508,7 @@ gh run watch <run-id> -R shcheon/couples_budget
 ## 8. 피클 미니앱 연동
 
 같은 DB를 보는 피클 앱용 미니앱: `mini-apps/couple-budget/index.html` + `app.py`
-(ID `251e7832-4570-4716-a20e-c438f4dc078d`, 제목 "부부 가계부" → 화면 브랜드는 "함께 쓰는 공용 가계부").
+(ID `251e7832-4570-4716-a20e-c438f4dc078d`, 제목 "부부 가계부" → 화면 브랜드는 "리치봉봉").
 
 - 미니앱 페이지는 외부 네트워크가 막혀 있어 Supabase를 직접 부르지 못합니다. `app.py`가 로그인 세션을 사람별 SQLite(`X-User` 해시)에 보관하고, 사용자의 `access_token`으로 Supabase REST를 호출해 RLS를 그대로 통과합니다.
 - 구글 캘린더 동기화는 `app.py`가 `gog calendar events --readonly`로 3시간에 한 번 가져와 `calendar_events`에 넣습니다(`owner_tag` personal/family). 직접 넣은 일정(`owner_tag=local`)은 동기화가 지우지 않습니다.

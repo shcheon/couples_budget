@@ -1,14 +1,14 @@
 {
-  "name": "함께 쓰는 공용 가계부",
-  "short_name": "가계부",
-  "description": "부부·가족·여행·모임이 함께 쓰는 경비 기록 — 수입·지출, 가족 일정, 초대와 보기 링크까지 한 화면에.",
+  "name": "리치봉봉",
+  "short_name": "리치봉봉",
+  "description": "리치봉봉 — 부부·가족·여행·모임이 함께 쓰는 경비 기록. 수입·지출, 가족 일정, 초대와 보기 링크까지 한 화면에.",
   "lang": "ko",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#3182F6",
+  "background_color": "#FFD1E5",
   "theme_color": "#F2F4F6",
   "categories": ["finance", "productivity", "lifestyle"],
   "icons": [
