@@ -848,6 +848,7 @@ input {
 .date-text {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  flex: none;
 }
 
 .date-text.is-red,
@@ -864,6 +865,7 @@ input {
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-3);
+  flex: none;
 }
 
 .date-hol {
@@ -1048,6 +1050,7 @@ input {
   padding: 7px 13px;
   border-radius: 999px;
   cursor: pointer;
+  margin-left: auto;
 }
 
 .cal-today:active {
