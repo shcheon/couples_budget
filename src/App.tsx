@@ -3,7 +3,7 @@ import type { Session } from '@supabase/supabase-js';
 import AddSheet from './components/AddSheet';
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
-import { IconEye, IconPlus } from './components/Icons';
+import { IconCalendar, IconEye, IconPlus } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import DayEntries from './components/DayEntries';
@@ -1182,8 +1182,8 @@ export default function App() {
                 <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" fill="none" />
               </svg>
             </button>
-            <span className="brand-icon">
-              <PiggyBank />
+            <span className={view === 'calendar' ? 'brand-icon is-cal' : 'brand-icon'}>
+              {view === 'calendar' ? <IconCalendar className="brand-cal" /> : <PiggyBank />}
             </span>
             <div className="brand-txt">
               <p className="brand-kicker">리치봉봉</p>

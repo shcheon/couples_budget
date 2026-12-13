@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { IconChevron, IconPlus } from './Icons';
+import { IconCalendar, IconChevron, IconPlus } from './Icons';
 import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import { type GcalCalendar } from '../lib/gcal';
@@ -137,24 +137,53 @@ export default function ScheduleView({
   /** 이 달 전체일 때 목록에 올릴 일정 */
   const listed = selected ? dayEvents : monthEvents;
   const monthTitle = `${Number(month.split('-')[1])}월 전체`;
+  /** 오늘 · 남은 일정 — 히어로 요약에 쓰는 숫자 */
+  const todayCount = eventsOn(events, today).length;
+  const leftCount = monthEvents.filter((event) => event.end_date >= today).length;
 
   return (
     <>
-      <section className="card month" role="group" aria-label="월 이동">
-        <button className="month-btn" type="button" aria-label="이전 달" onClick={onPrev}>
-          <IconChevron className="flip" />
-        </button>
-        <div className="month-label">{monthText(month)}</div>
-        <button className="month-btn" type="button" aria-label="다음 달" onClick={onNext}>
-          <IconChevron />
-        </button>
+      {/* 일정관리 전용 머리 — 가계부(흰 카드·블루)와 한눈에 갈라지는 보라 요약 */}
+      <section className="sched-hero" aria-label="일정관리 요약">
+        <span className="sched-hero-badge">
+          <IconCalendar className="sched-hero-ico" />
+          일정관리
+        </span>
+        <div className="sched-hero-monthrow">
+          <b className="sched-hero-month">{monthText(month)}</b>
+          <div className="sched-hero-nav">
+            <button className="sched-nav" type="button" aria-label="이전 달" onClick={onPrev}>
+              <IconChevron className="flip" />
+            </button>
+            <button className="sched-nav" type="button" aria-label="다음 달" onClick={onNext}>
+              <IconChevron />
+            </button>
+          </div>
+        </div>
+        <div className="sched-hero-nums">
+          <div>
+            <b>{monthEvents.length}</b>
+            <span>이 달 일정</span>
+          </div>
+          <div>
+            <b>{leftCount}</b>
+            <span>남은 일정</span>
+          </div>
+          <div>
+            <b>{todayCount}</b>
+            <span>오늘</span>
+          </div>
+        </div>
       </section>
 
       {syncNote ? <p className="sync warn">{syncNote}</p> : null}
 
       <section className="card sched" aria-label="일정 달력">
         <div className="sched-head">
-          <h2>일정관리</h2>
+          <h2>
+            <IconCalendar className="sched-ico" />
+            일정 달력
+          </h2>
           <div className="sched-actions">
             <span className={googleConnected && !needsReconnect ? 'sched-gcal is-on' : 'sched-gcal'}>
               {googleConnected ? (needsReconnect ? 'Google 권한 필요' : 'Google 연결됨') : 'Google 미연결'}

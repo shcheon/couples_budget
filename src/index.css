@@ -45,6 +45,24 @@ html {
   --shared-ink: #0b8a5b;
   --float-bg: rgba(255, 255, 255, 0.92);
   --shadow: 0 1px 3px rgba(25, 31, 40, 0.04), 0 10px 28px -20px rgba(25, 31, 40, 0.18);
+  /* 바텀시트 — 메인 바탕(회색)과 또렷이 갈라지는 흰 표면 + 진한 어둡게 덮기 */
+  --sheet-bg: #ffffff;
+  --sheet-line: #dde2e9;
+  --sheet-grip: #ccd3dd;
+  --sheet-shadow: 0 -2px 8px -4px rgba(15, 23, 32, 0.14), 0 -20px 48px -18px rgba(15, 23, 32, 0.3),
+    0 18px 40px -26px rgba(15, 23, 32, 0.3);
+  --backdrop: rgba(9, 14, 21, 0.58);
+  --close-bg: #edf0f4;
+  --close-bg-on: #dee4ec;
+  --close-ink: #2f3947;
+  /* 일정관리 — 가계부(블루·핑크)와 갈라지는 보라 계열 */
+  --cal: #6b4fc9;
+  --cal-ink: #5b3fb5;
+  --cal-fill: #6b4fc9;
+  --cal-soft: #eee9fd;
+  --cal-line: #dbd0f8;
+  --cal-hero: linear-gradient(152deg, #8264f3 0%, #6b4fc9 55%, #563aa8 100%);
+  --cal-hero-shadow: 0 14px 32px -18px rgba(86, 58, 168, 0.55);
   --radius: 22px;
   --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
 }
@@ -77,6 +95,23 @@ html {
     --shared-ink: #8ee7b9;
     --float-bg: rgba(31, 32, 39, 0.92);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 30px -20px rgba(0, 0, 0, 0.9);
+    /* 바텀시트 — 어두운 바탕 위에서 한 단 밝게 떠오르는 표면 */
+    --sheet-bg: #2f3039;
+    --sheet-line: #454751;
+    --sheet-grip: #5c5f6b;
+    --sheet-shadow: 0 -2px 10px -4px rgba(0, 0, 0, 0.6), 0 -20px 50px -16px rgba(0, 0, 0, 0.6),
+      0 18px 44px -26px rgba(0, 0, 0, 0.7);
+    --backdrop: rgba(0, 0, 0, 0.66);
+    --close-bg: rgba(255, 255, 255, 0.12);
+    --close-bg-on: rgba(255, 255, 255, 0.22);
+    --close-ink: #f2f4f6;
+    --cal: #b7a6f8;
+    --cal-ink: #cbbcfa;
+    --cal-fill: #7b62d6;
+    --cal-soft: rgba(150, 128, 226, 0.22);
+    --cal-line: rgba(170, 152, 236, 0.42);
+    --cal-hero: linear-gradient(152deg, #6d54c9 0%, #57409f 58%, #42317c 100%);
+    --cal-hero-shadow: 0 14px 32px -18px rgba(0, 0, 0, 0.7);
   }
 }
 
@@ -154,6 +189,27 @@ input {
   box-shadow: 0 4px 12px -4px rgba(236, 72, 153, 0.42);
   display: grid;
   place-items: center;
+}
+
+/* 일정관리 화면의 머리 그림 — 가계부 핑크 돼지 대신 보라 달력 */
+.brand-icon.is-cal {
+  background: linear-gradient(160deg, #f4f0ff 0%, #e3daff 55%, #cfc0fb 100%);
+  box-shadow: 0 4px 12px -4px rgba(107, 79, 201, 0.38);
+  color: var(--cal);
+}
+
+.brand-cal {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  .brand-icon.is-cal {
+    background: rgba(150, 128, 226, 0.22);
+    box-shadow: none;
+    color: var(--cal);
+  }
 }
 
 .brand-bag {
@@ -1520,9 +1576,19 @@ body.is-locked .fab {
 .backdrop {
   position: absolute;
   inset: 0;
-  background: rgba(25, 31, 40, 0.5);
+  background: var(--backdrop);
   border: 0;
   padding: 0;
+  animation: backdropIn 0.22s ease-out;
+}
+
+@keyframes backdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 .sheet {
@@ -1533,11 +1599,13 @@ body.is-locked .fab {
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
-  background: var(--card);
+  background: var(--sheet-bg);
+  border: 1px solid var(--sheet-line);
+  border-bottom: 0;
   border-radius: 26px 26px 0 0;
   padding: 0 18px calc(20px + env(safe-area-inset-bottom));
   animation: sheetIn 0.22s ease-out;
-  box-shadow: 0 -10px 40px -22px rgba(25, 31, 40, 0.45);
+  box-shadow: var(--sheet-shadow);
 }
 
 @keyframes sheetIn {
@@ -1552,11 +1620,11 @@ body.is-locked .fab {
 }
 
 .grip {
-  width: 38px;
-  height: 4px;
-  border-radius: 2px;
-  background: var(--line-2);
-  margin: 10px auto 4px;
+  width: 44px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--sheet-grip);
+  margin: 9px auto 3px;
 }
 
 .sheet-head {
@@ -1564,7 +1632,8 @@ body.is-locked .fab {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 8px 0 2px;
+  min-height: 44px;
+  padding: 6px 0 2px;
 }
 
 .sheet-head h3 {
@@ -1592,6 +1661,48 @@ body.is-locked .fab {
 .icon-btn svg {
   width: 17px;
   height: 17px;
+}
+
+/* 바텀시트 닫기 — 아이콘 + `닫기` 알약. 40px 높이로 손가락이 닿기 쉽게,
+   시트 표면과 다른 바탕색 + 테두리로 한눈에 띄게. */
+.sheet-head .sheet-close {
+  width: auto;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 14px 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 999px;
+  background: var(--close-bg);
+  color: var(--close-ink);
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  line-height: 1;
+  box-shadow: inset 0 0 0 1px var(--sheet-line);
+  transition: background 0.14s ease, transform 0.14s ease;
+}
+
+.sheet-head .sheet-close svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sheet-head .sheet-close:active {
+  background: var(--close-bg-on);
+  transform: scale(0.95);
+}
+
+.sheet-close:focus-visible {
+  outline: 2px solid var(--terra);
+  outline-offset: 2px;
+}
+
+/* 시트 안 선택된 알약 — 시트 표면색과 같게 두어 홈(paper-2) 위에 떠 보이게 */
+.sheet .seg-btn.is-on {
+  background: var(--sheet-bg);
 }
 
 .sheet-body {
@@ -2023,7 +2134,8 @@ body.is-locked .fab {
   }
 
   .sheet {
-    border-radius: 22px;
+    border: 1px solid var(--sheet-line);
+    border-radius: 24px;
     max-height: 88vh;
   }
 
@@ -3321,6 +3433,131 @@ button.dr-book.is-on {
 }
 
 /* ---------- 일정관리 ---------- */
+/* 일정관리 머리 — 보라 그라데이션 요약 카드. 가계부의 흰 카드들과 바로 갈라진다. */
+.sched-hero {
+  position: relative;
+  overflow: hidden;
+  margin-top: 0;
+  padding: 15px 16px 14px;
+  border-radius: var(--radius);
+  background: var(--cal-hero);
+  color: #ffffff;
+  box-shadow: var(--cal-hero-shadow);
+}
+
+/* 오른쪽 위 은은한 원 — 보라 판이 도드라지게 */
+.sched-hero::after {
+  content: '';
+  position: absolute;
+  top: -52px;
+  right: -38px;
+  width: 148px;
+  height: 148px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.sched-hero-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.sched-hero-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.sched-hero-monthrow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.sched-hero-month {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.sched-hero-nav {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  flex: none;
+}
+
+.sched-nav {
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.sched-nav svg {
+  width: 15px;
+  height: 15px;
+}
+
+.sched-nav:active {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.sched-hero-nums {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.sched-hero-nums > div {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 8px 4px 7px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.14);
+  min-width: 0;
+}
+
+.sched-hero-nums b {
+  font-size: 18px;
+  font-weight: 800;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.sched-hero-nums span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
 .sched {
   padding-bottom: 12px;
 }
@@ -3334,10 +3571,20 @@ button.dr-book.is-on {
 }
 
 .sched-head h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   margin: 0;
   font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.02em;
+  color: var(--cal-ink);
+}
+
+.sched-ico {
+  width: 15px;
+  height: 15px;
+  color: var(--cal);
 }
 
 .sched-actions {
@@ -3418,8 +3665,8 @@ button.dr-book.is-on {
 
 .sched-add {
   border: 0;
-  background: var(--terra-soft);
-  color: var(--terra-ink);
+  background: var(--cal-soft);
+  color: var(--cal-ink);
   border-radius: 999px;
   padding: 6px 10px;
   display: inline-flex;
@@ -3433,6 +3680,7 @@ button.dr-book.is-on {
 
 .sched-add:active {
   transform: scale(0.96);
+  background: var(--cal-line);
 }
 
 .sc-wd {
@@ -3504,8 +3752,8 @@ button.dr-book.is-on {
 }
 
 .sc-day.is-today {
-  border-color: var(--line-2);
-  background: var(--paper-2);
+  border-color: var(--cal-line);
+  background: var(--cal-soft);
 }
 
 .sc-day.is-today .sc-num {
@@ -3513,12 +3761,13 @@ button.dr-book.is-on {
 }
 
 .sc-day.is-on {
-  background: var(--terra-soft);
-  border-color: var(--terra);
+  background: var(--cal-fill);
+  border-color: var(--cal-fill);
 }
 
-.sc-day.is-on .sc-num {
-  color: var(--terra-ink);
+.sc-day.is-on .sc-num,
+.sc-day.is-on .sc-hol {
+  color: #ffffff;
 }
 
 .sc-hol {
@@ -3546,11 +3795,15 @@ button.dr-book.is-on {
   width: 4px;
   height: 4px;
   border-radius: 50%;
-  background: var(--terra);
+  background: var(--cal);
+}
+
+.sc-day.is-on .sc-dots i {
+  background: rgba(255, 255, 255, 0.9);
 }
 
 .sc-dots i.dot-time {
-  background: var(--blue);
+  background: var(--cal-ink);
 }
 
 .sched-gcal-note {
@@ -3647,7 +3900,17 @@ button.day-row {
 }
 
 button.day-row:active {
-  background: var(--paper-2);
+  background: var(--cal-soft);
+}
+
+/* 일정관리 머리의 작은 알약 — 보라 계열로 */
+.day-head-btns .head-pill {
+  background: var(--cal-soft);
+  color: var(--cal-ink);
+}
+
+.day-head-btns .head-pill:active {
+  background: var(--cal-line);
 }
 
 .day-time {
@@ -3655,7 +3918,7 @@ button.day-row:active {
   min-width: 50px;
   font-size: 11px;
   font-weight: 800;
-  color: var(--blue);
+  color: var(--cal-ink);
   letter-spacing: -0.01em;
 }
 
