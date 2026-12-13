@@ -71,6 +71,15 @@ button{font-family:inherit}
   margin:11px 0 0;
 }
 .mast-sub{margin:5px 0 0;font-size:12.5px;color:var(--ink-3)}
+.sync-note{
+  margin:7px 0 0;display:flex;align-items:center;gap:6px;
+  font-size:11.5px;color:var(--ink-3);letter-spacing:.01em;
+}
+.sync-note::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink-3);flex:none}
+.sync-note.is-ok::before{background:var(--income)}
+.sync-note.is-warn::before{background:var(--stamp)}
+.sync-note.is-busy::before{animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.2}}
 
 /* ---------- period chips ---------- */
 .periods{display:flex;flex-wrap:wrap;gap:7px;margin:15px 0 0;min-width:0}
@@ -248,6 +257,7 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
 .btn.ghost{background:transparent;border-color:var(--line-strong);color:var(--ink-2)}
 .btn.danger{background:var(--stamp);color:#fff;border-color:var(--stamp)}
 .btn:active{opacity:.85}
+.btn[disabled]{opacity:.55;cursor:default}
 #deleteBtn{flex:0 0 auto}
 .confirm{margin-top:12px;border:1px solid var(--line-strong);border-radius:14px;padding:14px;background:var(--paper)}
 .confirm p{margin:0 0 12px;font-size:13.5px;line-height:1.5}
@@ -280,6 +290,7 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
     </div>
     <h1 class="mast-title">부부 가계부</h1>
     <p class="mast-sub" id="mastSub">기록을 눌러 고치거나 지울 수 있어요</p>
+    <p class="sync-note" id="syncNote">불러오는 중…</p>
   </header>
 
   <nav class="periods" id="periods" aria-label="기간 선택"></nav>
@@ -381,6 +392,17 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
 (function () {
   'use strict';
 
+  /* ---------- 공용 DB (Supabase) ---------- */
+  var SUPABASE_URL = 'https://kerajdixknoosmqlbmgi.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_4AKCex__7A44oZdNKWtpKg_2vTqu0YX';
+  var SUPABASE_TABLE = SUPABASE_URL + '/rest/v1/budget_entries';
+  var SUPABASE_SELECT = 'select=id,tx_type,amount,tx_date,person,category,memo,created_at';
+  var SUPABASE_ORDER = 'order=tx_date.desc,id.asc';
+
+  /* 피클 앱 안에서는 백엔드(api/...)로, 브라우저에서 파일로 열면 Supabase로 바로 */
+  var IN_APP = typeof window.initialData !== 'undefined';
+  var INITIAL = (IN_APP && window.initialData && typeof window.initialData === 'object') ? window.initialData : null;
+
   var K_TX = 'cb_tx_';
   var K_PERIOD = 'cb_view_period';
   var K_LAST_AUTHOR = 'cb_last_author';
@@ -390,7 +412,10 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
     income: ['급여', '부수입', '이자·배당', '기타']
   };
 
-  var state = { period: null, mode: 'add', editingId: null, form: null, txs: [] };
+  var state = {
+    period: null, mode: 'add', editingId: null, form: null,
+    txs: [], sync: 'loading', syncedAt: 0, saving: 0
+  };
 
   var $ = function (id) { return document.getElementById(id); };
   var sheetWrap = $('sheetWrap');
@@ -449,8 +474,19 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
     return v.length > max ? v.slice(0, max) + '…' : v;
   }
   function colorOf(author) { return author === AUTHORS[1] ? 'var(--her)' : 'var(--his)'; }
+  function hhmm(ms) {
+    var d = new Date(ms);
+    return pad2(d.getHours()) + ':' + pad2(d.getMinutes());
+  }
+  function isoOf(ms) {
+    try { return new Date(Number(ms) || Date.now()).toISOString(); } catch (e) { return new Date().toISOString(); }
+  }
+  function msOf(iso) {
+    var t = Date.parse(String(iso || '').replace(' ', 'T'));
+    return isFinite(t) ? t : 0;
+  }
 
-  /* ---------- data ---------- */
+  /* ---------- data: 모양 맞추기 ---------- */
   function normalize(o, fallbackId) {
     if (!o || typeof o !== 'object') return null;
     var amount = Math.round(Number(o.amount));
@@ -472,7 +508,51 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
     };
   }
 
-  function readTx() {
+  function rowToEntry(row) {
+    if (!row || typeof row !== 'object') return null;
+    return normalize({
+      id: row.id,
+      type: row.tx_type,
+      amount: row.amount,
+      author: row.person,
+      category: row.category,
+      date: String(row.tx_date || '').slice(0, 10),
+      memo: row.memo,
+      created: msOf(row.created_at)
+    }, row.id);
+  }
+
+  function entryToRow(e) {
+    return {
+      id: e.id,
+      tx_type: e.type,
+      amount: e.amount,
+      tx_date: e.date,
+      person: e.author,
+      category: e.category,
+      memo: e.memo,
+      created_at: isoOf(e.created)
+    };
+  }
+
+  function sortEntries(list) {
+    return list.slice().sort(function (a, b) {
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return (b.created || 0) - (a.created || 0);
+    });
+  }
+
+  function toEntries(items) {
+    var out = [];
+    (items || []).forEach(function (it) {
+      var e = (it && it.tx_date !== undefined) ? rowToEntry(it) : normalize(it, it && it.id);
+      if (e && e.id) out.push(e);
+    });
+    return sortEntries(out);
+  }
+
+  /* 예전 localStorage 저장값 — 네트워크가 안 될 때 마지막 화면용 */
+  function readLegacy() {
     var out = [];
     try {
       for (var i = 0; i < localStorage.length; i++) {
@@ -482,23 +562,109 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
         if (t) out.push(t);
       }
     } catch (e) { /* 저장소를 못 읽어도 빈 장부로 뜬다 */ }
-    out.sort(function (a, b) {
-      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-      return (b.created || 0) - (a.created || 0);
+    return sortEntries(out);
+  }
+
+  /* ---------- data: 원격 ---------- */
+  function supabaseHeaders(prefer) {
+    var h = {
+      'apikey': SUPABASE_KEY,
+      'Authorization': 'Bearer ' + SUPABASE_KEY,
+      'Content-Type': 'application/json'
+    };
+    if (prefer) h['Prefer'] = prefer;
+    return h;
+  }
+
+  function loadRemote() {
+    if (IN_APP) {
+      return fetch('api/entries', { headers: { 'Accept': 'application/json' }, cache: 'no-store' }).then(function (r) {
+        if (!r.ok) throw new Error('http ' + r.status);
+        return r.json();
+      }).then(function (d) {
+        if (!d || !Array.isArray(d.entries)) throw new Error('bad_payload');
+        return toEntries(d.entries);
+      });
+    }
+    return fetch(SUPABASE_TABLE + '?' + SUPABASE_SELECT + '&' + SUPABASE_ORDER, {
+      headers: supabaseHeaders(), cache: 'no-store'
+    }).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
+      return r.json();
+    }).then(function (rows) {
+      return toEntries(rows);
     });
-    return out;
   }
 
-  function saveTx(tx) {
-    try {
-      localStorage.setItem(K_TX + tx.id, JSON.stringify(tx));
+  function saveRemote(tx) {
+    if (IN_APP) {
+      return fetch('api/entries', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(tx)
+      }).then(function (r) {
+        return r.json().then(function (d) {
+          if (!r.ok || !d || d.ok === false) throw new Error((d && d.error) || ('http ' + r.status));
+          return normalize(d.entry, tx.id) || tx;
+        });
+      });
+    }
+    return fetch(SUPABASE_TABLE + '?on_conflict=id', {
+      method: 'POST',
+      headers: supabaseHeaders('resolution=merge-duplicates,return=representation'),
+      body: JSON.stringify([entryToRow(tx)])
+    }).then(function (r) {
+      return r.text().then(function (t) {
+        if (!r.ok) throw new Error('http ' + r.status + ' ' + t.slice(0, 120));
+        var rows = t ? safeParse(t) : null;
+        var saved = rows && rows[0] ? rowToEntry(rows[0]) : null;
+        return saved || tx;
+      });
+    });
+  }
+
+  function deleteRemote(id) {
+    var url = IN_APP
+      ? 'api/entries/' + encodeURIComponent(id)
+      : SUPABASE_TABLE + '?id=eq.' + encodeURIComponent(id);
+    var opts = IN_APP
+      ? { method: 'DELETE', headers: { 'Accept': 'application/json' } }
+      : { method: 'DELETE', headers: supabaseHeaders('return=minimal') };
+    return fetch(url, opts).then(function (r) {
+      if (!r.ok) throw new Error('http ' + r.status);
       return true;
-    } catch (e) { return false; }
-  }
-  function removeTx(id) {
-    try { localStorage.removeItem(K_TX + id); return true; } catch (e) { return false; }
+    });
   }
 
+  function sig(t) {
+    return [t.id, t.type, t.amount, t.date, t.author, t.category, t.memo].join('|');
+  }
+
+  function refresh(silent) {
+    if (silent !== true) { state.sync = 'loading'; renderSync(); }
+    return loadRemote().then(function (list) {
+      var changed = list.length !== state.txs.length;
+      if (!changed) {
+        var a = list.map(sig).join('\n'), b = state.txs.map(sig).join('\n');
+        changed = a !== b;
+      }
+      state.txs = list;
+      state.sync = 'ok';
+      state.syncedAt = Date.now();
+      if (changed || silent !== true) render(); else renderSync();
+    }).catch(function () {
+      if (!state.txs.length) {
+        var legacy = readLegacy();
+        if (legacy.length) { state.txs = legacy; state.sync = 'offline'; }
+        else state.sync = 'warn';
+      } else {
+        state.sync = 'stale';
+      }
+      render();
+    });
+  }
+
+  /* ---------- 파생 계산 ---------- */
   function months() {
     var set = {}, list = [];
     state.txs.forEach(function (t) {
@@ -533,14 +699,37 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
   }
 
   /* ---------- render ---------- */
+  function renderSync() {
+    var n = $('syncNote');
+    if (!n) return;
+    var txt = '불러오는 중…', cls = 'sync-note is-busy';
+    if (state.sync === 'ok') {
+      txt = '공용 장부 연결됨' + (state.syncedAt ? ' · ' + hhmm(state.syncedAt) + ' 동기화' : '');
+      cls = 'sync-note is-ok';
+    } else if (state.sync === 'loading') {
+      txt = '불러오는 중…';
+    } else if (state.sync === 'offline') {
+      txt = '연결이 안 돼 기기에 남은 내역을 보는 중';
+      cls = 'sync-note is-warn';
+    } else if (state.sync === 'stale') {
+      txt = '지난번에 불러온 내역 · 새로 고치는 중';
+      cls = 'sync-note is-warn';
+    } else if (state.sync === 'warn') {
+      txt = '장부를 불러오지 못했어요 · 잠시 뒤 다시 열어 주세요';
+      cls = 'sync-note is-warn';
+    }
+    n.className = cls;
+    n.textContent = txt;
+  }
+
   function render() {
-    state.txs = readTx();
     if (!state.period) {
       var saved = null;
       try { saved = sessionStorage.getItem(K_PERIOD); } catch (e) { saved = null; }
       state.period = saved || currentMonth();
     }
     var list = visibleTx();
+    renderSync();
     renderPeriods();
     renderBalance(list);
     renderPersons(list);
@@ -910,15 +1099,30 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
   });
   $('doDelete').addEventListener('click', function () {
     if (!state.editingId) return;
-    if (!removeTx(state.editingId)) { showError('지우지 못했어요. 잠시 뒤 다시 해 주세요.'); return; }
-    closeSheet();
-    render();
+    var id = state.editingId;
+    var btn = $('doDelete');
+    btn.disabled = true;
+    btn.textContent = '지우는 중…';
+    deleteRemote(id).then(function () {
+      state.txs = state.txs.filter(function (t) { return t.id !== id; });
+      state.sync = 'ok';
+      state.syncedAt = Date.now();
+      closeSheet();
+      render();
+    }).catch(function () {
+      confirmBox.hidden = true;
+      deleteBtn.hidden = false;
+      showError('지우지 못했어요. 연결을 확인하고 다시 해 주세요.');
+    }).then(function () {
+      btn.disabled = false;
+      btn.textContent = '지우기';
+    });
   });
 
   $('entryForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var f = state.form;
-    if (!f) return;
+    if (!f || state.saving) return;
     var amount = Number(String(f.amount).replace(/[^\d]/g, ''));
     if (!amount) { showError('금액을 입력해 주세요.'); fAmount.focus(); return; }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(f.date)) { showError('날짜를 골라 주세요.'); return; }
@@ -937,19 +1141,56 @@ input:focus,button:focus-visible{outline:2px solid var(--his);outline-offset:1px
       memo: String(f.memo || '').replace(/\s+/g, ' ').trim().slice(0, 80),
       created: prev && prev.created ? prev.created : Date.now()
     };
-    if (!saveTx(tx)) { showError('저장하지 못했어요. 잠시 뒤 다시 해 주세요.'); return; }
-    try { sessionStorage.setItem(K_LAST_AUTHOR, f.author); } catch (err) {}
-    // 저장한 달이 화면에 보이도록 기간을 맞춰 준다 (전체 보기면 그대로)
-    if (state.period !== 'all' && monthOf(tx.date) !== state.period) {
-      state.period = monthOf(tx.date);
-      try { sessionStorage.setItem(K_PERIOD, state.period); } catch (err) {}
-    }
-    closeSheet();
-    render();
+    var saveBtn = $('saveBtn');
+    state.saving = 1;
+    saveBtn.disabled = true;
+    saveBtn.textContent = '저장 중…';
+    saveRemote(tx).then(function (saved) {
+      var s = normalize(saved, tx.id) || tx;
+      var replaced = false;
+      state.txs = state.txs.map(function (t) {
+        if (t.id === s.id) { replaced = true; return s; }
+        return t;
+      });
+      if (!replaced) state.txs.push(s);
+      state.txs = sortEntries(state.txs);
+      try { sessionStorage.setItem(K_LAST_AUTHOR, f.author); } catch (err) {}
+      // 저장한 달이 화면에 보이도록 기간을 맞춰 준다 (전체 보기면 그대로)
+      if (state.period !== 'all' && monthOf(tx.date) !== state.period) {
+        state.period = monthOf(tx.date);
+        try { sessionStorage.setItem(K_PERIOD, state.period); } catch (err) {}
+      }
+      state.sync = 'ok';
+      state.syncedAt = Date.now();
+      closeSheet();
+      render();
+    }).catch(function () {
+      showError('저장하지 못했어요. 연결을 확인하고 다시 해 주세요.');
+    }).then(function () {
+      state.saving = 0;
+      saveBtn.disabled = false;
+      saveBtn.textContent = '저장';
+    });
+  });
+
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible' && !state.saving) refresh(true);
   });
 
   /* ---------- start ---------- */
-  render();
+  (function start() {
+    var seed = (INITIAL && Array.isArray(INITIAL.entries)) ? toEntries(INITIAL.entries) : [];
+    if (seed.length) {
+      state.txs = seed;
+      state.sync = 'ok';
+      state.syncedAt = Date.now();
+      render();
+      refresh(true);
+    } else {
+      render();
+      refresh(false);
+    }
+  })();
 })();
 </script>
 </body>
