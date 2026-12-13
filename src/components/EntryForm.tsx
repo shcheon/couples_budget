@@ -1,0 +1,208 @@
+import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { categoryMeta } from '../lib/categories';
+import { categoryOptions, digitsOnly, memoSuggestions, validateDraft } from '../lib/entries';
+import { formatAmount, oneLine } from '../lib/format';
+import { PEOPLE, type BudgetEntry, type EntryDraft, type Person, type TxType } from '../types';
+
+interface EntryFormProps {
+  /** 처음 채워 둘 값 (추가면 빈 값, 수정이면 그 내역) */
+  initial: EntryDraft;
+  /** 카테고리·메모 후보를 뽑을 전체 내역 */
+  entries: readonly BudgetEntry[];
+  submitLabel?: string;
+  /** 저장. 실패하면 화면에 보여 줄 문구를, 성공하면 null 을 돌려준다. */
+  onSave: (draft: EntryDraft) => Promise<string | null>;
+}
+
+/**
+ * 내역 입력 폼 — 추가 카드와 수정 시트가 같은 폼을 쓴다.
+ * 지출/수입 · 금액 · 작성자 · 카테고리 · 날짜 · 메모(지난 메모 자동완성).
+ */
+export default function EntryForm({ initial, entries, submitLabel = '저장하기', onSave }: EntryFormProps) {
+  const [draft, setDraft] = useState<EntryDraft>(initial);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [memoOpen, setMemoOpen] = useState(false);
+  const amountRef = useRef<HTMLInputElement>(null);
+  const memoRef = useRef<HTMLInputElement>(null);
+  const memoId = useId();
+
+  const categories = useMemo(() => categoryOptions(draft.tx_type, entries), [draft.tx_type, entries]);
+  const suggestions = useMemo(() => memoSuggestions(entries, draft.memo), [entries, draft.memo]);
+  const showSuggest = memoOpen && suggestions.length > 0;
+
+  const changeType = (next: TxType) => {
+    if (next === draft.tx_type) return;
+    const options = categoryOptions(next, entries);
+    setDraft((current) => ({
+      ...current,
+      tx_type: next,
+      category: options.includes(current.category) ? current.category : options[0],
+    }));
+    setError(null);
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const problem = validateDraft(draft);
+    if (problem) {
+      setError(problem);
+      amountRef.current?.focus();
+      return;
+    }
+    setBusy(true);
+    const failure = await onSave(draft);
+    setBusy(false);
+    if (failure) setError(failure);
+  };
+
+  return (
+    <form className="entry-form" noValidate onSubmit={handleSubmit}>
+      <div className="seg" role="group" aria-label="구분">
+        <button
+          type="button"
+          className={draft.tx_type === 'expense' ? 'seg-btn is-on' : 'seg-btn'}
+          data-type="expense"
+          aria-pressed={draft.tx_type === 'expense'}
+          onClick={() => changeType('expense')}
+        >
+          지출
+        </button>
+        <button
+          type="button"
+          className={draft.tx_type === 'income' ? 'seg-btn is-on' : 'seg-btn'}
+          data-type="income"
+          aria-pressed={draft.tx_type === 'income'}
+          onClick={() => changeType('income')}
+        >
+          수입
+        </button>
+      </div>
+
+      <label className="amount">
+        <span className="sr-only">금액</span>
+        <input
+          ref={amountRef}
+          className="amount-input"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="0"
+          aria-label="금액"
+          value={draft.amount ? formatAmount(Number(draft.amount)) : ''}
+          onChange={(event) => {
+            const amount = digitsOnly(event.target.value);
+            setDraft((current) => ({ ...current, amount }));
+            setError(null);
+          }}
+        />
+        <span className="amount-unit">원</span>
+      </label>
+
+      <div className="group">
+        <span className="g-label">작성자</span>
+        <div className="chips">
+          {PEOPLE.map((person: Person) => (
+            <button
+              key={person}
+              type="button"
+              className={draft.person === person ? 'p-chip is-on' : 'p-chip'}
+              aria-pressed={draft.person === person}
+              onClick={() => {
+                setDraft((current) => ({ ...current, person }));
+                setError(null);
+              }}
+            >
+              {person}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="group">
+        <span className="g-label">카테고리</span>
+        <div className="chips">
+          {categories.map((name) => {
+            const meta = categoryMeta(name);
+            return (
+              <button
+                key={name}
+                type="button"
+                className={draft.category === name ? 'cat-chip is-on' : 'cat-chip'}
+                aria-pressed={draft.category === name}
+                onClick={() => {
+                  setDraft((current) => ({ ...current, category: name }));
+                  setError(null);
+                }}
+              >
+                <span className="emoji">{meta.emoji}</span>
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="group">
+        <span className="g-label">날짜</span>
+        <input
+          className="date-input"
+          type="date"
+          value={draft.tx_date}
+          onChange={(event) => {
+            const tx_date = event.target.value;
+            setDraft((current) => ({ ...current, tx_date }));
+            setError(null);
+          }}
+        />
+      </div>
+
+      <div className="group">
+        <label className="g-label" htmlFor={memoId}>
+          메모
+        </label>
+        <input
+          id={memoId}
+          ref={memoRef}
+          className="text-input"
+          type="text"
+          autoComplete="off"
+          placeholder="예: 저녁 장보기"
+          value={draft.memo}
+          onChange={(event) => {
+            const memo = event.target.value;
+            setDraft((current) => ({ ...current, memo }));
+            setMemoOpen(true);
+          }}
+          onFocus={() => setMemoOpen(true)}
+          onBlur={() => window.setTimeout(() => setMemoOpen(false), 180)}
+        />
+        {showSuggest ? (
+          <div className="suggest">
+            {suggestions.map((memo) => (
+              <button
+                key={memo}
+                type="button"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  setDraft((current) => ({ ...current, memo }));
+                  setMemoOpen(false);
+                  memoRef.current?.focus();
+                }}
+              >
+                {oneLine(memo, 56)}
+              </button>
+            ))}
+          </div>
+        ) : null}
+      </div>
+
+      {error ? <p className="form-error">{error}</p> : null}
+
+      <button className="save-btn" type="submit" disabled={busy}>
+        {busy ? '저장 중…' : submitLabel}
+      </button>
+    </form>
+  );
+}

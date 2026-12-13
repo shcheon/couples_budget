@@ -5,7 +5,8 @@
  * (id, tx_type, amount, tx_date, person, category, memo, created_at)
  */
 
-export const PEOPLE = ['승현', '세린'] as const;
+/** 작성자 칩 순서 — 세린 · 승현 · 공용 */
+export const PEOPLE = ['세린', '승현', '공용'] as const;
 export type Person = (typeof PEOPLE)[number];
 
 export type TxType = 'income' | 'expense';
@@ -26,7 +27,7 @@ export interface BudgetEntry {
   created_at: string;
 }
 
-/** 추가·수정 시트가 들고 있는 값. 저장 직전에 BudgetEntry 로 바뀐다. */
+/** 추가·수정 폼이 들고 있는 값. 저장 직전에 BudgetEntry 로 바뀐다. */
 export interface EntryDraft {
   tx_type: TxType;
   /** 입력 중인 숫자 문자열 (쉼표 없음) */
@@ -36,9 +37,6 @@ export interface EntryDraft {
   category: string;
   memo: string;
 }
-
-/** 'all' 또는 'YYYY-MM' */
-export type PeriodKey = string;
 
 export interface PersonTotals {
   income: number;
@@ -52,7 +50,7 @@ export interface CategoryTotal {
   amount: number;
 }
 
-/** 한 기간의 합계. 화면 세 카드가 모두 이 값에서 나온다. */
+/** 한 기간의 합계. 화면의 요약·도넛·목록이 모두 이 값에서 나온다. */
 export interface Totals {
   income: number;
   expense: number;
@@ -63,27 +61,11 @@ export interface Totals {
   byCategory: CategoryTotal[];
 }
 
-export const CATEGORIES: Record<TxType, readonly string[]> = {
-  expense: [
-    '식비',
-    '생활·마트',
-    '카페·간식',
-    '교통·차량',
-    '주거·공과',
-    '의료·건강',
-    '문화·여가',
-    '경조·선물',
-    '기타',
-  ],
-  income: ['급여', '부수입', '이자·배당', '기타'],
-};
+export type Filter = '전체' | Person;
 
-/** 사람별 테마 색 (CSS 변수 이름). 승현 = 청, 세린 = 테라코타. */
-export function personColor(person: Person): string {
-  return person === PEOPLE[1] ? 'var(--her)' : 'var(--his)';
-}
-
-/** 내역 목록 왼쪽 동그라미에 넣는 한 글자. */
-export function personInitial(person: Person): string {
-  return person === PEOPLE[1] ? '세' : '승';
+/** 작성자 배지 색 (CSS 클래스 이름). */
+export function personClass(person: Person): string {
+  if (person === '승현') return 'hyun';
+  if (person === '공용') return 'shared';
+  return 'serin';
 }

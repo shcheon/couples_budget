@@ -1,0 +1,25 @@
+/** 머리말 왼쪽의 돈주머니 배지. 미니앱 페이지의 SVG 와 같은 그림이다. */
+export default function MoneyBag({ className = 'brand-bag' }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+      <defs>
+        <linearGradient id="moneyBagFill" x1="17" y1="24" x2="49" y2="54" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stopColor="#C87A5A" />
+          <stop offset=".55" stopColor="#BB6647" />
+          <stop offset="1" stopColor="#AC5A3C" />
+        </linearGradient>
+      </defs>
+      <path
+        d="M32 26.2c-5 0-10 3.6-12.4 9.1-2 4.3-1.6 10.6.9 13.8 3.1 2.2 7 3.3 11.5 3.3s8.4-1.1 11.5-3.3c2.5-3.2 2.9-9.5.9-13.8-2.4-5.5-7.4-9.1-12.4-9.1Z"
+        fill="url(#moneyBagFill)"
+      />
+      <ellipse cx="26.5" cy="37" rx="3.1" ry="5.4" transform="rotate(-18 26.5 37)" fill="#E4A98D" opacity=".42" />
+      <path d="M27.4 25.4c1.2-3.6 2.9-5.5 4.6-5.5s3.4 1.9 4.6 5.5" fill="#C98A69" />
+      <path d="M25.6 22.7h12.8" stroke="#E3C49B" strokeWidth="4.6" strokeLinecap="round" />
+      <path d="M27.2 26.2c-3 2-4.9 4.2-5.9 7.1" fill="none" stroke="#E3C49B" strokeWidth="2.4" strokeLinecap="round" />
+      <path d="M36.8 26.2c3 2 4.9 4.2 5.9 7.1" fill="none" stroke="#E3C49B" strokeWidth="2.4" strokeLinecap="round" />
+      <circle cx="32" cy="23.6" r="3" fill="#D8A87F" />
+      <circle cx="32" cy="23.6" r="1.4" fill="#B87A54" />
+    </svg>
+  );
+}

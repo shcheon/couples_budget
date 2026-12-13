@@ -1,6 +1,7 @@
 # 부부 가계부 · Couple Budget
 
-부부가 함께 쓰는 **수입·지출 장부**입니다. 남은 잔액, 누가 얼마나 썼는지, 카테고리별 지출을 한 화면에서 봅니다.
+세린·승현이 함께 쓰는 **살림 기록 장부**입니다. 이번 달 지출·수입·잔액, 예산 진행률, 개인별(승현·세린·공용) 지출,
+카테고리별 도넛과 내역을 한 화면에서 봅니다.
 두 사람이 **같은 Supabase 테이블**(`budget_entries`)을 함께 읽고 쓰기 때문에, 기기가 달라도 장부가 하나로 이어집니다.
 
 | | |
@@ -8,46 +9,74 @@
 | 스택 | **React 18 + TypeScript + Vite 5 + `@supabase/supabase-js`** |
 | 저장 | Supabase `budget_entries` 테이블 (부부 공용 DB) |
 | 외부 요청 | Supabase REST API 하나뿐 — CDN·폰트·이미지·분석 도구 없음 |
-| 화면 | 모바일 세로 우선, 760px 부터 2단 레이아웃, 라이트/다크 모드 |
+| 화면 | 모바일 세로(360~430px) 최우선, 넓은 화면에서는 같은 한 줄을 가운데에, 라이트/다크 모드 |
 | 배포 | `main` 푸시 → GitHub Actions → GitHub Pages (`.github/workflows/deploy.yml`) |
 
 ## 화면에 있는 것
 
-1. **남은 잔액** — 총 수입 − 총 지출. 지출이 수입을 넘으면 `초과 지출`로 바뀌고 금액이 붉게 표시됩니다.
-2. **누가 얼마나 썼어요** — `승현` / `세린` 각자의 지출 합계를 막대와 숫자로 나란히 보여 주고, 차액과 전체 지출에서 차지하는 비율을 한 줄로 알려 줍니다. 수입이 있으면 개인별 수입도 함께 적힙니다.
-3. **카테고리별 지출** — 금액·비율·막대를 큰 순서대로. (식비, 생활·마트, 카페·간식, 교통·차량, 주거·공과, 의료·건강, 문화·여가, 경조·선물, 기타)
-4. **기간 보기** — `전체`와 달마다의 칩. 날짜별로 묶인 내역 아래에는 그날의 지출·수입 합계가 붙습니다.
-5. **내역 추가·수정·삭제** — `＋ 내역 추가`로 지출/수입, 금액, 날짜, 쓴 사람, 카테고리, 메모를 넣습니다. 내역을 누르면 같은 시트에서 고치거나 지울 수 있고, 삭제는 한 번 더 확인합니다.
-6. **메모 자동완성** — 메모 칸을 누르면 최근 메모가 뜨고, 글자를 넣으면 지난 메모 중에서 골라 줍니다. "전기"라고 치면 "전기차 충전"이 나오는 식입니다.
-7. **동기화 표시** — 제목 아래 점과 한 줄로 연결 상태를 알려 줍니다. `공용 장부 연결됨 · 13:22 동기화`면 DB와 연결된 상태이고, 연결이 끊기면 `지난번에 불러온 내역 · 새로 고치는 중` / `장부를 불러오지 못했어요`로 알려 줍니다. 화면으로 다시 돌아올 때마다 최신 내역을 다시 불러옵니다.
+1. **머리말** — 크림 박스 안의 돈주머니 SVG와 `부부 공용 가계부` / `세린 · 승현 함께 쓰는 살림 기록`.
+2. **월 이동** — `‹ 2026년 12월 ›` 카드로 한 달씩 옮겨 봅니다(고른 달은 `sessionStorage`에 기억).
+3. **이번 달 요약** — 3열 지표 `지출`(테라코타) · `수입`(초록) · `잔액`(초록).
+   그 아래 **예산 진행률**: `월 예산 + 수입 · 전체 지출 기준`으로 `총 …원 중 …원`, 막대, `…원 남음 · …% 사용`, `예산 설정` 버튼.
+   이번 달 수입이 있으면 연한 피치 배너로 `이번 달 수입 …원을 예산에 반영했어요`라고 알려 줍니다.
+4. **개인별 지출** — 요약 카드 안에서 `승현` / `세린` / `공용` 각자의 이번 달 지출 합계를 나란히 봅니다.
+5. **카테고리별 지출** — 오른쪽 위 `N개 카테고리`, 가운데 **SVG 도넛**(가운데에 `지출`과 총액),
+   아래 범례에 색 점 + 이모지 + 이름 / 금액 + `%`.
+6. **내역 추가(접이식 카드와 ＋ 버튼)** — 기본은 접힘(`내역 추가`). 카드를 누르거나 오른쪽 아래 플로팅 `＋`를 누르면 펼쳐지고
+   그 카드로 스크롤합니다(`접기`로 다시 닫기). `지출`/`수입` 세그먼트, 큰 금액 입력, 작성자 칩(`세린`·`승현`·`공용`),
+   10개 이모지 카테고리 칩(🍚 식비 · ☕ 카페·간식 · 🛒 생활·마트 · 🏠 주거·공과금 · 🚌 교통·차량 · 🛍️ 쇼핑·미용 · 💊 의료·건강 · 🎁 경조사·선물 · 🎬 데이트·여가 · 📌 기타),
+   날짜, 메모(지난 메모 자동완성), 전체 너비 `저장하기`.
+7. **내역 목록** — `내역 N건`과 `CSV 내보내기`(지금 보고 있는 목록을 UTF-8 CSV로 내려받기),
+   작성자 필터 칩 `전체`·`세린`·`승현`·`공용`, 날짜별 구분선(`12월 13일 (일)`),
+   왼쪽 둥근 사각 이모지 상자, 카테고리 + 파스텔 작성자 배지, 아래 메모, 오른쪽 금액(`-30,110원`)과 `삭제`.
+   행을 누르면 수정 시트가 열리고, `삭제`는 한 번 더 확인합니다.
+8. **메모 자동완성** — 메모 칸을 누르면 최근 메모가 뜨고, 글자를 넣으면 지난 메모 중에서 골라 줍니다.
+9. **연결 상태** — 문제가 있을 때만 제목 아래에 한 줄로 알려 줍니다(`지난번에 불러온 내역을 보고 있어요` / `장부를 불러오지 못했어요`).
+   화면으로 다시 돌아올 때마다 최신 내역을 다시 불러옵니다.
+
+### 예산은 어디에 저장되나
+
+예산은 **그 기기의 `localStorage`**(`cb_budget_YYYY-MM`, 달마다 한 키)에만 저장합니다. 내역처럼 공용 DB에 들어가지 않으므로
+다른 기기·다른 사람 화면의 예산은 그 화면에서 따로 정합니다. 계산은 `이번 달에 정한 예산 + 이번 달 수입`을 한 덩어리로 보고
+그중 지출이 몇 %인지 보여 주는 방식입니다(수입 1,000,000원·예산 0원이면 총 1,000,000원).
 
 ## 프로젝트 구조
 
 ```
 couples_budget/
-├── index.html                 Vite 엔트리 (/src/main.tsx, <title>부부 가계부</title>)
+├── index.html                 Vite 엔트리 (파비콘·apple-touch-icon, <title>부부 가계부</title>)
 ├── package.json               react · react-dom · @supabase/supabase-js
 ├── tsconfig.json              앱 코드용 strict TypeScript 설정
 ├── tsconfig.node.json         vite.config.ts 검사용 설정
 ├── vite.config.ts             base: './', plugins: [react()]
 ├── .env.example               Supabase 접속 정보 예시
+├── public/
+│   ├── favicon.svg            돈주머니 아이콘 (크림·테라코타)
+│   └── apple-touch-icon.png   180×180 아이콘
 ├── ci/github-pages-deploy.yml   GitHub Pages 자동 빌드·배포 워크플로 (아래 '자동 배포' 참고)
 ├── src/
 │   ├── main.tsx               #root 에 <App /> 마운트
-│   ├── App.tsx                상태·불러오기·저장·삭제·기간 선택
-│   ├── index.css              장부 감성 디자인 (크림 종이, 라이트/다크)
-│   ├── types.ts               BudgetEntry · EntryDraft · Person · TxType · CATEGORIES
+│   ├── App.tsx                상태·불러오기·저장·삭제·월 이동·필터·CSV
+│   ├── index.css              크림 바탕 · 테라코타 포인트 · 둥근 흰 카드 (라이트/다크)
+│   ├── types.ts               BudgetEntry · EntryDraft · Person(세린·승현·공용) · TxType · Totals
 │   ├── vite-env.d.ts          import.meta.env 타입
 │   ├── lib/
 │   │   ├── supabase.ts        Supabase 클라이언트 + fetchEntries / upsertEntry / deleteEntry
 │   │   ├── entries.ts         행 정규화·검증·정렬·합계·카테고리/메모 후보
-│   │   └── format.ts          금액 쉼표·날짜·요일·시각 표기
+│   │   ├── categories.ts      10개 지출 카테고리 + 수입 카테고리 (이모지·색)
+│   │   ├── budget.ts          달마다 정하는 예산 (localStorage)
+│   │   ├── csv.ts             내역 CSV 만들기·내려받기
+│   │   └── format.ts          금액 쉼표·월/날짜/요일·시각 표기
 │   └── components/
-│       ├── SummaryCard.tsx        총 수입·지출·남은 잔액
-│       ├── PersonComparison.tsx   승현 vs 세린 총 지출 비교
-│       ├── CategoryBreakdown.tsx  카테고리별 부분합계
-│       ├── EntryList.tsx          날짜별 그룹 내역
-│       └── EntryModal.tsx         추가·수정·2단계 삭제 확인·과거 메모 자동완성
+│       ├── MonthBar.tsx           ‹ 2026년 12월 ›
+│       ├── SummaryCard.tsx        지출·수입·잔액 + 예산 진행률 + 개인별 지출
+│       ├── CategoryDonut.tsx      SVG 도넛 + 범례
+│       ├── EntryForm.tsx          추가 카드와 수정 시트가 함께 쓰는 입력 폼
+│       ├── EntryList.tsx          필터·CSV·날짜별 내역
+│       ├── EditSheet.tsx          내역 수정 시트
+│       ├── BudgetSheet.tsx        이번 달 예산 정하기
+│       ├── ConfirmDialog.tsx      삭제 한 번 더 확인
+│       └── MoneyBag.tsx           돈주머니 SVG 배지
 └── pickle-backend/app.py      (참고용) 피클 미니앱에서 쓰던 Flask 백엔드
 ```
 
@@ -91,7 +120,7 @@ create table public.budget_entries (
   tx_type text not null,         -- 'income' | 'expense'
   amount integer not null,       -- 원 단위 정수
   tx_date date not null,         -- YYYY-MM-DD
-  person text not null,          -- '승현' | '세린'
+  person text not null,          -- '승현' | '세린' | '공용'
   category text,
   memo text,
   created_at timestamptz not null default now()
@@ -136,7 +165,8 @@ create policy "delete for app" on public.budget_entries for delete using (true);
 - `alert()` / `confirm()` / `prompt()`를 쓰지 않습니다. 확인이 필요한 단계는 시트 안에서 직접 만든 블록으로 처리합니다.
 - DB에서 온 값은 `normalizeRow()`에서 한 번 거릅니다. 금액·날짜·사람·id가 깨진 행은 화면을 깨뜨리지 않고 건너뜁니다.
 - 저장 전 `validateDraft()`로 금액(0 초과, 999,999,999,999 이하)·날짜(실제 달력 날짜)를 검사합니다.
-- 외부 CDN·폰트·이미지 요청이 없습니다. 글꼴은 기기에 있는 이름으로만 지정합니다(Pretendard, Hahmlet, JetBrains Mono).
+- 외부 CDN·폰트·이미지 요청이 없습니다. 글꼴은 기기에 있는 이름으로만 지정하고(Pretendard 계열), 아이콘은 인라인 SVG로 그립니다.
+- 예산은 기기 안(`localStorage`)에만 두고, 내역만 공용 DB로 주고받습니다.
 - 저장·삭제 중에는 버튼을 잠그고, 실패하면 시트 안에 문구로 알립니다.
 
 ## 피클 미니앱과의 관계
@@ -157,7 +187,10 @@ python3 pickle-backend/app.py     # 기본 5000번 포트
 
 ## 이전 버전에서 옮겨 온 것
 
-- 예전 단일 `index.html`(CSS·JS 인라인)의 화면·계산·검증 로직을 그대로 React 컴포넌트로 옮겼습니다. 디자인 토큰(색·타이포·간격)과 클래스 이름도 유지했습니다.
+- 2026-12-13: 화면을 세린 님 스크린샷과 같은 모양으로 다시 지었습니다 — 크림 바탕 + 흰 카드, 월 이동 카드, 예산 진행률,
+  개인별 지출(공용 포함), 도넛, 접이식 내역 추가 카드와 플로팅 ＋, 작성자 필터, CSV 내보내기, 10개 이모지 카테고리.
+  이때 작성자에 `공용`이 더해졌습니다(DB `person` 값).
+- 예전 단일 `index.html`(CSS·JS 인라인)의 계산·검증 로직을 React 컴포넌트로 옮겼습니다.
 - 미니앱 안에서만 쓰던 `window.initialData` 첫 화면 그리기와 `api/…` 프록시 경로, 그리고 예전 `localStorage`(`cb_tx_*`) 오프라인 대체 화면은 이 프로젝트에 넣지 않았습니다. 웹에서는 Supabase를 직접 읽고, 연결이 끊기면 마지막으로 불러온 내역을 그대로 보여 줍니다.
 - 보기 기간은 `sessionStorage`(`cb_view_period`), 마지막으로 고른 사람은 `sessionStorage`(`cb_last_author`)에 기억합니다.
 

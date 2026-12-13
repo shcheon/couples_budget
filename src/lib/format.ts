@@ -19,6 +19,11 @@ export function formatAmount(value: number): string {
   return negative ? `-${out}` : out;
 }
 
+/** 1234567 -> "1,234,567원" */
+export function won(value: number): string {
+  return `${formatAmount(value)}원`;
+}
+
 /** 오늘 날짜 YYYY-MM-DD (기기 시간대 기준). */
 export function todayISO(): string {
   const now = new Date();
@@ -34,6 +39,20 @@ export function currentMonth(): string {
   return todayISO().slice(0, 7);
 }
 
+/** '2026-12' -> '2026년 12월' */
+export function monthText(month: string): string {
+  const [year, m] = month.split('-').map(Number);
+  if (!Number.isFinite(year) || !Number.isFinite(m)) return month;
+  return `${year}년 ${m}월`;
+}
+
+/** '2026-12' 에 1을 더하면 '2027-01'. */
+export function shiftMonth(month: string, delta: number): string {
+  const [year, m] = month.split('-').map(Number);
+  const base = new Date(year, m - 1 + delta, 1);
+  return `${base.getFullYear()}-${pad2(base.getMonth() + 1)}`;
+}
+
 function parseDateParts(date: string): [number, number, number] | null {
   const parts = date.split('-');
   if (parts.length !== 3) return null;
@@ -42,15 +61,6 @@ function parseDateParts(date: string): [number, number, number] | null {
   const day = Number(parts[2]);
   if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
   return [year, month, day];
-}
-
-/** 'YYYY-MM' -> '12월' 또는 '2025년 12월' (올해가 아니면 연도 표시). */
-export function monthLabel(month: string): string {
-  const parts = month.split('-');
-  const year = Number(parts[0]);
-  const m = Number(parts[1]);
-  if (!Number.isFinite(year) || !Number.isFinite(m)) return month;
-  return year === new Date().getFullYear() ? `${m}월` : `${year}년 ${m}월`;
 }
 
 /** 'YYYY-MM-DD' -> '12월 13일 (일)' */

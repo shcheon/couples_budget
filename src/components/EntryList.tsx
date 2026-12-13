@@ -1,17 +1,18 @@
-import { dayLabel, formatAmount, oneLine } from '../lib/format';
-import { personColor, personInitial, type BudgetEntry } from '../types';
+import { categoryMeta } from '../lib/categories';
+import { dayLabel, oneLine, won } from '../lib/format';
+import { PEOPLE, personClass, type BudgetEntry, type Filter } from '../types';
 
 interface EntryListProps {
+  /** 작성자 필터까지 적용된 내역 */
   entries: readonly BudgetEntry[];
+  filter: Filter;
+  onFilterChange: (filter: Filter) => void;
   onSelect: (entry: BudgetEntry) => void;
+  onDelete: (entry: BudgetEntry) => void;
+  onExport: () => void;
 }
 
-interface DayGroup {
-  date: string;
-  items: BudgetEntry[];
-}
-
-function groupByDay(entries: readonly BudgetEntry[]): DayGroup[] {
+function groupByDay(entries: readonly BudgetEntry[]): { date: string; items: BudgetEntry[] }[] {
   const groups = new Map<string, BudgetEntry[]>();
   entries.forEach((entry) => {
     const bucket = groups.get(entry.tx_date);
@@ -21,74 +22,112 @@ function groupByDay(entries: readonly BudgetEntry[]): DayGroup[] {
   return [...groups.entries()].map(([date, items]) => ({ date, items }));
 }
 
-function dayNote(items: readonly BudgetEntry[]): string {
-  let expense = 0;
-  let income = 0;
-  items.forEach((entry) => {
-    if (entry.tx_type === 'income') income += entry.amount;
-    else expense += entry.amount;
-  });
-  const parts: string[] = [];
-  if (expense) parts.push(`지출 ${formatAmount(expense)}`);
-  if (income) parts.push(`수입 ${formatAmount(income)}`);
-  return parts.join(' · ');
-}
-
-function EntryRow({ entry, onSelect }: { entry: BudgetEntry; onSelect: (entry: BudgetEntry) => void }) {
+function EntryRow({
+  entry,
+  onSelect,
+  onDelete,
+}: {
+  entry: BudgetEntry;
+  onSelect: (entry: BudgetEntry) => void;
+  onDelete: (entry: BudgetEntry) => void;
+}) {
   const income = entry.tx_type === 'income';
+  const meta = categoryMeta(entry.category);
   const label = [
     income ? '수입' : '지출',
-    `${formatAmount(entry.amount)}원`,
+    won(entry.amount),
     entry.person,
     entry.category,
     entry.memo || null,
+    '눌러서 수정',
   ]
     .filter(Boolean)
     .join(', ');
 
   return (
-    <button className="tx" type="button" aria-label={label} onClick={() => onSelect(entry)}>
-      <span className="tx-badge" style={{ background: personColor(entry.person) }}>
-        {personInitial(entry.person)}
+    <div
+      className="tx"
+      role="button"
+      tabIndex={0}
+      aria-label={label}
+      onClick={() => onSelect(entry)}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onSelect(entry);
+        }
+      }}
+    >
+      <span className="tx-emoji" aria-hidden="true">
+        {meta.emoji}
       </span>
       <div className="tx-main">
+        <div className="tx-top">
+          <span className="tx-cat">{entry.category}</span>
+          <span className={`badge ${personClass(entry.person)}`}>{entry.person}</span>
+        </div>
         <div className={entry.memo ? 'tx-memo' : 'tx-memo is-empty'}>
-          {entry.memo ? oneLine(entry.memo, 40) : '메모 없음'}
-        </div>
-        <div className="tx-sub">
-          {entry.category} · {entry.person}
+          {entry.memo ? oneLine(entry.memo, 44) : '메모 없음'}
         </div>
       </div>
-      <div className={income ? 'tx-amt income' : 'tx-amt'}>
-        {income ? '+' : ''}
-        {formatAmount(entry.amount)}
+      <div className="tx-side">
+        <span className={income ? 'tx-amt income' : 'tx-amt'}>
+          {income ? '+' : '-'}
+          {won(entry.amount)}
+        </span>
+        <button
+          className="tx-del"
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation();
+            onDelete(entry);
+          }}
+        >
+          삭제
+        </button>
       </div>
-    </button>
+    </div>
   );
 }
 
-/** 내역 — 날짜별로 묶어서, 그날의 지출·수입 합계와 함께. */
-export default function EntryList({ entries, onSelect }: EntryListProps) {
+/** 내역 — 작성자 필터, 날짜별 구분선, CSV 내보내기. */
+export default function EntryList({ entries, filter, onFilterChange, onSelect, onDelete, onExport }: EntryListProps) {
+  const filters: Filter[] = ['전체', ...PEOPLE];
+
   return (
-    <section className="list-section" aria-label="내역">
-      <div className="card-head list-head">
-        <h2>내역</h2>
-        <span className="card-note">{entries.length ? `${entries.length}건` : ''}</span>
+    <section className="card list-card" aria-label="내역">
+      <div className="list-head">
+        <h2>{entries.length ? `내역 ${entries.length}건` : '내역'}</h2>
+        <button className="csv-btn" type="button" onClick={onExport}>
+          CSV 내보내기
+        </button>
       </div>
+
+      <div className="filters" role="group" aria-label="작성자 필터">
+        {filters.map((name) => (
+          <button
+            key={name}
+            type="button"
+            className={filter === name ? 'f-chip is-on' : 'f-chip'}
+            aria-pressed={filter === name}
+            onClick={() => onFilterChange(name)}
+          >
+            {name}
+          </button>
+        ))}
+      </div>
+
       {entries.length === 0 ? (
         <div className="empty">
-          <div>이 기간에는 아직 기록이 없어요.</div>
-          <div>아래 &lsquo;＋ 내역 추가&rsquo;로 남겨 보세요.</div>
+          <div>{filter === '전체' ? '이번 달 기록이 아직 없어요.' : `${filter} 님 기록이 이번 달에는 없어요.`}</div>
+          <div>아래 + 버튼으로 남겨 보세요.</div>
         </div>
       ) : (
         groupByDay(entries).map((group) => (
           <div className="tx-group" key={group.date}>
-            <div className="tx-day">
-              <span>{dayLabel(group.date)}</span>
-              <span>{dayNote(group.items)}</span>
-            </div>
+            <div className="tx-day">{dayLabel(group.date)}</div>
             {group.items.map((entry) => (
-              <EntryRow key={entry.id} entry={entry} onSelect={onSelect} />
+              <EntryRow key={entry.id} entry={entry} onSelect={onSelect} onDelete={onDelete} />
             ))}
           </div>
         ))
