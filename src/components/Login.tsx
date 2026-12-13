@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import MoneyBag from './MoneyBag';
 import { shortEmail } from '../lib/people';
-import { sendLoginCode, verifyLoginCode } from '../lib/supabase';
+import { googleLoginEnabled, sendLoginCode, signInWithGoogle, verifyLoginCode } from '../lib/supabase';
 
 interface LoginProps {
-  /** 매직링크로 돌아왔는데 문제가 있었을 때 보여 줄 한 줄 */
+  /** 구글 로그인·매직링크로 돌아왔는데 문제가 있었을 때 보여 줄 한 줄 */
   notice?: string;
 }
 
@@ -12,18 +12,60 @@ type Step = 'email' | 'code';
 
 const RESEND_SECONDS = 30;
 
+/** 구글 공식 4색 G 마크 */
+function GoogleMark() {
+  return (
+    <svg className="login-google-mark" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <path
+        fill="#EA4335"
+        d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+      />
+      <path
+        fill="#4285F4"
+        d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+      />
+      <path
+        fill="#34A853"
+        d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+      />
+    </svg>
+  );
+}
+
+/** 구글 로그인이 취소·거절로 돌아온 경우를 짧은 우리말로. */
+function friendlyNotice(notice?: string): string | null {
+  if (!notice) return null;
+  const text = notice.toLowerCase();
+  if (text.includes('access_denied') || text.includes('cancel')) {
+    return 'Google 로그인이 취소됐어요. 다시 시도해 주세요.';
+  }
+  if (text.includes('provider is not enabled') || text.includes('unsupported provider')) {
+    return 'Google 로그인이 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.';
+  }
+  return notice;
+}
+
+const GOOGLE_OFF = 'Google 로그인이 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.';
+
 /**
- * 로그인 — 이메일을 넣으면 6자리 코드와 매직링크가 함께 오고,
- * 링크를 눌러 이 화면으로 돌아오거나 코드를 넣으면 들어간다.
- * 처음 보는 주소여도(초대받은 사람) 계정이 함께 만들어진다.
+ * 로그인 — 기본은 Google 계정 하나로 끝난다(`Google로 계속하기`).
+ * Google 로그인이 막힌 곳(설정 전·회사 계정 등)을 위해 이메일 링크·6자리 코드
+ * 로그인도 작은 글씨로 남겨 둔다. 처음 보는 주소여도(초대받은 사람) 계정이 만들어진다.
  */
 export default function Login({ notice }: LoginProps) {
+  const [mode, setMode] = useState<'google' | 'email'>('google');
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(notice ?? null);
+  const [busy, setBusy] = useState<'google' | 'email' | null>(null);
+  const [error, setError] = useState<string | null>(() => friendlyNotice(notice));
   const [cooldown, setCooldown] = useState(0);
+  /** null = 아직 모름 · false = 설정 전이라 이동해 봐야 오류 페이지만 나온다. */
+  const [googleReady, setGoogleReady] = useState<boolean | null>(null);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -33,23 +75,63 @@ export default function Login({ notice }: LoginProps) {
   }, []);
 
   useEffect(() => {
+    if (mode !== 'email') return;
+    window.setTimeout(() => {
+      if (step === 'email') emailRef.current?.focus();
+      else codeRef.current?.focus();
+    }, 40);
+  }, [mode, step]);
+
+  useEffect(() => {
     if (cooldown <= 0) return;
     const timer = window.setTimeout(() => setCooldown((value) => value - 1), 1000);
     return () => window.clearTimeout(timer);
   }, [cooldown]);
 
+  // 화면을 열 때 한 번만: 구글 로그인이 켜져 있는지 조용히 확인해 둔다.
+  useEffect(() => {
+    let alive = true;
+    void googleLoginEnabled().then((ready) => {
+      if (alive) setGoogleReady(ready);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const startGoogle = async (): Promise<void> => {
+    if (busy) return;
+    setBusy('google');
+    setError(null);
+    try {
+      // 꺼져 있으면 구글 화면 대신 여기서 알려 준다(그대로 가면 Supabase 오류 문구만 보인다).
+      const ready = googleReady === null ? await googleLoginEnabled() : googleReady;
+      setGoogleReady(ready);
+      if (ready === false) {
+        setError(GOOGLE_OFF);
+        setBusy(null);
+        return;
+      }
+      await signInWithGoogle();
+      // 성공하면 브라우저가 구글 로그인 화면으로 넘어가므로 여기서 끝난다.
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Google 로그인을 시작하지 못했어요.');
+      setBusy(null);
+    }
+  };
+
   const requestCode = async (address: string): Promise<void> => {
-    setBusy(true);
+    setBusy('email');
     setError(null);
     try {
       await sendLoginCode(address);
       setStep('code');
       setCooldown(RESEND_SECONDS);
-        window.setTimeout(() => codeRef.current?.focus(), 60);
+      window.setTimeout(() => codeRef.current?.focus(), 60);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '메일을 보내지 못했어요.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
@@ -74,17 +156,24 @@ export default function Login({ notice }: LoginProps) {
       codeRef.current?.focus();
       return;
     }
-    setBusy(true);
+    setBusy('email');
     setError(null);
     try {
       await verifyLoginCode(email.trim(), token);
       // 성공하면 App 이 세션을 받아 화면을 바꾼다.
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '코드가 맞지 않아요.');
-      setBusy(false);
+      setBusy(null);
       codeRef.current?.focus();
     }
   };
+
+  const openEmailMode = () => {
+    setMode('email');
+    setError(null);
+  };
+
+  const googleLabel = busy === 'google' ? 'Google 로그인 페이지로 이동 중…' : 'Google로 계속하기';
 
   return (
     <div className="login">
@@ -95,7 +184,30 @@ export default function Login({ notice }: LoginProps) {
         <h1>부부 가계부</h1>
         <p className="login-sub">세린 · 승현 함께 쓰는 살림 기록</p>
 
-        {step === 'email' ? (
+        {mode === 'google' ? (
+          <div className="login-form">
+            <button
+              className="login-google"
+              type="button"
+              onClick={() => void startGoogle()}
+              disabled={busy !== null}
+            >
+              <GoogleMark />
+              <span>{googleLabel}</span>
+            </button>
+            <p className="login-help">
+              평소 쓰는 <b>Google 계정</b>으로 한 번에 들어와요. 비밀번호를 새로 만들지 않아요.
+              <br />
+              초대받은 가계부는 초대한 그 주소의 Google 계정으로 들어오면 바로 열려요.
+            </p>
+            <p className="login-alt">
+              Google 로그인이 안 되나요?{' '}
+              <button className="login-link" type="button" onClick={openEmailMode}>
+                이메일 링크로 로그인
+              </button>
+            </p>
+          </div>
+        ) : step === 'email' ? (
           <form className="login-form" noValidate onSubmit={submitEmail}>
             <label className="login-label" htmlFor="loginEmail">
               이메일
@@ -117,13 +229,25 @@ export default function Login({ notice }: LoginProps) {
                 setError(null);
               }}
             />
-            <button className="login-btn" type="submit" disabled={busy}>
-              {busy ? '보내는 중…' : '로그인 코드 받기'}
+            <button className="login-btn" type="submit" disabled={busy !== null}>
+              {busy === 'email' ? '보내는 중…' : '로그인 코드 받기'}
             </button>
             <p className="login-help">
               메일로 오는 <b>6자리 코드</b>나 <b>로그인 링크</b>로 들어와요.
               <br />
               초대받은 가계부는 이 주소로 처음 들어오면 바로 열려요.
+            </p>
+            <p className="login-alt">
+              <button
+                className="login-link"
+                type="button"
+                onClick={() => {
+                  setMode('google');
+                  setError(null);
+                }}
+              >
+                Google로 로그인
+              </button>
             </p>
           </form>
         ) : (
@@ -153,14 +277,14 @@ export default function Login({ notice }: LoginProps) {
                 if (next.length === 6 && !busy) void submitCode(undefined, next);
               }}
             />
-            <button className="login-btn" type="submit" disabled={busy || code.length !== 6}>
-              {busy ? '확인 중…' : '들어가기'}
+            <button className="login-btn" type="submit" disabled={busy !== null || code.length !== 6}>
+              {busy === 'email' ? '확인 중…' : '들어가기'}
             </button>
             <div className="login-row">
               <button
                 className="login-link"
                 type="button"
-                disabled={busy || cooldown > 0}
+                disabled={busy !== null || cooldown > 0}
                 onClick={() => void requestCode(email.trim())}
               >
                 {cooldown > 0 ? `다시 보내기 (${cooldown})` : '코드 다시 보내기'}
@@ -168,17 +292,29 @@ export default function Login({ notice }: LoginProps) {
               <button
                 className="login-link"
                 type="button"
-                disabled={busy}
+                disabled={busy !== null}
                 onClick={() => {
                   setStep('email');
                   setCode('');
                   setError(null);
-                                window.setTimeout(() => emailRef.current?.focus(), 40);
+                  window.setTimeout(() => emailRef.current?.focus(), 40);
                 }}
               >
                 다른 이메일로
               </button>
             </div>
+            <p className="login-alt">
+              <button
+                className="login-link"
+                type="button"
+                onClick={() => {
+                  setMode('google');
+                  setError(null);
+                }}
+              >
+                Google로 로그인
+              </button>
+            </p>
           </form>
         )}
 

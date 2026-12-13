@@ -25,8 +25,11 @@ export const SUPABASE_KEY = envKey || FALLBACK_KEY;
 /** true 면 .env 값, false 면 commonDB 기본값을 쓰는 중. */
 export const USING_ENV_CONFIG = Boolean(envUrl && envKey);
 
-/** 매직링크가 돌아올 주소 (Supabase Authentication → URL Configuration 에 등록된 값). */
+/** 로그인하고 돌아올 주소 (Supabase Authentication → URL Configuration 에 등록된 값). */
 export const REDIRECT_URL = 'https://shcheon.github.io/couples_budget/';
+
+/** Google OAuth 가 돌아올 곳 — Supabase Providers → Google 의 승인된 리디렉션 URI. */
+export const OAUTH_CALLBACK_URL = `${SUPABASE_URL}/auth/v1/callback`;
 
 export const TABLE = 'budget_entries';
 export const LEDGERS = 'ledgers';
@@ -54,6 +57,45 @@ function message(error: { message?: string } | null, fallback: string): string {
 }
 
 /* ------------------------------------------------------------------ 로그인 */
+
+/**
+ * Google 계정으로 로그인한다.
+ * 성공하면 브라우저가 Google 동의 화면으로 넘어가고, 돌아오면 supabase-js 가
+ * URL 의 토큰을 읽어 세션을 잡는다(App 이 그대로 장부를 그린다).
+ */
+export async function signInWithGoogle(): Promise<void> {
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: {
+      redirectTo: REDIRECT_URL,
+      // 부부가 한 기기를 같이 쓸 때도 지금 쓰는 구글 계정을 고를 수 있게.
+      queryParams: { prompt: 'select_account' },
+    },
+  });
+  if (error) throw new Error(message(error, 'Google 로그인을 시작하지 못했어요.'));
+}
+
+/**
+ * 이 Supabase 프로젝트에 Google 로그인이 켜져 있는지.
+ * 꺼져 있으면 이동하지 않고 화면에서 안내하려고 미리 물어본다. 확인 못 하면 null.
+ */
+export async function googleLoginEnabled(): Promise<boolean | null> {
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), 4000);
+  try {
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+      headers: { apikey: SUPABASE_KEY },
+      signal: stop.signal,
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { external?: { google?: boolean } };
+    return body.external?.google === true;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** 이메일로 6자리 코드 + 매직링크를 보낸다. 처음 보는 주소여도 계정이 만들어진다(초대받은 사람). */
 export async function sendLoginCode(email: string): Promise<void> {
