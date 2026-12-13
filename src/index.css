@@ -157,8 +157,8 @@ input {
 }
 
 .brand-bag {
-  width: 32px;
-  height: 32px;
+  width: 34px;
+  height: 34px;
   display: block;
 }
 
@@ -1767,8 +1767,8 @@ body.is-locked .fab {
 }
 
 .dr-brand-svg {
-  width: 21px;
-  height: 21px;
+  width: 22px;
+  height: 22px;
   display: block;
 }
 
@@ -2077,8 +2077,8 @@ body.is-locked .fab {
   }
 
   .brand-bag {
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
   }
 
   .brand h1 {
@@ -2245,8 +2245,8 @@ body.is-locked .fab {
 }
 
 .boot-bag svg {
-  height: 38px;
-  width: 38px;
+  height: 40px;
+  width: 40px;
   animation: bootBob 1.6s ease-in-out infinite;
 }
 
@@ -2292,8 +2292,8 @@ body.is-locked .fab {
 }
 
 .login-bag-svg {
-  height: 42px;
-  width: 42px;
+  height: 44px;
+  width: 44px;
   display: block;
 }
 
@@ -4231,8 +4231,8 @@ button.day-row:active {
 }
 
 .consent-bag svg {
-  height: 34px;
-  width: 34px;
+  height: 36px;
+  width: 36px;
 }
 
 .consent-card h1 {
