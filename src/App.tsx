@@ -5,6 +5,7 @@ import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
 import EntryForm from './components/EntryForm';
 import EntryList from './components/EntryList';
+import InviteDialog from './components/InviteDialog';
 import Login from './components/Login';
 import MoneyBag from './components/MoneyBag';
 import MonthBar from './components/MonthBar';
@@ -25,7 +26,6 @@ import {
   addMember,
   createLedger,
   deleteEntry,
-  deleteLedger,
   fetchCalendarEvents,
   fetchEntries,
   fetchLedgers,
@@ -106,8 +106,11 @@ export default function App() {
   const [addOpen, setAddOpen] = useState(false);
   const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<BudgetEntry | null>(null);
-  const [sideOpen, setSideOpen] = useState<'top' | 'members' | null>(null);
+  const [sideOpen, setSideOpen] = useState(false);
   const [pendingDelete, setPendingDelete] = useState<BudgetEntry | null>(null);
+  const [askLeave, setAskLeave] = useState(false);
+  const [inviting, setInviting] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
 
   const addCardRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -426,20 +429,6 @@ export default function App() {
     [currentLedgerId, ledgers],
   );
 
-  const handleRemoveMember = useCallback(
-    async (member: LedgerMember): Promise<string | null> => {
-      try {
-        await removeMember(member.id);
-        setMembers((prev) => prev.filter((row) => row.id !== member.id));
-        void refresh(true);
-        return null;
-      } catch {
-        return '내보내지 못했어요. 잠시 뒤 다시 해 주세요.';
-      }
-    },
-    [refresh],
-  );
-
   const handleLeaveLedger = useCallback(async (): Promise<string | null> => {
     const lower = email.trim().toLowerCase();
     const mine = currentMembers.find((member) => member.email.trim().toLowerCase() === lower);
@@ -454,19 +443,8 @@ export default function App() {
     }
   }, [email, currentMembers, loadWorkspace]);
 
-  const handleDeleteLedger = useCallback(async (): Promise<string | null> => {
-    if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
-    try {
-      await deleteLedger(currentLedgerId);
-      await loadWorkspace(email);
-      return null;
-    } catch {
-      return '가계부를 지우지 못했어요. 만든 사람만 지울 수 있어요.';
-    }
-  }, [currentLedgerId, email, loadWorkspace]);
-
   const handleSignOut = useCallback(() => {
-    setSideOpen(null);
+    setSideOpen(false);
     void signOutNow();
   }, []);
 
@@ -476,9 +454,22 @@ export default function App() {
   }, [visible, period]);
 
   const closeSide = useCallback(() => {
-    setSideOpen(null);
+    setSideOpen(false);
     menuBtnRef.current?.focus({ preventScroll: true });
   }, []);
+
+  // 오른쪽 위 `나가기` — 한 번 묻고 나간 뒤, 실패하면 그 이유를 알려 준다.
+  const confirmLeave = useCallback(async () => {
+    setAskLeave(false);
+    const failure = await handleLeaveLedger();
+    if (failure) setToast(failure);
+  }, [handleLeaveLedger]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const timer = window.setTimeout(() => setToast(null), 3600);
+    return () => window.clearTimeout(timer);
+  }, [toast]);
 
   /* ---------------------------------------------------------------- 그리기 */
 
@@ -517,8 +508,8 @@ export default function App() {
               type="button"
               aria-label="가계부 메뉴 열기"
               aria-haspopup="dialog"
-              aria-expanded={sideOpen !== null}
-              onClick={() => setSideOpen('top')}
+              aria-expanded={sideOpen}
+              onClick={() => setSideOpen(true)}
             >
               <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
                 <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" fill="none" />
@@ -530,23 +521,27 @@ export default function App() {
             <div className="brand-txt">
               <div className="title-row">
                 <h1>{currentLedger?.name ?? '부부 가계부'}</h1>
-                <button
-                  className="who"
-                  type="button"
-                  aria-label={memberNames ? `함께 쓰는 사람 보기 · ${memberNames}` : '함께 쓰는 사람 보기'}
-                  aria-haspopup="dialog"
-                  aria-expanded={sideOpen !== null}
-                  title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
-                  onClick={() => setSideOpen('members')}
-                >
+                <span className="who" title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}>
                   {heads.map((member) => (
                     <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
                       {initialOf(member.display_name)}
                     </span>
                   ))}
-                </button>
+                </span>
               </div>
-              <p>{memberNames ? `${memberNames} 함께 쓰는 살림 기록` : '함께 쓰는 살림 기록'}</p>
+              <div className="sub-row">
+                <p>{memberNames ? `${memberNames} 함께 쓰는 살림 기록` : '함께 쓰는 살림 기록'}</p>
+                {!noLedger ? (
+                  <div className="head-actions">
+                    <button className="head-pill invite" type="button" onClick={() => setInviting(true)}>
+                      초대
+                    </button>
+                    <button className="head-pill" type="button" onClick={() => setAskLeave(true)}>
+                      나가기
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             </div>
           </div>
         </header>
@@ -555,7 +550,7 @@ export default function App() {
           <section className="card empty-book" aria-label="가계부 만들기">
             <h2>아직 가계부가 없어요</h2>
             <p>새 가계부를 만들면 바로 기록을 시작할 수 있어요. 초대받은 가계부는 초대한 주소로 로그인하면 여기에 나타나요.</p>
-            <button className="save-btn" type="button" onClick={() => setSideOpen('top')}>
+            <button className="save-btn" type="button" onClick={() => setSideOpen(true)}>
               가계부 만들기
             </button>
           </section>
@@ -631,7 +626,6 @@ export default function App() {
 
       {sideOpen ? (
         <SidePanel
-          focus={sideOpen}
           ledgers={ledgers}
           members={members}
           currentLedgerId={currentLedgerId}
@@ -639,23 +633,39 @@ export default function App() {
           myName={myName}
           myRole={myRole}
           onClose={closeSide}
-          onExport={() => {
-            setSideOpen(null);
-            handleExport();
-          }}
           onSwitchLedger={(id) => {
-            setSideOpen(null);
+            setSideOpen(false);
             setQuery('');
             setFilter(ALL_FILTER);
             setCurrentLedgerId(id);
           }}
           onCreateLedger={handleCreateLedger}
-          onInvite={handleInvite}
-          onRemoveMember={handleRemoveMember}
-          onLeaveLedger={handleLeaveLedger}
-          onDeleteLedger={handleDeleteLedger}
           onSignOut={handleSignOut}
         />
+      ) : null}
+
+      {inviting ? (
+        <InviteDialog
+          ledgerName={currentLedger?.name ?? '부부 가계부'}
+          onClose={() => setInviting(false)}
+          onInvite={handleInvite}
+        />
+      ) : null}
+
+      {askLeave ? (
+        <ConfirmDialog
+          title="가계부에서 나갈까요?"
+          text="정말 이 가계부에서 나가시겠어요? 마지막 멤버가 나가면 가계부 데이터가 모두 삭제됩니다"
+          confirmLabel="나가기"
+          onCancel={() => setAskLeave(false)}
+          onConfirm={() => void confirmLeave()}
+        />
+      ) : null}
+
+      {toast ? (
+        <p className="toast" role="status">
+          {toast}
+        </p>
       ) : null}
 
       {editing ? (

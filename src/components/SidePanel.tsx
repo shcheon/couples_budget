@@ -3,9 +3,8 @@ import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { Ledger, LedgerMember } from '../types';
 
 interface SidePanelProps {
-  /** 어디를 보고 열었는지 — members 면 '함께 쓰는 사람'을 잠깐 강조한다. */
-  focus?: 'top' | 'members';
   ledgers: readonly Ledger[];
+  /** 가계부마다 몇 명이 함께 쓰는지만 세어 보여 준다. */
   members: readonly LedgerMember[];
   currentLedgerId: string;
   myEmail: string;
@@ -13,29 +12,22 @@ interface SidePanelProps {
   /** 지금 가계부에서 내 역할 (멤버가 아니면 null) */
   myRole: 'owner' | 'member' | null;
   onClose: () => void;
-  onExport: () => void;
   onSwitchLedger: (ledgerId: string) => void;
   onCreateLedger: (name: string) => Promise<string | null>;
-  onInvite: (email: string, displayName: string) => Promise<string | null>;
-  onRemoveMember: (member: LedgerMember) => Promise<string | null>;
-  onLeaveLedger: () => Promise<string | null>;
-  onDeleteLedger: () => Promise<string | null>;
   onSignOut: () => void;
 }
 
-type Inline = 'newBook' | 'invite' | 'leave' | 'delete' | null;
-
-function memberLabel(email: string): string {
-  return shortEmail(email.trim().toLowerCase());
-}
+type Inline = 'newBook' | null;
 
 /**
  * 왼쪽에서 미끄러지는 서랍 — 피클 앱처럼 두 칸으로 나눈다.
- * ① 가계부: 가계부 고르기 · 새 가계부 · 함께 쓰는 사람(초대·내보내기) · 나가기/삭제
- * ② 설정: 로그인한 계정 · CSV 내보내기 · 로그아웃
+ * ① 가계부: 가계부 고르기 · 새 가계부
+ * ② 설정: 로그인한 계정 · 로그아웃
+ *
+ * 초대·나가기는 가계부 화면 오른쪽 위 버튼이, 함께 쓰는 사람은 머리의
+ * 공유 아바타가 맡는다.
  */
 export default function SidePanel({
-  focus = 'top',
   ledgers,
   members,
   currentLedgerId,
@@ -43,27 +35,18 @@ export default function SidePanel({
   myName,
   myRole,
   onClose,
-  onExport,
   onSwitchLedger,
   onCreateLedger,
-  onInvite,
-  onRemoveMember,
-  onLeaveLedger,
-  onDeleteLedger,
   onSignOut,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
   const [inline, setInline] = useState<Inline>(null);
   const [bookName, setBookName] = useState('');
-  const [inviteName, setInviteName] = useState('');
-  const [inviteEmail, setInviteEmail] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [flash, setFlash] = useState(focus === 'members');
 
   const closeRef = useRef<HTMLButtonElement>(null);
-  const membersRef = useRef<HTMLDivElement>(null);
   const doneRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -92,14 +75,6 @@ export default function SidePanel({
     };
   }, [requestClose]);
 
-  useEffect(() => {
-    if (focus !== 'members') return;
-    membersRef.current?.scrollIntoView({ block: 'nearest' });
-    const timer = window.setTimeout(() => setFlash(false), 1200);
-    return () => window.clearTimeout(timer);
-  }, [focus]);
-
-  const current = ledgers.find((ledger) => ledger.id === currentLedgerId) ?? null;
   const countByLedger = useMemo(() => {
     const map = new Map<string, number>();
     members.forEach((member) => map.set(member.ledger_id, (map.get(member.ledger_id) ?? 0) + 1));
@@ -109,24 +84,8 @@ export default function SidePanel({
   const resetForms = () => {
     setInline(null);
     setBookName('');
-    setInviteName('');
-    setInviteEmail('');
     setError(null);
     setNote(null);
-  };
-
-  const run = async (work: () => Promise<string | null>, done?: string) => {
-    setBusy(true);
-    setError(null);
-    setNote(null);
-    const failure = await work();
-    setBusy(false);
-    if (failure) setError(failure);
-    else if (done) {
-      setNote(done);
-      resetForms();
-    }
-    return !failure;
   };
 
   const submitBook = async (event: FormEvent<HTMLFormElement>) => {
@@ -136,27 +95,19 @@ export default function SidePanel({
       setError('가계부 이름을 적어 주세요.');
       return;
     }
-    const ok = await run(() => onCreateLedger(name), '새 가계부를 만들었어요.');
-    if (ok) setInline(null);
-  };
-
-  const submitInvite = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const email = inviteEmail.trim().toLowerCase();
-    const name = inviteName.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      setError('초대할 이메일 주소를 다시 확인해 주세요.');
+    setBusy(true);
+    setError(null);
+    setNote(null);
+    const failure = await onCreateLedger(name);
+    setBusy(false);
+    if (failure) {
+      setError(failure);
       return;
     }
-    if (!name) {
-      setError('그 사람을 부를 이름을 적어 주세요. (예: 세린)');
-      return;
-    }
-    const ok = await run(() => onInvite(email, name), `${name} 님을 초대했어요.`);
-    if (ok) setInline(null);
+    setInline(null);
+    setBookName('');
+    setNote('새 가계부를 만들었어요.');
   };
-
-  const ownerLedger = current ? current.owner_email.trim().toLowerCase() === myEmail.trim().toLowerCase() : false;
 
   return (
     <div className={`drawer-wrap${open ? ' is-open' : ''}`}>
@@ -196,7 +147,7 @@ export default function SidePanel({
                   </span>
                   <span className="dr-book-txt">
                     <b>{ledger.name}</b>
-                    <i>{count}명 함께 쓰는 장부</i>
+                    <i>{count > 1 ? `${count}명 함께 쓰는 장부` : '함께 쓰는 살림 장부'}</i>
                   </span>
                   {active ? <span className="dr-now">보는 중</span> : null}
                 </button>
@@ -242,161 +193,6 @@ export default function SidePanel({
             </button>
           )}
 
-          <div
-            ref={membersRef}
-            id="drMembers"
-            className={`dr-sub${flash ? ' is-flash' : ''}`}
-          >
-            <h4 className="dr-sublabel">
-              함께 쓰는 사람 <span className="dr-count">{members.length}</span>
-            </h4>
-            <ul className="dr-members">
-              {members.map((member) => {
-                const mine = member.email.trim().toLowerCase() === myEmail.trim().toLowerCase();
-                const tone = personTone(member.display_name);
-                return (
-                  <li className="dr-member" key={member.id}>
-                    <span className={`av-lg av-${tone}`} aria-hidden="true">
-                      {initialOf(member.display_name)}
-                    </span>
-                    <span className="dr-m-txt">
-                      <span className="dr-m-name">{member.display_name}</span>
-                      <span className="dr-m-mail">{memberLabel(member.email)}</span>
-                    </span>
-                    <span className="dr-m-role">
-                      {mine ? '나' : member.role === 'owner' ? '만든 사람' : '함께 쓰는 사람'}
-                    </span>
-                    {!mine && myRole ? (
-                      <button
-                        className="dr-m-x"
-                        type="button"
-                        aria-label={`${member.display_name} 님 내보내기`}
-                        disabled={busy}
-                        onClick={() => void run(() => onRemoveMember(member), `${member.display_name} 님을 내보냈어요.`)}
-                      >
-                        ✕
-                      </button>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-
-            {inline === 'invite' ? (
-              <form className="dr-form" onSubmit={submitInvite}>
-                <input
-                  className="dr-input"
-                  type="text"
-                  autoComplete="off"
-                  maxLength={12}
-                  placeholder="부를 이름 (예: 세린)"
-                  aria-label="초대할 사람 이름"
-                  value={inviteName}
-                  onChange={(event) => {
-                    setInviteName(event.target.value);
-                    setError(null);
-                  }}
-                />
-                <input
-                  className="dr-input"
-                  type="email"
-                  inputMode="email"
-                  autoComplete="email"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  placeholder="이메일 주소"
-                  aria-label="초대할 이메일"
-                  value={inviteEmail}
-                  onChange={(event) => {
-                    setInviteEmail(event.target.value);
-                    setError(null);
-                  }}
-                />
-                <div className="dr-form-row">
-                  <button className="dr-save" type="submit" disabled={busy}>
-                    {busy ? '초대하는 중…' : '초대하기'}
-                  </button>
-                  <button className="dr-cancel" type="button" onClick={resetForms} disabled={busy}>
-                    취소
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <button
-                className="dr-add"
-                type="button"
-                aria-expanded={false}
-                onClick={() => {
-                  resetForms();
-                  setInline('invite');
-                }}
-              >
-                <b>＋</b> 이메일로 초대하기
-              </button>
-            )}
-            <p className="dr-hint">
-              초대한 주소는 처음 로그인할 때 이 가계부가 바로 열려요.
-            </p>
-          </div>
-
-          <div className="dr-danger">
-            {inline === 'leave' ? (
-              <div className="dr-confirm">
-                <p>이 가계부에서 나갈까요? 남은 사람은 계속 쓸 수 있어요.</p>
-                <div className="dr-form-row">
-                  <button
-                    className="dr-save danger"
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      const ok = await run(onLeaveLedger, '가계부에서 나왔어요.');
-                      if (ok) requestClose();
-                    }}
-                  >
-                    {busy ? '나가는 중…' : '나가기'}
-                  </button>
-                  <button className="dr-cancel" type="button" onClick={resetForms} disabled={busy}>
-                    취소
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button className="dr-out" type="button" onClick={() => setInline('leave')}>
-                가계부 나가기
-              </button>
-            )}
-
-            {ownerLedger ? (
-              inline === 'delete' ? (
-                <div className="dr-confirm">
-                  <p>
-                    <b>{current?.name}</b> 가계부와 그 안의 내역을 모두 지웁니다. 되돌릴 수 없어요.
-                  </p>
-                  <div className="dr-form-row">
-                    <button
-                      className="dr-save danger"
-                      type="button"
-                      disabled={busy}
-                      onClick={async () => {
-                        const ok = await run(onDeleteLedger, '가계부를 지웠어요.');
-                        if (ok) requestClose();
-                      }}
-                    >
-                      {busy ? '지우는 중…' : '가계부 지우기'}
-                    </button>
-                    <button className="dr-cancel" type="button" onClick={resetForms} disabled={busy}>
-                      취소
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <button className="dr-out" type="button" onClick={() => setInline('delete')}>
-                  가계부 지우기
-                </button>
-              )
-            ) : null}
-          </div>
-
           {error ? (
             <p className="dr-error" role="alert">
               {error}
@@ -425,13 +221,6 @@ export default function SidePanel({
             </span>
             <span className="dr-m-role">{myRole === 'owner' ? '만든 사람' : '함께 쓰는 사람'}</span>
           </div>
-
-          <button className="dr-quick" type="button" onClick={onExport} disabled={busy}>
-            <span>CSV 내보내기</span>
-            <span className="chev" aria-hidden="true">
-              ›
-            </span>
-          </button>
 
           <button className="dr-quick" type="button" onClick={onSignOut} disabled={busy}>
             <span>로그아웃</span>

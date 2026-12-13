@@ -35,6 +35,7 @@ html {
   --blue: #2f6c9c;
   --shared-bg: #e7efe3;
   --shared-ink: #5e8552;
+  --float-bg: rgba(255, 252, 247, 0.86);
   --shadow: 0 1px 2px rgba(70, 52, 38, 0.05), 0 6px 18px -14px rgba(70, 52, 38, 0.35);
   --radius: 18px;
   --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
@@ -63,6 +64,7 @@ html {
     --blue: #93c0e4;
     --shared-bg: rgba(140, 190, 155, 0.2);
     --shared-ink: #a3ccae;
+    --float-bg: rgba(38, 33, 29, 0.82);
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 8px 20px -16px rgba(0, 0, 0, 0.8);
   }
 }
@@ -117,7 +119,8 @@ input {
 
 /* ---------- 머리 ---------- */
 .top {
-  padding: calc(14px + env(safe-area-inset-top)) 2px 14px;
+  /* 고정된 ☰ 자리(단추 38 + 사이 20)만큼 왼쪽을 비운다 — 스크롤해도 겹치지 않게 */
+  padding: calc(14px + env(safe-area-inset-top)) 2px 12px 58px;
   background: radial-gradient(120% 130% at 50% -30%, rgba(245, 231, 222, 0.95) 0%, rgba(245, 231, 222, 0) 72%);
 }
 
@@ -158,16 +161,69 @@ input {
 }
 
 .brand p {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 12px;
   color: var(--ink-3);
   letter-spacing: -0.01em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
-/* 머리: 메뉴 단추 · 함께 쓰는 사람 */.menu-btn {
+/* 둘째 줄: 소개 문구 + 오른쪽 위 초대·나가기 */
+.sub-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 3px;
+  min-width: 0;
+}
+
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.head-pill {
+  height: 25px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: transform 0.14s ease, background 0.14s ease;
+}
+
+.head-pill:active {
+  transform: scale(0.95);
+  background: var(--paper-2);
+}
+
+.head-pill.invite {
+  border-color: transparent;
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+}
+
+/* 머리: 메뉴 단추 · 함께 쓰는 사람
+   ☰ 는 머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리. */
+.menu-btn {
+  position: fixed;
+  top: calc(16px + env(safe-area-inset-top));
+  left: 14px;
+  z-index: 45;
   width: 38px;
   height: 38px;
   flex: none;
@@ -175,16 +231,22 @@ input {
   padding: 0;
   cursor: pointer;
   border: 1px solid var(--line-2);
-  background: var(--card);
+  background: var(--float-bg);
   color: var(--ink-2);
   display: grid;
   place-items: center;
-  box-shadow: 0 1px 2px rgba(70, 52, 38, 0.05);
+  box-shadow: 0 1px 2px rgba(70, 52, 38, 0.06), 0 8px 18px -12px rgba(70, 52, 38, 0.5);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  transition: transform 0.16s ease, background 0.16s ease;
 }
 
 .menu-btn:active {
+  transform: scale(0.94);
   background: var(--paper-2);
 }
+
+/* 서랍·시트·확인 창이 열리면 그 아래로 들어가 가려진다(z-index 45 < 58). */
 
 .menu-btn svg {
   width: 17px;
@@ -214,11 +276,6 @@ input {
   background: transparent;
   padding: 5px 2px 5px 3px;
   border-radius: 999px;
-  cursor: pointer;
-}
-
-.who:active {
-  transform: scale(0.95);
 }
 
 .av {
@@ -1229,8 +1286,13 @@ button:focus-visible {
   gap: 10px;
   margin: 16px 0 2px;
   font-size: 12px;
-  color: var(--ink-3);
+  /* 평일 날짜도 또렷하게 — 회색으로 두면 잘 안 보인다는 피드백 */
+  color: var(--ink);
   letter-spacing: -0.01em;
+}
+
+.tx-day-main {
+  font-weight: 700;
 }
 
 .tx-day::after {
@@ -1909,6 +1971,11 @@ body.is-locked .fab {
   .sheet {
     border-radius: 22px;
     max-height: 88vh;
+  }
+
+  /* 넓은 화면에서도 ☰ 는 가운데 한 줄의 왼쪽 끝에 붙어 있게 */
+  .menu-btn {
+    left: calc(50vw - 260px);
   }
 }
 
@@ -2744,10 +2811,6 @@ button.dr-book.is-on {
   opacity: 0.6;
 }
 
-.dr-save.danger {
-  background: var(--red);
-}
-
 .dr-cancel {
   flex: none;
   border: 1px solid var(--line-2);
@@ -2757,45 +2820,6 @@ button.dr-book.is-on {
   color: var(--ink-2);
   font-size: 12.5px;
   font-weight: 700;
-  cursor: pointer;
-}
-
-.dr-danger {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.dr-confirm {
-  background: var(--paper-2);
-  border: 1px dashed var(--line-2);
-  border-radius: 12px;
-  padding: 11px 12px;
-}
-
-.dr-confirm p {
-  margin: 0 0 9px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--ink-2);
-  letter-spacing: -0.01em;
-}
-
-.dr-confirm b {
-  color: var(--ink);
-}
-
-.dr-out {
-  align-self: flex-start;
-  border: 0;
-  background: none;
-  padding: 4px 0;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--ink-2);
-  text-decoration: underline;
-  text-underline-offset: 3px;
   cursor: pointer;
 }
 
@@ -2833,4 +2857,64 @@ button.dr-book.is-on {
   line-height: 1.5;
   letter-spacing: -0.01em;
   word-break: keep-all;
+}
+
+/* ---------- 오른쪽 위 초대 창 ---------- */
+.invite-dialog .invite-note {
+  margin: 9px 0 0;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+}
+
+.invite-dialog form {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  margin-top: 12px;
+}
+
+.invite-dialog .invite-error {
+  margin: 2px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.invite-dialog .invite-done {
+  margin: 14px 0 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--shared-bg);
+  color: var(--shared-ink);
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* ---------- 짧은 알림 ---------- */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(88px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 80;
+  margin: 0;
+  max-width: min(330px, 86vw);
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(42, 38, 35, 0.92);
+  color: #fdf8f1;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  text-align: center;
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.55);
+  animation: sheetIn 0.18s ease-out;
 }
