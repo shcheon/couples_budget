@@ -1163,14 +1163,15 @@ export default function App() {
                 <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
               ) : null}
 
-              <SummaryCard totals={totals} people={peopleForMonth} />
-
-              <ExpenseCalendar
-                month={period}
-                entries={monthEntries}
-                selected={dayFilter}
-                onSelect={(date) => setDayFilter(date)}
-              />
+              <SummaryCard totals={totals} people={peopleForMonth}>
+                <ExpenseCalendar
+                  month={period}
+                  entries={monthEntries}
+                  selected={dayFilter}
+                  onSelect={(date) => setDayFilter(date)}
+                  embedded
+                />
+              </SummaryCard>
 
               <CalendarCard month={period} events={calendar} />
 

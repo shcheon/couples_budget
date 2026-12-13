@@ -4820,3 +4820,23 @@ button.day-row:active {
     padding: 7px 2px;
   }
 }
+
+/* ---------- 대시보드 안 지출 달력 ---------- */
+.dash-extra {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line-2);
+  min-width: 0;
+}
+
+.exp-cal.is-embedded {
+  padding: 0;
+}
+
+.exp-cal.is-embedded .card-head {
+  margin-bottom: 5px;
+}
+
+.exp-cal.is-embedded .card-head h2 {
+  font-size: 13px;
+}

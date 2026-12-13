@@ -12,6 +12,8 @@ interface ExpenseCalendarProps {
   selected: string | null;
   /** 날짜를 누르면 그 날만, 한 번 더 누르면 월 전체(null) */
   onSelect: (date: string | null) => void;
+  /** 대시보드 카드 안에 들어갈 때는 카드 테두리 없이 */
+  embedded?: boolean;
 }
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -53,7 +55,7 @@ function compactWon(value: number): string {
  * 이번 달 지출 달력 — 카테고리별 지출 바로 아래에 놓는다.
  * 지출이 있는 날은 날짜 아래에 그날 합계를 작게 적고, 날짜를 누르면 그 날 내역만 걸러 본다.
  */
-export default function ExpenseCalendar({ month, entries, selected, onSelect }: ExpenseCalendarProps) {
+export default function ExpenseCalendar({ month, entries, selected, onSelect, embedded }: ExpenseCalendarProps) {
   const cells = useMemo(() => cellsOf(month), [month]);
   const today = todayISO();
 
@@ -72,10 +74,9 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect }: 
   );
 
   return (
-    <section className="card exp-cal" aria-label="이번 달 지출 달력">
+    <section className={embedded ? 'exp-cal is-embedded' : 'card exp-cal'} aria-label="이번 달 지출 달력">
       <div className="card-head">
         <h2>지출 달력</h2>
-        <span className="note">{selected ? '날짜를 한 번 더 누르면 전체' : '날짜를 눌러 그 날만 보기'}</span>
       </div>
 
       <div className="ec-wd" aria-hidden="true">
