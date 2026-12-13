@@ -157,9 +157,9 @@ input {
   width: 46px;
   height: 46px;
   flex: none;
-  border-radius: 15px;
-  background: var(--card);
-  box-shadow: 0 2px 10px rgba(25, 31, 40, 0.08);
+  border-radius: 14px;
+  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
+  box-shadow: 0 4px 12px -4px rgba(49, 130, 246, 0.5);
   display: grid;
   place-items: center;
 }
@@ -2215,7 +2215,8 @@ body.is-locked .fab {
   width: 54px;
   height: 54px;
   border-radius: 16px;
-  background: var(--terra-soft);
+  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
+  box-shadow: 0 6px 16px -8px rgba(49, 130, 246, 0.6);
   display: grid;
   place-items: center;
 }
@@ -2261,8 +2262,9 @@ body.is-locked .fab {
   width: 60px;
   height: 60px;
   margin: 0 auto 14px;
-  border-radius: 20px;
-  background: var(--terra-soft);
+  border-radius: 18px;
+  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
+  box-shadow: 0 8px 20px -10px rgba(49, 130, 246, 0.65);
   display: grid;
   place-items: center;
 }
@@ -4205,7 +4207,8 @@ button.day-row:active {
   width: 52px;
   height: 52px;
   border-radius: 16px;
-  background: var(--terra-soft);
+  background: linear-gradient(160deg, #5da4ff 0%, #3182f6 55%, #1b64da 100%);
+  box-shadow: 0 6px 16px -9px rgba(49, 130, 246, 0.6);
   display: grid;
   place-items: center;
   align-self: center;
@@ -5291,8 +5294,7 @@ button.day-row:active {
 
 /* 다크 모드에서 카드 그림자가 사라지지 않게 */
 @media (prefers-color-scheme: dark) {
-  .head-icon,
-  .brand-icon {
+  .head-icon {
     box-shadow: none;
   }
 }
@@ -5504,7 +5506,7 @@ body { background: var(--paper); }
     <form class="invite-form" onsubmit="return false">
       <label class="invite-label">이메일</label>
       <input class="dr-input" type="email" value="serin@example.com" />
-      <p class="invite-lookup is-found"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5.2 12.6 4.3 4.3L19 7.4"/></svg> 가입한 사용자 <b>정세린</b> — 이름을 채웠어요.</p>
+      <p class="invite-lookup is-found"><svg class="lookup-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5.2 12.6 4.3 4.3L19 7.4"/></svg> 가입한 사용자 <b>정세린</b> — 이름을 채웠어요.</p>
       <label class="invite-label">권한</label>
       <div class="invite-roles">
         <button class="role-chip is-on" type="button"><b>함께 쓰기</b><i>내역·일정을 넣고 고칠 수 있어요</i></button>
@@ -5526,7 +5528,7 @@ body { background: var(--paper); }
 <div class="preview-block">
   <h4>읽기 전용 안내 · 빈 상태 · 로딩</h4>
   <div class="app" style="padding-bottom:0">
-    <p class="view-banner" role="status"><svg class="" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.6 12S6 6.4 12 6.4 21.4 12 21.4 12 18 17.6 12 17.6 2.6 12 2.6 12Z"/><circle cx="12" cy="12" r="2.7"/></svg> 읽기 전용으로 보고 있어요 · 내역과 일정 고치기는 막혀 있어요</p>
+    <p class="view-banner" role="status"><svg class="banner-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 12S6 6.4 12 6.4 21.4 12 21.4 12 18 17.6 12 17.6 2.6 12 2.6 12Z"/><circle cx="12" cy="12" r="2.7"/></svg> 읽기 전용으로 보고 있어요 · 내역과 일정 고치기는 막혀 있어요</p>
     <section class="card"><div class="empty"><div>이번 달 기록이 아직 없어요.</div><div>아래 + 버튼으로 남겨 보세요.</div></div></section>
     <div class="boot" style="min-height:180px"><svg viewBox="19.5 18.5 25 35" aria-hidden="true"><defs><linearGradient id="mb" x1="17" y1="24" x2="49" y2="54" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#5DA4FF"/><stop offset=".55" stop-color="#3182F6"/><stop offset="1" stop-color="#1B64DA"/></linearGradient></defs><path d="M32 26.2c-5 0-10 3.6-12.4 9.1-2 4.3-1.6 10.6.9 13.8 3.1 2.2 7 3.3 11.5 3.3s8.4-1.1 11.5-3.3c2.5-3.2 2.9-9.5.9-13.8-2.4-5.5-7.4-9.1-12.4-9.1Z" fill="url(#mb)"/><ellipse cx="26.5" cy="37" rx="3.1" ry="5.4" transform="rotate(-18 26.5 37)" fill="#BFDBFF" opacity=".45"/><path d="M27.4 25.4c1.2-3.6 2.9-5.5 4.6-5.5s3.4 1.9 4.6 5.5" fill="#3D8CFA"/><path d="M25.6 22.7h12.8" stroke="#CFE3FF" stroke-width="4.6" stroke-linecap="round"/><path d="M27.2 26.2c-3 2-4.9 4.2-5.9 7.1" fill="none" stroke="#CFE3FF" stroke-width="2.4" stroke-linecap="round"/><path d="M36.8 26.2c3 2 4.9 4.2 5.9 7.1" fill="none" stroke="#CFE3FF" stroke-width="2.4" stroke-linecap="round"/><circle cx="32" cy="23.6" r="3" fill="#9EC5FF"/><circle cx="32" cy="23.6" r="1.4" fill="#3E82E8"/></svg><p class="boot-label">장부를 펴는 중…</p><span class="boot-bar"><span></span></span></div>
   </div>
