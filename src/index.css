@@ -120,7 +120,8 @@ input {
 /* ---------- 머리 ---------- */
 .top {
   /* 고정된 ☰ 자리(단추 38 + 사이 20)만큼 왼쪽을 비운다 — 스크롤해도 겹치지 않게 */
-  padding: calc(14px + env(safe-area-inset-top)) 2px 12px 58px;
+  /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
+  padding: calc(28px + env(safe-area-inset-top)) 2px 12px 58px;
   background: radial-gradient(120% 130% at 50% -30%, rgba(245, 231, 222, 0.95) 0%, rgba(245, 231, 222, 0) 72%);
 }
 
@@ -221,7 +222,7 @@ input {
    ☰ 는 머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리. */
 .menu-btn {
   position: fixed;
-  top: calc(16px + env(safe-area-inset-top));
+  top: calc(30px + env(safe-area-inset-top));
   left: 14px;
   z-index: 45;
   width: 38px;
