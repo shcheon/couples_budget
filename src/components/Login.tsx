@@ -40,7 +40,7 @@ function GoogleMark() {
 function friendlyNotice(notice?: string): string | null {
   if (!notice) return null;
   const text = notice.toLowerCase();
-  if (text.includes('access_denied') || text.includes('cancel')) {
+  if (text.includes('access_denied') || text.includes('denied') || text.includes('cancel')) {
     return 'Google 로그인이 취소됐어요. 다시 시도해 주세요.';
   }
   if (text.includes('provider is not enabled') || text.includes('unsupported provider')) {

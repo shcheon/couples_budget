@@ -76,15 +76,15 @@ function readLedgerId(): string {
   }
 }
 
-/** 매직링크가 오류와 함께 돌아왔으면 그 한 줄을 꺼낸다. */
+/** 구글 로그인·매직링크가 오류와 함께 돌아왔으면 그 한 줄을 꺼낸다. */
 function readUrlError(): string | null {
   if (!window.location.hash) return null;
   const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  // URLSearchParams 가 이미 풀어 준 값을 다시 풀지 않는다(`%` 들어간 문구에서 터짐).
   const detail = params.get('error_description') || params.get('error');
   if (!detail) return null;
-  const text = decodeURIComponent(detail).replace(/\+/g, ' ');
   window.history.replaceState(null, '', window.location.pathname + window.location.search);
-  return text;
+  return detail;
 }
 
 export default function App() {
