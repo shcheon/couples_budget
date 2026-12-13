@@ -539,6 +539,7 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **날짜 색**: `src/lib/holidays.ts` 한 표(2025~2027). 임시공휴일은 `'YYYY-MM-DD': '이름'` 한 줄 추가.
 - **지출 달력**: `ExpenseCalendar.tsx`가 `tx_date`별 지출 합계를 내 날짜 아래에 `-24,960` / `-2.5만`으로 표기. 날짜를 누르면 `dayFilter`로 내역을 그 날만 거르고, 한 번 더 누르거나 `전체 보기`로 돌아옵니다.
 - **카테고리**: `src/lib/categories.ts`. 수입에는 `🔄 잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).
+- **첫 사용 안내**: 약관 동의 뒤 계정별 `localStorage.cb_onboarded_v1`(미니앱은 `cb_onboarded:<email>`) 기록이 없으면 `OnboardingDialog`가 한 번 뜹니다.
 - **안내 문서**: 로그인·동의 화면·My Page·서랍 바닥의 `서비스 소개 / 개인정보처리방침 / 이용약관`은 `src/data/info.ts` + `InfoDialog`로 앱 안 팝업에 띄웁니다. 같은 내용의 정적 페이지(`public/*.html`)는 Google OAuth 브랜딩용으로 유지합니다.
 - **제스처**: `App`의 가장자리 터치(dx≥52, 가로 우세)로 사이드 패널을 열고, `SidePanel`의 왼쪽 쓸기로 닫습니다. 모달이 열려(`body.is-locked`) 있으면 열지 않습니다.
 - **세션**: 브라우저 `localStorage.cb_auth_v2`, 보기 설정(달·필터·화면)은 `sessionStorage`, 약관 동의는 `localStorage.cb_consent_v1`(이메일별).

@@ -14,6 +14,7 @@ import InviteDialog from './components/InviteDialog';
 import LoadingScreen from './components/LoadingScreen';
 import Login from './components/Login';
 import MoneyBag from './components/MoneyBag';
+import OnboardingDialog from './components/OnboardingDialog';
 import MonthBar from './components/MonthBar';
 import RenameLedgerDialog from './components/RenameLedgerDialog';
 import ScheduleView from './components/ScheduleView';
@@ -23,6 +24,7 @@ import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
 import { downloadCsv } from './lib/csv';
 import { hasConsent, saveConsent } from './lib/consent';
+import { hasOnboarded, saveOnboarded } from './lib/onboarding';
 import type { InfoKind } from './data/info';
 import {
   buildEntry,
@@ -209,6 +211,8 @@ export default function App() {
   const [bootLeaving, setBootLeaving] = useState(false);
   /** 방침·약관 동의 화면을 다시 그리기 위한 표시 (동의는 localStorage 에 남는다) */
   const [, setConsentTick] = useState(0);
+  const [, setOnboardTick] = useState(0);
+  const [onboardedOnce, setOnboardedOnce] = useState(false);
 
   const addCardRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -1300,6 +1304,16 @@ export default function App() {
           onOpenChangelog={() => setChangelogOpen(true)}
           onOpenInfo={(kind) => setInfoKind(kind)}
           onSignOut={handleSignOut}
+        />
+      ) : null}
+
+      {email && session && !onboardedOnce && !hasOnboarded(email) ? (
+        <OnboardingDialog
+          onDone={() => {
+            saveOnboarded(email);
+            setOnboardedOnce(true);
+            setOnboardTick((tick) => tick + 1);
+          }}
         />
       ) : null}
 

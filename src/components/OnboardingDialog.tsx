@@ -1,0 +1,70 @@
+import { useEffect } from 'react';
+import MoneyBag from './MoneyBag';
+
+interface OnboardingDialogProps {
+  onDone: () => void;
+}
+
+const TIPS: { icon: string; title: string; body: string }[] = [
+  {
+    icon: '➕',
+    title: '내역은 + 로',
+    body: '오른쪽 아래 + 버튼(또는 `내역 추가` 카드)을 누르면 지출·수입을 한 줄로 남길 수 있어요.',
+  },
+  {
+    icon: '📅',
+    title: '날짜를 누르면 그 날만',
+    body: '대시보드의 지출 달력에서 날짜를 누르면 그 날 내역만 모아 봅니다. 한 번 더 누르면 전체로 돌아와요.',
+  },
+  {
+    icon: '👥',
+    title: '함께 쓰기',
+    body: '오른쪽 위 초대(사람+) 아이콘으로 이메일 초대·권한을, 오른쪽 아래 공유 버튼으로 1시간 보기 링크를 만들어요.',
+  },
+  {
+    icon: '☰',
+    title: '메뉴는 세 칸',
+    body: '왼쪽 ☰(또는 화면 왼쪽 가장자리에서 오른쪽으로 쓸기) → ① 가계부 · ② 일정관리 · ③ My Page 로 이동해요.',
+  },
+];
+
+/**
+ * 약관 동의 뒤, 그 계정으로 처음 들어왔을 때 한 번만 보여 주는 사용 안내.
+ */
+export default function OnboardingDialog({ onDone }: OnboardingDialogProps) {
+  useEffect(() => {
+    document.body.classList.add('is-locked');
+    return () => document.body.classList.remove('is-locked');
+  }, []);
+
+  return (
+    <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+      <div className="onboarding-card">
+        <span className="consent-bag">
+          <MoneyBag />
+        </span>
+        <h1 id="onboardingTitle">처음 오셨네요!</h1>
+        <p className="onboarding-sub">세 가지만 알면 바로 시작할 수 있어요.</p>
+
+        <ul className="onboarding-list">
+          {TIPS.map((tip) => (
+            <li key={tip.title}>
+              <span className="ob-ico" aria-hidden="true">
+                {tip.icon}
+              </span>
+              <span className="ob-txt">
+                <b>{tip.title}</b>
+                <i>{tip.body}</i>
+              </span>
+            </li>
+          ))}
+        </ul>
+
+        <button className="save-btn onboarding-start" type="button" onClick={onDone}>
+          시작하기
+        </button>
+        <p className="onboarding-foot">이 안내는 다시 보이지 않아요.</p>
+      </div>
+    </div>
+  );
+}
