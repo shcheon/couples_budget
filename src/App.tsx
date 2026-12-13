@@ -234,6 +234,11 @@ export default function App() {
     ledgerIdRef.current = currentLedgerId;
   }, [currentLedgerId]);
 
+  // 계정이 바뀌면 그 계정 기준으로 첫 사용 안내를 다시 판단한다.
+  useEffect(() => {
+    setOnboardedOnce(false);
+  }, [email]);
+
   // 왼쪽 가장자리에서 오른쪽으로 쓸면(fade) 사이드 메뉴를 연다.
   useEffect(() => {
     if (shareToken) return;
