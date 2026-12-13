@@ -73,7 +73,7 @@ export default function InviteDialog({ ledgerName, onClose, onInvite }: InviteDi
       <button className="backdrop" type="button" aria-label="닫기" onClick={onClose} />
       <div className="dialog invite-dialog" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
         <h3 id="inviteTitle">이메일로 초대하기</h3>
-        <p>{ledgerName} 가계부에 함께 쓸 사람을 초대해요.</p>
+        <p>{ledgerName}에 함께 쓸 사람을 초대해요.</p>
 
         {done ? (
           <p className="invite-done" role="status">
