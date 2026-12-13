@@ -34,7 +34,7 @@ export function downloadCsv(entries: readonly BudgetEntry[], period: string): vo
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `부부가계부_${period}.csv`;
+  link.download = `공용가계부_${period}.csv`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

@@ -1,0 +1,77 @@
+import { useState } from 'react';
+import MoneyBag from './MoneyBag';
+import { PRIVACY_URL, TERMS_URL } from '../lib/consent';
+
+interface ConsentGateProps {
+  email: string;
+  onAgree: () => void;
+  onDecline: () => void;
+}
+
+/**
+ * 로그인에 성공한 뒤, 이 계정으로 아직 동의 기록이 없을 때 한 번 보여 주는 화면.
+ * 개인정보처리방침과 이용약관을 확인하고 `동의하고 시작하기`를 누르면 장부로 들어간다.
+ */
+export default function ConsentGate({ email, onAgree, onDecline }: ConsentGateProps) {
+  const [agree, setAgree] = useState(false);
+
+  return (
+    <div className="consent">
+      <div className="consent-card" role="dialog" aria-modal="true" aria-labelledby="consentTitle">
+        <span className="consent-bag">
+          <MoneyBag />
+        </span>
+        <h1 id="consentTitle">시작하기 전에 확인해 주세요</h1>
+        <p className="consent-sub">
+          <b>{email}</b> 계정으로 들어왔어요. 함께 쓰는 공용 가계부를 쓰려면 아래 두 문서를 한 번 확인해 주세요.
+        </p>
+
+        <ul className="consent-points">
+          <li>
+            <b>무엇을 받나요</b>
+            <span>Google 로그인의 이메일·이름(프로필). 일정관리를 연결할 때만 캘린더 일정 권한을 따로 물어봐요.</span>
+          </li>
+          <li>
+            <b>어디에 쓰나요</b>
+            <span>함께 쓰는 가계부의 내역·일정을 저장하고 보여 주는 데만 써요. 광고나 판매에는 쓰지 않아요.</span>
+          </li>
+          <li>
+            <b>어디에 두나요</b>
+            <span>Supabase(Postgres)에 저장하고, 그 가계부 멤버만 읽고 쓸 수 있게 막아 두었어요.</span>
+          </li>
+          <li>
+            <b>언제 지울 수 있나요</b>
+            <span>가계부에서 나가거나, 삭제를 요청하면 지워요. 문의는 thrkfl00@gmail.com 으로.</span>
+          </li>
+        </ul>
+
+        <div className="consent-links">
+          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+            개인정보처리방침 보기 ↗
+          </a>
+          <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+            서비스 이용약관 보기 ↗
+          </a>
+        </div>
+
+        <label className="consent-check">
+          <input
+            type="checkbox"
+            checked={agree}
+            onChange={(event) => setAgree(event.target.checked)}
+          />
+          <span>
+            <b>개인정보처리방침</b>과 <b>서비스 이용약관</b>을 확인했고, 이에 동의합니다. (필수)
+          </span>
+        </label>
+
+        <button className="save-btn consent-agree" type="button" disabled={!agree} onClick={onAgree}>
+          동의하고 시작하기
+        </button>
+        <button className="consent-decline" type="button" onClick={onDecline}>
+          동의하지 않고 나가기
+        </button>
+      </div>
+    </div>
+  );
+}

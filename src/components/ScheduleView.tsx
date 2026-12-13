@@ -1,0 +1,240 @@
+import { useMemo } from 'react';
+import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
+import { dateTone, holidayName } from '../lib/holidays';
+import type { CalendarEvent } from '../types';
+
+interface ScheduleViewProps {
+  /** 'YYYY-MM' */
+  month: string;
+  /** 앞뒤 달까지 받아 둔 일정 */
+  events: readonly CalendarEvent[];
+  /** 고른 날 (YYYY-MM-DD) */
+  selected: string;
+  canEdit: boolean;
+  googleConnected: boolean;
+  /** 구글 연결 상태 한 줄 (없으면 null) */
+  googleNote: string | null;
+  syncNote: string | null;
+  onPrev: () => void;
+  onNext: () => void;
+  onSelectDate: (date: string) => void;
+  onAdd: () => void;
+  onEdit: (event: CalendarEvent) => void;
+  onConnectGoogle: () => void;
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+interface Cell {
+  date: string;
+  day: number;
+  outside: boolean;
+}
+
+function cellsOf(month: string): Cell[] {
+  const [year, m] = month.split('-').map(Number);
+  const lead = new Date(year, m - 1, 1).getDay();
+  const last = new Date(year, m, 0).getDate();
+  const total = Math.ceil((lead + last) / 7) * 7;
+  const out: Cell[] = [];
+  for (let i = 0; i < total; i += 1) {
+    const day = new Date(year, m - 1, 1 - lead + i);
+    out.push({
+      date: `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`,
+      day: day.getDate(),
+      outside: day.getMonth() !== m - 1,
+    });
+  }
+  return out;
+}
+
+function timeText(event: CalendarEvent): string {
+  if (event.is_all_day) return '종일';
+  if (event.start_time && event.end_time) return `${event.start_time}~${event.end_time}`;
+  return event.start_time ?? '시간';
+}
+
+function eventsOn(events: readonly CalendarEvent[], date: string): CalendarEvent[] {
+  return events
+    .filter((event) => event.start_date <= date && date <= event.end_date)
+    .slice()
+    .sort((a, b) => {
+      const aKey = a.is_all_day ? '' : (a.start_time ?? '');
+      const bKey = b.is_all_day ? '' : (b.start_time ?? '');
+      if (aKey !== bKey) return aKey < bKey ? -1 : 1;
+      return a.title.localeCompare(b.title, 'ko');
+    });
+}
+
+/** 일정 이름을 3글자쯤으로 — 좁은 칸에서도 겹치지 않게. */
+function shortHoliday(name: string): string {
+  return name.length > 5 ? `${name.slice(0, 4)}…` : name;
+}
+
+/**
+ * 일정관리 — 한 달 달력(토 파랑·일/공휴일 빨강 + 공휴일명)과
+ * 고른 날의 일정 목록, 일정 추가·수정·지우기.
+ */
+export default function ScheduleView({
+  month,
+  events,
+  selected,
+  canEdit,
+  googleConnected,
+  googleNote,
+  syncNote,
+  onPrev,
+  onNext,
+  onSelectDate,
+  onAdd,
+  onEdit,
+  onConnectGoogle,
+}: ScheduleViewProps) {
+  const cells = useMemo(() => cellsOf(month), [month]);
+  const today = todayISO();
+  const dayEvents = eventsOn(events, selected);
+  const holiday = holidayName(selected);
+
+  return (
+    <>
+      <section className="card month" role="group" aria-label="월 이동">
+        <button className="month-btn" type="button" aria-label="이전 달" onClick={onPrev}>
+          ‹
+        </button>
+        <div className="month-label">{monthText(month)}</div>
+        <button className="month-btn" type="button" aria-label="다음 달" onClick={onNext}>
+          ›
+        </button>
+      </section>
+
+      {syncNote ? <p className="sync warn">{syncNote}</p> : null}
+
+      <section className="card sched" aria-label="일정 달력">
+        <div className="sched-head">
+          <h2>일정관리</h2>
+          <div className="sched-actions">
+            {googleConnected ? (
+              <span className="sched-gcal is-on">Google 연결됨</span>
+            ) : (
+              <button className="head-pill" type="button" onClick={onConnectGoogle}>
+                Google 캘린더 연결
+              </button>
+            )}
+            {canEdit ? (
+              <button className="sched-add" type="button" onClick={onAdd}>
+                ＋ 일정
+              </button>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="sc-wd" aria-hidden="true">
+          {WEEKDAYS.map((name) => (
+            <span key={name}>{name}</span>
+          ))}
+        </div>
+
+        <div className="sc-grid" role="grid" aria-label={`${monthText(month)} 일정 달력`}>
+          {cells.map((cell) => {
+            const tone = dateTone(cell.date);
+            const hol = holidayName(cell.date);
+            const list = eventsOn(events, cell.date);
+            const isToday = cell.date === today;
+            const isOn = cell.date === selected;
+            const label = `${dayLabel(cell.date)}${list.length ? ` · 일정 ${list.length}개` : ''}`;
+            return (
+              <button
+                key={cell.date}
+                type="button"
+                role="gridcell"
+                className={[
+                  'sc-day',
+                  cell.outside ? 'is-out' : '',
+                  tone ? `is-${tone}` : '',
+                  isToday ? 'is-today' : '',
+                  isOn ? 'is-on' : '',
+                  list.length ? 'has-ev' : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ')}
+                aria-current={isOn ? 'date' : undefined}
+                aria-label={label}
+                onClick={() => onSelectDate(cell.date)}
+              >
+                <span className="sc-num">{cell.day}</span>
+                {hol ? <span className="sc-hol">{shortHoliday(hol)}</span> : null}
+                {list.length ? (
+                  <span className="sc-dots" aria-hidden="true">
+                    {list.slice(0, 3).map((event, index) => (
+                      <i key={`${event.id}-${index}`} className={event.is_all_day ? 'dot-all' : 'dot-time'} />
+                    ))}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {!googleConnected ? (
+          <p className="sched-gcal-note">
+            지금은 이 가계부에 쌓인 일정만 보여요. 구글 캘린더를 연결하면 양쪽 일정이 함께 맞춰져요.
+          </p>
+        ) : null}
+      </section>
+
+      <section className="card day-card" aria-label="고른 날 일정">
+        <div className="day-head">
+          <div>
+            <h2>{dayCore(selected)}</h2>
+            <p>
+              {holiday ? `· ${holiday}` : '일정을 눌러 고치거나 지울 수 있어요'}
+            </p>
+          </div>
+          {canEdit ? (
+            <button className="head-pill" type="button" onClick={onAdd}>
+              ＋ 일정 추가
+            </button>
+          ) : (
+            <span className="view-badge">읽기 전용</span>
+          )}
+        </div>
+
+        {googleNote ? <p className="sched-note">{googleNote}</p> : null}
+
+        {dayEvents.length === 0 ? (
+          <div className="empty">
+            <div>{holiday ? `${holiday}이에요.` : '이 날은 일정이 없어요.'}</div>
+            <div>{canEdit ? '오른쪽 위 ＋ 로 일정을 남겨 보세요.' : '읽기 전용으로 보고 있어요.'}</div>
+          </div>
+        ) : (
+          <ul className="day-list">
+            {dayEvents.map((event) => {
+              const multi = event.end_date !== event.start_date;
+              const body = (
+                <>
+                  <span className={event.is_all_day ? 'day-time is-all' : 'day-time'}>{timeText(event)}</span>
+                  <span className="day-title">
+                    {event.title}
+                    {multi ? <i className="day-multi">~{dayCore(event.end_date)}</i> : null}
+                  </span>
+                  {event.gcal_id ? <span className="day-src">Google</span> : null}
+                </>
+              );
+              return (
+                <li key={event.id}>
+                  {canEdit ? (
+                    <button className="day-row" type="button" onClick={() => onEdit(event)}>
+                      {body}
+                    </button>
+                  ) : (
+                    <div className="day-row">{body}</div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </>
+  );
+}

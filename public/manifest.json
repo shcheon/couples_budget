@@ -1,0 +1,34 @@
+{
+  "name": "함께 쓰는 공용 가계부",
+  "short_name": "가계부",
+  "description": "부부·가족·여행·모임이 함께 쓰는 경비 기록 — 수입·지출, 가족 일정, 초대와 보기 링크까지 한 화면에.",
+  "lang": "ko",
+  "dir": "ltr",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F9F6EF",
+  "theme_color": "#F9F6EF",
+  "categories": ["finance", "productivity", "lifestyle"],
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

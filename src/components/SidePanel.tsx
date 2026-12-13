@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { initialOf, personTone, shortEmail } from '../lib/people';
-import type { Ledger, LedgerMember } from '../types';
+import { PRIVACY_URL, TERMS_URL } from '../lib/consent';
+import type { AppView, Ledger, LedgerMember } from '../types';
 
 interface SidePanelProps {
   ledgers: readonly Ledger[];
@@ -9,23 +10,30 @@ interface SidePanelProps {
   currentLedgerId: string;
   myEmail: string;
   myName: string;
-  /** 지금 가계부에서 내 역할 (멤버가 아니면 null) */
-  myRole: 'owner' | 'member' | null;
+  /** 지금 보고 있는 화면 */
+  view: AppView;
+  /** 설정 섹션의 푸시 알림 스위치 */
+  push: {
+    on: boolean;
+    busy: boolean;
+    available: boolean;
+    note: string | null;
+  };
   onClose: () => void;
   onSwitchLedger: (ledgerId: string) => void;
+  onSelectView: (view: AppView) => void;
   onCreateLedger: (name: string) => Promise<string | null>;
+  onTogglePush: (next: boolean) => void;
   onSignOut: () => void;
 }
 
 type Inline = 'newBook' | null;
 
 /**
- * 왼쪽에서 미끄러지는 서랍 — 피클 앱처럼 두 칸으로 나눈다.
+ * 왼쪽에서 미끄러지는 서랍 — 세 칸으로 나눈다.
  * ① 가계부: 가계부 고르기 · 새 가계부
- * ② 설정: 로그인한 계정 · 로그아웃
- *
- * 초대·나가기는 가계부 화면 오른쪽 위 버튼이, 함께 쓰는 사람은 머리의
- * 공유 아바타가 맡는다.
+ * ② 일정관리: 달력과 일정 화면으로
+ * ③ 설정: 함께 쓰는 계정(이메일) · 푸시 알림 · 약관/방침 · 로그아웃
  */
 export default function SidePanel({
   ledgers,
@@ -33,10 +41,13 @@ export default function SidePanel({
   currentLedgerId,
   myEmail,
   myName,
-  myRole,
+  view,
+  push,
   onClose,
   onSwitchLedger,
+  onSelectView,
   onCreateLedger,
+  onTogglePush,
   onSignOut,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
@@ -109,21 +120,27 @@ export default function SidePanel({
     setNote('새 가계부를 만들었어요.');
   };
 
+  const goView = (next: AppView) => {
+    onSelectView(next);
+    resetForms();
+  };
+
   return (
     <div className={`drawer-wrap${open ? ' is-open' : ''}`}>
       <button className="drawer-backdrop" type="button" aria-label="닫기" onClick={requestClose} />
       <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
         <div className="drawer-head">
-          <h2 id="drawerTitle">가계부</h2>
+          <h2 id="drawerTitle">공용 가계부</h2>
           <button ref={closeRef} className="icon-btn" type="button" aria-label="닫기" onClick={requestClose}>
             ✕
           </button>
         </div>
 
         {/* ① 가계부 */}
-        <section className="dr-sec" aria-label="가계부">
+        <section className={`dr-sec${view === 'budget' ? ' is-now' : ''}`} aria-label="가계부">
           <h3 className="dr-label">
             <span className="dr-num" aria-hidden="true">1</span> 가계부
+            {view === 'budget' ? <span className="dr-here">보는 중</span> : null}
           </h3>
 
           <div className="dr-books">
@@ -134,12 +151,12 @@ export default function SidePanel({
                 <button
                   key={ledger.id}
                   type="button"
-                  className={active ? 'dr-book is-on' : 'dr-book'}
+                  className={active && view === 'budget' ? 'dr-book is-on' : 'dr-book'}
                   aria-pressed={active}
                   onClick={() => {
-                    if (active) return;
                     resetForms();
-                    onSwitchLedger(ledger.id);
+                    if (!active) onSwitchLedger(ledger.id);
+                    if (view !== 'budget') onSelectView('budget');
                   }}
                 >
                   <span className="dr-book-ico" aria-hidden="true">
@@ -147,7 +164,7 @@ export default function SidePanel({
                   </span>
                   <span className="dr-book-txt">
                     <b>{ledger.name}</b>
-                    <i>{count > 1 ? `${count}명 함께 쓰는 장부` : '함께 쓰는 살림 장부'}</i>
+                    <i>{count > 1 ? `${count}명 함께 쓰는 장부` : '함께 쓰는 경비 장부'}</i>
                   </span>
                   {active ? <span className="dr-now">보는 중</span> : null}
                 </button>
@@ -205,13 +222,31 @@ export default function SidePanel({
           ) : null}
         </section>
 
-        {/* ② 설정 */}
-        <section className="dr-sec" aria-label="설정">
+        {/* ② 일정관리 */}
+        <section className={`dr-sec${view === 'calendar' ? ' is-now' : ''}`} aria-label="일정관리">
           <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">2</span> 설정
+            <span className="dr-num" aria-hidden="true">2</span> 일정관리
+            {view === 'calendar' ? <span className="dr-here">보는 중</span> : null}
+          </h3>
+          <button className="dr-quick" type="button" onClick={() => goView('calendar')}>
+            <span>
+              <b className="dr-quick-title">일정관리</b>
+              <i className="dr-quick-sub">달력 · 가족 일정 · 구글 캘린더</i>
+            </span>
+            <span className="chev" aria-hidden="true">
+              ›
+            </span>
+          </button>
+        </section>
+
+        {/* ③ 설정 — 계정 · 푸시 알림 · 약관/방침 · 로그아웃 */}
+        <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
+          <h3 className="dr-label">
+            <span className="dr-num" aria-hidden="true">3</span> 설정
+            {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
           </h3>
 
-          <div className="dr-me">
+          <button className="dr-me dr-me-btn" type="button" onClick={() => goView('settings')}>
             <span className={`av-lg av-${personTone(myName)}`} aria-hidden="true">
               {initialOf(myName)}
             </span>
@@ -219,7 +254,41 @@ export default function SidePanel({
               <span className="dr-m-name">{myName}</span>
               <span className="dr-m-mail">{shortEmail(myEmail)}</span>
             </span>
-            <span className="dr-m-role">{myRole === 'owner' ? '만든 사람' : '함께 쓰는 사람'}</span>
+            <span className="chev" aria-hidden="true">
+              ›
+            </span>
+          </button>
+
+          <div className="dr-toggle-row">
+            <span className="dr-toggle-txt">
+              <b>푸시 알림</b>
+              <i>{push.note ?? (push.on ? '이 기기로 새 내역 알림을 받아요' : '새 내역을 이 기기로 알림')}</i>
+            </span>
+            <label className={push.on ? 'switch is-on' : 'switch'}>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="웹 푸시 알림"
+                checked={push.on}
+                disabled={push.busy || !push.available}
+                onChange={(event) => onTogglePush(event.target.checked)}
+              />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-knob" />
+              </span>
+            </label>
+          </div>
+
+          <div className="dr-links">
+            <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+              개인정보처리방침
+            </a>
+            <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
+              이용약관
+            </a>
+            <a href="./about.html" target="_blank" rel="noopener noreferrer">
+              서비스 소개
+            </a>
           </div>
 
           <button className="dr-quick" type="button" onClick={onSignOut} disabled={busy}>
@@ -230,7 +299,7 @@ export default function SidePanel({
           </button>
         </section>
 
-        <p className="dr-foot">부부 가계부 · 함께 쓰는 살림 기록</p>
+        <p className="dr-foot">함께 쓰는 공용 가계부</p>
       </aside>
     </div>
   );

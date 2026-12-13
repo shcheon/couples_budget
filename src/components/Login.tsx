@@ -181,8 +181,8 @@ export default function Login({ notice }: LoginProps) {
         <span className="login-bag">
           <MoneyBag className="login-bag-svg" />
         </span>
-        <h1>부부 가계부</h1>
-        <p className="login-sub">세린 · 승현 함께 쓰는 살림 기록</p>
+        <h1>함께 쓰는 공용 가계부</h1>
+        <p className="login-sub">부부·가족·여행·모임의 경비 기록</p>
 
         {mode === 'google' ? (
           <div className="login-form">
@@ -324,7 +324,14 @@ export default function Login({ notice }: LoginProps) {
           </p>
         ) : null}
       </div>
-      <p className="login-foot">함께 쓰는 살림 기록 · 부부 가계부</p>
+      <p className="login-foot">함께 쓰는 공용 가계부 · 부부·가족·여행·모임의 경비 기록</p>
+      <p className="login-legal">
+        <a href="./about.html">서비스 소개</a>
+        <span aria-hidden="true">·</span>
+        <a href="./privacy.html">개인정보처리방침</a>
+        <span aria-hidden="true">·</span>
+        <a href="./terms.html">이용약관</a>
+      </p>
     </div>
   );
 }

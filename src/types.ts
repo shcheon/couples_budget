@@ -40,13 +40,23 @@ export interface Ledger {
   created_at: string;
 }
 
+/**
+ * 가계부에서 맡는 역할.
+ * - owner: 가계부를 만든 사람 — 멤버 권한 바꾸기·내보내기·내보내기(CSV)
+ * - editor: 내역을 넣고 고치고 지울 수 있는 사람
+ * - viewer: 보기만 하는 사람 (DB RLS 에서도 쓰기를 막는다)
+ * 예전 표에는 'member' 로 들어 있으므로 읽을 때 editor 로 본다.
+ */
+export type MemberRole = 'owner' | 'editor' | 'viewer';
+export type MemberRoleStored = MemberRole | 'member';
+
 /** 가계부를 함께 쓰는 사람. 이메일로 초대하고, 이름이 작성자 칩의 재료가 된다. */
 export interface LedgerMember {
   id: string;
   ledger_id: string;
   email: string;
   display_name: string;
-  role: 'owner' | 'member';
+  role: MemberRoleStored;
   created_at: string;
 }
 
@@ -60,7 +70,46 @@ export interface CalendarEvent {
   /** YYYY-MM-DD (종일 일정은 마지막 날까지) */
   end_date: string;
   is_all_day: boolean;
+  /** 'HH:MM' — 시간이 있는 일정만 (없는 표에서도 앱이 돌도록 선택 값) */
+  start_time?: string | null;
+  end_time?: string | null;
+  /** 구글 캘린더의 일정 id — 있으면 수정·삭제를 구글에 보낸다. */
+  gcal_id?: string | null;
+  owner_tag?: string | null;
 }
+
+/** 일정 추가·수정 창이 들고 있는 값. */
+export interface EventDraft {
+  title: string;
+  /** YYYY-MM-DD */
+  date: string;
+  all_day: boolean;
+  /** 'HH:MM' */
+  start_time: string;
+  /** 'HH:MM' */
+  end_time: string;
+}
+
+/** 1시간 임시 보기 링크가 만들어 준 것. */
+export interface ShareLink {
+  token: string;
+  /** ISO 8601 */
+  expiresAt: string;
+  url: string;
+}
+
+/** 비로그인 보기 링크로 열었을 때 받는 장부 한 벌. */
+export interface SharedLedger {
+  ledger: Ledger;
+  members: LedgerMember[];
+  entries: BudgetEntry[];
+  events: CalendarEvent[];
+  /** ISO 8601 */
+  expiresAt: string;
+}
+
+/** 대화 창(모달)이 열린 화면에서 무엇을 하려는지 */
+export type AppView = 'budget' | 'calendar' | 'settings';
 
 /** 추가·수정 폼이 들고 있는 값. 저장 직전에 BudgetEntry 로 바뀐다. */
 export interface EntryDraft {

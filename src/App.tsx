@@ -1,17 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import CalendarCard from './components/CalendarCard';
+import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
 import EntryForm from './components/EntryForm';
 import EntryList from './components/EntryList';
+import EventDialog from './components/EventDialog';
 import InviteDialog from './components/InviteDialog';
+import LoadingScreen from './components/LoadingScreen';
 import Login from './components/Login';
 import MoneyBag from './components/MoneyBag';
 import MonthBar from './components/MonthBar';
+import RenameLedgerDialog from './components/RenameLedgerDialog';
+import ScheduleView from './components/ScheduleView';
+import SettingsView from './components/SettingsView';
+import SharedView from './components/SharedView';
 import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
 import { downloadCsv } from './lib/csv';
+import { hasConsent, saveConsent } from './lib/consent';
 import {
   buildEntry,
   entrySignature,
@@ -20,11 +28,34 @@ import {
   sortEntries,
   totalsOf,
 } from './lib/entries';
-import { clockLabel, currentMonth, formatAmount, monthOf, shiftMonth, todayISO } from './lib/format';
+import {
+  clockLabel,
+  currentMonth,
+  formatAmount,
+  monthOf,
+  shiftMonth,
+  todayISO,
+} from './lib/format';
+import {
+  cacheGcalToken,
+  clearCachedGcalToken,
+  createGcalEvent,
+  deleteGcalEvent,
+  GcalAuthError,
+  gcalToEvent,
+  listGcalEvents,
+  readCachedGcalToken,
+  updateGcalEvent,
+} from './lib/gcal';
 import { initialOf, myDisplayName, personNames, personTone } from './lib/people';
+import { disablePush, enablePush, pushIsOn, pushSupported, PUSH_VAPID_KEY } from './lib/push';
+import { myRoleIn } from './lib/roles';
+import { shareOrCopy } from './lib/share';
 import {
   addMember,
   createLedger,
+  createShareLink,
+  deleteCalendarEvent,
   deleteEntry,
   fetchCalendarEvents,
   fetchEntries,
@@ -32,17 +63,34 @@ import {
   fetchMembers,
   myEmail,
   removeMember,
+  saveCalendarEvent,
   signOutNow,
+  signInWithGoogle,
   subscribeLedger,
   supabase,
+  syncProfile,
+  updateLedgerName,
+  updateMemberRole,
   upsertEntry,
 } from './lib/supabase';
-import { ALL_FILTER, type BudgetEntry, type CalendarEvent, type EntryDraft, type Filter, type Ledger, type LedgerMember } from './types';
+import {
+  ALL_FILTER,
+  type AppView,
+  type BudgetEntry,
+  type CalendarEvent,
+  type EntryDraft,
+  type EventDraft,
+  type Filter,
+  type Ledger,
+  type LedgerMember,
+} from './types';
 
 const K_PERIOD = 'cb_view_period';
 const K_FILTER = 'cb_list_filter';
 const K_LAST_PERSON = 'cb_last_author';
 const K_LEDGER = 'cb_ledger';
+const K_VIEW = 'cb_view';
+const K_AFTER_LOGIN = 'cb_after_login';
 
 type SyncState = 'loading' | 'ok' | 'stale' | 'error';
 
@@ -76,6 +124,20 @@ function readLedgerId(): string {
   }
 }
 
+function readView(): AppView {
+  const saved = readSession(K_VIEW, '');
+  return saved === 'calendar' || saved === 'settings' ? saved : 'budget';
+}
+
+/** 주소의 ?share=<token> — 있으면 로그인 없이 보기 전용 화면으로 간다. */
+function readShareToken(): string {
+  try {
+    return (new URLSearchParams(window.location.search).get('share') ?? '').trim();
+  } catch {
+    return '';
+  }
+}
+
 /** 구글 로그인·매직링크가 오류와 함께 돌아왔으면 그 한 줄을 꺼낸다. */
 function readUrlError(): string | null {
   if (!window.location.hash) return null;
@@ -87,20 +149,34 @@ function readUrlError(): string | null {
   return detail;
 }
 
+/** 일정 하나가 [from, to] 와 겹치는지 */
+function inRange(event: CalendarEvent, from: string, to: string): boolean {
+  return event.start_date <= to && event.end_date >= from;
+}
+
 export default function App() {
+  const [shareToken] = useState<string>(readShareToken);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [urlError] = useState<string | null>(readUrlError);
 
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [members, setMembers] = useState<LedgerMember[]>([]);
   const [currentLedgerId, setCurrentLedgerId] = useState<string>(readLedgerId);
+  /** 가계부 목록을 다 불러왔는지 — 그 전에는 로딩 화면만 보여 준다. */
+  const [workspaceReady, setWorkspaceReady] = useState(false);
 
   const [entries, setEntries] = useState<BudgetEntry[]>([]);
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
+  const [calendarNote, setCalendarNote] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncState>('loading');
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
 
+  const [view, setView] = useState<AppView>(readView);
   const [period, setPeriod] = useState<string>(readPeriod);
+  const [schedulePeriod, setSchedulePeriod] = useState<string>(readPeriod);
+  const [selectedDate, setSelectedDate] = useState<string>(todayISO);
+  const [eventDialog, setEventDialog] = useState<{ initial: CalendarEvent | null } | null>(null);
+
   const [filter, setFilter] = useState<Filter>(readFilter);
   const [query, setQuery] = useState('');
   const [addOpen, setAddOpen] = useState(false);
@@ -110,20 +186,43 @@ export default function App() {
   const [pendingDelete, setPendingDelete] = useState<BudgetEntry | null>(null);
   const [askLeave, setAskLeave] = useState(false);
   const [inviting, setInviting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [shareBusy, setShareBusy] = useState(false);
+
+  const [gcalToken, setGcalToken] = useState<string | null>(() => readCachedGcalToken());
+  const [push, setPush] = useState({
+    on: false,
+    busy: false,
+    note: null as string | null,
+  });
+
+  const [showBoot, setShowBoot] = useState(true);
+  const [bootLeaving, setBootLeaving] = useState(false);
+  /** 이 계정으로 방침·약관에 동의한 적이 있는지 (로그인 직후 한 번 묻는다) */
+  const [consented, setConsented] = useState(false);
 
   const addCardRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
   const entriesRef = useRef<BudgetEntry[]>([]);
+  const gcalTokenRef = useRef<string | null>(gcalToken);
+  const mirroredRef = useRef<string>('');
+
   useEffect(() => {
     entriesRef.current = entries;
   }, [entries]);
+
+  useEffect(() => {
+    gcalTokenRef.current = gcalToken;
+  }, [gcalToken]);
 
   const email = myEmail(session ?? null);
   const ledgerIdRef = useRef(currentLedgerId);
   useEffect(() => {
     ledgerIdRef.current = currentLedgerId;
   }, [currentLedgerId]);
+
+  const showToast = useCallback((text: string) => setToast(text), []);
 
   /* ---------------------------------------------------------------- 로그인 */
 
@@ -140,6 +239,13 @@ export default function App() {
       data.subscription.unsubscribe();
     };
   }, []);
+
+  // 구글 캘린더 연결을 위해 다시 로그인하고 돌아오면 provider_token 이 있다.
+  useEffect(() => {
+    if (!session?.provider_token) return;
+    cacheGcalToken(session.provider_token);
+    setGcalToken(session.provider_token);
+  }, [session]);
 
   /* ------------------------------------------------------------ 가계부 목록 */
 
@@ -167,10 +273,13 @@ export default function App() {
     } catch {
       setSync('error');
       return false;
+    } finally {
+      setWorkspaceReady(true);
     }
   }, []);
 
   useEffect(() => {
+    if (shareToken) return;
     if (session === undefined || session === null) {
       if (session === null) {
         setLedgers([]);
@@ -178,12 +287,14 @@ export default function App() {
         setEntries([]);
         setCurrentLedgerId('');
         setSync('loading');
+        setWorkspaceReady(false);
       }
       return;
     }
+    setWorkspaceReady(false);
     setSync('loading');
     void loadWorkspace(email);
-  }, [session, email, loadWorkspace]);
+  }, [session, email, loadWorkspace, shareToken]);
 
   useEffect(() => {
     try {
@@ -214,17 +325,57 @@ export default function App() {
     }
   }, []);
 
-  const loadCalendar = useCallback(async (ledgerId: string, month: string): Promise<void> => {
+  /** 구글 캘린더에서 이 달 앞뒤 일정을 받아 표에 미러링한다(한 달에 한 번). */
+  const mirrorGoogle = useCallback(async (ledgerId: string, list: CalendarEvent[], month: string) => {
+    const key = `${ledgerId}:${month}`;
+    if (mirroredRef.current === key || list.length === 0) return;
+    mirroredRef.current = key;
     try {
-      const from = `${shiftMonth(month, -2)}-01`;
-      const to = `${shiftMonth(month, 2)}-28`;
-      const list = await fetchCalendarEvents(ledgerId, from, to);
-      if (ledgerIdRef.current !== ledgerId) return;
-      setCalendar(list);
+      await Promise.allSettled(list.map((event) => saveCalendarEvent(event)));
     } catch {
-      setCalendar([]);
+      /* 미러링은 조용히 실패해도 화면은 구글에서 받은 값으로 돈다 */
     }
   }, []);
+
+  const loadCalendar = useCallback(
+    async (ledgerId: string, month: string): Promise<void> => {
+      const from = `${shiftMonth(month, -2)}-01`;
+      const to = `${shiftMonth(month, 2)}-28`;
+      let cached: CalendarEvent[] = [];
+      try {
+        cached = await fetchCalendarEvents(ledgerId, from, to);
+        if (ledgerIdRef.current !== ledgerId) return;
+        setCalendar(cached);
+      } catch {
+        if (ledgerIdRef.current !== ledgerId) return;
+        setCalendar([]);
+      }
+
+      const token = gcalTokenRef.current;
+      if (!token) return;
+      try {
+        const items = await listGcalEvents(token, from, to);
+        if (ledgerIdRef.current !== ledgerId || gcalTokenRef.current !== token) return;
+        const live: CalendarEvent[] = [];
+        items.forEach((item) => {
+          const event = gcalToEvent(item, ledgerId);
+          if (event) live.push(event);
+        });
+        setCalendar([...live, ...cached.filter((event) => !event.gcal_id)]);
+        setCalendarNote(null);
+        void mirrorGoogle(ledgerId, live, month);
+      } catch (failure) {
+        if (failure instanceof GcalAuthError) {
+          clearCachedGcalToken();
+          setGcalToken(null);
+          setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.');
+        } else {
+          setCalendarNote('구글 캘린더를 불러오지 못했어요. 지난번 일정을 보여 드려요.');
+        }
+      }
+    },
+    [mirrorGoogle],
+  );
 
   useEffect(() => {
     if (!currentLedgerId) {
@@ -236,14 +387,14 @@ export default function App() {
     entriesRef.current = [];
     setSync('loading');
     void refresh(false);
-    void loadCalendar(currentLedgerId, period);
+    void loadCalendar(currentLedgerId, schedulePeriod);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentLedgerId, refresh, loadCalendar]);
 
   useEffect(() => {
     if (!currentLedgerId) return;
-    void loadCalendar(currentLedgerId, period);
-  }, [currentLedgerId, period, loadCalendar]);
+    void loadCalendar(currentLedgerId, schedulePeriod);
+  }, [currentLedgerId, schedulePeriod, loadCalendar]);
 
   // 두 사람 이상이 같이 쓰므로, 다른 기기에서 넣은 내역이 바로 보이도록 실시간으로 받는다.
   useEffect(() => {
@@ -260,18 +411,18 @@ export default function App() {
       window.clearTimeout(timer);
       stop();
     };
-  }, [currentLedgerId, refresh, loadWorkspace, loadCalendar, email]);
+  }, [currentLedgerId, refresh, loadWorkspace, email]);
 
   // 장부로 다시 돌아오면 최신 내역을 불러온다.
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState !== 'visible') return;
       void refresh(true);
-      if (currentLedgerId) void loadCalendar(currentLedgerId, period);
+      if (currentLedgerId) void loadCalendar(currentLedgerId, schedulePeriod);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [refresh, loadCalendar, currentLedgerId, period]);
+  }, [refresh, loadCalendar, currentLedgerId, schedulePeriod]);
 
   useEffect(() => {
     try {
@@ -290,6 +441,27 @@ export default function App() {
       /* 저장 못 해도 화면은 그대로 돈다 */
     }
   }, [filter]);
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(K_VIEW, view);
+    } catch {
+      /* nothing */
+    }
+  }, [view]);
+
+  // 구글 캘린더 연결을 마치고 돌아왔으면 일정관리 화면으로.
+  useEffect(() => {
+    if (!session) return;
+    let wanted = '';
+    try {
+      wanted = sessionStorage.getItem(K_AFTER_LOGIN) ?? '';
+      if (wanted) sessionStorage.removeItem(K_AFTER_LOGIN);
+    } catch {
+      /* nothing */
+    }
+    if (wanted === 'calendar') setView('calendar');
+  }, [session]);
 
   /* ------------------------------------------------------------ 파생 값 */
 
@@ -310,13 +482,18 @@ export default function App() {
     [currentMembers, email],
   );
 
-  const myRole = useMemo<'owner' | 'member' | null>(() => {
-    const lower = email.trim().toLowerCase();
-    const found = currentMembers.find((member) => member.email.trim().toLowerCase() === lower);
-    if (found) return found.role;
-    if (currentLedger && currentLedger.owner_email.trim().toLowerCase() === lower) return 'owner';
-    return null;
-  }, [currentMembers, currentLedger, email]);
+  const myRole = useMemo(
+    () => myRoleIn(currentMembers, currentLedger?.owner_email, email),
+    [currentMembers, currentLedger, email],
+  );
+  const isOwner = myRole === 'owner';
+  const canWrite = myRole !== 'viewer';
+
+  // 내 이름을 profiles 에 남겨, 다음에 초대할 때 상대가 이름을 찾을 수 있게.
+  useEffect(() => {
+    if (!email || !currentMembers.length) return;
+    void syncProfile(email, myName);
+  }, [email, myName, currentMembers.length]);
 
   const monthEntries = useMemo(() => filterByMonth(entries, period), [entries, period]);
   const peopleForMonth = useMemo(() => {
@@ -354,6 +531,7 @@ export default function App() {
   const handleSave = useCallback(
     async (draft: EntryDraft, base: BudgetEntry | null): Promise<string | null> => {
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
+      if (!canWrite) return '읽기 전용이라 내역을 고칠 수 없어요.';
       try {
         const saved = await upsertEntry(buildEntry(draft, currentLedgerId, base));
         setEntries((prev) => sortEntries([...prev.filter((item) => item.id !== saved.id), saved]));
@@ -376,22 +554,129 @@ export default function App() {
         return '저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId],
+    [currentLedgerId, canWrite],
   );
 
-  const handleDelete = useCallback(async (entry: BudgetEntry): Promise<void> => {
+  const handleDelete = useCallback(
+    async (entry: BudgetEntry): Promise<void> => {
+      try {
+        await deleteEntry(entry.id);
+        setEntries((prev) => prev.filter((item) => item.id !== entry.id));
+        setSync('ok');
+        setSyncedAt(Date.now());
+        setEditing(null);
+        setPendingDelete(null);
+      } catch {
+        setSync('error');
+        setPendingDelete(null);
+      }
+    },
+    [],
+  );
+
+  /* ------------------------------------------------------------ 일정 */
+
+  const handleSaveEvent = useCallback(
+    async (draft: EventDraft, base: CalendarEvent | null): Promise<string | null> => {
+      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
+      if (!canWrite) return '읽기 전용이라 일정을 고칠 수 없어요.';
+
+      const token = gcalTokenRef.current;
+      let gcalId = base?.gcal_id ?? null;
+      if (token) {
+        try {
+          if (gcalId) {
+            const saved = await updateGcalEvent(token, gcalId, draft);
+            gcalId = saved.id ?? gcalId;
+          } else {
+            const saved = await createGcalEvent(token, draft);
+            gcalId = saved.id ?? null;
+          }
+        } catch (failure) {
+          if (failure instanceof GcalAuthError) {
+            clearCachedGcalToken();
+            setGcalToken(null);
+            setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 구글에도 함께 저장돼요.');
+          } else {
+            setCalendarNote('구글 캘린더에 저장하지 못해 이 가계부에만 남겼어요.');
+          }
+        }
+      }
+
+      const id =
+        base?.id ??
+        `e_${currentLedgerId.replace(/-/g, '').slice(0, 8)}_${Date.now().toString(36)}${Math.random()
+          .toString(36)
+          .slice(2, 6)}`;
+      const event: CalendarEvent = {
+        id,
+        ledger_id: currentLedgerId,
+        title: draft.title,
+        start_date: draft.date,
+        end_date: draft.date,
+        is_all_day: draft.all_day,
+        start_time: draft.all_day ? null : draft.start_time,
+        end_time: draft.all_day ? null : draft.end_time,
+        gcal_id: gcalId,
+        owner_tag: myName,
+      };
+      try {
+        const saved = await saveCalendarEvent(event);
+        const next = saved ?? event;
+        setCalendar((prev) => [
+          ...prev.filter((item) => item.id !== next.id && (!gcalId || item.gcal_id !== gcalId)),
+          next,
+        ]);
+        setEventDialog(null);
+        showToast(base ? '일정을 고쳤어요.' : '일정을 저장했어요.');
+        return null;
+      } catch {
+        return '일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
+      }
+    },
+    [currentLedgerId, canWrite, myName, showToast],
+  );
+
+  const handleDeleteEvent = useCallback(
+    async (event: CalendarEvent): Promise<string | null> => {
+      if (!canWrite) return '읽기 전용이라 일정을 지울 수 없어요.';
+      const token = gcalTokenRef.current;
+      if (token && event.gcal_id) {
+        try {
+          await deleteGcalEvent(token, event.gcal_id);
+        } catch (failure) {
+          if (failure instanceof GcalAuthError) {
+            clearCachedGcalToken();
+            setGcalToken(null);
+            setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결해 주세요.');
+          }
+        }
+      }
+      try {
+        await deleteCalendarEvent(event.id);
+        setCalendar((prev) => prev.filter((item) => item.id !== event.id));
+        setEventDialog(null);
+        showToast('일정을 지웠어요.');
+        return null;
+      } catch {
+        return '일정을 지우지 못했어요. 잠시 뒤 다시 해 주세요.';
+      }
+    },
+    [canWrite, showToast],
+  );
+
+  const connectGoogleCalendar = useCallback(async () => {
     try {
-      await deleteEntry(entry.id);
-      setEntries((prev) => prev.filter((item) => item.id !== entry.id));
-      setSync('ok');
-      setSyncedAt(Date.now());
-      setEditing(null);
-      setPendingDelete(null);
+      sessionStorage.setItem(K_AFTER_LOGIN, 'calendar');
     } catch {
-      setSync('error');
-      setPendingDelete(null);
+      /* nothing */
     }
-  }, []);
+    try {
+      await signInWithGoogle({ calendar: true });
+    } catch (failure) {
+      showToast(failure instanceof Error ? failure.message : 'Google 캘린더를 연결하지 못했어요.');
+    }
+  }, [showToast]);
 
   /* ------------------------------------------------------------ 가계부 관리 */
 
@@ -401,22 +686,27 @@ export default function App() {
         const ledger = await createLedger(name, email, myName);
         await loadWorkspace(email, ledger.id);
         setCurrentLedgerId(ledger.id);
-        void loadCalendar(ledger.id, period);
+        setView('budget');
+        void loadCalendar(ledger.id, schedulePeriod);
         return null;
       } catch {
         return '새 가계부를 만들지 못했어요. 잠시 뒤 다시 해 주세요.';
       }
     },
-    [email, myName, loadWorkspace, loadCalendar, period],
+    [email, myName, loadWorkspace, loadCalendar, schedulePeriod],
   );
 
+  const reloadMembers = useCallback(async () => {
+    const rows = await fetchMembers(ledgers.map((ledger) => ledger.id));
+    setMembers(rows);
+  }, [ledgers]);
+
   const handleInvite = useCallback(
-    async (address: string, displayName: string): Promise<string | null> => {
+    async (address: string, displayName: string, role: 'editor' | 'viewer'): Promise<string | null> => {
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       try {
-        await addMember(currentLedgerId, address, displayName);
-        const rows = await fetchMembers(ledgers.map((ledger) => ledger.id));
-        setMembers(rows);
+        await addMember(currentLedgerId, address, displayName, role);
+        await reloadMembers();
         return null;
       } catch (failure) {
         const text = failure instanceof Error ? failure.message : '';
@@ -426,7 +716,35 @@ export default function App() {
         return '초대하지 못했어요. 이메일 주소를 확인해 주세요.';
       }
     },
-    [currentLedgerId, ledgers],
+    [currentLedgerId, reloadMembers],
+  );
+
+  const handleChangeRole = useCallback(
+    async (member: LedgerMember, role: 'editor' | 'viewer'): Promise<string | null> => {
+      try {
+        await updateMemberRole(member.id, role);
+        setMembers((prev) =>
+          prev.map((row) => (row.id === member.id ? { ...row, role } : row)),
+        );
+        return null;
+      } catch {
+        return '권한을 바꾸지 못했어요. DB 의 역할 설정(SQL)을 확인해 주세요.';
+      }
+    },
+    [],
+  );
+
+  const handleRemoveMember = useCallback(
+    async (member: LedgerMember): Promise<string | null> => {
+      try {
+        await removeMember(member.id);
+        setMembers((prev) => prev.filter((row) => row.id !== member.id));
+        return null;
+      } catch {
+        return '내보내지 못했어요. 잠시 뒤 다시 해 주세요.';
+      }
+    },
+    [],
   );
 
   const handleLeaveLedger = useCallback(async (): Promise<string | null> => {
@@ -445,6 +763,10 @@ export default function App() {
 
   const handleSignOut = useCallback(() => {
     setSideOpen(false);
+    setWorkspaceReady(false);
+    setView('budget');
+    clearCachedGcalToken();
+    setGcalToken(null);
     void signOutNow();
   }, []);
 
@@ -452,6 +774,50 @@ export default function App() {
     if (!visible.length) return;
     downloadCsv(visible, period);
   }, [visible, period]);
+
+  const handleRenameLedger = useCallback(
+    async (name: string): Promise<string | null> => {
+      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
+      if (!canWrite) return '읽기 전용이라 이름을 바꿀 수 없어요.';
+      try {
+        await updateLedgerName(currentLedgerId, name);
+        setLedgers((prev) =>
+          prev.map((ledger) => (ledger.id === currentLedgerId ? { ...ledger, name } : ledger)),
+        );
+        showToast('가계부 이름을 바꿨어요.');
+        return null;
+      } catch {
+        return '이름을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.';
+      }
+    },
+    [currentLedgerId, canWrite, showToast],
+  );
+
+  const handleShare = useCallback(async () => {
+    if (!currentLedgerId || shareBusy) return;
+    setShareBusy(true);
+    try {
+      const link = await createShareLink(currentLedgerId, email, 60);
+      const outcome = await shareOrCopy(link.url, `${currentLedger?.name ?? '함께 쓰는 공용 가계부'} 보기`);
+      if (outcome === 'copied') showToast('1시간 동안 유효한 보기 링크가 복사됐어요');
+      else if (outcome === 'shared') showToast('1시간 동안 유효한 보기 링크를 공유했어요');
+      else showToast(`보기 링크를 만들었어요 · ${link.url}`);
+    } catch (failure) {
+      const text = failure instanceof Error ? failure.message : '';
+      showToast(
+        text === 'share_unavailable'
+          ? '보기 링크는 Supabase SQL 준비 후에 쓸 수 있어요'
+          : '보기 링크를 만들지 못했어요. 잠시 뒤 다시 해 주세요.',
+      );
+    } finally {
+      setShareBusy(false);
+    }
+  }, [currentLedgerId, email, currentLedger, shareBusy, showToast]);
+
+  // 로그인한 계정으로 아직 방침·약관에 동의한 적이 없으면 동의 화면을 보여 준다.
+  useEffect(() => {
+    setConsented(email ? hasConsent(email) : false);
+  }, [email]);
 
   const closeSide = useCallback(() => {
     setSideOpen(false);
@@ -471,21 +837,89 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [toast]);
 
+  /* -------------------------------------------------------------- 푸시 */
+
+  useEffect(() => {
+    if (shareToken) return;
+    let alive = true;
+    void pushIsOn().then((on) => {
+      if (alive) setPush((prev) => ({ ...prev, on }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [shareToken]);
+
+  const togglePush = useCallback(
+    async (next: boolean) => {
+      setPush((prev) => ({ ...prev, busy: true, note: null }));
+      if (!next) {
+        await disablePush();
+        setPush({ on: false, busy: false, note: '이 기기로 오던 푸시 알림을 껐어요.' });
+        return;
+      }
+      const result = await enablePush(email);
+      const notes: Record<string, string> = {
+        denied: '브라우저에서 알림을 막았어요. 주소창 옆 자물쇠에서 알림을 허용해 주세요.',
+        'no-key': 'VAPID 키 설정 후 활성화됩니다.',
+        unsupported: '이 브라우저는 푸시를 지원하지 않아요.',
+        'save-failed': '알림은 허용됐지만 저장하지 못했어요. push_subscriptions 표를 확인해 주세요.',
+        error: '푸시를 켜지 못했어요. 잠시 뒤 다시 해 주세요.',
+      };
+      setPush({
+        on: result === 'ok',
+        busy: false,
+        note: notes[result] ?? (result === 'ok' ? '이 기기로 푸시 알림을 받아요.' : null),
+      });
+    },
+    [email],
+  );
+
   /* ---------------------------------------------------------------- 그리기 */
 
-  if (session === undefined) {
-    return (
-      <div className="boot" role="status">
-        <span className="boot-bag">
-          <MoneyBag />
-        </span>
-        <p>장부를 펴는 중…</p>
-      </div>
-    );
+  const loading = session === undefined || (session !== null && !workspaceReady && !shareToken);
+
+  useEffect(() => {
+    if (shareToken) return;
+    if (loading) {
+      setShowBoot(true);
+      setBootLeaving(false);
+      return;
+    }
+    setBootLeaving(true);
+    const timer = window.setTimeout(() => setShowBoot(false), 260);
+    return () => window.clearTimeout(timer);
+  }, [loading, shareToken]);
+
+  // 1시간 보기 링크로 들어온 화면 — 로그인 없이 읽기 전용.
+  if (shareToken) {
+    return <SharedView token={shareToken} />;
+  }
+
+  if (showBoot) {
+    return <LoadingScreen leaving={bootLeaving} />;
   }
 
   if (session === null) {
     return <Login notice={urlError ?? undefined} />;
+  }
+
+  // 로그인 성공 직후, 이 계정으로 처음이면 방침·약관 확인/동의 화면.
+  if (session && !consented) {
+    return (
+      <ConsentGate
+        email={email}
+        onAgree={() => {
+          saveConsent(email);
+          setConsented(true);
+        }}
+        onDecline={() => {
+          setConsented(false);
+          setWorkspaceReady(false);
+          void signOutNow();
+        }}
+      />
+    );
   }
 
   const heads = currentMembers.slice(0, 2);
@@ -496,6 +930,18 @@ export default function App() {
   else if (sync === 'stale') syncText = '지난번에 불러온 내역을 보고 있어요';
 
   const noLedger = ledgers.length === 0;
+  let title = currentLedger?.name ?? '함께 쓰는 공용 가계부';
+  if (view === 'calendar') title = '일정관리';
+  else if (view === 'settings') title = '설정';
+
+  let subtitle = '함께 쓰는 경비 기록';
+  if (view === 'calendar') subtitle = `${currentLedger?.name ?? '함께 쓰는 공용 가계부'} · 가족 일정`;
+  else if (view === 'settings') subtitle = '내 계정과 알림 설정';
+  else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
+
+  const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
+  const rangeTo = `${shiftMonth(schedulePeriod, 2)}-28`;
+  const scheduleEvents = calendar.filter((event) => inRange(event, rangeFrom, rangeTo));
 
   return (
     <>
@@ -520,18 +966,46 @@ export default function App() {
             </span>
             <div className="brand-txt">
               <div className="title-row">
-                <h1>{currentLedger?.name ?? '부부 가계부'}</h1>
-                <span className="who" title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}>
-                  {heads.map((member) => (
-                    <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
-                      {initialOf(member.display_name)}
-                    </span>
-                  ))}
-                </span>
+                <h1>{title}</h1>
+                {view === 'budget' && currentLedger && canWrite ? (
+                  <button
+                    className="name-edit"
+                    type="button"
+                    aria-label="가계부 이름 바꾸기"
+                    title="가계부 이름 바꾸기"
+                    onClick={() => setRenaming(true)}
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                      <path
+                        d="M4 16h3.2l7.3-7.3-3.2-3.2L4 12.8V16Z"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinejoin="round"
+                      />
+                      <path d="m12.4 5.9 1.7-1.7 3.2 3.2-1.7 1.7-3.2-3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                ) : null}
+                {!noLedger ? (
+                  <button
+                    className="who who-btn"
+                    type="button"
+                    title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
+                    aria-label="함께 쓰는 사람과 권한 보기"
+                    onClick={() => setInviting(true)}
+                  >
+                    {heads.map((member) => (
+                      <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
+                        {initialOf(member.display_name)}
+                      </span>
+                    ))}
+                  </button>
+                ) : null}
               </div>
               <div className="sub-row">
-                <p>{memberNames ? `${memberNames} 함께 쓰는 살림 기록` : '함께 쓰는 살림 기록'}</p>
-                {!noLedger ? (
+                <p>{subtitle}</p>
+                {!noLedger && view === 'budget' ? (
                   <div className="head-actions">
                     <button className="head-pill invite" type="button" onClick={() => setInviting(true)}>
                       초대
@@ -546,82 +1020,177 @@ export default function App() {
           </div>
         </header>
 
-        {noLedger ? (
-          <section className="card empty-book" aria-label="가계부 만들기">
-            <h2>아직 가계부가 없어요</h2>
-            <p>새 가계부를 만들면 바로 기록을 시작할 수 있어요. 초대받은 가계부는 초대한 주소로 로그인하면 여기에 나타나요.</p>
-            <button className="save-btn" type="button" onClick={() => setSideOpen(true)}>
-              가계부 만들기
-            </button>
-          </section>
-        ) : (
-          <>
-            <MonthBar
-              month={period}
-              onPrev={() => setPeriod((current) => shiftMonth(current, -1))}
-              onNext={() => setPeriod((current) => shiftMonth(current, 1))}
-            />
-
-            {syncText ? <p className="sync warn">{syncText}</p> : null}
-            {sync === 'ok' && syncedAt ? (
-              <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
-            ) : null}
-
-            <SummaryCard totals={totals} people={peopleForMonth} />
-
-            <CalendarCard month={period} events={calendar} />
-
-            <section className="card add" ref={addCardRef} aria-label="내역 추가">
-              <button
-                className="add-head"
-                type="button"
-                aria-expanded={addOpen}
-                aria-controls="addBody"
-                onClick={() => setAddOpen((open) => !open)}
-              >
-                <span>내역 추가</span>
-                <span className="add-state">{addOpen ? '접기' : '펼치기'}</span>
+        <div className="view-fade" key={`${view}-${currentLedgerId}`}>
+          {noLedger ? (
+            <section className="card empty-book" aria-label="가계부 만들기">
+              <h2>아직 가계부가 없어요</h2>
+              <p>
+                새 가계부를 만들면 바로 기록을 시작할 수 있어요. 초대받은 가계부는 초대한 주소로
+                로그인하면 여기에 나타나요.
+              </p>
+              <button className="save-btn" type="button" onClick={() => setSideOpen(true)}>
+                가계부 만들기
               </button>
-              {addOpen ? (
-                <div className="add-body" id="addBody">
-                  <EntryForm
-                    key={addKey}
-                    initial={{
-                      tx_type: 'expense',
-                      amount: '',
-                      tx_date: defaultDate,
-                      person: defaultPerson,
-                      category: '식비',
-                      memo: '',
-                    }}
-                    people={peopleForMonth}
-                    entries={entries}
-                    events={calendar}
-                    onSave={(draft) => handleSave(draft, null)}
-                  />
-                </div>
-              ) : null}
             </section>
-
-            <EntryList
-              entries={visible}
-              people={peopleForMonth}
-              filter={filter}
-              onFilterChange={setFilter}
-              query={query}
-              onQueryChange={setQuery}
-              onSelect={(entry) => setEditing(entry)}
-              onDelete={(entry) => setPendingDelete(entry)}
-              onExport={handleExport}
+          ) : view === 'calendar' ? (
+            <ScheduleView
+              month={schedulePeriod}
+              events={scheduleEvents}
+              selected={selectedDate}
+              canEdit={canWrite}
+              googleConnected={Boolean(gcalToken)}
+              googleNote={calendarNote}
+              syncNote={syncText || null}
+              onPrev={() => {
+                const next = shiftMonth(schedulePeriod, -1);
+                setSchedulePeriod(next);
+                setSelectedDate(`${next}-01`);
+              }}
+              onNext={() => {
+                const next = shiftMonth(schedulePeriod, 1);
+                setSchedulePeriod(next);
+                setSelectedDate(`${next}-01`);
+              }}
+              onSelectDate={(date) => {
+                setSelectedDate(date);
+                if (monthOf(date) !== schedulePeriod) setSchedulePeriod(monthOf(date));
+              }}
+              onAdd={() => setEventDialog({ initial: null })}
+              onEdit={(event) => setEventDialog({ initial: event })}
+              onConnectGoogle={() => void connectGoogleCalendar()}
             />
-          </>
-        )}
+          ) : view === 'settings' ? (
+            <SettingsView
+              myName={myName}
+              email={email}
+              role={myRole}
+              ledgerName={currentLedger?.name ?? null}
+              googleConnected={Boolean(gcalToken)}
+              googleNote={calendarNote}
+              push={{
+                supported: pushSupported,
+                hasKey: Boolean(PUSH_VAPID_KEY),
+                on: push.on,
+                busy: push.busy,
+                note: push.note,
+              }}
+              onTogglePush={(next) => void togglePush(next)}
+              onConnectGoogle={() => void connectGoogleCalendar()}
+              onOpenInvite={() => setInviting(true)}
+              onSignOut={handleSignOut}
+            />
+          ) : (
+            <>
+              <MonthBar
+                month={period}
+                onPrev={() => setPeriod((current) => shiftMonth(current, -1))}
+                onNext={() => setPeriod((current) => shiftMonth(current, 1))}
+              />
+
+              {myRole === 'viewer' ? (
+                <p className="view-banner" role="status">
+                  👀 읽기 전용으로 보고 있어요 · 내역과 일정 고치기는 막혀 있어요
+                </p>
+              ) : null}
+              {syncText ? <p className="sync warn">{syncText}</p> : null}
+              {sync === 'ok' && syncedAt ? (
+                <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
+              ) : null}
+
+              <SummaryCard totals={totals} people={peopleForMonth} />
+
+              <CalendarCard month={period} events={calendar} />
+
+              {canWrite ? (
+                <section className="card add" ref={addCardRef} aria-label="내역 추가">
+                  <button
+                    className="add-head"
+                    type="button"
+                    aria-expanded={addOpen}
+                    aria-controls="addBody"
+                    onClick={() => setAddOpen((open) => !open)}
+                  >
+                    <span>내역 추가</span>
+                    <span className="add-state">{addOpen ? '접기' : '펼치기'}</span>
+                  </button>
+                  {addOpen ? (
+                    <div className="add-body" id="addBody">
+                      <EntryForm
+                        key={addKey}
+                        initial={{
+                          tx_type: 'expense',
+                          amount: '',
+                          tx_date: defaultDate,
+                          person: defaultPerson,
+                          category: '식비',
+                          memo: '',
+                        }}
+                        people={peopleForMonth}
+                        entries={entries}
+                        events={calendar}
+                        onSave={(draft) => handleSave(draft, null)}
+                      />
+                    </div>
+                  ) : null}
+                </section>
+              ) : null}
+
+              <EntryList
+                entries={visible}
+                people={peopleForMonth}
+                filter={filter}
+                onFilterChange={setFilter}
+                query={query}
+                onQueryChange={setQuery}
+                onSelect={(entry) => {
+                  if (canWrite) setEditing(entry);
+                }}
+                onDelete={(entry) => {
+                  if (canWrite) setPendingDelete(entry);
+                }}
+                onExport={handleExport}
+                readOnly={!canWrite}
+                showExport={isOwner}
+              />
+            </>
+          )}
+        </div>
       </div>
 
-      {!noLedger ? (
-        <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
+      {!noLedger && view === 'calendar' && canWrite ? (
+        <button
+          className="fab"
+          type="button"
+          aria-label="일정 추가"
+          onClick={() => setEventDialog({ initial: null })}
+        >
           +
         </button>
+      ) : null}
+
+      {!noLedger && view === 'budget' ? (
+        <>
+          <button
+            className="fab fab-share"
+            type="button"
+            aria-label="1시간 동안 열리는 보기 링크 만들기"
+            title="1시간 보기 링크"
+            disabled={shareBusy}
+            onClick={() => void handleShare()}
+          >
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <circle cx="5" cy="10" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <circle cx="15" cy="4.6" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <circle cx="15" cy="15.4" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M7 9 13 5.6M7 11l6 3.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            </svg>
+          </button>
+          {canWrite ? (
+            <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
+              +
+            </button>
+          ) : null}
+        </>
       ) : null}
 
       {sideOpen ? (
@@ -631,7 +1200,13 @@ export default function App() {
           currentLedgerId={currentLedgerId}
           myEmail={email}
           myName={myName}
-          myRole={myRole}
+          view={view}
+          push={{
+            on: push.on,
+            busy: push.busy,
+            available: pushSupported && Boolean(PUSH_VAPID_KEY),
+            note: push.note,
+          }}
           onClose={closeSide}
           onSwitchLedger={(id) => {
             setSideOpen(false);
@@ -639,16 +1214,47 @@ export default function App() {
             setFilter(ALL_FILTER);
             setCurrentLedgerId(id);
           }}
+          onSelectView={(next) => {
+            setSideOpen(false);
+            setView(next);
+          }}
           onCreateLedger={handleCreateLedger}
+          onTogglePush={(next) => void togglePush(next)}
           onSignOut={handleSignOut}
         />
       ) : null}
 
-      {inviting ? (
+      {renaming && currentLedger ? (
+        <RenameLedgerDialog
+          currentName={currentLedger.name}
+          onClose={() => setRenaming(false)}
+          onRename={handleRenameLedger}
+        />
+      ) : null}
+
+      {inviting && !noLedger ? (
         <InviteDialog
-          ledgerName={currentLedger?.name ?? '부부 가계부'}
+          ledgerName={currentLedger?.name ?? '함께 쓰는 공용 가계부'}
+          members={currentMembers}
+          myRole={myRole}
+          myEmail={email}
           onClose={() => setInviting(false)}
           onInvite={handleInvite}
+          onChangeRole={handleChangeRole}
+          onRemove={handleRemoveMember}
+        />
+      ) : null}
+
+      {eventDialog ? (
+        <EventDialog
+          initial={eventDialog.initial}
+          defaultDate={
+            monthOf(selectedDate) === schedulePeriod ? selectedDate : `${schedulePeriod}-01`
+          }
+          google={Boolean(gcalToken)}
+          onClose={() => setEventDialog(null)}
+          onSave={handleSaveEvent}
+          onDelete={eventDialog.initial ? handleDeleteEvent : null}
         />
       ) : null}
 

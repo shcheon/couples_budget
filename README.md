@@ -1,9 +1,11 @@
-# 부부 가계부 · Couple Budget
+# 함께 쓰는 공용 가계부 · Couple Budget
 
-세린·승현이 함께 쓰는 **살림 기록 장부**의 웹 프로젝트입니다. **Google 계정으로 로그인**해 여러 가계부를 만들고,
-함께 쓸 사람을 이메일로 초대하며, 두 사람이 동시에 봐도 화면이 바로 맞춰지는 React + TypeScript + Vite 앱입니다.
+여럿이 함께 쓰는 **살림 기록 장부**의 웹 프로젝트입니다. **Google 계정으로 로그인**해 여러 가계부를 만들고,
+함께 쓸 사람을 이메일로 초대하며, 여럿이 동시에 봐도 화면이 바로 맞춰지는 React + TypeScript + Vite 앱입니다.
 
 > 📖 **사용법은 [사용자 가이드 보기](./USER_GUIDE.md)** — 로그인, 가계부 만들기·초대, 내역 넣기, 달력, CSV까지 화면 기준으로 설명합니다.
+> 🏠 **소개 페이지** [/about.html](https://shcheon.github.io/couples_budget/about.html) · **개인정보처리방침** [/privacy.html](https://shcheon.github.io/couples_budget/privacy.html) · **이용약관** [/terms.html](https://shcheon.github.io/couples_budget/terms.html)
+> (소스는 `public/about.html` · `public/privacy.html` · `public/terms.html` — 로그인 화면과 설정 서랍, 로그인 직후 동의 화면에서 연결됩니다.)
 
 | | |
 | --- | --- |
@@ -27,6 +29,20 @@
 기존 화면(통합 대시보드 `수입 | 지출 | 잔액`, 수입 기준 진행률, 개인별 지출, SVG 도넛, 접이식 `내역 추가`,
 토=파랑·일/공휴일=빨강 커스텀 달력, 하단 날짜 색·공휴일명, 모바일 최적화)은 그대로 유지했습니다.
 
+## 이번 버전(Phase 3)에서 더해진 것
+
+1. **로딩·전환** — 인증 확인과 가계부 목록 조회가 끝날 때까지 돈주머니 아이콘 + 진행 막대 로딩 화면만 보여 줍니다(`LoadingScreen`). '첫 가계부 만들기' 화면이 잠깐 스쳐 지나가지 않고, 준비가 끝나면 부드럽게 흐려지며 장부로 바뀝니다(`.view-fade`).
+2. **역할 분리 `owner` / `editor` / `viewer`** — 초대할 때 `쓰기 가능` / `읽기 전용`을 고르고, 초대 창 아래에서 함께 쓰는 사람의 권한을 바꾸거나 내보냅니다(만든 사람만). `viewer`는 `+`·수정·삭제·CSV가 화면에서 사라지고, DB RLS(`can_edit_ledger`)에서도 쓰기가 막힙니다.
+3. **이메일 이름 조회** — 로그인하면 `profiles`에 내 이름을 upsert하고, 초대 창에서 이메일을 적으면 `find_user_by_email` RPC로 가입한 사람의 이름을 찾아 채워 줍니다. (RPC/표가 없어도 이름을 직접 적어 초대할 수 있습니다.)
+4. **1시간 임시 보기 링크** — 오른쪽 아래 `+` 위의 원형 공유 단추 → `create_share_link(minutes: 60)` → `https://shcheon.github.io/couples_budget/?share=<token>`을 클립보드에 복사하고 토스트로 알려 줍니다. 링크로 들어오면 `get_shared_ledger`로 읽기 전용 대시보드·내역을 보여 주고, 위에 `⏱️ 1시간 임시 보기 전용 · N분 남음` 배지가 붙습니다. 만료되면 "만료된 공유 링크예요".
+5. **사이드 메뉴 3단** — ① 가계부 ② 일정관리 ③ 설정. 설정 칸에는 함께 쓰는 계정(이메일)·푸시 알림 스위치·약관/방침 링크·로그아웃만 둡니다.
+6. **일정관리** — 월간 달력(토 파랑, 일·공휴일 빨강 + 공휴일명)과 고른 날 일정 목록, 일정 추가/수정/삭제. `Google 캘린더 연결`을 누르면 `calendar.events` 권한으로 다시 인증하고, `session.provider_token`으로 Google Calendar API를 직접 읽고 씁니다(토큰이 없으면 `calendar_events` 캐시만 표시 + 연결 안내).
+7. **가계부 이름 바꾸기** — 제목 옆 ✏️(쓰기 권한이 있을 때) → `ledgers.name` 업데이트.
+8. **PWA · 웹 푸시 준비** — `public/manifest.json`(테마 `#F9F6EF`, `display: standalone`), `public/sw.js`(`push` · `notificationclick`), 설정의 `푸시 알림` 토글(`VITE_VAPID_PUBLIC_KEY`가 있을 때 구독 → `push_subscriptions`), `supabase/functions/push-notify/index.ts`(Database Webhook으로 같은 `ledger_id`의 다른 멤버에게 발송).
+9. **소개·약관 페이지** — `public/about.html`, `public/privacy.html`, `public/terms.html` (크림·테라코타 톤, 모바일 대응). 로그인 성공 직후 이 계정으로 동의 기록이 없으면 `ConsentGate`가 두 문서를 보여 주고 `동의하고 시작하기`를 눌러야 장부로 들어갑니다(동의는 `localStorage`에 이메일별로 저장).
+
+> ⚠️ **Phase 3 SQL 을 아직 실행하지 않아도 앱은 죽지 않습니다.** 역할은 예전 `member`(= editor)로, 이름 조회는 직접 입력으로, 보기 링크는 안내 문구로 떨어집니다. `supabase/phase3.sql`을 한 번 실행하면 전부 켜집니다.
+
 ## 폴더 구조
 
 ```text
@@ -35,7 +51,12 @@ couples_budget/
 ├─ vite.config.ts              # base: './' — Pages 하위 경로와 파일 직접 열기 모두 대응
 ├─ .env.example                # VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY 자리
 ├─ .github/workflows/deploy.yml# main 푸시 → tsc && vite build → Pages 배포
-├─ public/                     # favicon.svg · apple-touch-icon.png
+├─ public/                     # favicon.svg · apple-touch-icon.png · manifest.json · sw.js
+│                              # about.html · privacy.html · terms.html (소개·방침·약관)
+│                              # icon-192.png · icon-512.png (PWA 아이콘)
+├─ supabase/
+│  ├─ phase3.sql               # Phase 3 SQL (profiles · 역할 · 공유 링크 · 푸시 · 일정 시간)
+│  └─ functions/push-notify/   # Database Webhook → Web Push Edge Function
 ├─ pickle-backend/app.py       # (참고용) 예전 피클 미니앱 백엔드 사본
 └─ src/
    ├─ main.tsx                 # React 루트
@@ -49,10 +70,24 @@ couples_budget/
    │  ├─ categories.ts         # 카테고리 10종 + 이모지·색
    │  ├─ holidays.ts           # 2025~2027 공휴일 표, 요일 색
    │  ├─ format.ts             # 금액·날짜·요일 표기
+   │  ├─ roles.ts              # owner/editor/viewer 해석 (예전 'member' → editor)
+   │  ├─ gcal.ts               # Google Calendar API (읽기·쓰기·수정·삭제)
+   │  ├─ share.ts              # 클립보드 복사 · 공유 시트
+   │  ├─ push.ts               # 웹 푸시 구독/해제
+   │  ├─ consent.ts            # 방침·약관 동의 기록 (이메일별 localStorage)
+   │  ├─ version.ts            # 앱 버전
    │  └─ csv.ts                # UTF-8 BOM CSV 내려받기
    └─ components/
-      ├─ Login.tsx             # Google로 계속하기 (+ 보조 이메일 링크·6자리 코드)
-      ├─ SidePanel.tsx         # ① 가계부 ② 설정 서랍
+      ├─ Login.tsx             # Google로 계속하기 (+ 보조 이메일 링크·6자리 코드, 약관 링크)
+      ├─ ConsentGate.tsx       # 로그인 직후 방침·약관 확인/동의
+      ├─ LoadingScreen.tsx     # 진행 막대 로딩 화면
+      ├─ SidePanel.tsx         # ① 가계부 ② 일정관리 ③ 설정 서랍
+      ├─ ScheduleView.tsx      # 일정관리 달력·날짜별 일정
+      ├─ EventDialog.tsx       # 일정 추가·수정·지우기
+      ├─ SettingsView.tsx      # 계정 · 캘린더 연결 · 푸시 · 약관 링크
+      ├─ InviteDialog.tsx      # 이메일 조회 · 권한 선택 · 멤버 관리
+      ├─ RenameLedgerDialog.tsx# 가계부 이름 바꾸기
+      ├─ SharedView.tsx        # 1시간 보기 링크(비로그인) 화면
       ├─ SummaryCard.tsx       # 수입·지출·잔액 → 진행률 → 개인별 → 도넛
       ├─ CalendarCard.tsx      # 이번 달 가족 일정
       ├─ EntryForm.tsx         # 추가·수정 공용 폼 (작성자 칩 동적)
@@ -203,7 +238,7 @@ alter publication supabase_realtime add table budget_entries, ledgers, ledger_me
   - Site URL: `https://shcheon.github.io/couples_budget/`
   - Redirect URLs: `https://shcheon.github.io/couples_budget/**`
 - **Authentication → Providers → Google** (웹 로그인의 기본)
-  1. <https://console.cloud.google.com> 에서 프로젝트를 고르고 **OAuth 동의 화면**을 한 번 저장합니다(앱 이름 `부부 가계부`, 사용자 지원 이메일). 테스트 상태라면 **테스트 사용자**에 두 사람의 Gmail 주소를 넣습니다.
+  1. <https://console.cloud.google.com> 에서 프로젝트를 고르고 **OAuth 동의 화면**을 한 번 저장합니다(앱 이름 `함께 쓰는 공용 가계부`, 사용자 지원 이메일). 테스트 상태라면 **테스트 사용자**에 함께 쓸 사람의 Gmail 주소를 넣습니다.
   2. **API 및 서비스 → 사용자 인증 정보 → OAuth 클라이언트 ID 만들기(웹 애플리케이션)**
      - 승인된 자바스크립트 원본: `https://shcheon.github.io`
      - 승인된 리디렉션 URI: `https://kerajdixknoosmqlbmgi.supabase.co/auth/v1/callback`
@@ -212,6 +247,19 @@ alter publication supabase_realtime add table budget_entries, ledgers, ledger_me
   - Google 계정 이메일이 `ledger_members.email`과 같으면 기존 가계부가 그대로 열립니다. 지금 데이터는 `thrkfl00@gmail.com` 기준이라, 그 주소의 Google 계정으로 들어오면 됩니다.
 - **Authentication → Email Templates → Magic Link**: 보조 이메일 로그인을 쓸 때를 위해 메일 본문에 `{{ .Token }}`(6자리 코드)와 `{{ .ConfirmationURL }}`(링크)를 함께 넣어 둡니다.
 - **Realtime**: 위 publication 문장이면 충분합니다(테이블 토글도 켜져 있어야 함).
+
+### Phase 3 SQL · 설정
+
+Phase 3 기능을 모두 켜려면 `supabase/phase3.sql`을 Supabase **SQL Editor**에서 한 번 실행하세요.
+(`profiles` · `ledger_role`/`can_edit_ledger` · `ledger_share_links` + `create_share_link`/`get_shared_ledger` · `push_subscriptions` · `calendar_events.start_time/end_time/gcal_id` · 역할 check 제약 `owner/editor/viewer`)
+
+- **Google 캘린더 연결**: Google Cloud 의 OAuth 동의 화면에 `https://www.googleapis.com/auth/calendar.events` 범위가 들어 있어야 합니다. Supabase → Authentication → Providers → Google 의 **Authorized scopes**에도 같은 값을 넣어 두면 재인증이 매끄럽습니다. (권한을 추가하지 않아도 로그인 자체는 그대로 동작합니다 — 캘린더 연결을 누를 때만 권한을 더 요청합니다.)
+- **웹 푸시**:
+  1. `npx web-push generate-vapid-keys` 로 공개키·비밀키를 만듭니다.
+  2. 빌드 환경변수에 `VITE_VAPID_PUBLIC_KEY=<공개키>` 를 넣습니다(GitHub Actions 에서는 Repository variables → `vars.VITE_VAPID_PUBLIC_KEY` 를 `deploy.yml` 에 넘기면 됩니다).
+  3. `supabase functions deploy push-notify --no-verify-jwt` 후 `supabase secrets set VAPID_PUBLIC_KEY=… VAPID_PRIVATE_KEY=… VAPID_SUBJECT=mailto:thrkfl00@gmail.com APP_URL=https://shcheon.github.io/couples_budget/`
+  4. Supabase → Database → Webhooks: 테이블 `budget_entries`, 이벤트 `INSERT`, 타입 `Supabase Edge Function`, 함수 `push-notify`.
+- **소개·약관 페이지**: `public/about.html` · `public/privacy.html` · `public/terms.html` 은 빌드 없이 그대로 배포됩니다. 문의 주소는 세 파일 모두 `thrkfl00@gmail.com`.
 
 ## 로컬 실행
 
@@ -251,7 +299,9 @@ gh run list -R shcheon/couples_budget --limit 3     # 배포 상태 확인
 | `POST api/auth/start` · `api/auth/verify` · `api/auth/out` | 이메일 코드 보내기·확인·로그아웃 (세션은 서버가 보관) |
 | `GET api/state` | 로그인 여부 + 가계부·멤버 목록 |
 | `GET/POST/DELETE api/entries…` | 내역 읽기·저장·삭제 |
-| `POST api/ledgers` · `api/ledgers/<id>/members` … | 만들기·초대·내보내기·나가기·삭제 |
+| `POST api/ledgers` · `PATCH api/ledgers/<id>` | 만들기 · 이름 바꾸기 |
+| `GET api/ledgers/<id>/members` · `POST` · `PATCH` · `DELETE` … | 멤버 목록·초대·권한 바꾸기·내보내기·나가기·삭제 |
+| `POST api/lookup-user` · `POST api/share` | 이메일로 가입자 이름 찾기 · 1시간 보기 링크 만들기 |
 | `GET api/calendar?sync=1` | `calendar_events` 읽기 + 3시간에 한 번 구글 캘린더 동기화 |
 | `GET api/load` | 모두에게 가는 기본 응답(개인 자료 없음) |
 

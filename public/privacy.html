@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F9F6EF" />
+    <meta name="description" content="함께 쓰는 공용 가계부 개인정보처리방침 — 어떤 정보를 받고, 어디에 쓰고, 어떻게 지키는지." />
+    <title>개인정보처리방침 · 함께 쓰는 공용 가계부</title>
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <style>
+      :root {
+        --paper: #f9f6ef;
+        --paper-2: #fbf8f2;
+        --card: #fffdf9;
+        --ink: #2a2623;
+        --ink-2: #6f6961;
+        --ink-3: #9e978d;
+        --line: #ede6da;
+        --line-2: #e3dacb;
+        --terra: #bb6647;
+        --terra-ink: #a85539;
+        --terra-soft: #f5e7de;
+        --shadow: 0 1px 2px rgba(70, 52, 38, 0.05), 0 18px 40px -28px rgba(70, 52, 38, 0.45);
+        --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --paper: #141210;
+          --paper-2: #1d1a17;
+          --card: #231f1b;
+          --ink: #f4ede1;
+          --ink-2: #b6ada0;
+          --ink-3: #8a8175;
+          --line: #2e2823;
+          --line-2: #3b332c;
+          --terra: #d18c6a;
+          --terra-ink: #e3a182;
+          --terra-soft: #37271f;
+          --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 22px 44px -30px rgba(0, 0, 0, 0.9);
+        }
+      }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        font-family: var(--font);
+        background:
+          radial-gradient(120% 60% at 50% -12%, rgba(245, 231, 222, 0.75) 0%, rgba(245, 231, 222, 0) 58%),
+          var(--paper);
+        color: var(--ink);
+        line-height: 1.7;
+        -webkit-font-smoothing: antialiased;
+      }
+      a {
+        color: var(--terra-ink);
+        font-weight: 600;
+      }
+      .wrap {
+        width: 100%;
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 0 20px;
+      }
+      .head {
+        padding: calc(18px + env(safe-area-inset-top)) 0 8px;
+      }
+      .head .wrap {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none;
+        color: inherit;
+      }
+      .badge {
+        width: 40px;
+        height: 40px;
+        border-radius: 12px;
+        background: var(--terra-soft);
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .badge svg {
+        height: 28px;
+      }
+      .brand b {
+        font-size: 15px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        display: block;
+        line-height: 1.2;
+      }
+      .brand i {
+        font-style: normal;
+        font-size: 11px;
+        color: var(--ink-3);
+      }
+      .head nav {
+        margin-left: auto;
+        display: flex;
+        gap: 4px;
+      }
+      .head nav a {
+        font-size: 12px;
+        color: var(--ink-2);
+        text-decoration: none;
+        padding: 7px 9px;
+        border-radius: 8px;
+      }
+      .head nav a:hover {
+        background: var(--paper-2);
+        color: var(--ink);
+      }
+      main {
+        padding: 18px 0 40px;
+      }
+      .doc {
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        padding: clamp(22px, 4vw, 40px);
+        box-shadow: var(--shadow);
+      }
+      .kicker {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        color: var(--terra-ink);
+        text-transform: uppercase;
+      }
+      h1 {
+        margin: 8px 0 4px;
+        font-size: clamp(24px, 4vw, 32px);
+        letter-spacing: -0.03em;
+        line-height: 1.2;
+      }
+      .meta {
+        margin: 0 0 22px;
+        font-size: 12px;
+        color: var(--ink-3);
+      }
+      h2 {
+        margin: 30px 0 8px;
+        font-size: 16px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+      }
+      h2 .n {
+        display: inline-grid;
+        place-items: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        background: var(--terra-soft);
+        color: var(--terra-ink);
+        font-size: 10.5px;
+        margin-right: 7px;
+        vertical-align: 1px;
+      }
+      p {
+        margin: 0 0 10px;
+        font-size: 13.5px;
+        color: var(--ink-2);
+        word-break: keep-all;
+      }
+      ul {
+        margin: 0 0 12px;
+        padding-left: 20px;
+        font-size: 13.5px;
+        color: var(--ink-2);
+      }
+      li {
+        margin: 4px 0;
+        word-break: keep-all;
+      }
+      b,
+      strong {
+        color: var(--ink);
+      }
+      .note {
+        margin: 18px 0 0;
+        padding: 13px 15px;
+        border-radius: 12px;
+        background: var(--paper-2);
+        border: 1px dashed var(--line-2);
+        font-size: 12.5px;
+        color: var(--ink-2);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+        margin: 8px 0 14px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--line);
+        vertical-align: top;
+      }
+      thead th {
+        background: var(--paper-2);
+        font-size: 11.5px;
+        color: var(--ink-2);
+      }
+      tbody tr:last-child td {
+        border-bottom: 0;
+      }
+      .foot {
+        padding: 22px 0 calc(30px + env(safe-area-inset-bottom));
+      }
+      .foot .wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px 16px;
+        align-items: center;
+        font-size: 11.5px;
+        color: var(--ink-3);
+      }
+      .foot nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+      }
+      .foot a {
+        color: var(--ink-2);
+        text-decoration: none;
+      }
+      .foot a:hover {
+        color: var(--terra-ink);
+      }
+      @media (max-width: 520px) {
+        .head nav a:first-child {
+          display: none;
+        }
+        .doc {
+          border-radius: 18px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header class="head">
+      <div class="wrap">
+        <a class="brand" href="./">
+          <span class="badge" aria-hidden="true">
+            <svg viewBox="19.5 18.5 25 35" focusable="false">
+              <defs>
+                <linearGradient id="bagP" x1="17" y1="24" x2="49" y2="54" gradientUnits="userSpaceOnUse">
+                  <stop offset="0" stop-color="#C87A5A" />
+                  <stop offset=".55" stop-color="#BB6647" />
+                  <stop offset="1" stop-color="#AC5A3C" />
+                </linearGradient>
+              </defs>
+              <path d="M32 26.2c-5 0-10 3.6-12.4 9.1-2 4.3-1.6 10.6.9 13.8 3.1 2.2 7 3.3 11.5 3.3s8.4-1.1 11.5-3.3c2.5-3.2 2.9-9.5.9-13.8-2.4-5.5-7.4-9.1-12.4-9.1Z" fill="url(#bagP)" />
+              <ellipse cx="26.5" cy="37" rx="3.1" ry="5.4" transform="rotate(-18 26.5 37)" fill="#E4A98D" opacity=".42" />
+              <path d="M27.4 25.4c1.2-3.6 2.9-5.5 4.6-5.5s3.4 1.9 4.6 5.5" fill="#C98A69" />
+              <path d="M25.6 22.7h12.8" stroke="#E3C49B" stroke-width="4.6" stroke-linecap="round" />
+              <path d="M27.2 26.2c-3 2-4.9 4.2-5.9 7.1" fill="none" stroke="#E3C49B" stroke-width="2.4" stroke-linecap="round" />
+              <path d="M36.8 26.2c3 2 4.9 4.2 5.9 7.1" fill="none" stroke="#E3C49B" stroke-width="2.4" stroke-linecap="round" />
+              <circle cx="32" cy="23.6" r="3" fill="#D8A87F" />
+              <circle cx="32" cy="23.6" r="1.4" fill="#B87A54" />
+            </svg>
+          </span>
+          <span>
+            <b>함께 쓰는 공용 가계부</b>
+            <i>함께 쓰는 경비 기록</i>
+          </span>
+        </a>
+        <nav aria-label="안내">
+          <a href="./about.html">소개</a>
+          <a href="./terms.html">이용약관</a>
+          <a href="./">앱 열기</a>
+        </nav>
+      </div>
+    </header>
+
+    <main>
+      <div class="wrap">
+        <article class="doc">
+          <span class="kicker">Privacy Policy</span>
+          <h1>개인정보처리방침</h1>
+          <p class="meta">시행일 2026년 12월 13일 · 운영: 함께 쓰는 공용 가계부 (개인 운영) · 문의: thrkfl00@gmail.com</p>
+
+          <p>
+            함께 쓰는 공용 가계부(이하 “서비스”)는 부부·가족·여행·모임이 경비를 함께 기록하는 작은 웹 앱입니다. 서비스는
+            이용자가 함께 쓰는 장부를 만들고 기록하는 데 필요한 만큼만 개인정보를 받고, 그 목적 안에서만
+            씁니다. 이 방침은 어떤 정보를 받아 어디에 쓰고, 얼마나 두고, 어떻게 지키는지 설명합니다.
+          </p>
+
+          <h2><span class="n">1</span>받는 정보</h2>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">구분</th>
+                <th scope="col">항목</th>
+                <th scope="col">언제</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Google 로그인</td>
+                <td>이메일 주소, 이름(프로필), 프로필 사진 주소</td>
+                <td>Google 계정으로 로그인할 때</td>
+              </tr>
+              <tr>
+                <td>이메일 로그인</td>
+                <td>이메일 주소, 로그인 코드</td>
+                <td>이메일 링크·6자리 코드로 로그인할 때</td>
+              </tr>
+              <tr>
+                <td>가계부 기록</td>
+                <td>내역(날짜·금액·분류·작성자 이름·메모), 가계부 이름, 함께 쓰는 사람의 이메일·이름·권한</td>
+                <td>이용자가 직접 입력하거나 초대할 때</td>
+              </tr>
+              <tr>
+                <td>일정 (선택)</td>
+                <td>구글 캘린더 일정의 제목·날짜·시간, 직접 추가한 일정</td>
+                <td>일정관리에서 구글 캘린더를 연결했을 때만</td>
+              </tr>
+              <tr>
+                <td>알림 (선택)</td>
+                <td>웹 푸시 구독 정보(브라우저가 만든 주소·키)</td>
+                <td>설정에서 푸시 알림을 켰을 때만</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>
+            카드번호·계좌번호·주민등록번호 같은 결제·금융 정보는 받지 않습니다. 서비스는 실제 결제를
+            처리하지 않고, 이용자가 적은 금액은 장부 기록일 뿐입니다.
+          </p>
+
+          <h2><span class="n">2</span>이용 목적</h2>
+          <ul>
+            <li>로그인한 사람을 알아보고, 그 사람의 가계부를 열어 주기 위해</li>
+            <li>내역·일정을 저장하고 함께 쓰는 사람에게 보여 주기 위해</li>
+            <li>초대한 사람의 이름을 찾아 채우고, 권한(쓰기/읽기)을 지키기 위해</li>
+            <li>푸시 알림을 켠 기기에 새 내역을 알려 주기 위해</li>
+            <li>1시간 임시 보기 링크가 만료됐는지 확인하기 위해</li>
+          </ul>
+          <p>이 목적과 무관한 광고·마케팅·프로파일링에는 쓰지 않습니다.</p>
+
+          <h2><span class="n">3</span>Google API에서 받은 정보</h2>
+          <p>
+            서비스는 Google 로그인으로 이메일·이름을 받고, 이용자가 일정관리에서 <b>직접 연결</b>한
+            경우에만 구글 캘린더의 일정(제목·날짜·시간)을 읽고, 서비스에서 만든 일정을 구글 캘린더에
+            저장합니다. Google API에서 받은 정보는 위 목적에만 쓰며, 제3자에게 판매하지 않고, 광고에
+            쓰지 않습니다. 사람이 읽는 것도 아니며, 이용자가 연결을 해제하거나 계정을 지우면 더 이상
+            가져오지 않습니다. (Google API Services User Data Policy 의 Limited Use 요구를 따릅니다.)
+          </p>
+
+          <h2><span class="n">4</span>보관과 처리 위탁</h2>
+          <p>
+            기록은 인증과 데이터 저장을 위해 <b>Supabase</b>(Postgres 데이터베이스 및 인증 서비스)에
+            저장됩니다. 저장 위치는 Supabase가 운영하는 클라우드 리전이며, 전송 구간은 HTTPS로
+            암호화됩니다. 서비스는 별도의 광고·분석 도구를 넣지 않습니다.
+          </p>
+
+          <h2><span class="n">5</span>보관 기간과 삭제</h2>
+          <ul>
+            <li>가계부 기록은 이용자가 지우거나 가계부에서 나갈 때까지 보관합니다. 마지막 멤버가 나가면 그 가계부와 기록이 지워집니다.</li>
+            <li>1시간 보기 링크는 만료 시각이 지나면 열리지 않고, 하루가 지난 링크는 정리됩니다.</li>
+            <li>웹 푸시 구독은 설정에서 끄거나 브라우저에서 알림을 끄면 더 이상 쓰지 않습니다.</li>
+            <li>계정과 기록의 삭제를 원하시면 <a href="mailto:thrkfl00@gmail.com">thrkfl00@gmail.com</a> 으로 알려 주세요. 확인 뒤 지체 없이 지웁니다.</li>
+          </ul>
+
+          <h2><span class="n">6</span>제3자 제공</h2>
+          <p>
+            이용자의 기록을 제3자에게 팔거나 넘기지 않습니다. 다만 이용자가 만든 1시간 보기 링크를
+            가진 사람은 그 링크가 살아 있는 동안 장부(이름·내역·일정)를 볼 수 있으니, 링크는 필요한
+            사람에게만 보내 주세요. 법령에 따라 요구되는 경우를 제외하고는 다른 곳에 제공하지 않습니다.
+          </p>
+
+          <h2><span class="n">7</span>이용자의 권리</h2>
+          <ul>
+            <li>내 정보와 내가 쓴 기록을 앱에서 직접 보고 고칠 수 있어요.</li>
+            <li>가계부에서 나가거나, 초대를 받은 사람을 내보낼 수 있어요(만든 사람).</li>
+            <li>동의를 철회하고 계정 삭제를 요청할 수 있어요. 이 경우 서비스를 더 이상 쓸 수 없습니다.</li>
+          </ul>
+
+          <h2><span class="n">8</span>기기 안에 남는 것</h2>
+          <p>
+            로그인 상태 유지, 마지막으로 본 달·필터, 방침·약관 동의 여부 같은 값을 브라우저의
+            localStorage·sessionStorage에 둡니다. 이 값은 서버로 따로 보내지 않으며, 브라우저의 사이트
+            데이터를 지우면 함께 사라집니다.
+          </p>
+
+          <h2><span class="n">9</span>아동</h2>
+          <p>서비스는 만 14세 미만 아동을 대상으로 하지 않으며, 아동의 개인정보를 알면서 모으지 않습니다.</p>
+
+          <h2><span class="n">10</span>방침의 변경</h2>
+          <p>
+            내용이 바뀌면 이 페이지에 시행일과 함께 올리고, 중요한 변경은 로그인할 때 다시 확인을
+            받습니다. 문의는 <a href="mailto:thrkfl00@gmail.com">thrkfl00@gmail.com</a> 으로 주세요.
+          </p>
+
+          <p class="note">
+            요약: 함께 쓰는 장부를 열어 주는 데 필요한 정보(이메일·이름·기록·연결한 일정)만 받고,
+            Supabase에 저장하며, 광고에 쓰거나 팔지 않습니다. 원하면 언제든 지울 수 있어요.
+          </p>
+        </article>
+      </div>
+    </main>
+
+    <footer class="foot">
+      <div class="wrap">
+        <nav aria-label="약관 및 안내">
+          <a href="./">가계부</a>
+          <a href="./about.html">소개</a>
+          <a href="./privacy.html">개인정보처리방침</a>
+          <a href="./terms.html">이용약관</a>
+          <a href="mailto:thrkfl00@gmail.com">문의</a>
+        </nav>
+        <span>© 2026 함께 쓰는 공용 가계부</span>
+      </div>
+    </footer>
+  </body>
+</html>

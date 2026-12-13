@@ -11,7 +11,14 @@
  */
 
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
-import type { BudgetEntry, CalendarEvent, Ledger, LedgerMember } from '../types';
+import type {
+  BudgetEntry,
+  CalendarEvent,
+  Ledger,
+  LedgerMember,
+  ShareLink,
+  SharedLedger,
+} from '../types';
 import { normalizeRow, sortEntries } from './entries';
 
 const FALLBACK_URL = 'https://kerajdixknoosmqlbmgi.supabase.co';
@@ -35,11 +42,25 @@ export const TABLE = 'budget_entries';
 export const LEDGERS = 'ledgers';
 export const MEMBERS = 'ledger_members';
 export const CALENDAR = 'calendar_events';
+/** 로그인한 사람의 이름·이메일 (초대할 때 이름을 찾는 데 쓴다). */
+export const PROFILES = 'profiles';
+/** 1시간 임시 보기 링크 */
+export const SHARES = 'ledger_share_links';
+/** 웹 푸시 구독 */
+export const PUSH_SUBSCRIPTIONS = 'push_subscriptions';
 
 export const ENTRY_COLUMNS = 'id,ledger_id,tx_type,amount,tx_date,person,category,memo,created_at';
 export const LEDGER_COLUMNS = 'id,name,owner_email,created_at';
 export const MEMBER_COLUMNS = 'id,ledger_id,email,display_name,role,created_at';
-export const CALENDAR_COLUMNS = 'id,ledger_id,title,start_date,end_date,is_all_day';
+// 일정 표는 Phase 3 에서 start_time·end_time·gcal_id 가 붙는다. 아직 붙기 전에도
+// 앱이 돌아야 하므로 컬럼을 콕 집지 않고 '*' 로 읽고 화면에서 기본값을 채운다.
+export const CALENDAR_COLUMNS = '*';
+
+/** 초대 확인 창에서 이름을 먼저 채우려고 찾은 사람. */
+export interface ProfileHit {
+  email: string;
+  display_name: string;
+}
 
 export const supabase: SupabaseClient = createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
@@ -63,13 +84,17 @@ function message(error: { message?: string } | null, fallback: string): string {
  * 성공하면 브라우저가 Google 동의 화면으로 넘어가고, 돌아오면 supabase-js 가
  * URL 의 토큰을 읽어 세션을 잡는다(App 이 그대로 장부를 그린다).
  */
-export async function signInWithGoogle(): Promise<void> {
+export async function signInWithGoogle(options: { calendar?: boolean } = {}): Promise<void> {
+  const calendarScope = 'https://www.googleapis.com/auth/calendar.events';
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: REDIRECT_URL,
-      // 부부가 한 기기를 같이 쓸 때도 지금 쓰는 구글 계정을 고를 수 있게.
-      queryParams: { prompt: 'select_account' },
+      // 한 기기를 같이 쓸 때도 지금 쓰는 구글 계정을 고를 수 있게.
+      queryParams: { prompt: options.calendar ? 'select_account consent' : 'select_account' },
+      // 일정관리의 'Google 캘린더 연결'은 일정 쓰기 권한까지 한 번 더 받는다.
+      // (평소 로그인에는 넣지 않아, 캘린더 권한이 막힌 곳에서도 로그인이 깨지지 않게)
+      ...(options.calendar ? { scopes: `openid email profile ${calendarScope}` } : {}),
     },
   });
   if (error) throw new Error(message(error, 'Google 로그인을 시작하지 못했어요.'));
@@ -175,19 +200,108 @@ export async function createLedger(name: string, email: string, displayName: str
   return ledger;
 }
 
-export async function addMember(ledgerId: string, email: string, displayName: string): Promise<LedgerMember> {
-  const { data, error } = await supabase
+export async function addMember(
+  ledgerId: string,
+  email: string,
+  displayName: string,
+  role: 'editor' | 'viewer' = 'editor',
+): Promise<LedgerMember> {
+  const base = {
+    ledger_id: ledgerId,
+    email: email.trim().toLowerCase(),
+    display_name: displayName.trim().slice(0, 12),
+  };
+  let result = await supabase
     .from(MEMBERS)
-    .insert({
-      ledger_id: ledgerId,
-      email: email.trim().toLowerCase(),
-      display_name: displayName.trim().slice(0, 12),
-      role: 'member',
-    })
+    .insert({ ...base, role })
     .select(MEMBER_COLUMNS)
     .single();
-  if (error) throw new Error(`addMember: ${error.message}`);
-  return data as LedgerMember;
+
+  // 아직 DB 의 role check 가 ('owner','member') 뿐이면 editor/viewer 가 거부된다.
+  // 그때는 예전 값 'member'(= editor)로 한 번 더 넣어 초대 자체는 되게 한다.
+  if (result.error && role !== 'editor' && /check|constraint|invalid input/i.test(result.error.message)) {
+    result = await supabase
+      .from(MEMBERS)
+      .insert({ ...base, role: 'member' })
+      .select(MEMBER_COLUMNS)
+      .single();
+  }
+  if (result.error) throw new Error(`addMember: ${result.error.message}`);
+  return result.data as LedgerMember;
+}
+
+/** 멤버의 권한을 바꾼다 (주인장만). 예전 표면 editor 를 'member' 로 저장한다. */
+export async function updateMemberRole(memberId: string, role: 'editor' | 'viewer'): Promise<void> {
+  let result = await supabase.from(MEMBERS).update({ role }).eq('id', memberId);
+  if (result.error && role === 'editor' && /check|constraint|invalid input/i.test(result.error.message)) {
+    result = await supabase.from(MEMBERS).update({ role: 'member' }).eq('id', memberId);
+  }
+  if (result.error) throw new Error(`updateMemberRole: ${result.error.message}`);
+}
+
+/** 로그인한 내 이름을 profiles 에 남긴다 — 초대할 때 상대가 이름을 찾을 수 있게. */
+export async function syncProfile(email: string, displayName: string): Promise<boolean> {
+  const address = email.trim().toLowerCase();
+  if (!address) return false;
+  try {
+    const { error } = await supabase.from(PROFILES).upsert(
+      {
+        email: address,
+        display_name: displayName.trim().slice(0, 20) || address.split('@')[0],
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'email' },
+    );
+    return !error;
+  } catch {
+    // profiles 표가 아직 없어도 앱은 그대로 돈다.
+    return false;
+  }
+}
+
+/**
+ * 이메일로 가입한 사람의 이름을 찾는다.
+ * RPC(find_user_by_email)가 없으면 profiles 표를 직접 읽어 보고,
+ * 그것도 안 되면 null — 화면은 '직접 이름을 적어 주세요'로 안내한다.
+ */
+export async function findUserByEmail(email: string): Promise<ProfileHit | null> {
+  const address = email.trim().toLowerCase();
+  if (!address) return null;
+  try {
+    const { data, error } = await supabase.rpc('find_user_by_email', { target_email: address });
+    if (!error) {
+      const row = Array.isArray(data) ? data[0] : data;
+      if (row && typeof row === 'object') {
+        const hit = row as { email?: string; display_name?: string };
+        if (hit.email) return { email: String(hit.email), display_name: String(hit.display_name ?? '') };
+      }
+      return null;
+    }
+  } catch {
+    /* 아래 fallback */
+  }
+  try {
+    const { data, error } = await supabase
+      .from(PROFILES)
+      .select('email,display_name')
+      .eq('email', address)
+      .maybeSingle();
+    if (!error && data) {
+      const hit = data as { email?: string; display_name?: string };
+      return { email: String(hit.email ?? address), display_name: String(hit.display_name ?? '') };
+    }
+  } catch {
+    /* 이름을 모르면 직접 적게 한다 */
+  }
+  return null;
+}
+
+/** 가계부 이름 바꾸기 (owner·editor). RLS 의 ledgers update 정책으로 멤버가 바꿀 수 있다. */
+export async function updateLedgerName(ledgerId: string, name: string): Promise<void> {
+  const clean = name.replace(/\s+/g, ' ').trim().slice(0, 40);
+  if (!clean) throw new Error('empty name');
+  const { error } = await supabase.from(LEDGERS).update({ name: clean }).eq('id', ledgerId);
+  if (error) throw new Error(`updateLedgerName: ${error.message}`);
 }
 
 export async function removeMember(memberId: string): Promise<void> {
@@ -244,7 +358,27 @@ export async function deleteEntry(id: string): Promise<void> {
 
 /* ------------------------------------------------------------ 달력 일정 */
 
-/** 그 가계부의 일정 중 [from, to] 와 겹치는 것. (동기화는 미니앱 백엔드가 맡는다) */
+/** 표에서 읽은 한 줄을 화면이 쓰는 일정 모양으로 (없는 값은 기본값). */
+export function normalizeCalendarRow(row: Record<string, unknown>): CalendarEvent | null {
+  const id = String(row.id ?? '').trim();
+  const start = String(row.start_date ?? '').slice(0, 10);
+  if (!id || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+  const end = String(row.end_date ?? start).slice(0, 10);
+  return {
+    id,
+    ledger_id: String(row.ledger_id ?? ''),
+    title: String(row.title ?? '').trim().slice(0, 120) || '(제목 없음)',
+    start_date: start,
+    end_date: /^\d{4}-\d{2}-\d{2}$/.test(end) && end >= start ? end : start,
+    is_all_day: row.is_all_day !== false,
+    start_time: row.start_time ? String(row.start_time).slice(0, 5) : null,
+    end_time: row.end_time ? String(row.end_time).slice(0, 5) : null,
+    gcal_id: row.gcal_id ? String(row.gcal_id) : null,
+    owner_tag: row.owner_tag ? String(row.owner_tag) : null,
+  };
+}
+
+/** 그 가계부의 일정 중 [from, to] 와 겹치는 것. */
 export async function fetchCalendarEvents(
   ledgerId: string,
   from: string,
@@ -258,7 +392,206 @@ export async function fetchCalendarEvents(
     .lte('start_date', to)
     .order('start_date', { ascending: true });
   if (error) throw new Error(`fetchCalendarEvents: ${error.message}`);
-  return (Array.isArray(data) ? data : []) as CalendarEvent[];
+  const rows: unknown[] = Array.isArray(data) ? data : [];
+  const out: CalendarEvent[] = [];
+  rows.forEach((row) => {
+    const event = normalizeCalendarRow((row ?? {}) as Record<string, unknown>);
+    if (event) out.push(event);
+  });
+  return out;
+}
+
+/** 일정 한 건 저장(같은 id 면 덮어쓰기). 시간 컬럼이 아직 없는 표에서도 저장되게. */
+export async function saveCalendarEvent(event: CalendarEvent): Promise<CalendarEvent | null> {
+  const row: Record<string, unknown> = {
+    id: event.id,
+    ledger_id: event.ledger_id,
+    title: event.title.slice(0, 120),
+    start_date: event.start_date,
+    end_date: event.end_date,
+    is_all_day: event.is_all_day,
+    owner_tag: event.owner_tag ?? '',
+    synced_at: new Date().toISOString(),
+  };
+  // 표에 아직 없을 수 있는 칸은 따로 넣고, 거부되면 빼고 다시 저장한다.
+  const extra: Record<string, unknown> = {};
+  if (event.start_time) extra.start_time = event.start_time;
+  if (event.end_time) extra.end_time = event.end_time;
+  if (event.gcal_id) extra.gcal_id = event.gcal_id;
+
+  let result = await supabase
+    .from(CALENDAR)
+    .upsert({ ...row, ...extra }, { onConflict: 'id' })
+    .select('*');
+  if (result.error && Object.keys(extra).length && /column|schema|cache/i.test(result.error.message)) {
+    result = await supabase.from(CALENDAR).upsert(row, { onConflict: 'id' }).select('*');
+  }
+  if (result.error) throw new Error(`saveCalendarEvent: ${result.error.message}`);
+  const rows: unknown[] = Array.isArray(result.data) ? result.data : [];
+  return rows.length ? normalizeCalendarRow(rows[0] as Record<string, unknown>) : event;
+}
+
+/** 일정 한 건 삭제. */
+export async function deleteCalendarEvent(id: string): Promise<void> {
+  const { error } = await supabase.from(CALENDAR).delete().eq('id', id);
+  if (error) throw new Error(`deleteCalendarEvent: ${error.message}`);
+}
+
+/* ------------------------------------------------------- 1시간 보기 링크 */
+
+/** 공유 링크가 열리는 곳 — GitHub Pages 의 앱 화면. */
+export const SHARE_BASE_URL = REDIRECT_URL;
+
+export function shareUrlOf(token: string): string {
+  return `${SHARE_BASE_URL}${SHARE_BASE_URL.includes('?') ? '&' : '?'}share=${encodeURIComponent(token)}`;
+}
+
+function randomToken(): string {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  let binary = '';
+  bytes.forEach((byte) => {
+    binary += String.fromCharCode(byte);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+/**
+ * 1시간 동안 열리는 보기 링크를 만든다.
+ * create_share_link RPC →(없으면) 표에 직접 넣기 → 둘 다 안 되면 'share_unavailable'.
+ */
+export async function createShareLink(
+  ledgerId: string,
+  email: string,
+  minutes = 60,
+): Promise<ShareLink> {
+  const expiresAt = new Date(Date.now() + minutes * 60_000).toISOString();
+  try {
+    const { data, error } = await supabase.rpc('create_share_link', {
+      target_ledger: ledgerId,
+      minutes,
+    });
+    if (!error) {
+      const row = (Array.isArray(data) ? data[0] : data) as
+        | { token?: string; expires_at?: string }
+        | null;
+      if (row && row.token) {
+        return {
+          token: String(row.token),
+          expiresAt: row.expires_at ? String(row.expires_at) : expiresAt,
+          url: shareUrlOf(String(row.token)),
+        };
+      }
+    }
+  } catch {
+    /* 표에 직접 넣어 본다 */
+  }
+
+  const token = randomToken();
+  try {
+    const { error } = await supabase.from(SHARES).insert({
+      token,
+      ledger_id: ledgerId,
+      created_by: email.trim().toLowerCase(),
+      expires_at: expiresAt,
+    });
+    if (error) throw new Error(error.message);
+  } catch {
+    throw new Error('share_unavailable');
+  }
+  return { token, expiresAt, url: shareUrlOf(token) };
+}
+
+export type SharedLookup =
+  | { status: 'ok'; data: SharedLedger }
+  | { status: 'expired' }
+  | { status: 'missing' }
+  | { status: 'unavailable' };
+
+/** 비로그인 보기 링크로 장부 한 벌을 받아 온다. */
+export async function getSharedLedger(token: string): Promise<SharedLookup> {
+  const clean = token.trim();
+  if (!clean) return { status: 'missing' };
+  try {
+    const { data, error } = await supabase.rpc('get_shared_ledger', { share_token: clean });
+    if (error) {
+      const text = `${error.message} ${error.code ?? ''}`.toLowerCase();
+      if (text.includes('expired') || text.includes('만료')) return { status: 'expired' };
+      if (text.includes('not found') || text.includes('no rows') || text.includes('missing')) {
+        return { status: 'missing' };
+      }
+      return { status: 'unavailable' };
+    }
+    const body = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    if (!body) return { status: 'missing' };
+    const ledgerRow = (body.ledger ?? null) as Record<string, unknown> | null;
+    if (!ledgerRow) return { status: 'missing' };
+    const members: LedgerMember[] = Array.isArray(body.members)
+      ? (body.members as LedgerMember[])
+      : [];
+    const entries: BudgetEntry[] = [];
+    (Array.isArray(body.entries) ? body.entries : []).forEach((row) => {
+      const entry = normalizeRow(row);
+      if (entry) entries.push(entry);
+    });
+    const events: CalendarEvent[] = [];
+    (Array.isArray(body.events) ? body.events : []).forEach((row) => {
+      const event = normalizeCalendarRow((row ?? {}) as Record<string, unknown>);
+      if (event) events.push(event);
+    });
+    return {
+      status: 'ok',
+      data: {
+        ledger: {
+          id: String(ledgerRow.id ?? ''),
+          name: String(ledgerRow.name ?? '함께 쓰는 공용 가계부'),
+          owner_email: String(ledgerRow.owner_email ?? ''),
+          created_at: String(ledgerRow.created_at ?? ''),
+        },
+        members,
+        entries: sortEntries(entries),
+        events,
+        expiresAt: String(body.expires_at ?? new Date(Date.now() + 3_600_000).toISOString()),
+      },
+    };
+  } catch {
+    return { status: 'unavailable' };
+  }
+}
+
+/* ------------------------------------------------------------- 웹 푸시 */
+
+/** 이 기기의 푸시 구독을 표에 남긴다 (표가 없으면 false). */
+export async function savePushSubscription(
+  email: string,
+  subscription: PushSubscriptionJSON,
+): Promise<boolean> {
+  const endpoint = String(subscription.endpoint ?? '');
+  if (!endpoint) return false;
+  try {
+    const { error } = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
+      {
+        endpoint,
+        email: email.trim().toLowerCase(),
+        subscription,
+        created_at: new Date().toISOString(),
+      },
+      { onConflict: 'endpoint' },
+    );
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+/** 이 기기의 푸시 구독을 표에서 지운다. */
+export async function removePushSubscription(endpoint: string): Promise<void> {
+  if (!endpoint) return;
+  try {
+    await supabase.from(PUSH_SUBSCRIPTIONS).delete().eq('endpoint', endpoint);
+  } catch {
+    /* 표가 없어도 괜찮다 */
+  }
 }
 
 /* ------------------------------------------------------------- 실시간 */

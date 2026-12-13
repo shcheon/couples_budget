@@ -17,6 +17,10 @@ interface EntryListProps {
   onSelect: (entry: BudgetEntry) => void;
   onDelete: (entry: BudgetEntry) => void;
   onExport: () => void;
+  /** 읽기 전용 — 고치기·삭제를 감춘다 (viewer·공유 링크) */
+  readOnly?: boolean;
+  /** CSV 내보내기 단추를 보일지 (주인장만) */
+  showExport?: boolean;
 }
 
 function groupByDay(entries: readonly BudgetEntry[]): { date: string; items: BudgetEntry[] }[] {
@@ -33,10 +37,12 @@ function EntryRow({
   entry,
   onSelect,
   onDelete,
+  readOnly,
 }: {
   entry: BudgetEntry;
   onSelect: (entry: BudgetEntry) => void;
   onDelete: (entry: BudgetEntry) => void;
+  readOnly?: boolean;
 }) {
   const income = entry.tx_type === 'income';
   const meta = categoryMeta(entry.category);
@@ -47,7 +53,7 @@ function EntryRow({
     entry.person,
     entry.category,
     entry.memo || null,
-    '눌러서 수정',
+    readOnly ? null : '눌러서 수정',
   ]
     .filter(Boolean)
     .join(', ');
@@ -55,16 +61,20 @@ function EntryRow({
   return (
     <div
       className="tx"
-      role="button"
-      tabIndex={0}
+      role={readOnly ? undefined : 'button'}
+      tabIndex={readOnly ? undefined : 0}
       aria-label={label}
-      onClick={() => onSelect(entry)}
-      onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
-          event.preventDefault();
-          onSelect(entry);
-        }
-      }}
+      onClick={readOnly ? undefined : () => onSelect(entry)}
+      onKeyDown={
+        readOnly
+          ? undefined
+          : (event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                onSelect(entry);
+              }
+            }
+      }
     >
       <span className="tx-emoji" aria-hidden="true">
         {meta.emoji}
@@ -83,16 +93,18 @@ function EntryRow({
           {income ? '+' : '-'}
           {won(entry.amount)}
         </span>
-        <button
-          className="tx-del"
-          type="button"
-          onClick={(event) => {
-            event.stopPropagation();
-            onDelete(entry);
-          }}
-        >
-          삭제
-        </button>
+        {readOnly ? null : (
+          <button
+            className="tx-del"
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation();
+              onDelete(entry);
+            }}
+          >
+            삭제
+          </button>
+        )}
       </div>
     </div>
   );
@@ -109,6 +121,8 @@ export default function EntryList({
   onSelect,
   onDelete,
   onExport,
+  readOnly = false,
+  showExport = true,
 }: EntryListProps) {
   const filters: Filter[] = [ALL_FILTER, ...people];
   const needle = query.trim();
@@ -121,9 +135,13 @@ export default function EntryList({
     <section className="card list-card" aria-label="내역">
       <div className="list-head">
         <h2>{entries.length ? `내역 ${entries.length}건` : '내역'}</h2>
-        <button className="csv-btn" type="button" onClick={onExport} disabled={!entries.length}>
-          CSV 내보내기
-        </button>
+        {showExport ? (
+          <button className="csv-btn" type="button" onClick={onExport} disabled={!entries.length}>
+            CSV 내보내기
+          </button>
+        ) : (
+          <span className="view-badge">읽기 전용</span>
+        )}
       </div>
 
       <div className="search">
@@ -178,7 +196,13 @@ export default function EntryList({
                 {holiday ? <span className="tx-hol">· {holiday}</span> : null}
               </div>
               {group.items.map((entry) => (
-                <EntryRow key={entry.id} entry={entry} onSelect={onSelect} onDelete={onDelete} />
+                <EntryRow
+                  key={entry.id}
+                  entry={entry}
+                  onSelect={onSelect}
+                  onDelete={onDelete}
+                  readOnly={readOnly}
+                />
               ))}
             </div>
           );
