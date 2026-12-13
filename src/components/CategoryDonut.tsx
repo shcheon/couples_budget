@@ -25,7 +25,7 @@ export default function CategoryDonut({ items, total }: CategoryDonutProps) {
 
       <div className="donut-wrap">
         <svg className="donut" viewBox="0 0 120 120" aria-hidden="true">
-          <circle cx="60" cy="60" r={RADIUS} fill="none" stroke="var(--line)" strokeWidth="17" />
+          <circle cx="60" cy="60" r={RADIUS} fill="none" stroke="var(--line)" strokeWidth="15" />
           <g transform="rotate(-90 60 60)">
             {items.map((item) => {
               const meta = categoryMeta(item.name);
@@ -41,7 +41,7 @@ export default function CategoryDonut({ items, total }: CategoryDonutProps) {
                   r={RADIUS}
                   fill="none"
                   stroke={meta.color}
-                  strokeWidth="17"
+                  strokeWidth="15"
                   strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}
                   strokeDashoffset={dashOffset}
                 />

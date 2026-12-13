@@ -295,7 +295,7 @@ input {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  gap: 6px;
+  gap: 5px;
   flex-wrap: wrap;
   min-width: 0;
 }
@@ -308,7 +308,7 @@ input {
 }
 
 .budget-total {
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: -0.03em;
   margin-left: auto;
@@ -475,8 +475,8 @@ input {
 
 .donut-wrap {
   position: relative;
-  width: clamp(148px, 44vw, 176px);
-  margin: 14px auto 4px;
+  width: clamp(120px, 31vw, 168px);
+  margin: 16px auto 6px;
   aspect-ratio: 1 / 1;
 }
 
@@ -1070,8 +1070,6 @@ button:focus-visible {
   font-size: 11.5px;
   padding: 2px 0;
   cursor: pointer;
-  text-decoration: underline;
-  text-underline-offset: 2px;
 }
 
 .tx-del:active {
