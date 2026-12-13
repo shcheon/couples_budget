@@ -5290,3 +5290,9 @@ button.day-row:active {
     box-shadow: none;
   }
 }
+
+/* 검색어 지우기 — 작은 원 안의 X */
+.search-clear svg {
+  width: 11px;
+  height: 11px;
+}
