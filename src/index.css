@@ -2768,3 +2768,17 @@ button.dr-book.is-on {
   color: var(--shared-ink);
   font-weight: 600;
 }
+
+/* 초대 안내는 경고처럼 보이지 않게 조용히 */
+.dr-hint {
+  margin: 8px 0 0;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+}
