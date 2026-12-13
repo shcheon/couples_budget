@@ -1,7 +1,7 @@
 /** 머리말 왼쪽의 돈주머니 배지. 미니앱 페이지의 SVG 와 같은 그림이다. */
 export default function MoneyBag({ className = 'brand-bag' }: { className?: string }) {
   return (
-    <svg className={className} viewBox="0 0 64 64" aria-hidden="true" focusable="false">
+    <svg className={className} viewBox="19.5 18.5 25 35" aria-hidden="true" focusable="false">
       <defs>
         <linearGradient id="moneyBagFill" x1="17" y1="24" x2="49" y2="54" gradientUnits="userSpaceOnUse">
           <stop offset="0" stopColor="#C87A5A" />

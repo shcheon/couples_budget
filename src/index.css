@@ -135,8 +135,8 @@ input {
 }
 
 .brand-bag {
-  width: 32px;
-  height: 32px;
+  width: auto;
+  height: 34px;
   display: block;
 }
 
