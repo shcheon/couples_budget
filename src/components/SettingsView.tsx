@@ -1,8 +1,21 @@
+import { useState } from 'react';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 
 interface SettingsViewProps {
   myName: string;
   email: string;
+  /** 구글 캘린더 연동 상태와 연동·해제 */
+  google: {
+    connected: boolean;
+    /** 권한이 모자라 다시 연결해야 하는 상태 */
+    needsReconnect: boolean;
+    /** 사용자가 직접 '연동 해제'를 눌러 둔 상태 */
+    released: boolean;
+    /** 일정관리·동기화에서 생긴 안내 한 줄 */
+    note: string | null;
+  };
+  onConnectGoogle: () => void;
+  onDisconnectGoogle: () => void;
   push: {
     supported: boolean;
     hasKey: boolean;
@@ -18,20 +31,41 @@ interface SettingsViewProps {
 }
 
 /**
- * My Page — 내 계정(이메일)과 푸시 알림(+테스트 알림), 로그아웃만.
- * 푸시 알림 스위치와 로그아웃은 이 화면에만 있다(사이드 메뉴에는 없다).
+ * My Page — 내 계정(이메일), 구글 캘린더 연동·해제, 푸시 알림(+테스트 알림), 로그아웃.
+ * 푸시 알림 스위치와 로그아웃, 구글 캘린더 연동 관리는 이 화면에만 있다(사이드 메뉴에는 없다).
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,
  * 서비스 소개·약관·변경이력은 사이드 패널 맨 아래에 있습니다.
  */
 export default function SettingsView({
   myName,
   email,
+  google,
+  onConnectGoogle,
+  onDisconnectGoogle,
   push,
   onTogglePush,
   onTestPush,
   onSignOut,
 }: SettingsViewProps) {
   const pushDisabled = push.busy || !push.supported || !push.hasKey;
+  /** '연동 해제'를 한 번 더 묻는 상태 */
+  const [askDisconnect, setAskDisconnect] = useState(false);
+
+  const googleState = google.needsReconnect
+    ? '권한 재연결 필요'
+    : google.connected
+      ? '연동됨'
+      : google.released
+        ? '연동 해제'
+        : '미연결';
+  const googleOn = google.connected && !google.needsReconnect;
+  const googleLine = google.needsReconnect
+    ? '구글 캘린더 연결이 끊겼거나 권한이 모자라요. 다시 연동하면 최신 일정을 다시 가져와요.'
+    : google.connected
+      ? '일정관리의 일정을 구글 캘린더와 함께 맞추고 있어요.'
+      : google.released
+        ? '연결을 해제했어요. 다시 연동하면 언제든 동기화됩니다.'
+        : '연동하면 구글 캘린더 일정이 일정관리에 함께 보이고, 여기서 넣은 일정이 구글에도 저장돼요.';
 
   return (
     <>
@@ -45,6 +79,49 @@ export default function SettingsView({
             <i>{shortEmail(email)}</i>
           </span>
         </div>
+      </section>
+
+      <section className="card set-card" aria-label="구글 캘린더">
+        <div className="set-head">
+          <h2>구글 캘린더</h2>
+          <span className={googleOn ? 'set-badge is-on' : 'set-badge'}>{googleState}</span>
+        </div>
+        <p className="set-line">{googleLine}</p>
+        {google.note && google.note !== googleLine ? (
+          <p className="set-note">{google.note}</p>
+        ) : null}
+
+        {askDisconnect ? (
+          <div className="set-ask">
+            <p className="set-ask-txt">연동을 해제할까요? 일정관리는 이 가계부에 쌓인 일정만 보여요.</p>
+            <div className="set-actions">
+              <button
+                className="set-btn is-danger"
+                type="button"
+                onClick={() => {
+                  setAskDisconnect(false);
+                  onDisconnectGoogle();
+                }}
+              >
+                연동 해제
+              </button>
+              <button className="set-btn" type="button" onClick={() => setAskDisconnect(false)}>
+                취소
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="set-actions">
+            <button className="set-btn is-primary" type="button" onClick={onConnectGoogle}>
+              {google.connected || google.needsReconnect ? '다시 연동하기' : '구글 캘린더 연동하기'}
+            </button>
+            {google.connected ? (
+              <button className="set-btn" type="button" onClick={() => setAskDisconnect(true)}>
+                연동 해제
+              </button>
+            ) : null}
+          </div>
+        )}
       </section>
 
       <section className="card set-card" aria-label="알림">

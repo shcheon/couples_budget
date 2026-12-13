@@ -49,6 +49,7 @@ import {
   calendarsToSync,
   canWriteCalendar,
   clearCachedGcalToken,
+  clearGcalReleased,
   createGcalEvent,
   deleteGcalEvent,
   GcalAuthError,
@@ -56,9 +57,11 @@ import {
   type GcalSource,
   GcalScopeError,
   gcalToEvent,
+  isGcalReleased,
   joinGcalId,
   listGcalCalendars,
   listGcalEvents,
+  markGcalReleased,
   mirroredEventId,
   PRIMARY_CALENDAR,
   readCachedGcalToken,
@@ -212,7 +215,11 @@ export default function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
 
-  const [gcalToken, setGcalToken] = useState<string | null>(() => readCachedGcalToken());
+  const [gcalToken, setGcalToken] = useState<string | null>(() =>
+    isGcalReleased() ? null : readCachedGcalToken(),
+  );
+  /** My Page 에서 '연동 해제'를 눌러 둔 상태 */
+  const [gcalReleased, setGcalReleased] = useState<boolean>(() => isGcalReleased());
   /** 나에게 열려 있는 구글 캘린더 목록 (내 캘린더 + 공유 캘린더) */
   const [gcalCalendars, setGcalCalendars] = useState<GcalCalendar[]>([]);
   /** 목록·읽기 권한이 없어 다시 연결해야 하는 상태인지 */
@@ -311,8 +318,10 @@ export default function App() {
   }, []);
 
   // 구글 캘린더 연결을 위해 다시 로그인하고 돌아오면 provider_token 이 있다.
+  // 다만 사용자가 My Page 에서 '연동 해제'를 눌렀으면 저절로 다시 붙지 않게 둔다.
   useEffect(() => {
     if (!session?.provider_token) return;
+    if (isGcalReleased()) return;
     cacheGcalToken(session.provider_token);
     setGcalToken(session.provider_token);
   }, [session]);
@@ -818,6 +827,9 @@ export default function App() {
   );
 
   const connectGoogleCalendar = useCallback(async () => {
+    // '연동하기'를 눌렀으니 해제 표시를 지우고 새 권한을 받는다.
+    clearGcalReleased();
+    setGcalReleased(false);
     try {
       sessionStorage.setItem(K_AFTER_LOGIN, 'calendar');
     } catch {
@@ -828,6 +840,23 @@ export default function App() {
     } catch (failure) {
       showToast(failure instanceof Error ? failure.message : 'Google 캘린더를 연결하지 못했어요.');
     }
+  }, [showToast]);
+
+  /**
+   * My Page 의 '연동 해제' — 이 브라우저에 담아 둔 캘린더 토큰만 지운다.
+   * 이미 표(calendar_events)에 받아 둔 일정은 그대로 두어, 다시 연동하면 이어서 동기화된다.
+   * 구글 계정 쪽 권한은 사용자가 원하면 구글 계정 설정에서 직접 해지할 수 있다.
+   */
+  const disconnectGoogleCalendar = useCallback(() => {
+    clearCachedGcalToken();
+    markGcalReleased();
+    gcalTokenRef.current = null;
+    setGcalReleased(true);
+    setGcalToken(null);
+    setGcalCalendars([]);
+    setGcalNeedsReconnect(false);
+    setCalendarNote('연결을 해제했어요. 다시 연동하면 언제든 동기화됩니다.');
+    showToast('구글 캘린더 연결을 해제했어요.');
   }, [showToast]);
 
   /* ------------------------------------------------------------ 가계부 관리 */
@@ -1276,6 +1305,14 @@ export default function App() {
             <SettingsView
               myName={myName}
               email={email}
+              google={{
+                connected: Boolean(gcalToken),
+                needsReconnect: gcalNeedsReconnect,
+                released: gcalReleased && !gcalToken,
+                note: calendarNote,
+              }}
+              onConnectGoogle={() => void connectGoogleCalendar()}
+              onDisconnectGoogle={disconnectGoogleCalendar}
               push={{
                 supported: pushSupported,
                 hasKey: Boolean(PUSH_VAPID_KEY),

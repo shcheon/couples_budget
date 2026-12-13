@@ -129,6 +129,43 @@ export function clearCachedGcalToken(): void {
   }
 }
 
+/* ------------------------------------------------- 연동 해제 기억하기 */
+
+/**
+ * My Page 의 '연동 해제'를 기억한다.
+ *
+ * 로그인 세션(session.provider_token)에는 구글 캘린더 권한이 남아 있어서,
+ * 토큰만 지우면 화면을 새로 열 때 그 토큰이 다시 담겨 저절로 붙어 버린다.
+ * 사용자가 직접 해제한 뒤에는 스스로 붙지 않게 localStorage 에 표시를 남기고,
+ * '연동하기'를 누르면 그 표시를 지운다.
+ */
+const RELEASED_KEY = 'cb_gcal_released';
+
+export function markGcalReleased(): void {
+  try {
+    localStorage.setItem(RELEASED_KEY, '1');
+  } catch {
+    /* nothing */
+  }
+}
+
+export function clearGcalReleased(): void {
+  try {
+    localStorage.removeItem(RELEASED_KEY);
+  } catch {
+    /* nothing */
+  }
+}
+
+/** 사용자가 직접 '연동 해제'를 눌러 둔 상태인지. */
+export function isGcalReleased(): boolean {
+  try {
+    return localStorage.getItem(RELEASED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /* ------------------------------------------------ 캘린더 id 붙이고 떼기 */
 
 /**

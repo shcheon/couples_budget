@@ -426,7 +426,9 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 - `listGcalEvents(token, from, to)` — `GET /calendar/v3/calendars/primary/events?timeMin&timeMax&singleEvents=true&orderBy=startTime&timeZone=Asia/Seoul` (최대 4페이지).
 - 일정 저장/수정/삭제 — `POST/PATCH/DELETE /calendars/primary/events[/id]`. 종일 일정은 `start.date`/`end.date`(다음 날), 시간 일정은 `dateTime` + `timeZone: Asia/Seoul`.
 - 받아 온 일정은 화면에 바로 합치고, `calendar_events`에도 조용히 미러링합니다(한 달에 한 번, `mirroredRef`). 토큰이 없으면 `calendar_events` 캐시만 보여 주고 'Google 캘린더 연결' 안내를 띄웁니다.
-- 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내.
+- 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내. 일정관리 달력 위에는 연동 전·만료·권한 부족일 때 `gcal-banner`(연동하기 / 다시 연결) 띠가 늘 보입니다.
+- **My Page(`SettingsView`)의 구글 캘린더 카드** — 연동 상태(`연동됨` / `미연결` / `권한 재연결 필요` / `연동 해제`), `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`), `연동 해제`(한 번 더 확인).
+- `연동 해제`는 `sessionStorage.cb_gcal_token`만 지우고 `localStorage.cb_gcal_released = '1'`을 남깁니다. 세션에 남아 있는 `session.provider_token`이 화면을 새로 열 때 다시 담겨 저절로 붙는 것을 막는 표시이고, 표(`calendar_events`)에 미러링해 둔 일정은 지우지 않습니다. `연동하기`를 누르면 이 표시를 지우고 다시 `signInWithGoogle({ calendar: true })`로 권한을 받습니다.
 
 ### 5.4 앱 게시(publishing)
 

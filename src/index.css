@@ -3401,6 +3401,58 @@ button.dr-book.is-on {
   background: var(--shared-bg);
 }
 
+/* 연동 전·만료·권한 부족 — 달력 위에 바로 보이는 연결 띠 */
+.gcal-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  padding: 10px 11px;
+  border: 1px solid var(--terra);
+  background: var(--terra-soft);
+  border-radius: 12px;
+}
+
+.gcal-banner-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.gcal-banner-txt b {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--terra-ink);
+}
+
+.gcal-banner-txt span {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  word-break: keep-all;
+}
+
+.gcal-banner-btn {
+  flex: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--terra);
+  color: #fff9f4;
+  padding: 8px 13px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gcal-banner-btn:active {
+  transform: scale(0.96);
+}
+
 .sched-add {
   border: 1px solid var(--terra);
   background: var(--terra-soft);
@@ -3788,6 +3840,45 @@ button.day-row:active {
 .set-btn:active {
   background: var(--terra-soft);
   color: var(--terra-ink);
+}
+
+.set-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.set-actions .set-btn {
+  flex: 1;
+  margin-top: 0;
+}
+
+.set-btn.is-primary {
+  border-color: var(--terra);
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+}
+
+.set-btn.is-primary:active {
+  background: var(--terra);
+  color: #fff9f4;
+}
+
+.set-btn.is-danger {
+  color: var(--terra-ink);
+  border-color: var(--terra);
+}
+
+.set-ask {
+  margin-top: 10px;
+}
+
+.set-ask-txt {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  word-break: keep-all;
 }
 
 .set-quick {

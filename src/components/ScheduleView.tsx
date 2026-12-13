@@ -120,20 +120,9 @@ export default function ScheduleView({
         <div className="sched-head">
           <h2>일정관리</h2>
           <div className="sched-actions">
-            {googleConnected ? (
-              <>
-                <span className="sched-gcal is-on">Google 연결됨</span>
-                {needsReconnect ? (
-                  <button className="head-pill" type="button" onClick={onConnectGoogle}>
-                    다시 연결
-                  </button>
-                ) : null}
-              </>
-            ) : (
-              <button className="head-pill" type="button" onClick={onConnectGoogle}>
-                Google 캘린더 연결
-              </button>
-            )}
+            <span className={googleConnected && !needsReconnect ? 'sched-gcal is-on' : 'sched-gcal'}>
+              {googleConnected ? (needsReconnect ? 'Google 권한 필요' : 'Google 연결됨') : 'Google 미연결'}
+            </span>
             {canEdit ? (
               <button className="sched-add" type="button" onClick={onAdd}>
                 ＋ 일정
@@ -141,6 +130,31 @@ export default function ScheduleView({
             ) : null}
           </div>
         </div>
+
+        {/* 연동 전·토큰 만료·권한 부족 — 언제든 눈에 띄는 곳에서 바로 연결할 수 있게 */}
+        {!googleConnected || needsReconnect ? (
+          <div className="gcal-banner" role="group" aria-label="구글 캘린더 연결">
+            <div className="gcal-banner-txt">
+              <b>
+                {googleConnected
+                  ? '가족 캘린더까지 함께 보려면'
+                  : needsReconnect
+                    ? '구글 캘린더 연결이 끊겼어요'
+                    : '구글 캘린더를 연동해 보세요'}
+              </b>
+              <span>
+                {googleConnected
+                  ? '다시 연결하면 공유받은 캘린더의 일정도 함께 보여요.'
+                  : needsReconnect
+                    ? '다시 연결하면 최신 일정을 다시 가져와요.'
+                    : '구글 일정이 여기 함께 보이고, 여기서 넣은 일정이 구글에도 저장돼요.'}
+              </span>
+            </div>
+            <button className="gcal-banner-btn" type="button" onClick={onConnectGoogle}>
+              {googleConnected || needsReconnect ? '다시 연결' : '연동하기'}
+            </button>
+          </div>
+        ) : null}
 
         {googleConnected && calendars.length > 1 ? (
           <div className="sched-cals" aria-label="함께 보는 캘린더">
@@ -198,12 +212,6 @@ export default function ScheduleView({
             );
           })}
         </div>
-
-        {!googleConnected ? (
-          <p className="sched-gcal-note">
-            지금은 이 가계부에 쌓인 일정만 보여요. 구글 캘린더를 연결하면 양쪽 일정이 함께 맞춰져요.
-          </p>
-        ) : null}
       </section>
 
       <section className="card day-card" aria-label="고른 날 일정">
