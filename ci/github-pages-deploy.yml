@@ -18,6 +18,8 @@ jobs:
   build:
     name: Build (tsc && vite build)
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.app_version.outputs.version }}
     steps:
       - name: Checkout (SHA-256)
         run: |
@@ -40,6 +42,20 @@ jobs:
         env:
           VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
 
+      # 배포 기록에 남길 앱 버전을 읽어 둡니다 (deploy 잡이 이 값을 씁니다).
+      # 앱이 화면에 붙이는 값과 같도록 src/lib/version.ts 의 APP_VERSION 을 먼저 보고,
+      # 없으면 public/changelog.json 의 가장 앞 버전을 씁니다.
+      - name: Read app version
+        id: app_version
+        run: |
+          set -euo pipefail
+          VERSION="$(grep -oE "APP_VERSION = '[^']+'" src/lib/version.ts | head -n1 | sed -E "s/.*'([^']+)'/\1/" || true)"
+          if [ -z "$VERSION" ]; then
+            VERSION="$(python3 -c "import json;print(json.load(open('public/changelog.json'))['versions'][0]['version'])")"
+          fi
+          echo "앱 버전: $VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
       - name: Configure Pages
         uses: actions/configure-pages@v5
 
@@ -59,3 +75,46 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      # 배포가 끝난 뒤 Supabase commonDB 의 app_release(id=1)에
+      # 지금 올라간 버전·커밋을 남깁니다. (supabase/app_release.sql 참고)
+      # 시크릿 SUPABASE_SERVICE_ROLE_KEY 가 없으면 실패하지 않고 건너뜁니다.
+      - name: Record release version in Supabase
+        env:
+          SUPABASE_URL: https://kerajdixknoosmqlbmgi.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
+          COMMIT_SHA: ${{ github.sha }}
+        run: |
+          set -uo pipefail
+
+          # GitHub Actions 는 if: 안에서 secrets 를 쓸 수 없어 여기서 확인합니다.
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ]; then
+            echo "SUPABASE_SERVICE_ROLE_KEY 가 없어 버전 기록을 건너뜁니다."
+            exit 0
+          fi
+          if [ -z "${APP_VERSION:-}" ]; then
+            echo "::warning::앱 버전을 읽지 못해 버전 기록을 건너뜁니다."
+            exit 0
+          fi
+
+          BODY="$(python3 -c 'import json,os,datetime;print(json.dumps({"id":1,"version":os.environ["APP_VERSION"],"commit_sha":os.environ["COMMIT_SHA"],"updated_at":datetime.datetime.now(datetime.timezone.utc).isoformat()}))')"
+
+          CODE="$(curl -sS -o /tmp/app_release_response.txt -w '%{http_code}' \
+            -X POST "$SUPABASE_URL/rest/v1/app_release" \
+            -H "apikey: $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Authorization: Bearer $SUPABASE_SERVICE_ROLE_KEY" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates,return=minimal" \
+            --data "$BODY")"
+
+          echo "POST /rest/v1/app_release → HTTP $CODE"
+          if [ -s /tmp/app_release_response.txt ]; then
+            cat /tmp/app_release_response.txt
+            echo
+          fi
+
+          case "$CODE" in
+            2??) echo "버전 기록 완료: $APP_VERSION ($COMMIT_SHA)" ;;
+            *)   echo "::error::버전 기록 실패 (HTTP $CODE)" && exit 1 ;;
+          esac

@@ -40,6 +40,7 @@ couples_budget/
 │  └─ terms.html                  # 서비스 이용약관
 ├─ supabase/
 │  ├─ phase3.sql                  # Phase 3 SQL (profiles·역할·공유 링크·푸시·일정 시간)
+│  ├─ app_release.sql             # 배포 버전 플래그 표 (app_release, 한 줄) + RLS
 │  └─ functions/push-notify/index.ts  # Web Push 발송 Edge Function
 ├─ src/
 │  ├─ App.tsx                     # 세션→동의→워크스페이스→화면(budget/calendar/settings)→공유 링크
@@ -498,6 +499,16 @@ git checkout FETCH_HEAD
 
 - Node 20 → `npm install` → `npm run build`(`tsc && vite build`) → `actions/upload-pages-artifact` (`dist`) → `actions/deploy-pages`.
 - `vite.config.ts`의 `base: './'` 덕분에 하위 경로(`/couples_budget/`)에서도 자산이 맞고, `?share=` 쿼리도 그대로 동작합니다.
+- **배포 버전 플래그**: 배포가 끝나면 `Record release version in Supabase` 단계가 commonDB `public.app_release`(id=1)에 `version`·`commit_sha`·`updated_at`을 upsert 합니다(`Prefer: resolution=merge-duplicates`).
+  - 버전은 build 잡의 `Read app version` 단계가 `src/lib/version.ts`의 `APP_VERSION`에서 읽어 `needs.build.outputs.version`으로 넘깁니다(없으면 `public/changelog.json`의 첫 버전).
+  - 쓰기는 `secrets.SUPABASE_SERVICE_ROLE_KEY`(GitHub 저장소 Secrets)로만. 시크릿이 없으면 실패하지 않고 그 단계만 건너뜁니다.
+  - 표는 `supabase/app_release.sql`을 SQL Editor에서 한 번 실행해 만듭니다. 읽기는 anon·authenticated 모두 허용:
+
+```bash
+curl -s 'https://kerajdixknoosmqlbmgi.supabase.co/rest/v1/app_release?id=eq.1' \
+  -H 'apikey: sb_publishable_4AKCex__7A44oZdNKWtpKg_2vTqu0YX'
+```
+
 - 배포 확인:
 
 ```bash
@@ -553,5 +564,6 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **제스처**: `App`의 가장자리 터치(dx≥52, 가로 우세)로 사이드 패널을 열고, `SidePanel`의 왼쪽 쓸기로 닫습니다. 모달이 열려(`body.is-locked`) 있으면 열지 않습니다.
 - **세션**: 브라우저 `localStorage.cb_auth_v2`, 보기 설정(달·필터·화면)은 `sessionStorage`, 약관 동의는 `localStorage.cb_consent_v1`(이메일별).
 - **보기 링크 주소**: `https://shcheon.github.io/couples_budget/?share=<token>` (`src/lib/supabase.ts`의 `SHARE_BASE_URL`).
+- **배포 버전**: 지금 배포된 버전은 `src/lib/version.ts`의 `APP_VERSION`이 기준입니다(서랍의 버전 배지·Supabase `app_release` 기록이 모두 이 값).
 - **변경이력**: 화면은 `src/data/changelog.ts`(내장 데이터)를 쓰고, 같은 내용을 `public/changelog.json`·`CHANGELOG.md`에 둡니다. 사이드 서랍 아래 `변경이력` 버튼(`APP_VERSION` 배지) → `ChangelogDialog`. 버전을 올릴 때 세 곳을 같이 고치면 됩니다.
 - **문의**: thrkfl00@gmail.com
