@@ -31,7 +31,7 @@ couples_budget/
 ├─ .env.example                   # VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY / VITE_VAPID_PUBLIC_KEY
 ├─ .github/workflows/deploy.yml   # main 푸시 → tsc && vite build → Pages
 ├─ public/
-│  ├─ manifest.json               # PWA (name·short_name·theme #F2F4F6·background #3182F6·standalone·192/512 아이콘)
+│  ├─ manifest.json               # PWA (name·short_name·theme #F2F4F6·background #FFD1E5·standalone·192/512 아이콘)
 │  ├─ sw.js                       # Service Worker — push · notificationclick
 │  ├─ icon-192.png, icon-512.png  # PWA 아이콘 (apple-touch-icon.png에서 생성)
 │  ├─ apple-touch-icon.png, favicon.svg
@@ -64,7 +64,7 @@ couples_budget/
 │     ├─ InviteDialog.tsx, RenameLedgerDialog.tsx, ConfirmDialog.tsx
 │     ├─ InfoDialog.tsx, ChangelogDialog.tsx  # 소개·방침·약관, 변경이력 팝업
 │     ├─ SharedView.tsx           # 1시간 보기 링크(비로그인) 화면
-│     └─ MoneyBag.tsx, MonthBar.tsx, CategoryBar.tsx
+│     └─ PiggyBank.tsx, MonthBar.tsx, CategoryBar.tsx
 └─ USER_GUIDE.md                  # → README 사용 안내로 안내
 ```
 
@@ -442,7 +442,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 ### 6.1 PWA
 
-- `public/manifest.json`: `name` 리치봉봉, `short_name` 공용 가계부, `display: standalone`, `theme_color` `#F2F4F6` / `background_color` `#3182F6`, 아이콘 192/512.
+- `public/manifest.json`: `name` 리치봉봉, `short_name` 리치봉봉, `display: standalone`, `theme_color` `#F2F4F6` / `background_color` `#FFD1E5`, 아이콘 192/512.
 - `index.html`에 `<link rel="manifest">`, `apple-mobile-web-app-*` 메타.
 - `src/main.tsx`에서 `navigator.serviceWorker.register('./sw.js')` (실패해도 앱은 그대로).
 - `public/sw.js`: `push` → `showNotification(title, {body, icon, data:{url}})` / `notificationclick` → 열린 창 focus 또는 `openWindow`.
