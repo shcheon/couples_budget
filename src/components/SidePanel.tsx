@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { PRIVACY_URL, TERMS_URL } from '../lib/consent';
+import { APP_VERSION } from '../lib/version';
 import type { AppView, Ledger, LedgerMember } from '../types';
 
 interface SidePanelProps {
@@ -24,6 +25,7 @@ interface SidePanelProps {
   onSelectView: (view: AppView) => void;
   onCreateLedger: (name: string) => Promise<string | null>;
   onTogglePush: (next: boolean) => void;
+  onOpenChangelog: () => void;
   onSignOut: () => void;
 }
 
@@ -48,6 +50,7 @@ export default function SidePanel({
   onSelectView,
   onCreateLedger,
   onTogglePush,
+  onOpenChangelog,
   onSignOut,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
@@ -299,6 +302,10 @@ export default function SidePanel({
           </button>
         </section>
 
+        <button className="dr-changelog" type="button" onClick={onOpenChangelog}>
+          <span>변경이력</span>
+          <span className="dr-ver">{APP_VERSION}</span>
+        </button>
         <p className="dr-foot">함께 쓰는 공용 가계부</p>
       </aside>
     </div>

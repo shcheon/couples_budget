@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import CalendarCard from './components/CalendarCard';
+import ChangelogDialog from './components/ChangelogDialog';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
@@ -190,6 +191,7 @@ export default function App() {
   const [askLeave, setAskLeave] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [renaming, setRenaming] = useState(false);
+  const [changelogOpen, setChangelogOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
 
@@ -1261,9 +1263,12 @@ export default function App() {
           }}
           onCreateLedger={handleCreateLedger}
           onTogglePush={(next) => void togglePush(next)}
+          onOpenChangelog={() => setChangelogOpen(true)}
           onSignOut={handleSignOut}
         />
       ) : null}
+
+      {changelogOpen ? <ChangelogDialog onClose={() => setChangelogOpen(false)} /> : null}
 
       {renaming && currentLedger ? (
         <RenameLedgerDialog

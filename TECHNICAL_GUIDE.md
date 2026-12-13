@@ -535,4 +535,5 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **카테고리**: `src/lib/categories.ts`. 수입에는 `🔄 잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).
 - **세션**: 브라우저 `localStorage.cb_auth_v2`, 보기 설정(달·필터·화면)은 `sessionStorage`, 약관 동의는 `localStorage.cb_consent_v1`(이메일별).
 - **보기 링크 주소**: `https://shcheon.github.io/couples_budget/?share=<token>` (`src/lib/supabase.ts`의 `SHARE_BASE_URL`).
+- **변경이력**: 화면은 `src/data/changelog.ts`(내장 데이터)를 쓰고, 같은 내용을 `public/changelog.json`·`CHANGELOG.md`에 둡니다. 사이드 서랍 아래 `변경이력` 버튼(`APP_VERSION` 배지) → `ChangelogDialog`. 버전을 올릴 때 세 곳을 같이 고치면 됩니다.
 - **문의**: thrkfl00@gmail.com
