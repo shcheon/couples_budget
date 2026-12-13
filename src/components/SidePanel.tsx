@@ -36,7 +36,7 @@ type Inline = 'newBook' | null;
  * 왼쪽에서 미끄러지는 서랍 — 세 칸으로 나눈다.
  * ① 가계부: 가계부 고르기 · 새 가계부
  * ② 일정관리: 달력과 일정 화면으로
- * ③ 설정: 함께 쓰는 계정(이메일) · 푸시 알림 · 약관/방침 · 로그아웃
+ * ③ My Page: 함께 쓰는 계정(이메일) · 푸시 알림 · 로그아웃
  */
 export default function SidePanel({
   ledgers,
@@ -265,8 +265,8 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ③ 설정 — 계정 · 푸시 알림 · 약관/방침 · 로그아웃 */}
-        <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
+        {/* ③ My Page — 계정 · 푸시 알림 · 로그아웃 */}
+        <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="My Page">
           <h3 className="dr-label">
             <span className="dr-num" aria-hidden="true">3</span> My Page
             {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
