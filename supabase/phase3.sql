@@ -156,6 +156,15 @@ create policy "update_calendar" on public.calendar_events
 create policy "delete_calendar" on public.calendar_events
   for delete using (public.can_edit_ledger(ledger_id));
 
+-- 가계부: 읽기는 멤버, 고치기는 owner·editor 만 (viewer 는 이름도 못 바꾼다)
+drop policy if exists "member_ledgers_select" on public.ledgers;
+drop policy if exists "member_ledgers_update" on public.ledgers;
+create policy "member_ledgers_select" on public.ledgers
+  for select using (public.can_view_ledger(id));
+create policy "member_ledgers_update" on public.ledgers
+  for update using (public.can_edit_ledger(id))
+  with check (public.can_edit_ledger(id));
+
 -- 가계부·멤버
 drop policy if exists "member_members" on public.ledger_members;
 drop policy if exists "read_members" on public.ledger_members;

@@ -4476,3 +4476,14 @@ button.day-row:active {
     min-height: 40px;
   }
 }
+
+.title-row {
+  min-width: 0;
+}
+
+.title-row h1 {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

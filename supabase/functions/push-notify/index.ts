@@ -23,6 +23,12 @@ interface EntryRecord {
   created_by_email?: string;
 }
 
+interface PushSubscriptionLike {
+  endpoint: string;
+  expirationTime?: number | null;
+  keys?: { p256dh?: string; auth?: string };
+}
+
 interface WebhookBody {
   type?: string;
   table?: string;
@@ -144,7 +150,7 @@ Deno.serve(async (request) => {
   const stale: string[] = [];
   await Promise.all(
     subs.map(async (row) => {
-      const subscription = row.subscription as webpush.PushSubscription | undefined;
+      const subscription = row.subscription as PushSubscriptionLike | undefined;
       if (!subscription || !subscription.endpoint) return;
       try {
         await webpush.sendNotification(subscription, payload);

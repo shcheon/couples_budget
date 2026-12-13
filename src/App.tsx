@@ -202,8 +202,8 @@ export default function App() {
 
   const [showBoot, setShowBoot] = useState(true);
   const [bootLeaving, setBootLeaving] = useState(false);
-  /** 이 계정으로 방침·약관에 동의한 적이 있는지 (로그인 직후 한 번 묻는다) */
-  const [consented, setConsented] = useState(false);
+  /** 방침·약관 동의 화면을 다시 그리기 위한 표시 (동의는 localStorage 에 남는다) */
+  const [, setConsentTick] = useState(0);
 
   const addCardRef = useRef<HTMLElement>(null);
   const menuBtnRef = useRef<HTMLButtonElement>(null);
@@ -819,11 +819,6 @@ export default function App() {
     }
   }, [currentLedgerId, email, currentLedger, shareBusy, showToast]);
 
-  // 로그인한 계정으로 아직 방침·약관에 동의한 적이 없으면 동의 화면을 보여 준다.
-  useEffect(() => {
-    setConsented(email ? hasConsent(email) : false);
-  }, [email]);
-
   const closeSide = useCallback(() => {
     setSideOpen(false);
     menuBtnRef.current?.focus({ preventScroll: true });
@@ -910,16 +905,16 @@ export default function App() {
   }
 
   // 로그인 성공 직후, 이 계정으로 처음이면 방침·약관 확인/동의 화면.
-  if (session && !consented) {
+  // (기억해 둔 동의는 첫 그림부터 읽어, 매번 한 프레임 깜빡이지 않게 한다.)
+  if (session && !hasConsent(email)) {
     return (
       <ConsentGate
         email={email}
         onAgree={() => {
           saveConsent(email);
-          setConsented(true);
+          setConsentTick((tick) => tick + 1);
         }}
         onDecline={() => {
-          setConsented(false);
           setWorkspaceReady(false);
           void signOutNow();
         }}
@@ -971,7 +966,7 @@ export default function App() {
             </span>
             <div className="brand-txt">
               <div className="title-row">
-                <h1>{title}</h1>
+                <h1 title={title}>{title}</h1>
                 {view === 'budget' && currentLedger && canWrite ? (
                   <button
                     className="name-edit"

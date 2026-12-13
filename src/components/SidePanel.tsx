@@ -262,7 +262,7 @@ export default function SidePanel({
           <div className="dr-toggle-row">
             <span className="dr-toggle-txt">
               <b>푸시 알림</b>
-              <i>{push.note ?? (push.on ? '이 기기로 새 내역 알림을 받아요' : '새 내역을 이 기기로 알림')}</i>
+              <i>{push.note ?? (push.available ? (push.on ? '이 기기로 새 내역 알림을 받아요' : '새 내역을 이 기기로 알림') : 'VAPID 키 설정 후 활성화됩니다')}</i>
             </span>
             <label className={push.on ? 'switch is-on' : 'switch'}>
               <input
