@@ -1,0 +1,169 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { currentMonth, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+const CAL_ICON = (
+  <svg className="date-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+    <rect x="2.6" y="4.2" width="14.8" height="13" rx="3" fill="none" stroke="currentColor" strokeWidth="1.5" />
+    <path d="M2.9 8.2h14.2M6.8 2.6v3M13.2 2.6v3" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+  </svg>
+);
+
+interface DatePickerProps {
+  /** YYYY-MM-DD */
+  value: string;
+  onChange: (date: string) => void;
+  id?: string;
+}
+
+interface Cell {
+  date: string;
+  day: number;
+  outside: boolean;
+}
+
+/** '2026-12-13' -> '2026. 12. 13.' */
+function titleOf(date: string): string {
+  const [year, month, day] = date.split('-');
+  if (!year || !month || !day) return date;
+  return `${year}. ${month}. ${day}.`;
+}
+
+/** '2026-12-13' -> '일' */
+function weekdayOf(date: string): string {
+  const [year, month, day] = date.split('-').map(Number);
+  const found = new Date(year, month - 1, day);
+  return WEEKDAYS[found.getDay()] ?? '';
+}
+
+/** 달력 한 장에 들어갈 날짜들(앞뒤 달 날짜는 흐리게). */
+function cellsOf(month: string): Cell[] {
+  const [year, m] = month.split('-').map(Number);
+  const lead = new Date(year, m - 1, 1).getDay();
+  const last = new Date(year, m, 0).getDate();
+  const total = Math.ceil((lead + last) / 7) * 7;
+  const out: Cell[] = [];
+  for (let i = 0; i < total; i += 1) {
+    const day = new Date(year, m - 1, 1 - lead + i);
+    out.push({
+      date: `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`,
+      day: day.getDate(),
+      outside: day.getMonth() !== m - 1,
+    });
+  }
+  return out;
+}
+
+/**
+ * 날짜 고르기 — 평소엔 '2026. 12. 13. 일' 단추 하나로 보이고,
+ * 누르면 그 아래에 달력이 펼쳐진다(달을 넘기거나 '오늘'로 바로 고를 수 있다).
+ * iOS 의 <input type="date"> 가 좁은 화면을 넘어가던 문제도 이걸로 없앴다.
+ */
+export default function DatePicker({ value, onChange, id }: DatePickerProps) {
+  const [open, setOpen] = useState(false);
+  const [month, setMonth] = useState(() => monthOf(value) || currentMonth());
+  const boxRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
+
+  const cells = useMemo(() => cellsOf(month), [month]);
+  const today = todayISO();
+
+  const close = () => {
+    setOpen(false);
+    btnRef.current?.focus({ preventScroll: true });
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (event: PointerEvent) => {
+      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    // 열려 있을 때 Esc 는 달력만 닫는다(시트까지 닫히지 않게 capture 에서 먼저 받는다).
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      setOpen(false);
+      btnRef.current?.focus({ preventScroll: true });
+    };
+    document.addEventListener('pointerdown', onDown, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('pointerdown', onDown, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, [open]);
+
+  const pick = (date: string) => {
+    onChange(date);
+    setMonth(monthOf(date) || currentMonth());
+    close();
+  };
+
+  return (
+    <div className="date-field" ref={boxRef}>
+      <button
+        ref={btnRef}
+        id={id}
+        className="date-btn"
+        type="button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        onClick={() => {
+          if (open) {
+            close();
+            return;
+          }
+          setMonth(monthOf(value) || currentMonth());
+          setOpen(true);
+        }}
+      >
+        <span className="date-text">{titleOf(value)}</span>
+        <span className="date-wd">{weekdayOf(value)}</span>
+        {CAL_ICON}
+      </button>
+
+      {open ? (
+        <div className="cal" role="dialog" aria-label="날짜 선택">
+          <div className="cal-head">
+            <button className="cal-nav" type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
+              ‹
+            </button>
+            <b>{monthText(month)}</b>
+            <button className="cal-nav" type="button" aria-label="다음 달" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
+              ›
+            </button>
+          </div>
+          <div className="cal-wd" aria-hidden="true">
+            {WEEKDAYS.map((name) => (
+              <span key={name}>{name}</span>
+            ))}
+          </div>
+          <div className="cal-grid" aria-label={`${monthText(month)} 달력`}>
+            {cells.map((cell) => {
+              const selected = cell.date === value;
+              return (
+                <button
+                  key={cell.date}
+                  type="button"
+                  className={`cal-day${cell.outside ? ' is-out' : ''}${
+                    cell.date === today && !selected ? ' is-today' : ''
+                  }${selected ? ' is-on' : ''}`}
+                  aria-current={selected ? 'date' : undefined}
+                  onClick={() => pick(cell.date)}
+                >
+                  {cell.day}
+                </button>
+              );
+            })}
+          </div>
+          <div className="cal-foot">
+            <button className="cal-today" type="button" onClick={() => pick(today)}>
+              오늘
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

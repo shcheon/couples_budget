@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BudgetSheet from './components/BudgetSheet';
-import CategoryDonut from './components/CategoryDonut';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
 import EntryForm from './components/EntryForm';
 import EntryList from './components/EntryList';
 import MoneyBag from './components/MoneyBag';
 import MonthBar from './components/MonthBar';
+import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
 import { readBudget, writeBudget } from './lib/budget';
 import { downloadCsv } from './lib/csv';
@@ -69,9 +69,11 @@ export default function App() {
   const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<BudgetEntry | null>(null);
   const [budgetOpen, setBudgetOpen] = useState(false);
+  const [sideOpen, setSideOpen] = useState<'top' | 'members' | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BudgetEntry | null>(null);
 
   const addCardRef = useRef<HTMLElement>(null);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
   const entriesRef = useRef<BudgetEntry[]>([]);
   useEffect(() => {
     entriesRef.current = entries;
@@ -199,6 +201,11 @@ export default function App() {
     [period],
   );
 
+  const closeSide = useCallback(() => {
+    setSideOpen(null);
+    menuBtnRef.current?.focus({ preventScroll: true });
+  }, []);
+
   let syncText = '';
   if (sync === 'error') syncText = '장부를 불러오지 못했어요 · 잠시 뒤 다시 열어 주세요';
   else if (sync === 'stale') syncText = '지난번에 불러온 내역을 보고 있어요';
@@ -208,11 +215,42 @@ export default function App() {
       <div className="app">
         <header className="top">
           <div className="brand">
+            <button
+              ref={menuBtnRef}
+              className="menu-btn"
+              type="button"
+              aria-label="가계부 메뉴 열기"
+              aria-haspopup="dialog"
+              aria-expanded={sideOpen !== null}
+              onClick={() => setSideOpen('top')}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" fill="none" />
+              </svg>
+            </button>
             <span className="brand-icon">
               <MoneyBag />
             </span>
             <div className="brand-txt">
-              <h1>부부 공용 가계부</h1>
+              <div className="title-row">
+                <h1>부부 공용 가계부</h1>
+                <button
+                  className="who"
+                  type="button"
+                  aria-label="함께 쓰는 사람 보기 · 승현, 세린"
+                  aria-haspopup="dialog"
+                  aria-expanded={sideOpen !== null}
+                  title="함께 쓰는 사람 · 승현, 세린"
+                  onClick={() => setSideOpen('members')}
+                >
+                  <span className="av av-hyun" aria-hidden="true">
+                    승
+                  </span>
+                  <span className="av av-serin" aria-hidden="true">
+                    세
+                  </span>
+                </button>
+              </div>
               <p>세린 · 승현 함께 쓰는 살림 기록</p>
             </div>
           </div>
@@ -231,8 +269,6 @@ export default function App() {
 
         <SummaryCard totals={totals} budget={budget} onEditBudget={() => setBudgetOpen(true)} />
 
-        <CategoryDonut items={totals.byCategory} total={totals.expense} />
-
         <section className="card add" ref={addCardRef} aria-label="내역 추가">
           <button
             className="add-head"
@@ -242,7 +278,7 @@ export default function App() {
             onClick={() => setAddOpen((open) => !open)}
           >
             <span>내역 추가</span>
-            <span className="add-state">{addOpen ? '접기' : ''}</span>
+            <span className="add-state">{addOpen ? '접기' : '펼치기'}</span>
           </button>
           {addOpen ? (
             <div className="add-body" id="addBody">
@@ -276,6 +312,21 @@ export default function App() {
       <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
         +
       </button>
+
+      {sideOpen ? (
+        <SidePanel
+          focus={sideOpen}
+          onClose={closeSide}
+          onOpenBudget={() => {
+            setSideOpen(null);
+            setBudgetOpen(true);
+          }}
+          onExport={() => {
+            setSideOpen(null);
+            handleExport();
+          }}
+        />
+      ) : null}
 
       {editing ? (
         <EditSheet

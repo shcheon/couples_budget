@@ -100,7 +100,6 @@ def clean_entry(data):
     person = str(data.get("author") or "").strip()
     if person not in PEOPLE:
         person = PEOPLE[0]
-
     category = re.sub(r"\s+", " ", str(data.get("category") or "")).strip()[:20]
     if not category:
         category = "급여" if tx_type == "income" else "기타"

@@ -5,8 +5,8 @@
  * (id, tx_type, amount, tx_date, person, category, memo, created_at)
  */
 
-/** 작성자 칩 순서 — 세린 · 승현 · 공용 */
-export const PEOPLE = ['세린', '승현', '공용'] as const;
+/** 작성자 칩 순서 — 세린 · 승현 */
+export const PEOPLE = ['세린', '승현'] as const;
 export type Person = (typeof PEOPLE)[number];
 
 export type TxType = 'income' | 'expense';
@@ -65,7 +65,5 @@ export type Filter = '전체' | Person;
 
 /** 작성자 배지 색 (CSS 클래스 이름). */
 export function personClass(person: Person): string {
-  if (person === '승현') return 'hyun';
-  if (person === '공용') return 'shared';
-  return 'serin';
+  return person === '승현' ? 'hyun' : 'serin';
 }

@@ -17,7 +17,7 @@ export default function CategoryDonut({ items, total }: CategoryDonutProps) {
   let offset = 0;
 
   return (
-    <section className="card" aria-label="카테고리별 지출">
+    <section className="cat-inner" aria-label="카테고리별 지출">
       <div className="card-head">
         <h2>카테고리별 지출</h2>
         <span className="note">{items.length ? `${items.length}개 카테고리` : ''}</span>

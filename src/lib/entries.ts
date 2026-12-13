@@ -161,7 +161,6 @@ export function totalsOf(list: readonly BudgetEntry[]): Totals {
   const byPerson: PersonTotalsMap = {
     세린: { income: 0, expense: 0 },
     승현: { income: 0, expense: 0 },
-    공용: { income: 0, expense: 0 },
   };
   const categoryMap = new Map<string, number>();
   let income = 0;

@@ -1,5 +1,6 @@
 import { formatAmount, won } from '../lib/format';
 import type { Totals } from '../types';
+import CategoryDonut from './CategoryDonut';
 
 interface SummaryCardProps {
   totals: Totals;
@@ -9,8 +10,8 @@ interface SummaryCardProps {
 }
 
 /**
- * 이번 달 요약.
- * 지출·수입·잔액 → 예산 진행률 → 개인별 지출(승현·세린·공용).
+ * 이번 달 대시보드 — 지출·수입·잔액 → 예산 진행률 → 개인별 지출 → 카테고리별 도넛까지
+ * 한 카드 안에 담고, 사이는 얇은 점선으로만 나눈다.
  */
 export default function SummaryCard({ totals, budget, onEditBudget }: SummaryCardProps) {
   const total = budget + totals.income;
@@ -35,7 +36,7 @@ export default function SummaryCard({ totals, budget, onEditBudget }: SummaryCar
   }
 
   return (
-    <section className="card summary" aria-label="이번 달 요약">
+    <section className="card dash" aria-label="이번 달 현황">
       <div className="metrics">
         <div className="metric">
           <span className="m-label">지출</span>
@@ -99,14 +100,11 @@ export default function SummaryCard({ totals, budget, onEditBudget }: SummaryCar
             </span>
             <b className="mine-amt">{won(totals.byPerson['세린'].expense)}</b>
           </div>
-          <div className="mine-cell">
-            <span className="mine-who">
-              <span className="dot shared" />
-              공용
-            </span>
-            <b className="mine-amt">{won(totals.byPerson['공용'].expense)}</b>
-          </div>
         </div>
+      </div>
+
+      <div className="cat-sec">
+        <CategoryDonut items={totals.byCategory} total={totals.expense} />
       </div>
     </section>
   );

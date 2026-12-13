@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import DatePicker from './DatePicker';
 import { categoryMeta } from '../lib/categories';
 import { categoryOptions, digitsOnly, memoSuggestions, validateDraft } from '../lib/entries';
 import { formatAmount, oneLine } from '../lib/format';
@@ -26,6 +27,7 @@ export default function EntryForm({ initial, entries, submitLabel = '저장하�
   const amountRef = useRef<HTMLInputElement>(null);
   const memoRef = useRef<HTMLInputElement>(null);
   const memoId = useId();
+  const dateId = useId();
 
   const categories = useMemo(() => categoryOptions(draft.tx_type, entries), [draft.tx_type, entries]);
   const suggestions = useMemo(() => memoSuggestions(entries, draft.memo), [entries, draft.memo]);
@@ -145,13 +147,13 @@ export default function EntryForm({ initial, entries, submitLabel = '저장하�
       </div>
 
       <div className="group">
-        <span className="g-label">날짜</span>
-        <input
-          className="date-input"
-          type="date"
+        <label className="g-label" htmlFor={dateId}>
+          날짜
+        </label>
+        <DatePicker
+          id={dateId}
           value={draft.tx_date}
-          onChange={(event) => {
-            const tx_date = event.target.value;
+          onChange={(tx_date) => {
             setDraft((current) => ({ ...current, tx_date }));
             setError(null);
           }}
