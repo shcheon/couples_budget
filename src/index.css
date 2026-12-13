@@ -1829,19 +1829,6 @@ body.is-locked .fab {
   background: var(--paper-2);
 }
 
-.dr-hint {
-  margin: 8px 0 0;
-  padding: 9px 11px;
-  border-radius: 11px;
-  background: var(--terra-soft);
-  color: var(--terra-ink);
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1.45;
-  letter-spacing: -0.01em;
-  word-break: keep-all;
-}
-
 .dr-members {
   list-style: none;
   margin: 0;
@@ -2840,20 +2827,6 @@ button.dr-book.is-on {
   background: var(--shared-bg);
   color: var(--shared-ink);
   font-weight: 600;
-}
-
-/* 초대 안내는 경고처럼 보이지 않게 조용히 */
-.dr-hint {
-  margin: 8px 0 0;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: -0.01em;
-  word-break: keep-all;
 }
 
 /* ---------- 오른쪽 위 초대 창 ---------- */
@@ -5105,15 +5078,6 @@ button.day-row:active {
 
 .set-test:disabled {
   opacity: 0.6;
-}
-
-/* 서랍 안내 한 줄 */
-.dr-hint {
-  margin: 8px 2px 0;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--ink-3);
-  word-break: keep-all;
 }
 
 /* 카테고리별 지출 — 제목 옆 접기/펼치기 */

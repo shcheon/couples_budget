@@ -253,7 +253,7 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ③ My Page — 계정·알림·로그아웃은 My Page 화면 안에서 */}
+        {/* ③ My Page — 내 프로필 버튼만. 계정·구글 캘린더·알림·로그아웃은 My Page 화면 안에서 */}
         <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="My Page">
           <h3 className="dr-label">
             <span className="dr-num" aria-hidden="true">3</span> My Page
@@ -272,8 +272,6 @@ export default function SidePanel({
               ›
             </span>
           </button>
-
-          <p className="dr-hint">알림 설정과 로그아웃은 My Page 안에 있어요.</p>
         </section>
 
         {/* 바닥: 안내·정책·변경이력 (세로로) */}
