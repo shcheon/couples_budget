@@ -1,7 +1,44 @@
 /* ==========================================================================
-   부부 공용 가계부 — 토스 모던: 회색 바탕(#F2F4F6) · 흰 카드 · 블루 포인트
+   부부 공용 가계부 — 토스 모던 + 파스텔: 연필크·연하늘 바탕 · 흰 카드 · 블루 포인트
    모바일 세로(360~430px) 우선, 넓은 화면에서는 같은 한 줄을 가운데에
    ========================================================================== */
+
+/* ---------- 글꼴: 나눔스퀘어라운드 (한글·숫자 모두 살짝 둥근 톤) ----------
+   외부 CDN 없이 src/assets/fonts 의 woff2 를 빌드에 넣어 직접 물린다 —
+   웹·홈 화면 앱 모두 같은 글꼴로 뜨고, 첫 화면이 글꼴을 기다리느라 비지
+   않도록 font-display: swap. 숫자는 네 굵기 모두 고정폭(1자 590~620/1000em)이라
+   tabular-nums 정렬이 그대로 맞는다. (출처·라이선스는 같은 폴더 README·LICENSE) */
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 300;
+  font-display: swap;
+  src: url('./assets/fonts/NanumSquareRoundL.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('./assets/fonts/NanumSquareRoundR.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('./assets/fonts/NanumSquareRoundB.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'NanumSquareRound';
+  font-style: normal;
+  font-weight: 800;
+  font-display: swap;
+  src: url('./assets/fonts/NanumSquareRoundEB.woff2') format('woff2');
+}
 
 *,
 *::before,
@@ -78,7 +115,7 @@ html {
   --cal-hero: linear-gradient(152deg, #8264f3 0%, #6b4fc9 55%, #563aa8 100%);
   --cal-hero-shadow: 0 14px 32px -18px rgba(86, 58, 168, 0.55);
   --radius: 22px;
-  --font: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
+  --font: 'NanumSquareRound', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
 }
 
 /* 어두운 테마는 html[data-theme='dark'] 로 명시할 때만 — 기본은 늘 밝은 톤. */

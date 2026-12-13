@@ -18,7 +18,7 @@
 | 일정 | **Google Calendar API v3** (`calendar.events` 범위, `session.provider_token`) |
 | 알림 | **Web Push** — `manifest.json` + `sw.js` + Supabase Edge Function(`push-notify`) |
 | 배포 | GitHub Actions → GitHub Pages (SHA-256 저장소) |
-| 외부 요청 | Supabase · Google Calendar API 두 곳뿐 (CDN·폰트·분석 도구 없음) |
+| 외부 요청 | Supabase · Google Calendar API 두 곳뿐 (CDN·분석 도구 없음, 글꼴도 저장소에 넣어 직접 부름) |
 
 ---
 
@@ -31,7 +31,7 @@ couples_budget/
 ├─ .env.example                   # VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY / VITE_VAPID_PUBLIC_KEY
 ├─ .github/workflows/deploy.yml   # main 푸시 → tsc && vite build → Pages
 ├─ public/
-│  ├─ manifest.json               # PWA (name·short_name·theme #F2F4F6·background #FFD1E5·standalone·192/512 아이콘)
+│  ├─ manifest.json               # PWA (name·short_name·theme #FCE9F5·background #FFD1E5·standalone·192/512 아이콘)
 │  ├─ sw.js                       # Service Worker — push · notificationclick
 │  ├─ icon-192.png, icon-512.png  # PWA 아이콘 (apple-touch-icon.png에서 생성)
 │  ├─ apple-touch-icon.png, favicon.svg
@@ -45,6 +45,7 @@ couples_budget/
 │  ├─ App.tsx                     # 세션→동의→워크스페이스→화면(budget/calendar/settings)→공유 링크
 │  ├─ main.tsx                    # React 루트 + 서비스 워커 등록
 │  ├─ index.css                   # 디자인 시스템 — 토스 모던 토큰(:root 변수) + 화면 스타일 (라이트/다크)
+│  ├─ assets/fonts/               # 나눔스퀘어라운드 woff2 4굵기 + LICENSE — CDN 없이 빌드에 포함
 │  ├─ types.ts
 │  ├─ lib/
 │  │  ├─ supabase.ts              # 클라이언트·인증·CRUD·멤버·프로필·공유 링크·푸시 저장
