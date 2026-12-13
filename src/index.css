@@ -2575,88 +2575,6 @@ body.is-locked .fab {
   place-items: center;
 }
 
-/* ---------- 가족 일정 카드 ---------- */
-.cal-card {
-  padding: 15px 16px 13px;
-}
-
-.cal-card .card-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.cal-card .card-head h2 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-}
-
-.cal-card .note {
-  font-size: 11px;
-  color: var(--ink-3);
-}
-
-.cv-list {
-  list-style: none;
-  margin: 9px 0 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-
-.cv-row {
-  display: flex;
-  align-items: baseline;
-  gap: 9px;
-  min-width: 0;
-}
-
-.cv-date {
-  flex: none;
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--ink-2);
-  letter-spacing: -0.01em;
-  min-width: 92px;
-}
-
-.cv-date.is-red {
-  color: var(--red);
-}
-
-.cv-date.is-blue {
-  color: var(--blue);
-}
-
-.cv-title {
-  min-width: 0;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink);
-  letter-spacing: -0.01em;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.cv-multi {
-  font-style: normal;
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--ink-3);
-  margin-left: 6px;
-}
-
-.cv-more {
-  margin: 9px 0 0;
-  font-size: 11.5px;
-  color: var(--ink-3);
-}
-
 /* 달력 날짜의 일정 점 */
 .cal-day {
   position: relative;
@@ -3712,6 +3630,32 @@ button.dr-book.is-on {
   margin: 2px 0 0;
   font-size: 11px;
   color: var(--ink-3);
+}
+
+/* 날짜를 골랐을 때 · 전체 보기 · 일정 추가 */
+.day-head-btns {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* 이 달 전체 목록 — 일정마다 날짜를 앞에 붙인다 */
+.day-date {
+  flex: none;
+  min-width: 68px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-2);
+  letter-spacing: -0.01em;
+}
+
+.day-date.is-red {
+  color: var(--red);
+}
+
+.day-date.is-blue {
+  color: var(--blue);
 }
 
 .day-list {
@@ -5208,6 +5152,96 @@ button.day-row:active {
 
 .set-test:disabled {
   opacity: 0.6;
+}
+
+/* My Page — 비밀번호 설정 (미니앱 로그인용) */
+.set-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.set-label {
+  margin: 4px 2px 0;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+
+.set-field {
+  position: relative;
+  display: block;
+}
+
+.set-input {
+  width: 100%;
+  border: 0;
+  background: var(--paper-2);
+  border-radius: 14px;
+  padding: 14px;
+  padding-right: 48px;
+  font-family: inherit;
+  font-size: 16px;
+  color: var(--ink);
+  outline: none;
+}
+
+.set-input:focus {
+  box-shadow: inset 0 0 0 2px var(--terra);
+  background: var(--card);
+}
+
+.set-input::placeholder {
+  color: var(--ink-3);
+}
+
+.set-eye {
+  position: absolute;
+  top: 50%;
+  right: 7px;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.set-eye:active {
+  background: var(--paper);
+  color: var(--ink-2);
+}
+
+.set-eye-svg {
+  width: 19px;
+  height: 19px;
+}
+
+.set-form .set-btn {
+  margin-top: 6px;
+}
+
+.set-btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.set-done {
+  margin: 10px 0 0;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--shared-bg);
+  color: var(--green-ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.55;
+  word-break: keep-all;
 }
 
 /* 카테고리별 지출 — 제목 옆 접기/펼치기 */

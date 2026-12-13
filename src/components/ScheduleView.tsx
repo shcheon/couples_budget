@@ -10,8 +10,8 @@ interface ScheduleViewProps {
   month: string;
   /** 앞뒤 달까지 받아 둔 일정 */
   events: readonly CalendarEvent[];
-  /** 고른 날 (YYYY-MM-DD) */
-  selected: string;
+  /** 고른 날 (YYYY-MM-DD) — null 이면 이 달 전체 일정을 보여 준다 */
+  selected: string | null;
   canEdit: boolean;
   googleConnected: boolean;
   /** 구글 연결 상태 한 줄 (없으면 null) */
@@ -23,7 +23,8 @@ interface ScheduleViewProps {
   needsReconnect: boolean;
   onPrev: () => void;
   onNext: () => void;
-  onSelectDate: (date: string) => void;
+  /** 날짜를 누르면 그 날, null 이면 이 달 전체 */
+  onSelectDate: (date: string | null) => void;
   onAdd: () => void;
   onEdit: (event: CalendarEvent) => void;
   onConnectGoogle: () => void;
@@ -72,6 +73,36 @@ function eventsOn(events: readonly CalendarEvent[], date: string): CalendarEvent
     });
 }
 
+/** 'YYYY-MM' 의 마지막 날 (YYYY-MM-DD) */
+function monthEndOf(month: string): string {
+  const [year, m] = month.split('-').map(Number);
+  const last = new Date(year, m, 0).getDate();
+  return `${month}-${pad2(last)}`;
+}
+
+/** 이 달과 겹치는 일정 — 날짜·시간 순 */
+function eventsInMonth(events: readonly CalendarEvent[], month: string): CalendarEvent[] {
+  const from = `${month}-01`;
+  const to = monthEndOf(month);
+  return events
+    .filter((event) => event.start_date <= to && from <= event.end_date)
+    .slice()
+    .sort((a, b) => {
+      if (a.start_date !== b.start_date) return a.start_date < b.start_date ? -1 : 1;
+      const aKey = a.is_all_day ? '' : (a.start_time ?? '');
+      const bKey = b.is_all_day ? '' : (b.start_time ?? '');
+      if (aKey !== bKey) return aKey < bKey ? -1 : 1;
+      return a.title.localeCompare(b.title, 'ko');
+    });
+}
+
+/** 목록 한 줄에 붙일 날짜 — '12/25 (금)' */
+function dateChip(date: string): string {
+  const [year, m, d] = date.split('-').map(Number);
+  if (!Number.isFinite(year) || !Number.isFinite(m) || !Number.isFinite(d)) return date;
+  return `${m}/${d} (${WEEKDAYS[new Date(year, m - 1, d).getDay()]})`;
+}
+
 /** 일정 이름을 3글자쯤으로 — 좁은 칸에서도 겹치지 않게. */
 function shortHoliday(name: string): string {
   return name.length > 5 ? `${name.slice(0, 4)}…` : name;
@@ -79,7 +110,7 @@ function shortHoliday(name: string): string {
 
 /**
  * 일정관리 — 한 달 달력(토 파랑·일/공휴일 빨강 + 공휴일명)과
- * 고른 날의 일정 목록, 일정 추가·수정·지우기.
+ * 아래 일정 목록(날짜를 고르면 그 날만, 안 골랐으면 이 달 전체), 일정 추가·수정·지우기.
  */
 export default function ScheduleView({
   month,
@@ -99,9 +130,13 @@ export default function ScheduleView({
   onConnectGoogle,
 }: ScheduleViewProps) {
   const cells = useMemo(() => cellsOf(month), [month]);
+  const monthEvents = useMemo(() => eventsInMonth(events, month), [events, month]);
   const today = todayISO();
-  const dayEvents = eventsOn(events, selected);
-  const holiday = holidayName(selected);
+  const dayEvents = selected ? eventsOn(events, selected) : [];
+  const holiday = selected ? holidayName(selected) : '';
+  /** 이 달 전체일 때 목록에 올릴 일정 */
+  const listed = selected ? dayEvents : monthEvents;
+  const monthTitle = `${Number(month.split('-')[1])}월 전체`;
 
   return (
     <>
@@ -215,36 +250,61 @@ export default function ScheduleView({
         </div>
       </section>
 
-      <section className="card day-card" aria-label="고른 날 일정">
+      <section className="card day-card" aria-label="일정 목록">
         <div className="day-head">
           <div>
-            <h2>{dayCore(selected)}</h2>
+            <h2>{selected ? dayCore(selected) : monthTitle}</h2>
             <p>
-              {holiday ? `· ${holiday}` : '일정을 눌러 고치거나 지울 수 있어요'}
+              {selected
+                ? holiday
+                  ? `· ${holiday}`
+                  : '일정을 눌러 고치거나 지울 수 있어요'
+                : listed.length
+                  ? `일정 ${listed.length}개 · 날짜를 누르면 그 날 일정만 보여요`
+                  : '날짜를 누르면 그 날 일정만 보여요'}
             </p>
           </div>
-          {canEdit ? (
-            <button className="head-pill" type="button" onClick={onAdd}>
-              <IconPlus className="btn-ico" /> 일정 추가
-            </button>
-          ) : (
-            <span className="view-badge">읽기 전용</span>
-          )}
+          <div className="day-head-btns">
+            {selected ? (
+              <button className="head-pill" type="button" onClick={() => onSelectDate(null)}>
+                전체 보기
+              </button>
+            ) : null}
+            {canEdit ? (
+              <button className="head-pill" type="button" onClick={onAdd}>
+                <IconPlus className="btn-ico" /> 일정 추가
+              </button>
+            ) : (
+              <span className="view-badge">읽기 전용</span>
+            )}
+          </div>
         </div>
 
         {googleNote ? <p className="sched-note">{googleNote}</p> : null}
 
-        {dayEvents.length === 0 ? (
+        {listed.length === 0 ? (
           <div className="empty">
-            <div>{holiday ? `${holiday}이에요.` : '이 날은 일정이 없어요.'}</div>
+            <div>
+              {selected
+                ? holiday
+                  ? `${holiday}이에요.`
+                  : '이 날은 일정이 없어요.'
+                : '이 달에는 일정이 없어요.'}
+            </div>
             <div>{canEdit ? '오른쪽 아래 + 로 일정을 남겨 보세요.' : '읽기 전용으로 보고 있어요.'}</div>
           </div>
         ) : (
           <ul className="day-list">
-            {dayEvents.map((event) => {
+            {listed.map((event) => {
               const multi = event.end_date !== event.start_date;
+              const tone = dateTone(event.start_date);
               const body = (
                 <>
+                  {selected ? null : (
+                    <span className={tone ? `day-date is-${tone}` : 'day-date'}>
+                      {dateChip(event.start_date)}
+                    </span>
+                  )}
                   <span className={event.is_all_day ? 'day-time is-all' : 'day-time'}>{timeText(event)}</span>
                   <span className="day-title">
                     {event.title}

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import CalendarCard from './components/CalendarCard';
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { IconEye, IconPlus } from './components/Icons';
@@ -196,7 +195,8 @@ export default function App() {
   const [view, setView] = useState<AppView>(readView);
   const [period, setPeriod] = useState<string>(readPeriod);
   const [schedulePeriod, setSchedulePeriod] = useState<string>(readPeriod);
-  const [selectedDate, setSelectedDate] = useState<string>(todayISO);
+  /** 달력에서 고른 날 — null 이면 이 달 전체 일정을 보여 준다. */
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [eventDialog, setEventDialog] = useState<{ initial: CalendarEvent | null } | null>(null);
 
   const [filter, setFilter] = useState<Filter>(readFilter);
@@ -1286,18 +1286,17 @@ export default function App() {
               calendars={gcalCalendars}
               needsReconnect={gcalNeedsReconnect}
               onPrev={() => {
-                const next = shiftMonth(schedulePeriod, -1);
-                setSchedulePeriod(next);
-                setSelectedDate(`${next}-01`);
+                setSchedulePeriod(shiftMonth(schedulePeriod, -1));
+                setSelectedDate(null);
               }}
               onNext={() => {
-                const next = shiftMonth(schedulePeriod, 1);
-                setSchedulePeriod(next);
-                setSelectedDate(`${next}-01`);
+                setSchedulePeriod(shiftMonth(schedulePeriod, 1));
+                setSelectedDate(null);
               }}
               onSelectDate={(date) => {
-                setSelectedDate(date);
-                if (monthOf(date) !== schedulePeriod) setSchedulePeriod(monthOf(date));
+                // 고른 날을 한 번 더 누르면 선택을 풀고 이 달 전체 일정으로 돌아간다.
+                setSelectedDate((current) => (current === date ? null : date));
+                if (date && monthOf(date) !== schedulePeriod) setSchedulePeriod(monthOf(date));
               }}
               onAdd={() => setEventDialog({ initial: null })}
               onEdit={(event) => setEventDialog({ initial: event })}
@@ -1337,7 +1336,7 @@ export default function App() {
 
               {myRole === 'viewer' ? (
                 <p className="view-banner" role="status">
-                  <IconEye className="banner-ico" /> 읽기 전용으로 보고 있어요 · 내역과 일정 고치기는 막혀 있어요
+                  <IconEye className="banner-ico" /> 읽기 전용으로 보고 있어요 · 내역 고치기는 막혀 있어요
                 </p>
               ) : null}
               {syncText ? <p className="sync warn">{syncText}</p> : null}
@@ -1354,8 +1353,6 @@ export default function App() {
                   embedded
                 />
               </SummaryCard>
-
-              <CalendarCard month={period} events={calendar} />
 
               {canWrite ? (
                 <section className="card add" ref={addCardRef} aria-label="내역 추가">
@@ -1383,7 +1380,6 @@ export default function App() {
                         }}
                         people={peopleForMonth}
                         entries={entries}
-                        events={calendar}
                         onSave={(draft) => handleSave(draft, null)}
                       />
                     </div>
@@ -1515,7 +1511,11 @@ export default function App() {
         <EventDialog
           initial={eventDialog.initial}
           defaultDate={
-            monthOf(selectedDate) === schedulePeriod ? selectedDate : `${schedulePeriod}-01`
+            selectedDate && monthOf(selectedDate) === schedulePeriod
+              ? selectedDate
+              : monthOf(todayISO()) === schedulePeriod
+                ? todayISO()
+                : `${schedulePeriod}-01`
           }
           google={Boolean(gcalToken)}
           calendars={writableCalendars}
@@ -1552,7 +1552,6 @@ export default function App() {
           entry={editing}
           people={peopleForMonth}
           entries={entries}
-          events={calendar}
           onClose={() => setEditing(null)}
           onSave={(entry, draft) => handleSave(draft, entry)}
           onDelete={(entry) => setPendingDelete(entry)}

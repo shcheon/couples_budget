@@ -149,6 +149,32 @@ export async function verifyLoginCode(email: string, token: string): Promise<voi
   if (error) throw new Error(message(error, '코드가 맞지 않아요.'));
 }
 
+/**
+ * 로그인한 계정에 비밀번호를 붙인다(처음 설정·변경 모두).
+ *
+ * 구글 OAuth 로 가입한 계정은 비밀번호가 없어서, 피클 미니앱에서 이메일+비밀번호로
+ * 한 번 로그인하려면 여기서 한 번 정해 둬야 한다. 구글 로그인은 그대로 쓸 수 있다.
+ */
+export async function updatePassword(password: string): Promise<void> {
+  const { error } = await supabase.auth.updateUser({ password });
+  if (!error) return;
+
+  const text = `${error.message ?? ''} ${(error as { code?: string }).code ?? ''}`.toLowerCase();
+  if (text.includes('reauthentication') || text.includes('reauthenticate')) {
+    throw new Error('보안을 위해 방금 로그인한 상태에서만 바꿀 수 있어요. Google로 다시 로그인한 뒤 다시 시도해 주세요.');
+  }
+  if (text.includes('different from the old password')) {
+    throw new Error('지금 쓰는 비밀번호와 다른 비밀번호로 정해 주세요.');
+  }
+  if (text.includes('at least 6 characters') || text.includes('password should be')) {
+    throw new Error('비밀번호는 6자 이상으로 정해 주세요.');
+  }
+  if (text.includes('weak') || text.includes('strength')) {
+    throw new Error('너무 쉬운 비밀번호예요. 조금 더 길거나 다른 글자를 섞어 주세요.');
+  }
+  throw new Error(message(error, '비밀번호를 저장하지 못했어요.'));
+}
+
 export async function signOutNow(): Promise<void> {
   const { error } = await supabase.auth.signOut();
   if (error) throw new Error(message(error, '로그아웃하지 못했어요.'));

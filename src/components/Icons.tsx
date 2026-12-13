@@ -99,6 +99,16 @@ export function IconEye({ className }: IconProps) {
   );
 }
 
+export function IconEyeOff({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M2.6 12S6 6.4 12 6.4 21.4 12 21.4 12 18 17.6 12 17.6 2.6 12 2.6 12Z" />
+      <circle cx="12" cy="12" r="2.7" />
+      <path d="M4.4 4.4l15.2 15.2" />
+    </Svg>
+  );
+}
+
 export function IconMenu({ className }: IconProps) {
   return (
     <Svg className={className}>

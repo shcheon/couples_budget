@@ -58,7 +58,7 @@ couples_budget/
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
 │     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ My Page(계정·푸시·로그아웃) + 바닥 안내 스택
-│     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, CalendarCard.tsx
+│     ├─ SummaryCard.tsx, ExpenseCalendar.tsx
 │     ├─ EntryForm.tsx, EntryList.tsx, EditSheet.tsx, DatePicker.tsx
 │     ├─ ScheduleView.tsx, EventDialog.tsx, SettingsView.tsx
 │     ├─ InviteDialog.tsx, RenameLedgerDialog.tsx, ConfirmDialog.tsx
@@ -428,6 +428,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 - 받아 온 일정은 화면에 바로 합치고, `calendar_events`에도 조용히 미러링합니다(한 달에 한 번, `mirroredRef`). 토큰이 없으면 `calendar_events` 캐시만 보여 주고 'Google 캘린더 연결' 안내를 띄웁니다.
 - 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내. 일정관리 달력 위에는 연동 전·만료·권한 부족일 때 `gcal-banner`(연동하기 / 다시 연결) 띠가 늘 보입니다.
 - **My Page(`SettingsView`)의 구글 캘린더 카드** — 연동 상태(`연동됨` / `미연결` / `권한 재연결 필요` / `연동 해제`), `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`), `연동 해제`(한 번 더 확인).
+- **My Page의 비밀번호 설정 카드** — 구글 OAuth로 가입한 계정에는 비밀번호가 없으므로 `updatePassword`(`supabase.auth.updateUser({ password })`)로 붙입니다. 저장되면 피클 미니앱에서 이메일+비밀번호로 로그인할 수 있고, 구글 로그인은 그대로 동작합니다.
 - `연동 해제`는 `sessionStorage.cb_gcal_token`만 지우고 `localStorage.cb_gcal_released = '1'`을 남깁니다. 세션에 남아 있는 `session.provider_token`이 화면을 새로 열 때 다시 담겨 저절로 붙는 것을 막는 표시이고, 표(`calendar_events`)에 미러링해 둔 일정은 지우지 않습니다. `연동하기`를 누르면 이 표시를 지우고 다시 `signInWithGoogle({ calendar: true })`로 권한을 받습니다.
 
 ### 5.4 앱 게시(publishing)
@@ -511,6 +512,7 @@ gh run watch <run-id> -R shcheon/couples_budget
 (ID `251e7832-4570-4716-a20e-c438f4dc078d`, 제목 "부부 가계부" → 화면 브랜드는 "리치봉봉").
 
 - 미니앱 페이지는 외부 네트워크가 막혀 있어 Supabase를 직접 부르지 못합니다. `app.py`가 로그인 세션을 사람별 SQLite(`X-User` 해시)에 보관하고, 사용자의 `access_token`으로 Supabase REST를 호출해 RLS를 그대로 통과합니다.
+- 미니앱에서 이메일+비밀번호로 로그인하려면, 그 계정에 비밀번호가 있어야 합니다. 구글 OAuth로 가입한 계정은 웹 **My Page → 비밀번호 설정**에서 한 번 정해 두면 됩니다(또는 아래 이메일 링크·6자리 코드 로그인).
 - 구글 캘린더 동기화는 `app.py`가 `gog calendar events --readonly`로 3시간에 한 번 가져와 `calendar_events`에 넣습니다(`owner_tag` personal/family). 직접 넣은 일정(`owner_tag=local`)은 동기화가 지우지 않습니다.
 
 | 미니앱 경로 | 하는 일 |
@@ -538,6 +540,7 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 ## 9. 개발 메모
 
 - **진행률**은 예산이 아니라 **이번 달 수입 대비 지출**입니다.
+- **일정관리 목록**: 날짜를 고르지 않으면 그 달 전체 일정(`eventsInMonth`), 날짜를 누르면 그 날만(`eventsOn`), 한 번 더 누르거나 `전체 보기`면 전체로. 달을 넘기면 선택이 풀립니다. 가계부 화면(대시보드·지출 달력·1시간 보기 링크)에는 일정을 보여 주지 않고 `일정관리`에서만 보여 줍니다.
 - **날짜 색**: `src/lib/holidays.ts` 한 표(2025~2027). 임시공휴일은 `'YYYY-MM-DD': '이름'` 한 줄 추가.
 - **지출 달력**: `ExpenseCalendar.tsx`가 `tx_date`별 지출 합계를 내 날짜 아래에 `-24,960` / `-2.5만`으로 표기. 날짜를 누르면 `dayFilter`로 내역을 그 날만 거르고, 한 번 더 누르거나 `전체 보기`로 돌아옵니다.
 - **카테고리**: `src/lib/categories.ts`(이름·색). 아이콘은 `src/components/Icons.tsx`의 `CategoryIcon`이 이름으로 고릅니다. 수입에는 `잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).

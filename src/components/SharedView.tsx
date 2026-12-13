@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from 'react';
-import CalendarCard from './CalendarCard';
 import EntryList from './EntryList';
 import { IconClock } from './Icons';
 import PiggyBank from './PiggyBank';
@@ -166,8 +165,6 @@ export default function SharedView({ token }: SharedViewProps) {
         />
 
         <SummaryCard totals={totals} people={peopleForMonth} />
-
-        <CalendarCard month={period} events={data!.events} />
 
         <EntryList
           entries={visible}
