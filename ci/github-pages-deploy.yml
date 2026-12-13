@@ -1,0 +1,64 @@
+# GitHub Pages 자동 배포 워크플로.
+#
+# 이 파일을 저장소의 `.github/workflows/deploy.yml` 로 옮기면(main 푸시)부터
+# GitHub Actions 가 빌드해 Pages 에 올립니다. 지금 Pickle 의 GitHub 연결에는
+# workflow 파일을 쓸 권한(Workflows)이 없어 이 경로에 두었습니다.
+#   GitHub → Add file → Create new file → 이름 `.github/workflows/deploy.yml`
+#   → 이 파일 내용을 그대로 붙여넣고 Commit
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# GitHub Pages 배포에 필요한 최소 권한
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 배포는 한 번에 하나만. 진행 중인 배포는 취소하지 않고 끝까지 둔다.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build (tsc && vite build)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build
+        run: npm run build
+
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

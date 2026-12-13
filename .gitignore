@@ -1,0 +1,29 @@
+# 의존성 · 빌드 결과
+node_modules
+dist
+dist-ssr
+*.local
+
+# 환경변수 (Supabase 접속 정보)
+.env
+.env.local
+.env.*.local
+
+# 편집기 · OS
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.sw?
+
+# 로그
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# 파이썬(참고용 백엔드)
+__pycache__/
+*.pyc
+.venv
