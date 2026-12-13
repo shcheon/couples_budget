@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import InfoDialog from './InfoDialog';
 import MoneyBag from './MoneyBag';
+import type { InfoKind } from '../data/info';
 import { shortEmail } from '../lib/people';
 import { googleLoginEnabled, sendLoginCode, signInWithGoogle, verifyLoginCode } from '../lib/supabase';
 
@@ -66,6 +68,7 @@ export default function Login({ notice }: LoginProps) {
   const [cooldown, setCooldown] = useState(0);
   /** null = 아직 모름 · false = 설정 전이라 이동해 봐야 오류 페이지만 나온다. */
   const [googleReady, setGoogleReady] = useState<boolean | null>(null);
+  const [info, setInfo] = useState<InfoKind | null>(null);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const codeRef = useRef<HTMLInputElement>(null);
@@ -326,12 +329,19 @@ export default function Login({ notice }: LoginProps) {
       </div>
       <p className="login-foot">함께 쓰는 공용 가계부 · 부부·가족·여행·모임의 경비 기록</p>
       <p className="login-legal">
-        <a href="./about.html">서비스 소개</a>
+        <button type="button" onClick={() => setInfo('about')}>
+          서비스 소개
+        </button>
         <span aria-hidden="true">·</span>
-        <a href="./privacy.html">개인정보처리방침</a>
+        <button type="button" onClick={() => setInfo('privacy')}>
+          개인정보처리방침
+        </button>
         <span aria-hidden="true">·</span>
-        <a href="./terms.html">이용약관</a>
+        <button type="button" onClick={() => setInfo('terms')}>
+          이용약관
+        </button>
       </p>
+      {info ? <InfoDialog initial={info} onClose={() => setInfo(null)} /> : null}
     </div>
   );
 }

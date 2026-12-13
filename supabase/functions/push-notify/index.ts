@@ -126,11 +126,22 @@ Deno.serve(async (request) => {
   }
 
   const filter = `email=in.(${uniqueEmails.map((email) => `"${email}"`).join(',')})`;
-  const subsResponse = await rest(
+  let subsResponse = await rest(
     `push_subscriptions?select=endpoint,subscription&${encodeURIComponent(filter)}`,
   );
+  // 다른 앱이 쓰던 표는 p256dh/auth 칸으로 저장해 두었을 수 있다.
+  if (!subsResponse.ok) {
+    subsResponse = await rest(
+      `push_subscriptions?select=endpoint,p256dh,auth&${encodeURIComponent(filter)}`,
+    );
+  }
   const subs = subsResponse.ok
-    ? ((await subsResponse.json()) as { endpoint?: string; subscription?: unknown }[])
+    ? ((await subsResponse.json()) as {
+        endpoint?: string;
+        subscription?: unknown;
+        p256dh?: string;
+        auth?: string;
+      }[])
     : [];
 
   const who = String(record.person ?? '함께 쓰는 사람');
@@ -150,7 +161,10 @@ Deno.serve(async (request) => {
   const stale: string[] = [];
   await Promise.all(
     subs.map(async (row) => {
-      const subscription = row.subscription as PushSubscriptionLike | undefined;
+      const subscription = (row.subscription as PushSubscriptionLike | undefined) ??
+        (row.p256dh
+          ? { endpoint: String(row.endpoint ?? ''), keys: { p256dh: row.p256dh, auth: row.auth } }
+          : undefined);
       if (!subscription || !subscription.endpoint) return;
       try {
         await webpush.sendNotification(subscription, payload);

@@ -196,12 +196,20 @@ create table if not exists public.ledger_share_links (
   created_at timestamptz not null default now()
 );
 
+-- 다른 앱이 먼저 만든 표일 수 있어, 빠진 칸은 더해 준다.
+alter table public.ledger_share_links
+  add column if not exists created_by text not null default '';
+
 create index if not exists ledger_share_links_expires_idx
   on public.ledger_share_links (expires_at);
 
 alter table public.ledger_share_links enable row level security;
--- 정책을 두지 않는다: 표는 아래 security definer 함수로만 읽고 쓴다.
-revoke all on public.ledger_share_links from anon, authenticated;
+
+-- 읽기는 아래 security definer 함수가 맡는다. 앱이 함수 없이 표에 직접 넣는
+-- 경우(fallback)를 위해 멤버의 insert 만 열어 둔다.
+drop policy if exists "members_create_share" on public.ledger_share_links;
+create policy "members_create_share" on public.ledger_share_links
+  for insert with check (public.can_view_ledger(ledger_id));
 
 -- 1시간(최대 24시간) 보기 링크를 만든다. 가계부 멤버만.
 drop function if exists public.create_share_link(uuid, integer);
@@ -222,7 +230,8 @@ begin
   -- 오래된 링크는 이참에 정리
   delete from public.ledger_share_links where expires_at < now() - interval '1 day';
 
-  new_token := replace(replace(replace(encode(gen_random_bytes(18), 'base64'), '+', '-'), '/', '_'), '=', '');
+  -- pgcrypto(gen_random_bytes) 없이도 돌도록: UUID 두 개를 이어 붙인 64자 토큰
+  new_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
 
   insert into public.ledger_share_links (token, ledger_id, created_by, expires_at)
   values (new_token, target_ledger, coalesce(auth.jwt() ->> 'email', ''), expires_ts);
@@ -247,18 +256,20 @@ declare
 begin
   select * into link from public.ledger_share_links where token = share_token;
   if not found then
-    raise exception 'share link not found' using errcode = 'P0002';
+    -- 다른 앱이 같은 이름의 함수를 { valid: false } 로 쓰고 있어 모양을 맞춰 둔다.
+    return jsonb_build_object('valid', false, 'reason', 'missing');
   end if;
   if link.expires_at <= now() then
-    raise exception 'share link expired' using errcode = 'P0001';
+    return jsonb_build_object('valid', false, 'reason', 'expired');
   end if;
 
   select * into led from public.ledgers where id = link.ledger_id;
   if not found then
-    raise exception 'share link not found' using errcode = 'P0002';
+    return jsonb_build_object('valid', false, 'reason', 'missing');
   end if;
 
   return jsonb_build_object(
+    'valid', true,
     'ledger', jsonb_build_object(
       'id', led.id,
       'name', led.name,
@@ -313,9 +324,15 @@ grant execute on function public.get_shared_ledger(text) to anon, authenticated;
 create table if not exists public.push_subscriptions (
   endpoint text primary key,
   email text not null,
-  subscription jsonb not null,
+  subscription jsonb,
   created_at timestamptz not null default now()
 );
+
+-- 다른 앱이 p256dh/auth 칸으로 쓰는 표일 수 있어 둘 다 받아 둔다.
+alter table public.push_subscriptions
+  add column if not exists subscription jsonb,
+  add column if not exists p256dh text,
+  add column if not exists auth text;
 
 alter table public.push_subscriptions enable row level security;
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import InfoDialog from './InfoDialog';
 import MoneyBag from './MoneyBag';
-import { PRIVACY_URL, TERMS_URL } from '../lib/consent';
+import type { InfoKind } from '../data/info';
 
 interface ConsentGateProps {
   email: string;
@@ -14,6 +15,7 @@ interface ConsentGateProps {
  */
 export default function ConsentGate({ email, onAgree, onDecline }: ConsentGateProps) {
   const [agree, setAgree] = useState(false);
+  const [info, setInfo] = useState<InfoKind | null>(null);
 
   return (
     <div className="consent">
@@ -46,12 +48,12 @@ export default function ConsentGate({ email, onAgree, onDecline }: ConsentGatePr
         </ul>
 
         <div className="consent-links">
-          <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-            개인정보처리방침 보기 ↗
-          </a>
-          <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
-            서비스 이용약관 보기 ↗
-          </a>
+          <button type="button" onClick={() => setInfo('privacy')}>
+            개인정보처리방침 보기
+          </button>
+          <button type="button" onClick={() => setInfo('terms')}>
+            서비스 이용약관 보기
+          </button>
         </div>
 
         <label className="consent-check">
@@ -72,6 +74,7 @@ export default function ConsentGate({ email, onAgree, onDecline }: ConsentGatePr
           동의하지 않고 나가기
         </button>
       </div>
+      {info ? <InfoDialog initial={info} onClose={() => setInfo(null)} /> : null}
     </div>
   );
 }

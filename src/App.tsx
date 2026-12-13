@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import CalendarCard from './components/CalendarCard';
 import ChangelogDialog from './components/ChangelogDialog';
+import InfoDialog from './components/InfoDialog';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
@@ -22,6 +23,7 @@ import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
 import { downloadCsv } from './lib/csv';
 import { hasConsent, saveConsent } from './lib/consent';
+import type { InfoKind } from './data/info';
 import {
   buildEntry,
   entrySignature,
@@ -192,6 +194,7 @@ export default function App() {
   const [inviting, setInviting] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [changelogOpen, setChangelogOpen] = useState(false);
+  const [infoKind, setInfoKind] = useState<InfoKind | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
 
@@ -1110,6 +1113,7 @@ export default function App() {
               onTogglePush={(next) => void togglePush(next)}
               onConnectGoogle={() => void connectGoogleCalendar()}
               onOpenInvite={() => setInviting(true)}
+              onOpenInfo={(kind) => setInfoKind(kind)}
               onSignOut={handleSignOut}
             />
           ) : (
@@ -1264,11 +1268,13 @@ export default function App() {
           onCreateLedger={handleCreateLedger}
           onTogglePush={(next) => void togglePush(next)}
           onOpenChangelog={() => setChangelogOpen(true)}
+          onOpenInfo={(kind) => setInfoKind(kind)}
           onSignOut={handleSignOut}
         />
       ) : null}
 
       {changelogOpen ? <ChangelogDialog onClose={() => setChangelogOpen(false)} /> : null}
+      {infoKind ? <InfoDialog initial={infoKind} onClose={() => setInfoKind(null)} /> : null}
 
       {renaming && currentLedger ? (
         <RenameLedgerDialog

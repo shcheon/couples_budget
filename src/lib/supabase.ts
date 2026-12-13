@@ -472,33 +472,43 @@ export async function createShareLink(
       minutes,
     });
     if (!error) {
-      const row = (Array.isArray(data) ? data[0] : data) as
-        | { token?: string; expires_at?: string }
-        | null;
-      if (row && row.token) {
-        return {
-          token: String(row.token),
-          expiresAt: row.expires_at ? String(row.expires_at) : expiresAt,
-          url: shareUrlOf(String(row.token)),
-        };
+      const row = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+      const token = row
+        ? String(
+            (row.token as string) ??
+              (row.share_token as string) ??
+              ((row.link as { token?: string } | undefined)?.token as string) ??
+              ((row.data as { token?: string } | undefined)?.token as string) ??
+              '',
+          )
+        : '';
+      if (token) {
+        const until = String(row?.expires_at ?? (row?.data as { expires_at?: string } | undefined)?.expires_at ?? expiresAt);
+        return { token, expiresAt: until, url: shareUrlOf(token) };
       }
     }
   } catch {
     /* 표에 직접 넣어 본다 */
   }
 
+  // RPC 가 없거나 모양이 다르면 표에 직접 넣는다.
+  // (다른 앱과 같은 DB 를 쓰는 경우 created_by 칸이 없을 수 있어 한 번 더 시도한다.)
   const token = randomToken();
+  const base = { token, ledger_id: ledgerId, expires_at: expiresAt };
+  let inserted = false;
   try {
-    const { error } = await supabase.from(SHARES).insert({
-      token,
-      ledger_id: ledgerId,
+    let result = await supabase.from(SHARES).insert({
+      ...base,
       created_by: email.trim().toLowerCase(),
-      expires_at: expiresAt,
     });
-    if (error) throw new Error(error.message);
+    if (result.error && /column|schema/i.test(result.error.message)) {
+      result = await supabase.from(SHARES).insert(base);
+    }
+    inserted = !result.error;
   } catch {
-    throw new Error('share_unavailable');
+    inserted = false;
   }
+  if (!inserted) throw new Error('share_unavailable');
   return { token, expiresAt, url: shareUrlOf(token) };
 }
 
@@ -531,8 +541,17 @@ export async function getSharedLedger(token: string): Promise<SharedLookup> {
       }
       return { status: 'unavailable' };
     }
-    const body = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
-    if (!body) return { status: 'missing' };
+    const raw = (Array.isArray(data) ? data[0] : data) as Record<string, unknown> | null;
+    if (!raw) return { status: 'missing' };
+    if (raw.valid === false) {
+      return String(raw.reason ?? '').includes('expired')
+        ? { status: 'expired' }
+        : { status: 'missing' };
+    }
+    const body =
+      raw.ledger || raw.entries || raw.expires_at
+        ? raw
+        : (((raw.data ?? raw.result) as Record<string, unknown> | undefined) ?? raw);
     const ledgerRow = (body.ledger ?? null) as Record<string, unknown> | null;
     if (!ledgerRow) return { status: 'missing' };
     const members: LedgerMember[] = Array.isArray(body.members)
@@ -560,7 +579,7 @@ export async function getSharedLedger(token: string): Promise<SharedLookup> {
         members,
         entries: sortEntries(entries),
         events,
-        expiresAt: String(body.expires_at ?? new Date(Date.now() + 3_600_000).toISOString()),
+        expiresAt: String(body.expires_at ?? raw.expires_at ?? new Date(Date.now() + 3_600_000).toISOString()),
       },
     };
   } catch {
@@ -577,17 +596,26 @@ export async function savePushSubscription(
 ): Promise<boolean> {
   const endpoint = String(subscription.endpoint ?? '');
   if (!endpoint) return false;
+  const address = email.trim().toLowerCase();
   try {
-    const { error } = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
-      {
-        endpoint,
-        email: email.trim().toLowerCase(),
-        subscription,
-        created_at: new Date().toISOString(),
-      },
+    let result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
+      { endpoint, email: address, subscription, created_at: new Date().toISOString() },
       { onConflict: 'endpoint' },
     );
-    return !error;
+    // 같은 DB 를 쓰는 다른 앱이 p256dh/auth 칸으로 저장해 둔 표일 수 있다.
+    if (result.error && /column|schema/i.test(result.error.message)) {
+      result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
+        {
+          endpoint,
+          email: address,
+          p256dh: subscription.keys?.p256dh ?? '',
+          auth: subscription.keys?.auth ?? '',
+          created_at: new Date().toISOString(),
+        },
+        { onConflict: 'endpoint' },
+      );
+    }
+    return !result.error;
   } catch {
     return false;
   }

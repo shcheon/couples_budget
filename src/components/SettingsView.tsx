@@ -1,6 +1,7 @@
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { roleHelp } from '../lib/roles';
 import { APP_VERSION } from '../lib/version';
+import type { InfoKind } from '../data/info';
 import type { MemberRole } from '../types';
 
 interface SettingsViewProps {
@@ -20,6 +21,7 @@ interface SettingsViewProps {
   onTogglePush: (next: boolean) => void;
   onConnectGoogle: () => void;
   onOpenInvite: () => void;
+  onOpenInfo: (kind: InfoKind) => void;
   onSignOut: () => void;
 }
 
@@ -38,6 +40,7 @@ export default function SettingsView({
   onTogglePush,
   onConnectGoogle,
   onOpenInvite,
+  onOpenInfo,
   onSignOut,
 }: SettingsViewProps) {
   const pushDisabled = push.busy || !push.supported || !push.hasKey;
@@ -123,24 +126,24 @@ export default function SettingsView({
           <h2>앱 정보</h2>
           <span className="set-badge">{APP_VERSION}</span>
         </div>
-        <a className="set-quick" href="./about.html">
-          <span>함께 쓰는 공용 가계부 소개 페이지</span>
+        <button className="set-quick" type="button" onClick={() => onOpenInfo('about')}>
+          <span>서비스 소개</span>
           <span className="chev" aria-hidden="true">
             ›
           </span>
-        </a>
-        <a className="set-quick" href="./privacy.html">
+        </button>
+        <button className="set-quick" type="button" onClick={() => onOpenInfo('privacy')}>
           <span>개인정보처리방침</span>
           <span className="chev" aria-hidden="true">
             ›
           </span>
-        </a>
-        <a className="set-quick" href="./terms.html">
-          <span>서비스 이용약관</span>
+        </button>
+        <button className="set-quick" type="button" onClick={() => onOpenInfo('terms')}>
+          <span>이용약관</span>
           <span className="chev" aria-hidden="true">
             ›
           </span>
-        </a>
+        </button>
         <p className="set-line is-quiet">
           부부·가족·여행·모임이 함께 쓰는 경비 기록. Google 계정으로 로그인하고, 함께 쓸 사람을 이메일로
           초대해요.

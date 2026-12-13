@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { initialOf, personTone, shortEmail } from '../lib/people';
-import { PRIVACY_URL, TERMS_URL } from '../lib/consent';
+import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
 import type { AppView, Ledger, LedgerMember } from '../types';
 
@@ -26,6 +26,7 @@ interface SidePanelProps {
   onCreateLedger: (name: string) => Promise<string | null>;
   onTogglePush: (next: boolean) => void;
   onOpenChangelog: () => void;
+  onOpenInfo: (kind: InfoKind) => void;
   onSignOut: () => void;
 }
 
@@ -51,6 +52,7 @@ export default function SidePanel({
   onCreateLedger,
   onTogglePush,
   onOpenChangelog,
+  onOpenInfo,
   onSignOut,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
@@ -282,18 +284,6 @@ export default function SidePanel({
             </label>
           </div>
 
-          <div className="dr-links">
-            <a href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">
-              개인정보처리방침
-            </a>
-            <a href={TERMS_URL} target="_blank" rel="noopener noreferrer">
-              이용약관
-            </a>
-            <a href="./about.html" target="_blank" rel="noopener noreferrer">
-              서비스 소개
-            </a>
-          </div>
-
           <button className="dr-quick" type="button" onClick={onSignOut} disabled={busy}>
             <span>로그아웃</span>
             <span className="chev" aria-hidden="true">
@@ -302,10 +292,25 @@ export default function SidePanel({
           </button>
         </section>
 
-        <button className="dr-changelog" type="button" onClick={onOpenChangelog}>
-          <span>변경이력</span>
-          <span className="dr-ver">{APP_VERSION}</span>
-        </button>
+        {/* 바닥: 안내·정책·변경이력 (세로로) */}
+        <div className="dr-stack">
+          <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('about')}>
+            <span>서비스 소개</span>
+            <span className="chev" aria-hidden="true">›</span>
+          </button>
+          <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('privacy')}>
+            <span>개인정보처리방침</span>
+            <span className="chev" aria-hidden="true">›</span>
+          </button>
+          <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('terms')}>
+            <span>이용약관</span>
+            <span className="chev" aria-hidden="true">›</span>
+          </button>
+          <button className="dr-stack-btn" type="button" onClick={onOpenChangelog}>
+            <span>변경이력</span>
+            <span className="dr-ver">{APP_VERSION}</span>
+          </button>
+        </div>
         <p className="dr-foot">함께 쓰는 공용 가계부</p>
       </aside>
     </div>
