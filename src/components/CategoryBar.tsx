@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { categoryMeta } from '../lib/categories';
 import { won } from '../lib/format';
 import type { CategoryTotal } from '../types';
@@ -12,18 +13,32 @@ interface CategoryBarProps {
 /**
  * 카테고리별 지출 — 한 줄 스택 비율 막대 + 아래 범례.
  * 도넛 대신 얇은 막대 하나로 바꿔 세로 공간을 아끼고 한눈에 비율이 보이게.
+ * 제목 옆 '접기/펼치기' 로 막대와 목록을 접을 수 있다.
  */
 export default function CategoryBar({ items, total }: CategoryBarProps) {
   const sum = total > 0 ? total : items.reduce((acc, item) => acc + item.amount, 0);
+  const [open, setOpen] = useState(true);
 
   return (
     <section className="cat-inner" aria-label="카테고리별 지출">
       <div className="card-head">
         <h2>카테고리별 지출</h2>
-        <span className="note">{items.length ? `${items.length}개 카테고리` : ''}</span>
+        <div className="cat-head-right">
+          <span className="note">{items.length ? `${items.length}개 카테고리` : ''}</span>
+          <button
+            className="cat-toggle"
+            type="button"
+            aria-expanded={open}
+            aria-controls="catBody"
+            onClick={() => setOpen((value) => !value)}
+          >
+            {open ? '접기' : '펼치기'}
+          </button>
+        </div>
       </div>
 
-      {items.length ? (
+      <div id="catBody" hidden={!open}>
+        {items.length ? (
         <div
           className="cat-bar"
           role="img"
@@ -66,6 +81,7 @@ export default function CategoryBar({ items, total }: CategoryBarProps) {
           })
         )}
       </ul>
+      </div>
     </section>
   );
 }
