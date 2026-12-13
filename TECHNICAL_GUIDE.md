@@ -57,11 +57,12 @@ couples_budget/
 │  │  ├─ people.ts, categories.ts, holidays.ts, format.ts, csv.ts, version.ts
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
-│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 설정(계정·푸시·약관·로그아웃)
+│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ My Page(계정·푸시·로그아웃) + 바닥 안내 스택
 │     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, CalendarCard.tsx
 │     ├─ EntryForm.tsx, EntryList.tsx, EditSheet.tsx, DatePicker.tsx
 │     ├─ ScheduleView.tsx, EventDialog.tsx, SettingsView.tsx
 │     ├─ InviteDialog.tsx, RenameLedgerDialog.tsx, ConfirmDialog.tsx
+│     ├─ InfoDialog.tsx, ChangelogDialog.tsx  # 소개·방침·약관, 변경이력 팝업
 │     ├─ SharedView.tsx           # 1시간 보기 링크(비로그인) 화면
 │     └─ MoneyBag.tsx, MonthBar.tsx, CategoryBar.tsx
 └─ USER_GUIDE.md                  # → README 사용 안내로 안내
@@ -173,12 +174,15 @@ create table if not exists public.ledger_share_links (
   expires_at timestamptz not null,
   created_at timestamptz not null default now()
 );
+alter table public.ledger_share_links add column if not exists created_by text not null default '';
 create index if not exists ledger_share_links_expires_idx on public.ledger_share_links (expires_at);
 
 create table if not exists public.push_subscriptions (
   endpoint text primary key,
   email text not null,
-  subscription jsonb not null,
+  subscription jsonb,
+  p256dh text,
+  auth text,
   created_at timestamptz not null default now()
 );
 
@@ -301,7 +305,8 @@ begin
     raise exception 'not a ledger member' using errcode = '42501';
   end if;
   delete from public.ledger_share_links where expires_at < now() - interval '1 day';
-  new_token := replace(replace(replace(encode(gen_random_bytes(18), 'base64'), '+', '-'), '/', '_'), '=', '');
+  -- pgcrypto 없이도 돌도록 UUID 두 개를 이어 붙인 64자 토큰
+  new_token := replace(gen_random_uuid()::text, '-', '') || replace(gen_random_uuid()::text, '-', '');
   insert into public.ledger_share_links (token, ledger_id, created_by, expires_at)
   values (new_token, target_ledger, coalesce(auth.jwt() ->> 'email', ''), expires_ts);
   return query select new_token, expires_ts;
@@ -318,11 +323,12 @@ declare
   led public.ledgers%rowtype;
 begin
   select * into link from public.ledger_share_links where token = share_token;
-  if not found then raise exception 'share link not found' using errcode = 'P0002'; end if;
-  if link.expires_at <= now() then raise exception 'share link expired' using errcode = 'P0001'; end if;
+  if not found then return jsonb_build_object('valid', false, 'reason', 'missing'); end if;
+  if link.expires_at <= now() then return jsonb_build_object('valid', false, 'reason', 'expired'); end if;
   select * into led from public.ledgers where id = link.ledger_id;
-  if not found then raise exception 'share link not found' using errcode = 'P0002'; end if;
+  if not found then return jsonb_build_object('valid', false, 'reason', 'missing'); end if;
   return jsonb_build_object(
+    'valid', true,
     'ledger', jsonb_build_object('id', led.id, 'name', led.name, 'owner_email', led.owner_email, 'created_at', led.created_at),
     'members', coalesce((select jsonb_agg(jsonb_build_object(
         'id', m.id, 'ledger_id', m.ledger_id, 'display_name', m.display_name, 'role', m.role) order by m.created_at)
@@ -533,6 +539,8 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **날짜 색**: `src/lib/holidays.ts` 한 표(2025~2027). 임시공휴일은 `'YYYY-MM-DD': '이름'` 한 줄 추가.
 - **지출 달력**: `ExpenseCalendar.tsx`가 `tx_date`별 지출 합계를 내 날짜 아래에 `-24,960` / `-2.5만`으로 표기. 날짜를 누르면 `dayFilter`로 내역을 그 날만 거르고, 한 번 더 누르거나 `전체 보기`로 돌아옵니다.
 - **카테고리**: `src/lib/categories.ts`. 수입에는 `🔄 잔액이월` 태그가 있습니다(지난달 잔액을 이번 달로 넘길 때).
+- **안내 문서**: 로그인·동의 화면·My Page·서랍 바닥의 `서비스 소개 / 개인정보처리방침 / 이용약관`은 `src/data/info.ts` + `InfoDialog`로 앱 안 팝업에 띄웁니다. 같은 내용의 정적 페이지(`public/*.html`)는 Google OAuth 브랜딩용으로 유지합니다.
+- **제스처**: `App`의 가장자리 터치(dx≥52, 가로 우세)로 사이드 패널을 열고, `SidePanel`의 왼쪽 쓸기로 닫습니다. 모달이 열려(`body.is-locked`) 있으면 열지 않습니다.
 - **세션**: 브라우저 `localStorage.cb_auth_v2`, 보기 설정(달·필터·화면)은 `sessionStorage`, 약관 동의는 `localStorage.cb_consent_v1`(이메일별).
 - **보기 링크 주소**: `https://shcheon.github.io/couples_budget/?share=<token>` (`src/lib/supabase.ts`의 `SHARE_BASE_URL`).
 - **변경이력**: 화면은 `src/data/changelog.ts`(내장 데이터)를 쓰고, 같은 내용을 `public/changelog.json`·`CHANGELOG.md`에 둡니다. 사이드 서랍 아래 `변경이력` 버튼(`APP_VERSION` 배지) → `ChangelogDialog`. 버전을 올릴 때 세 곳을 같이 고치면 됩니다.

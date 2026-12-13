@@ -230,6 +230,42 @@ export default function App() {
     ledgerIdRef.current = currentLedgerId;
   }, [currentLedgerId]);
 
+  // 왼쪽 가장자리에서 오른쪽으로 쓸면(fade) 사이드 메뉴를 연다.
+  useEffect(() => {
+    if (shareToken) return;
+    let startX = 0;
+    let startY = 0;
+    let tracking = false;
+    const onStart = (event: TouchEvent) => {
+      // 메뉴·모달이 열려 있거나(바디 잠금) 화면이 잠겨 있으면 건드리지 않는다.
+      if (sideOpen || document.body.classList.contains('is-locked')) {
+        tracking = false;
+        return;
+      }
+      const touch = event.touches[0];
+      if (!touch) return;
+      startX = touch.clientX;
+      startY = touch.clientY;
+      tracking = startX <= 36;
+    };
+    const onEnd = (event: TouchEvent) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = event.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      const horizontal = Math.abs(dx) > Math.abs(dy) * 1.3;
+      if (horizontal && dx >= 52) setSideOpen(true);
+    };
+    window.addEventListener('touchstart', onStart, { passive: true });
+    window.addEventListener('touchend', onEnd);
+    return () => {
+      window.removeEventListener('touchstart', onStart);
+      window.removeEventListener('touchend', onEnd);
+    };
+  }, [sideOpen, shareToken]);
+
   const showToast = useCallback((text: string) => setToast(text), []);
 
   /* ---------------------------------------------------------------- 로그인 */
@@ -937,11 +973,11 @@ export default function App() {
   const noLedger = ledgers.length === 0;
   let title = currentLedger?.name ?? '함께 쓰는 공용 가계부';
   if (view === 'calendar') title = '일정관리';
-  else if (view === 'settings') title = '설정';
+  else if (view === 'settings') title = 'My Page';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '함께 쓰는 공용 가계부'} · 가족 일정`;
-  else if (view === 'settings') subtitle = '내 계정과 알림 설정';
+  else if (view === 'settings') subtitle = '내 계정과 알림';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
 
   const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
@@ -1099,10 +1135,6 @@ export default function App() {
             <SettingsView
               myName={myName}
               email={email}
-              role={myRole}
-              ledgerName={currentLedger?.name ?? null}
-              googleConnected={Boolean(gcalToken)}
-              googleNote={calendarNote}
               push={{
                 supported: pushSupported,
                 hasKey: Boolean(PUSH_VAPID_KEY),
@@ -1111,9 +1143,6 @@ export default function App() {
                 note: push.note,
               }}
               onTogglePush={(next) => void togglePush(next)}
-              onConnectGoogle={() => void connectGoogleCalendar()}
-              onOpenInvite={() => setInviting(true)}
-              onOpenInfo={(kind) => setInfoKind(kind)}
               onSignOut={handleSignOut}
             />
           ) : (

@@ -63,6 +63,7 @@ export default function SidePanel({
   const [error, setError] = useState<string | null>(null);
 
   const closeRef = useRef<HTMLButtonElement>(null);
+  const swipeRef = useRef<{ x: number; y: number } | null>(null);
   const doneRef = useRef(false);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -133,7 +134,27 @@ export default function SidePanel({
   return (
     <div className={`drawer-wrap${open ? ' is-open' : ''}`}>
       <button className="drawer-backdrop" type="button" aria-label="닫기" onClick={requestClose} />
-      <aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="drawerTitle">
+      <aside
+        className="drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="drawerTitle"
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          if (touch) swipeRef.current = { x: touch.clientX, y: touch.clientY };
+        }}
+        onTouchEnd={(event) => {
+          const start = swipeRef.current;
+          swipeRef.current = null;
+          if (!start) return;
+          const touch = event.changedTouches[0];
+          if (!touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          // 열린 패널을 왼쪽으로 쓸면 닫는다.
+          if (dx <= -52 && Math.abs(dx) > Math.abs(dy) * 1.3) requestClose();
+        }}
+      >
         <div className="drawer-head">
           <h2 id="drawerTitle">공용 가계부</h2>
           <button ref={closeRef} className="icon-btn" type="button" aria-label="닫기" onClick={requestClose}>
@@ -247,7 +268,7 @@ export default function SidePanel({
         {/* ③ 설정 — 계정 · 푸시 알림 · 약관/방침 · 로그아웃 */}
         <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
           <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">3</span> 설정
+            <span className="dr-num" aria-hidden="true">3</span> My Page
             {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
           </h3>
 
