@@ -44,17 +44,29 @@ import {
 } from './lib/format';
 import {
   cacheGcalToken,
+  calendarLabel,
+  calendarShortName,
+  calendarsToSync,
+  canWriteCalendar,
   clearCachedGcalToken,
   createGcalEvent,
   deleteGcalEvent,
   GcalAuthError,
+  type GcalCalendar,
+  type GcalSource,
+  GcalScopeError,
   gcalToEvent,
+  joinGcalId,
+  listGcalCalendars,
   listGcalEvents,
+  mirroredEventId,
+  PRIMARY_CALENDAR,
   readCachedGcalToken,
+  splitGcalId,
   updateGcalEvent,
 } from './lib/gcal';
 import { initialOf, myDisplayName, personNames, personTone } from './lib/people';
-import { disablePush, enablePush, pushIsOn, pushSupported, PUSH_VAPID_KEY } from './lib/push';
+import { disablePush, enablePush, pushIsOn, pushSupported, PUSH_VAPID_KEY, sendTestPush } from './lib/push';
 import { myRoleIn } from './lib/roles';
 import { shareOrCopy } from './lib/share';
 import {
@@ -201,9 +213,14 @@ export default function App() {
   const [shareBusy, setShareBusy] = useState(false);
 
   const [gcalToken, setGcalToken] = useState<string | null>(() => readCachedGcalToken());
+  /** 나에게 열려 있는 구글 캘린더 목록 (내 캘린더 + 공유 캘린더) */
+  const [gcalCalendars, setGcalCalendars] = useState<GcalCalendar[]>([]);
+  /** 목록·읽기 권한이 없어 다시 연결해야 하는 상태인지 */
+  const [gcalNeedsReconnect, setGcalNeedsReconnect] = useState(false);
   const [push, setPush] = useState({
     on: false,
     busy: false,
+    testing: false,
     note: null as string | null,
   });
 
@@ -405,27 +422,85 @@ export default function App() {
       }
 
       const token = gcalTokenRef.current;
-      if (!token) return;
+      if (!token) {
+        setGcalCalendars([]);
+        setGcalNeedsReconnect(false);
+        return;
+      }
+
+      // 1) 내 캘린더 + 나에게 공유된 캘린더 목록 (가족 `Family` 캘린더까지)
+      let targets: GcalSource[] = [];
+      let listBlocked: 'scope' | 'other' | null = null;
       try {
-        const items = await listGcalEvents(token, from, to);
+        const calendars = await listGcalCalendars(token);
         if (ledgerIdRef.current !== ledgerId || gcalTokenRef.current !== token) return;
-        const live: CalendarEvent[] = [];
-        items.forEach((item) => {
-          const event = gcalToEvent(item, ledgerId);
-          if (event) live.push(event);
-        });
-        setCalendar([...live, ...cached.filter((event) => !event.gcal_id)]);
-        setCalendarNote(null);
-        void mirrorGoogle(ledgerId, live, month);
+        setGcalCalendars(calendars);
+        targets = calendarsToSync(calendars);
+        setGcalNeedsReconnect(false);
       } catch (failure) {
+        if (ledgerIdRef.current !== ledgerId || gcalTokenRef.current !== token) return;
         if (failure instanceof GcalAuthError) {
           clearCachedGcalToken();
           setGcalToken(null);
+          setGcalCalendars([]);
+          setGcalNeedsReconnect(true);
           setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.');
-        } else {
-          setCalendarNote('구글 캘린더를 불러오지 못했어요. 지난번 일정을 보여 드려요.');
+          return;
         }
+        // 목록 권한(calendar.readonly)이 없어도 내 기본 캘린더 일정은 읽을 수 있다.
+        listBlocked = failure instanceof GcalScopeError ? 'scope' : 'other';
+        setGcalCalendars([]);
+        setGcalNeedsReconnect(failure instanceof GcalScopeError);
+        targets = [{ id: PRIMARY_CALENDAR, summary: '' }];
       }
+
+      // 2) 캘린더마다 이 달 앞뒤 일정을 받아 하나로 합친다.
+      const settled = await Promise.allSettled(
+        targets.map(async (calendar) => ({
+          calendar,
+          items: await listGcalEvents(token, from, to, calendar.id),
+        })),
+      );
+      if (ledgerIdRef.current !== ledgerId || gcalTokenRef.current !== token) return;
+
+      const live: CalendarEvent[] = [];
+      let expired = false;
+      let skipped = 0;
+      settled.forEach((result) => {
+        if (result.status === 'rejected') {
+          if (result.reason instanceof GcalAuthError) expired = true;
+          else skipped += 1;
+          return;
+        }
+        const { calendar, items } = result.value;
+        items.forEach((item) => {
+          const event = gcalToEvent(item, ledgerId, calendar);
+          if (event) live.push(event);
+        });
+      });
+
+      if (expired) {
+        clearCachedGcalToken();
+        setGcalToken(null);
+        setGcalNeedsReconnect(true);
+        setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.');
+        return;
+      }
+
+      setCalendar([...live, ...cached.filter((event) => !event.gcal_id)]);
+
+      if (listBlocked === 'scope') {
+        setCalendarNote(
+          '지금은 내 캘린더 일정만 보여요. 다시 연결하면 가족 캘린더까지 함께 보여 드려요.',
+        );
+      } else if (listBlocked === 'other') {
+        setCalendarNote('캘린더 목록을 불러오지 못해 내 캘린더만 보여 드려요.');
+      } else if (skipped > 0) {
+        setCalendarNote(`${skipped}개 캘린더는 볼 권한이 없어 건너뛰었어요.`);
+      } else {
+        setCalendarNote(null);
+      }
+      void mirrorGoogle(ledgerId, live, month);
     },
     [mirrorGoogle],
   );
@@ -637,21 +712,28 @@ export default function App() {
       if (!canWrite) return '읽기 전용이라 일정을 고칠 수 없어요.';
 
       const token = gcalTokenRef.current;
-      let gcalId = base?.gcal_id ?? null;
+      const baseParts = base?.gcal_id ? splitGcalId(base.gcal_id) : null;
+      // 고치는 일정은 원래 있던 캘린더에, 새 일정은 고른 캘린더(기본: 내 캘린더)에.
+      const calendarId = baseParts?.calendarId ?? (draft.calendar_id || PRIMARY_CALENDAR);
+      let gcalId: string | null = base?.gcal_id ?? null;
       if (token) {
         try {
-          if (gcalId) {
-            const saved = await updateGcalEvent(token, gcalId, draft);
-            gcalId = saved.id ?? gcalId;
+          if (base?.gcal_id) {
+            const saved = await updateGcalEvent(token, base.gcal_id, draft);
+            gcalId = joinGcalId(calendarId, saved.id ?? baseParts?.eventId ?? '') || gcalId;
           } else {
-            const saved = await createGcalEvent(token, draft);
-            gcalId = saved.id ?? null;
+            const saved = await createGcalEvent(token, draft, calendarId);
+            gcalId = joinGcalId(calendarId, saved.id ?? '') || null;
           }
         } catch (failure) {
           if (failure instanceof GcalAuthError) {
             clearCachedGcalToken();
             setGcalToken(null);
+            setGcalNeedsReconnect(true);
             setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 구글에도 함께 저장돼요.');
+          } else if (failure instanceof GcalScopeError) {
+            setGcalNeedsReconnect(true);
+            setCalendarNote('이 캘린더에 쓸 권한이 없어요. 다시 연결하면 함께 저장돼요.');
           } else {
             setCalendarNote('구글 캘린더에 저장하지 못해 이 가계부에만 남겼어요.');
           }
@@ -660,9 +742,12 @@ export default function App() {
 
       const id =
         base?.id ??
-        `e_${currentLedgerId.replace(/-/g, '').slice(0, 8)}_${Date.now().toString(36)}${Math.random()
-          .toString(36)
-          .slice(2, 6)}`;
+        (gcalId
+          ? mirroredEventId(currentLedgerId, gcalId)
+          : `e_${currentLedgerId.replace(/-/g, '').slice(0, 8)}_${Date.now().toString(36)}${Math.random()
+              .toString(36)
+              .slice(2, 6)}`);
+      const source = gcalCalendars.find((calendar) => calendar.id === calendarId);
       const event: CalendarEvent = {
         id,
         ledger_id: currentLedgerId,
@@ -673,23 +758,31 @@ export default function App() {
         start_time: draft.all_day ? null : draft.start_time,
         end_time: draft.all_day ? null : draft.end_time,
         gcal_id: gcalId,
-        owner_tag: myName,
+        owner_tag: gcalId
+          ? calendarLabel(source ?? { id: calendarId, summary: calendarShortName(calendarId) })
+          : myName,
       };
       try {
         const saved = await saveCalendarEvent(event);
         const next = saved ?? event;
         setCalendar((prev) => [
-          ...prev.filter((item) => item.id !== next.id && (!gcalId || item.gcal_id !== gcalId)),
+          ...prev.filter(
+            (item) => item.id !== next.id && (!next.gcal_id || item.gcal_id !== next.gcal_id),
+          ),
           next,
         ]);
         setEventDialog(null);
-        showToast(base ? '일정을 고쳤어요.' : '일정을 저장했어요.');
+        const where =
+          gcalId && calendarId !== PRIMARY_CALENDAR
+            ? `「${source?.summary ?? calendarShortName(calendarId)}」 캘린더에 `
+            : '';
+        showToast(base ? '일정을 고쳤어요.' : `${where}일정을 저장했어요.`);
         return null;
       } catch {
         return '일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite, myName, showToast],
+    [currentLedgerId, canWrite, myName, showToast, gcalCalendars],
   );
 
   const handleDeleteEvent = useCallback(
@@ -703,8 +796,12 @@ export default function App() {
           if (failure instanceof GcalAuthError) {
             clearCachedGcalToken();
             setGcalToken(null);
-            setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결해 주세요.');
+            setGcalNeedsReconnect(true);
+            setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결한 뒤에 지워 주세요.');
+            return '구글 캘린더 연결이 만료됐어요. 다시 연결한 뒤에 지워 주세요.';
           }
+          // 남이 만든 일정처럼 구글에서 지울 수 없는 경우 — 표에서만 지우면 다음에 또 나타난다.
+          return '구글 캘린더에서 지우지 못했어요. 이 일정을 만든 사람만 지울 수 있어요.';
         }
       }
       try {
@@ -905,7 +1002,7 @@ export default function App() {
       setPush((prev) => ({ ...prev, busy: true, note: null }));
       if (!next) {
         await disablePush();
-        setPush({ on: false, busy: false, note: '이 기기로 오던 푸시 알림을 껐어요.' });
+        setPush({ on: false, busy: false, testing: false, note: '이 기기로 오던 푸시 알림을 껐어요.' });
         return;
       }
       const result = await enablePush(email);
@@ -919,11 +1016,31 @@ export default function App() {
       setPush({
         on: result === 'ok',
         busy: false,
+        testing: false,
         note: notes[result] ?? (result === 'ok' ? '이 기기로 푸시 알림을 받아요.' : null),
       });
     },
     [email],
   );
+
+  /** My Page 의 '테스트 알림 보내기' — 이 계정의 기기로 알림 한 건을 보낸다. */
+  const handleTestPush = useCallback(async () => {
+    if (push.testing) return;
+    setPush((prev) => ({ ...prev, testing: true }));
+    const result = await sendTestPush(email);
+    setPush((prev) => ({ ...prev, testing: false }));
+    if (typeof result === 'object') {
+      showToast('테스트 알림을 보냈어요. 잠시 뒤 알림이 오는지 확인해 주세요.');
+      return;
+    }
+    const notes: Record<string, string> = {
+      'no-subscription':
+        '이 계정에 등록된 푸시 구독이 없어요. 알림을 켰는지, 이 기기에서 허용했는지 확인해 주세요.',
+      'not-deployed': '푸시 발송 함수가 아직 배포되지 않았어요. 잠시 뒤 다시 해 주세요.',
+      error: '테스트 알림을 보내지 못했어요. 잠시 뒤 다시 해 주세요.',
+    };
+    showToast(notes[result] ?? '테스트 알림을 보내지 못했어요.');
+  }, [email, push.testing, showToast]);
 
   /* ---------------------------------------------------------------- 그리기 */
 
@@ -992,6 +1109,19 @@ export default function App() {
   const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
   const rangeTo = `${shiftMonth(schedulePeriod, 2)}-28`;
   const scheduleEvents = calendar.filter((event) => inRange(event, rangeFrom, rangeTo));
+
+  // 일정을 넣을 수 있는 캘린더 — 내 캘린더 + 쓰기 권한이 있는 공유 캘린더.
+  const writableCalendars = gcalCalendars.filter((calendar) => canWriteCalendar(calendar));
+
+  /** 고치는 일정이 보기 전용 캘린더에 있으면 그 이름 — 저장·지우기를 막는다. */
+  const lockedSource = (() => {
+    const initial = eventDialog?.initial;
+    if (!initial?.gcal_id || gcalCalendars.length === 0) return null;
+    const { calendarId } = splitGcalId(initial.gcal_id);
+    const found = gcalCalendars.find((calendar) => calendar.id === calendarId);
+    if (!found) return null;
+    return canWriteCalendar(found) ? null : found.summary;
+  })();
 
   return (
     <>
@@ -1122,6 +1252,8 @@ export default function App() {
               googleConnected={Boolean(gcalToken)}
               googleNote={calendarNote}
               syncNote={syncText || null}
+              calendars={gcalCalendars}
+              needsReconnect={gcalNeedsReconnect}
               onPrev={() => {
                 const next = shiftMonth(schedulePeriod, -1);
                 setSchedulePeriod(next);
@@ -1149,9 +1281,11 @@ export default function App() {
                 hasKey: Boolean(PUSH_VAPID_KEY),
                 on: push.on,
                 busy: push.busy,
+                testing: push.testing,
                 note: push.note,
               }}
               onTogglePush={(next) => void togglePush(next)}
+              onTestPush={() => void handleTestPush()}
               onSignOut={handleSignOut}
             />
           ) : (
@@ -1286,12 +1420,6 @@ export default function App() {
           myEmail={email}
           myName={myName}
           view={view}
-          push={{
-            on: push.on,
-            busy: push.busy,
-            available: pushSupported && Boolean(PUSH_VAPID_KEY),
-            note: push.note,
-          }}
           onClose={closeSide}
           onSwitchLedger={(id) => {
             setSideOpen(false);
@@ -1305,10 +1433,8 @@ export default function App() {
             setView(next);
           }}
           onCreateLedger={handleCreateLedger}
-          onTogglePush={(next) => void togglePush(next)}
           onOpenChangelog={() => setChangelogOpen(true)}
           onOpenInfo={(kind) => setInfoKind(kind)}
-          onSignOut={handleSignOut}
         />
       ) : null}
 
@@ -1353,6 +1479,13 @@ export default function App() {
             monthOf(selectedDate) === schedulePeriod ? selectedDate : `${schedulePeriod}-01`
           }
           google={Boolean(gcalToken)}
+          calendars={writableCalendars}
+          initialCalendarId={
+            eventDialog.initial?.gcal_id
+              ? splitGcalId(eventDialog.initial.gcal_id).calendarId
+              : PRIMARY_CALENDAR
+          }
+          lockedSource={lockedSource}
           onClose={() => setEventDialog(null)}
           onSave={handleSaveEvent}
           onDelete={eventDialog.initial ? handleDeleteEvent : null}

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
+import { type GcalCalendar } from '../lib/gcal';
 import type { CalendarEvent } from '../types';
 
 interface ScheduleViewProps {
@@ -15,6 +16,10 @@ interface ScheduleViewProps {
   /** 구글 연결 상태 한 줄 (없으면 null) */
   googleNote: string | null;
   syncNote: string | null;
+  /** 함께 보는 구글 캘린더 목록 (내 캘린더 + 공유 캘린더) */
+  calendars: readonly GcalCalendar[];
+  /** 권한이 없어 다시 연결해야 하는 상태 */
+  needsReconnect: boolean;
   onPrev: () => void;
   onNext: () => void;
   onSelectDate: (date: string) => void;
@@ -83,6 +88,8 @@ export default function ScheduleView({
   googleConnected,
   googleNote,
   syncNote,
+  calendars,
+  needsReconnect,
   onPrev,
   onNext,
   onSelectDate,
@@ -114,7 +121,14 @@ export default function ScheduleView({
           <h2>일정관리</h2>
           <div className="sched-actions">
             {googleConnected ? (
-              <span className="sched-gcal is-on">Google 연결됨</span>
+              <>
+                <span className="sched-gcal is-on">Google 연결됨</span>
+                {needsReconnect ? (
+                  <button className="head-pill" type="button" onClick={onConnectGoogle}>
+                    다시 연결
+                  </button>
+                ) : null}
+              </>
             ) : (
               <button className="head-pill" type="button" onClick={onConnectGoogle}>
                 Google 캘린더 연결
@@ -127,6 +141,16 @@ export default function ScheduleView({
             ) : null}
           </div>
         </div>
+
+        {googleConnected && calendars.length > 1 ? (
+          <div className="sched-cals" aria-label="함께 보는 캘린더">
+            {calendars.slice(0, 6).map((calendar) => (
+              <span key={calendar.id} className={calendar.primary ? 'sched-cal is-mine' : 'sched-cal'}>
+                {calendar.primary ? '내 캘린더' : calendar.summary}
+              </span>
+            ))}
+          </div>
+        ) : null}
 
         <div className="sc-wd" aria-hidden="true">
           {WEEKDAYS.map((name) => (
@@ -217,7 +241,11 @@ export default function ScheduleView({
                     {event.title}
                     {multi ? <i className="day-multi">~{dayCore(event.end_date)}</i> : null}
                   </span>
-                  {event.gcal_id ? <span className="day-src">Google</span> : null}
+                  {event.gcal_id ? (
+                    <span className="day-src">
+                      {event.owner_tag?.startsWith('Google') ? event.owner_tag : 'Google'}
+                    </span>
+                  ) : null}
                 </>
               );
               return (

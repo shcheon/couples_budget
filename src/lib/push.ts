@@ -5,7 +5,7 @@
  * 없으면 화면은 'VAPID 키 설정 후 활성화됩니다'라고만 알려 준다.
  */
 
-import { removePushSubscription, savePushSubscription } from './supabase';
+import { removePushSubscription, savePushSubscription, SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
 
 export const PUSH_VAPID_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();
 
@@ -72,6 +72,46 @@ export async function enablePush(email: string): Promise<PushResult> {
       }));
     const saved = await savePushSubscription(email, subscription.toJSON() as PushSubscriptionJSON);
     return saved ? 'ok' : 'save-failed';
+  } catch {
+    return 'error';
+  }
+}
+
+/**
+ * 지금 이 기기로 테스트 알림 한 건을 보낸다 — push-notify Edge Function 의 test 모드.
+ * 함수가 아직 배포되지 않았으면 'not-deployed' 로 알려 준다.
+ */
+export async function sendTestPush(email: string): Promise<{ sent: number } | 'no-subscription' | 'not-deployed' | 'error'> {
+  const address = email.trim().toLowerCase();
+  if (!address) return 'error';
+  const url = `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/push-notify`;
+  let bearer = SUPABASE_KEY;
+  try {
+    const { data } = await supabase.auth.getSession();
+    bearer = data.session?.access_token ?? SUPABASE_KEY;
+  } catch {
+    /* 세션이 없으면 anon 키로 부른다 (함수는 --no-verify-jwt 로 배포된다) */
+  }
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_KEY,
+        Authorization: `Bearer ${bearer}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ test: true, email: address }),
+    });
+    if (response.status === 404) return 'not-deployed';
+    let body: { ok?: boolean; sent?: number; error?: string } = {};
+    try {
+      body = (await response.json()) as { ok?: boolean; sent?: number; error?: string };
+    } catch {
+      /* 본문이 없을 수 있다 */
+    }
+    if (!response.ok || body.ok === false) return 'error';
+    const sent = Number(body.sent ?? 0);
+    return sent > 0 ? { sent } : 'no-subscription';
   } catch {
     return 'error';
   }

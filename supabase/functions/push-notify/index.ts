@@ -1,7 +1,9 @@
 // 부부 가계부 · 웹 푸시 발송 Edge Function
 //
-// Supabase Database Webhook 이 budget_entries 에 새 줄이 들어올 때(INSERT) 이 함수를 부릅니다.
-// 같은 가계부의 다른 멤버(push_subscriptions)에게 "OO 님이 내역을 넣었어요" 알림을 보냅니다.
+// ① Supabase Database Webhook 이 budget_entries 에 새 줄이 들어올 때(INSERT) 이 함수를 부릅니다.
+//    같은 가계부의 다른 멤버(push_subscriptions)에게 "OO 님이 내역을 넣었어요" 알림을 보냅니다.
+// ② My Page 의 '테스트 알림 보내기' 는 `{ "test": true, "email": "..." }` 로 부릅니다.
+//    그 사용자의 구독으로 "🔔 테스트 알림" 한 건을 보내고 `{ ok: true, sent: N }` 을 돌려줍니다.
 //
 // 준비물은 README 의 "웹 푸시" 항목을 보세요. 요약:
 //   supabase functions deploy push-notify --no-verify-jwt
@@ -33,6 +35,17 @@ interface WebhookBody {
   type?: string;
   table?: string;
   record?: EntryRecord;
+  /** 테스트 알림 요청 */
+  test?: boolean;
+  /** 테스트 알림을 받을 사람 (JWT 에서 이메일을 못 찾았을 때만 쓴다) */
+  email?: string;
+}
+
+interface SubRow {
+  endpoint?: string;
+  subscription?: unknown;
+  p256dh?: string;
+  auth?: string;
 }
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
@@ -45,6 +58,19 @@ const APP_URL = (Deno.env.get('APP_URL') ?? 'https://shcheon.github.io/couples_b
 
 if (VAPID_PUBLIC && VAPID_PRIVATE) {
   webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
+}
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, content-type, apikey, x-client-info',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...CORS, 'Content-Type': 'application/json' },
+  });
 }
 
 function won(value: number): string {
@@ -67,96 +93,46 @@ async function rest(path: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-Deno.serve(async (request) => {
-  if (request.method === 'OPTIONS') {
-    return new Response('ok', {
-      headers: {
-        'Access-Control-Allow-Origin': '*',
-        'Access-Control-Allow-Headers': 'authorization, content-type',
-      },
-    });
-  }
-
-  if (!VAPID_PUBLIC || !VAPID_PRIVATE || !SUPABASE_URL || !SERVICE_KEY) {
-    return new Response(
-      JSON.stringify({ ok: false, error: 'missing_env', detail: 'VAPID 키와 SUPABASE 설정을 확인하세요.' }),
-      { status: 500, headers: { 'Content-Type': 'application/json' } },
-    );
-  }
-
-  let body: WebhookBody = {};
+/** Authorization 헤더의 Supabase access token 에서 이메일을 꺼낸다 (없으면 ''). */
+function emailFromJwt(request: Request): string {
+  const header = request.headers.get('Authorization') ?? '';
+  const token = header.replace(/^Bearer\s+/i, '').trim();
+  const parts = token.split('.');
+  if (parts.length !== 3) return '';
   try {
-    body = (await request.json()) as WebhookBody;
+    const base = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base + '='.repeat((4 - (base.length % 4)) % 4);
+    const raw = atob(padded);
+    const bytes = Uint8Array.from(raw, (char) => char.charCodeAt(0));
+    const claims = JSON.parse(new TextDecoder().decode(bytes)) as {
+      email?: string;
+      aud?: string;
+      iss?: string;
+      role?: string;
+    };
+    // anon 키처럼 이메일이 없는 토큰은 여기서 걸러진다.
+    const isAuthToken = String(claims.iss ?? '').includes('/auth/v1') && claims.aud === 'authenticated';
+    if (!isAuthToken) return '';
+    return String(claims.email ?? '').trim().toLowerCase();
   } catch {
-    return new Response(JSON.stringify({ ok: true, skipped: 'no body' }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return '';
   }
+}
 
-  const record = body.record ?? {};
-  if (body.type && body.type !== 'INSERT') {
-    return new Response(JSON.stringify({ ok: true, skipped: body.type }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
+/** 이메일들로 이 기기들의 구독을 찾는다. (다른 앱과 같은 표라 컬럼이 다를 수 있어 두 번 시도) */
+async function lookupSubscriptions(emails: string[]): Promise<SubRow[]> {
+  if (!emails.length) return [];
+  const filter = `email=in.(${emails.map((email) => `"${email}"`).join(',')})`;
+  let response = await rest(`push_subscriptions?select=endpoint,subscription&${encodeURIComponent(filter)}`);
+  if (!response.ok) {
+    response = await rest(`push_subscriptions?select=endpoint,p256dh,auth&${encodeURIComponent(filter)}`);
   }
-  const ledgerId = String(record.ledger_id ?? '');
-  if (!ledgerId) {
-    return new Response(JSON.stringify({ ok: true, skipped: 'no ledger_id' }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
+  if (!response.ok) return [];
+  return (await response.json()) as SubRow[];
+}
 
-  // 이 가계부의 멤버 이메일 (글쓴이는 빼고)
-  const membersResponse = await rest(
-    `ledger_members?select=email,display_name&ledger_id=eq.${encodeURIComponent(ledgerId)}`,
-  );
-  const memberRows = membersResponse.ok
-    ? ((await membersResponse.json()) as { email?: string; display_name?: string }[])
-    : [];
-  const author = String(record.created_by_email ?? '').toLowerCase();
-  const emails = memberRows
-    .map((row) => String(row.email ?? '').trim().toLowerCase())
-    .filter((email) => email && email !== author);
-  const uniqueEmails = [...new Set(emails)];
-
-  if (uniqueEmails.length === 0) {
-    return new Response(JSON.stringify({ ok: true, sent: 0, reason: 'no members' }), {
-      headers: { 'Content-Type': 'application/json' },
-    });
-  }
-
-  const filter = `email=in.(${uniqueEmails.map((email) => `"${email}"`).join(',')})`;
-  let subsResponse = await rest(
-    `push_subscriptions?select=endpoint,subscription&${encodeURIComponent(filter)}`,
-  );
-  // 다른 앱이 쓰던 표는 p256dh/auth 칸으로 저장해 두었을 수 있다.
-  if (!subsResponse.ok) {
-    subsResponse = await rest(
-      `push_subscriptions?select=endpoint,p256dh,auth&${encodeURIComponent(filter)}`,
-    );
-  }
-  const subs = subsResponse.ok
-    ? ((await subsResponse.json()) as {
-        endpoint?: string;
-        subscription?: unknown;
-        p256dh?: string;
-        auth?: string;
-      }[])
-    : [];
-
-  const who = String(record.person ?? '함께 쓰는 사람');
-  const kind = record.tx_type === 'income' ? '수입' : '지출';
-  const amount = won(Number(record.amount ?? 0));
-  const memo = String(record.memo ?? '').trim();
-  const title = `${who} 님이 ${kind}을 넣었어요`;
-  const text = `${record.category ?? '기타'} ${kind === '수입' ? '+' : '-'}${amount}${memo ? ` · ${memo}` : ''}`;
-  const payload = JSON.stringify({
-    title,
-    body: text,
-    url: `${APP_URL}/?ledger=${encodeURIComponent(ledgerId)}`,
-    tag: `entry-${record.id ?? Date.now()}`,
-  });
-
+/** 구독들로 알림을 보내고, 사라진 구독(404/410)은 표에서 치운다. */
+async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; stale: string[] }> {
   let sent = 0;
   const stale: string[] = [];
   await Promise.all(
@@ -176,13 +152,89 @@ Deno.serve(async (request) => {
     }),
   );
 
-  // 사라진 구독은 치운다.
   if (stale.length) {
     const endpointFilter = `endpoint=in.(${stale.map((endpoint) => `"${endpoint}"`).join(',')})`;
     await rest(`push_subscriptions?${encodeURIComponent(endpointFilter)}`, { method: 'DELETE' });
   }
+  return { sent, stale };
+}
 
-  return new Response(JSON.stringify({ ok: true, sent, skipped: subs.length - sent }), {
-    headers: { 'Content-Type': 'application/json' },
+Deno.serve(async (request) => {
+  if (request.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS });
+  }
+
+  if (!VAPID_PUBLIC || !VAPID_PRIVATE || !SUPABASE_URL || !SERVICE_KEY) {
+    return json({ ok: false, error: 'missing_env', detail: 'VAPID 키와 SUPABASE 설정을 확인하세요.' }, 500);
+  }
+
+  let body: WebhookBody = {};
+  try {
+    body = (await request.json()) as WebhookBody;
+  } catch {
+    return json({ ok: true, skipped: 'no body' });
+  }
+
+  /* ------------------------------------------------ ② 테스트 알림 (My Page) */
+  if (body.test === true) {
+    const target = emailFromJwt(request) || String(body.email ?? '').trim().toLowerCase();
+    if (!target) return json({ ok: false, error: 'no_email' }, 400);
+    const subs = await lookupSubscriptions([target]);
+    if (!subs.length) {
+      return json({ ok: true, sent: 0, reason: 'no subscription' });
+    }
+    const payload = JSON.stringify({
+      title: '🔔 테스트 알림',
+      body: '푸시 알림이 정상적으로 연결되었어요!',
+      url: APP_URL,
+      tag: `test-${Date.now()}`,
+    });
+    const { sent } = await pushTo(subs, payload);
+    return json({ ok: true, sent });
+  }
+
+  /* --------------------------------------- ① 새 내역 알림 (Database Webhook) */
+  const record = body.record ?? {};
+  if (body.type && body.type !== 'INSERT') {
+    return json({ ok: true, skipped: body.type });
+  }
+  const ledgerId = String(record.ledger_id ?? '');
+  if (!ledgerId) {
+    return json({ ok: true, skipped: 'no ledger_id' });
+  }
+
+  // 이 가계부의 멤버 이메일 (글쓴이는 빼고)
+  const membersResponse = await rest(
+    `ledger_members?select=email,display_name&ledger_id=eq.${encodeURIComponent(ledgerId)}`,
+  );
+  const memberRows = membersResponse.ok
+    ? ((await membersResponse.json()) as { email?: string; display_name?: string }[])
+    : [];
+  const author = String(record.created_by_email ?? '').toLowerCase();
+  const emails = memberRows
+    .map((row) => String(row.email ?? '').trim().toLowerCase())
+    .filter((email) => email && email !== author);
+  const uniqueEmails = [...new Set(emails)];
+
+  if (uniqueEmails.length === 0) {
+    return json({ ok: true, sent: 0, reason: 'no members' });
+  }
+
+  const subs = await lookupSubscriptions(uniqueEmails);
+
+  const who = String(record.person ?? '함께 쓰는 사람');
+  const kind = record.tx_type === 'income' ? '수입' : '지출';
+  const amount = won(Number(record.amount ?? 0));
+  const memo = String(record.memo ?? '').trim();
+  const title = `${who} 님이 ${kind}을 넣었어요`;
+  const text = `${record.category ?? '기타'} ${kind === '수입' ? '+' : '-'}${amount}${memo ? ` · ${memo}` : ''}`;
+  const payload = JSON.stringify({
+    title,
+    body: text,
+    url: `${APP_URL}/?ledger=${encodeURIComponent(ledgerId)}`,
+    tag: `entry-${record.id ?? Date.now()}`,
   });
+
+  const { sent } = await pushTo(subs, payload);
+  return json({ ok: true, sent, skipped: subs.length - sent });
 });

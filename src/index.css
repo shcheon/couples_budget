@@ -1707,14 +1707,14 @@ body.is-locked .fab {
 }
 
 .dr-label {
-  margin: 0 0 8px;
+  margin: 0 0 10px;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 11px;
-  font-weight: 700;
-  color: var(--ink-3);
-  letter-spacing: 0.02em;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-2);
+  letter-spacing: -0.01em;
 }
 
 .dr-count {
@@ -1768,7 +1768,7 @@ body.is-locked .fab {
 
 .dr-book-txt b {
   display: block;
-  font-size: 13.5px;
+  font-size: 15px;
   font-weight: 800;
   letter-spacing: -0.02em;
   overflow: hidden;
@@ -1879,8 +1879,8 @@ body.is-locked .fab {
 }
 
 .dr-m-name {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: 15.5px;
+  font-weight: 800;
   letter-spacing: -0.02em;
   min-width: 0;
   overflow: hidden;
@@ -1907,8 +1907,9 @@ body.is-locked .fab {
   background: var(--card);
   color: var(--ink);
   border-radius: 13px;
-  padding: 12px;
-  font-size: 13.5px;
+  padding: 14px 13px;
+  min-height: 48px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
   letter-spacing: -0.01em;
@@ -2643,12 +2644,12 @@ body.is-locked .fab {
 .dr-num {
   display: inline-grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--terra-soft);
   color: var(--terra-ink);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0;
 }
@@ -3644,6 +3645,10 @@ button.day-row:active {
   border: 1px solid var(--line-2);
   border-radius: 999px;
   padding: 2px 5px;
+  max-width: 38vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ---------- 설정 ---------- */
@@ -3900,16 +3905,16 @@ button.day-row:active {
 
 .dr-quick-title {
   display: block;
-  font-size: 13px;
+  font-size: 16px;
   font-weight: 800;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 .dr-quick-sub {
   display: block;
-  margin-top: 1px;
+  margin-top: 2px;
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 11.5px;
   font-weight: 500;
   color: var(--ink-3);
 }
@@ -4623,10 +4628,10 @@ button.day-row:active {
   background: transparent;
   color: var(--ink-3);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 700;
   text-align: left;
-  padding: 9px 4px;
+  padding: 11px 4px;
   border-radius: 9px;
   cursor: pointer;
 }
@@ -4946,4 +4951,76 @@ button.day-row:active {
   text-align: center;
   font-size: 10.5px;
   color: var(--ink-3);
+}
+
+/* ---------- 함께 보는 구글 캘린더 (내 캘린더 + 가족 캘린더) ---------- */
+.sched-cals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 8px 0 2px;
+}
+
+.sched-cal {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ink-2);
+  background: var(--paper-2);
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  padding: 3px 8px;
+  max-width: 44vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sched-cal.is-mine {
+  color: var(--green-ink);
+  border-color: var(--shared-bg);
+  background: var(--shared-bg);
+}
+
+/* 일정 창의 캘린더 고르기 */
+.ev-cal {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, var(--ink-3) 50%),
+    linear-gradient(135deg, var(--ink-3) 50%, transparent 50%);
+  background-position: calc(100% - 16px) 50%, calc(100% - 11px) 50%;
+  background-size: 5px 5px, 5px 5px;
+  background-repeat: no-repeat;
+  padding-right: 30px;
+}
+
+/* My Page — 테스트 알림 */
+.set-test {
+  width: 100%;
+  margin-top: 10px;
+  border: 1px dashed var(--line-2);
+  background: var(--paper-2);
+  color: var(--ink-2);
+  border-radius: 11px;
+  padding: 11px 12px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.set-test:active {
+  background: var(--terra-soft);
+  color: var(--terra-ink);
+}
+
+.set-test:disabled {
+  opacity: 0.6;
+}
+
+/* 서랍 안내 한 줄 */
+.dr-hint {
+  margin: 8px 2px 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-3);
+  word-break: keep-all;
 }

@@ -85,16 +85,21 @@ function message(error: { message?: string } | null, fallback: string): string {
  * URL 의 토큰을 읽어 세션을 잡는다(App 이 그대로 장부를 그린다).
  */
 export async function signInWithGoogle(options: { calendar?: boolean } = {}): Promise<void> {
-  const calendarScope = 'https://www.googleapis.com/auth/calendar.events';
+  // 일정 쓰기(calendar.events) + 캘린더 목록·읽기(calendar.readonly).
+  // 목록 권한이 있어야 나에게 공유된 가족 캘린더(Family)까지 함께 보인다.
+  const calendarScopes = [
+    'https://www.googleapis.com/auth/calendar.events',
+    'https://www.googleapis.com/auth/calendar.readonly',
+  ].join(' ');
   const { error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
     options: {
       redirectTo: REDIRECT_URL,
       // 한 기기를 같이 쓸 때도 지금 쓰는 구글 계정을 고를 수 있게.
       queryParams: { prompt: options.calendar ? 'select_account consent' : 'select_account' },
-      // 일정관리의 'Google 캘린더 연결'은 일정 쓰기 권한까지 한 번 더 받는다.
+      // 일정관리의 'Google 캘린더 연결'은 일정 쓰기·읽기 권한까지 한 번 더 받는다.
       // (평소 로그인에는 넣지 않아, 캘린더 권한이 막힌 곳에서도 로그인이 깨지지 않게)
-      ...(options.calendar ? { scopes: `openid email profile ${calendarScope}` } : {}),
+      ...(options.calendar ? { scopes: `openid email profile ${calendarScopes}` } : {}),
     },
   });
   if (error) throw new Error(message(error, 'Google 로그인을 시작하지 못했어요.'));

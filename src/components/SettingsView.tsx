@@ -8,14 +8,18 @@ interface SettingsViewProps {
     hasKey: boolean;
     on: boolean;
     busy: boolean;
+    /** 테스트 알림을 보내는 중인지 */
+    testing: boolean;
     note: string | null;
   };
   onTogglePush: (next: boolean) => void;
+  onTestPush: () => void;
   onSignOut: () => void;
 }
 
 /**
- * My Page — 내 계정(이메일)과 푸시 알림, 로그아웃만.
+ * My Page — 내 계정(이메일)과 푸시 알림(+테스트 알림), 로그아웃만.
+ * 푸시 알림 스위치와 로그아웃은 이 화면에만 있다(사이드 메뉴에는 없다).
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,
  * 서비스 소개·약관·변경이력은 사이드 패널 맨 아래에 있습니다.
  */
@@ -24,6 +28,7 @@ export default function SettingsView({
   email,
   push,
   onTogglePush,
+  onTestPush,
   onSignOut,
 }: SettingsViewProps) {
   const pushDisabled = push.busy || !push.supported || !push.hasKey;
@@ -71,6 +76,16 @@ export default function SettingsView({
           <p className="set-note is-warn">이 브라우저는 웹 푸시를 지원하지 않아요.</p>
         ) : null}
         {push.note ? <p className="set-note">{push.note}</p> : null}
+        {push.on ? (
+          <button
+            className="set-test"
+            type="button"
+            onClick={onTestPush}
+            disabled={push.busy || push.testing}
+          >
+            {push.testing ? '보내는 중…' : '테스트 알림 보내기'}
+          </button>
+        ) : null}
       </section>
 
       <button className="set-signout" type="button" onClick={onSignOut}>

@@ -88,6 +88,8 @@ export interface EventDraft {
   start_time: string;
   /** 'HH:MM' */
   end_time: string;
+  /** 새 일정을 넣을 구글 캘린더 id (primary 또는 공유 캘린더). 없으면 기본 캘린더. */
+  calendar_id?: string;
 }
 
 /** 1시간 임시 보기 링크가 만들어 준 것. */

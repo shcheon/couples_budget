@@ -13,21 +13,12 @@ interface SidePanelProps {
   myName: string;
   /** 지금 보고 있는 화면 */
   view: AppView;
-  /** 설정 섹션의 푸시 알림 스위치 */
-  push: {
-    on: boolean;
-    busy: boolean;
-    available: boolean;
-    note: string | null;
-  };
   onClose: () => void;
   onSwitchLedger: (ledgerId: string) => void;
   onSelectView: (view: AppView) => void;
   onCreateLedger: (name: string) => Promise<string | null>;
-  onTogglePush: (next: boolean) => void;
   onOpenChangelog: () => void;
   onOpenInfo: (kind: InfoKind) => void;
-  onSignOut: () => void;
 }
 
 type Inline = 'newBook' | null;
@@ -36,7 +27,7 @@ type Inline = 'newBook' | null;
  * 왼쪽에서 미끄러지는 서랍 — 세 칸으로 나눈다.
  * ① 가계부: 가계부 고르기 · 새 가계부
  * ② 일정관리: 달력과 일정 화면으로
- * ③ My Page: 함께 쓰는 계정(이메일) · 푸시 알림 · 로그아웃
+ * ③ My Page: 계정·알림·로그아웃은 My Page 화면 안에만 있다.
  */
 export default function SidePanel({
   ledgers,
@@ -45,15 +36,12 @@ export default function SidePanel({
   myEmail,
   myName,
   view,
-  push,
   onClose,
   onSwitchLedger,
   onSelectView,
   onCreateLedger,
-  onTogglePush,
   onOpenChangelog,
   onOpenInfo,
-  onSignOut,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
   const [inline, setInline] = useState<Inline>(null);
@@ -265,7 +253,7 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ③ My Page — 계정 · 푸시 알림 · 로그아웃 */}
+        {/* ③ My Page — 계정·알림·로그아웃은 My Page 화면 안에서 */}
         <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="My Page">
           <h3 className="dr-label">
             <span className="dr-num" aria-hidden="true">3</span> My Page
@@ -285,32 +273,7 @@ export default function SidePanel({
             </span>
           </button>
 
-          <div className="dr-toggle-row">
-            <span className="dr-toggle-txt">
-              <b>푸시 알림</b>
-              <i>{push.note ?? (push.available ? (push.on ? '이 기기로 새 내역 알림을 받아요' : '새 내역을 이 기기로 알림') : 'VAPID 키 설정 후 활성화됩니다')}</i>
-            </span>
-            <label className={push.on ? 'switch is-on' : 'switch'}>
-              <input
-                type="checkbox"
-                role="switch"
-                aria-label="웹 푸시 알림"
-                checked={push.on}
-                disabled={push.busy || !push.available}
-                onChange={(event) => onTogglePush(event.target.checked)}
-              />
-              <span className="switch-track" aria-hidden="true">
-                <span className="switch-knob" />
-              </span>
-            </label>
-          </div>
-
-          <button className="dr-quick" type="button" onClick={onSignOut} disabled={busy}>
-            <span>로그아웃</span>
-            <span className="chev" aria-hidden="true">
-              ›
-            </span>
-          </button>
+          <p className="dr-hint">알림 설정과 로그아웃은 My Page 안에 있어요.</p>
         </section>
 
         {/* 바닥: 안내·정책·변경이력 (세로로) */}

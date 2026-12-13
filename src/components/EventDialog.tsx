@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import DatePicker from './DatePicker';
+import { PRIMARY_CALENDAR, type GcalCalendar } from '../lib/gcal';
 import type { CalendarEvent, EventDraft } from '../types';
 
 interface EventDialogProps {
@@ -9,19 +10,28 @@ interface EventDialogProps {
   defaultDate: string;
   /** 구글 캘린더에 연결돼 있으면 함께 저장한다고 알려 준다 */
   google: boolean;
+  /** 일정을 넣을 수 있는 캘린더 (내 캘린더 + 쓰기 권한이 있는 공유 캘린더) */
+  calendars: readonly GcalCalendar[];
+  /** 고칠 일정이 들어 있는 캘린더 id */
+  initialCalendarId: string;
+  /** 보기 전용 캘린더의 일정이면 그 이름 — 저장·지우기를 막는다 */
+  lockedSource: string | null;
   onClose: () => void;
   onSave: (draft: EventDraft, base: CalendarEvent | null) => Promise<string | null>;
   onDelete: ((event: CalendarEvent) => Promise<string | null>) | null;
 }
 
 /**
- * 일정 추가·수정 창 — 제목, 날짜, 종일/시간, 시작·끝 시각.
+ * 일정 추가·수정 창 — 제목, 날짜, 종일/시간, 시작·끝 시각, 넣을 캘린더.
  * 저장하면 일정관리 목록과 (연결돼 있으면) 구글 캘린더에 함께 반영된다.
  */
 export default function EventDialog({
   initial,
   defaultDate,
   google,
+  calendars,
+  initialCalendarId,
+  lockedSource,
   onClose,
   onSave,
   onDelete,
@@ -31,13 +41,22 @@ export default function EventDialog({
   const [allDay, setAllDay] = useState(initial ? initial.is_all_day : true);
   const [startTime, setStartTime] = useState(initial?.start_time || '09:00');
   const [endTime, setEndTime] = useState(initial?.end_time || '10:00');
+  const [calendarId, setCalendarId] = useState(initialCalendarId || PRIMARY_CALENDAR);
   const [busy, setBusy] = useState(false);
   const [askDelete, setAskDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const locked = Boolean(lockedSource);
+
+  // 고칠 일정이 어느 캘린더에 있는지 (내 캘린더 / Family 같은 공유 캘린더)
+  const calendarName = (() => {
+    if (!initialCalendarId || initialCalendarId === PRIMARY_CALENDAR) return '내 캘린더';
+    const found = calendars.find((calendar) => calendar.id === initialCalendarId);
+    return found?.summary ?? lockedSource ?? '공유 캘린더';
+  })();
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || locked) return;
     const clean = title.replace(/\s+/g, ' ').trim();
     if (!clean) {
       setError('일정 제목을 적어 주세요.');
@@ -60,6 +79,7 @@ export default function EventDialog({
         all_day: allDay,
         start_time: startTime || '09:00',
         end_time: endTime || '10:00',
+        calendar_id: calendarId,
       },
       initial,
     );
@@ -98,6 +118,30 @@ export default function EventDialog({
 
           <span className="invite-label">날짜</span>
           <DatePicker value={date} onChange={setDate} events={initial ? [initial] : []} />
+
+          {google && !initial && calendars.length > 1 ? (
+            <>
+              <label className="invite-label" htmlFor="eventCalendar">
+                캘린더
+              </label>
+              <select
+                id="eventCalendar"
+                className="dr-input ev-cal"
+                value={calendarId}
+                onChange={(event) => setCalendarId(event.target.value)}
+              >
+                {calendars.map((calendar) => (
+                  <option key={calendar.id} value={calendar.id}>
+                    {calendar.primary ? '내 캘린더' : calendar.summary}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : null}
+
+          {initial && google ? (
+            <p className="invite-note">「{calendarName}」 캘린더의 일정이에요.</p>
+          ) : null}
 
           <div className="seg event-seg" role="group" aria-label="시간 정하기">
             <button
@@ -142,9 +186,13 @@ export default function EventDialog({
           ) : null}
 
           <p className="invite-note">
-            {google
-              ? '구글 캘린더에도 함께 저장돼요.'
-              : '지금은 이 가계부 일정으로 저장돼요. 구글 캘린더와 맞추려면 일정관리에서 연결해 주세요.'}
+            {locked
+              ? `「${lockedSource}」 캘린더는 보기만 할 수 있어 이 일정은 여기서 고칠 수 없어요.`
+              : google
+                ? calendars.length > 1
+                  ? '고른 구글 캘린더에 함께 저장돼요.'
+                  : '구글 캘린더에도 함께 저장돼요.'
+                : '지금은 이 가계부 일정으로 저장돼요. 구글 캘린더와 맞추려면 일정관리에서 연결해 주세요.'}
           </p>
 
           {error ? (
@@ -154,15 +202,15 @@ export default function EventDialog({
           ) : null}
 
           <div className="dr-form-row">
-            <button className="dr-save" type="submit" disabled={busy}>
-              {busy ? '저장하는 중…' : '저장하기'}
+            <button className="dr-save" type="submit" disabled={busy || locked}>
+              {busy ? '저장하는 중…' : locked ? '보기 전용' : '저장하기'}
             </button>
             <button className="dr-cancel" type="button" onClick={onClose} disabled={busy}>
               취소
             </button>
           </div>
 
-          {initial && onDelete ? (
+          {initial && onDelete && !locked ? (
             askDelete ? (
               <div className="event-delete-ask">
                 <p>이 일정을 지울까요? 되돌릴 수 없어요.</p>
