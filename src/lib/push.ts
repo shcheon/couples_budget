@@ -78,13 +78,13 @@ export async function enablePush(email: string): Promise<PushResult> {
 }
 
 /**
- * 지금 이 기기로 테스트 알림 한 건을 보낸다 — push-notify Edge Function 의 test 모드.
+ * 지금 이 기기로 테스트 알림 한 건을 보낸다 — push-on-budget-entry Edge Function 의 test 모드.
  * 함수가 아직 배포되지 않았으면 'not-deployed' 로 알려 준다.
  */
 export async function sendTestPush(email: string): Promise<{ sent: number } | 'no-subscription' | 'not-deployed' | 'error'> {
   const address = email.trim().toLowerCase();
   if (!address) return 'error';
-  const url = `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/push-notify`;
+  const url = `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/push-on-budget-entry`;
   let bearer = SUPABASE_KEY;
   try {
     const { data } = await supabase.auth.getSession();
