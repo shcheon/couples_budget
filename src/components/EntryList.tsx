@@ -1,13 +1,19 @@
 import { categoryMeta } from '../lib/categories';
 import { dayCore, oneLine, won } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
-import { PEOPLE, personClass, type BudgetEntry, type Filter } from '../types';
+import { personTone } from '../lib/people';
+import { ALL_FILTER, type BudgetEntry, type Filter } from '../types';
 
 interface EntryListProps {
-  /** 작성자 필터까지 적용된 내역 */
+  /** 작성자 필터와 검색어까지 적용된 내역 */
   entries: readonly BudgetEntry[];
+  /** 필터 칩에 쓸 이름 (가계부 멤버 + 예전 기록의 이름) */
+  people: readonly string[];
   filter: Filter;
   onFilterChange: (filter: Filter) => void;
+  /** 검색어 */
+  query: string;
+  onQueryChange: (query: string) => void;
   onSelect: (entry: BudgetEntry) => void;
   onDelete: (entry: BudgetEntry) => void;
   onExport: () => void;
@@ -34,6 +40,7 @@ function EntryRow({
 }) {
   const income = entry.tx_type === 'income';
   const meta = categoryMeta(entry.category);
+  const tone = personTone(entry.person);
   const label = [
     income ? '수입' : '지출',
     won(entry.amount),
@@ -65,7 +72,7 @@ function EntryRow({
       <div className="tx-main">
         <div className="tx-top">
           <span className="tx-cat">{entry.category}</span>
-          <span className={`badge ${personClass(entry.person)}`}>{entry.person}</span>
+          <span className={`badge ${tone}`}>{entry.person}</span>
         </div>
         <div className={entry.memo ? 'tx-memo' : 'tx-memo is-empty'}>
           {entry.memo ? oneLine(entry.memo, 44) : '메모 없음'}
@@ -91,17 +98,54 @@ function EntryRow({
   );
 }
 
-/** 내역 — 작성자 필터, 날짜별 구분선, CSV 내보내기. */
-export default function EntryList({ entries, filter, onFilterChange, onSelect, onDelete, onExport }: EntryListProps) {
-  const filters: Filter[] = ['전체', ...PEOPLE];
+/** 내역 — 검색, 작성자 필터, 날짜별 구분선, CSV 내보내기. */
+export default function EntryList({
+  entries,
+  people,
+  filter,
+  onFilterChange,
+  query,
+  onQueryChange,
+  onSelect,
+  onDelete,
+  onExport,
+}: EntryListProps) {
+  const filters: Filter[] = [ALL_FILTER, ...people];
+  const needle = query.trim();
+
+  let emptyText = '이번 달 기록이 아직 없어요.';
+  if (needle) emptyText = `‘${oneLine(needle, 20)}’ 에 맞는 내역이 없어요.`;
+  else if (filter !== ALL_FILTER) emptyText = `${filter} 님 기록이 이번 달에는 없어요.`;
 
   return (
     <section className="card list-card" aria-label="내역">
       <div className="list-head">
         <h2>{entries.length ? `내역 ${entries.length}건` : '내역'}</h2>
-        <button className="csv-btn" type="button" onClick={onExport}>
+        <button className="csv-btn" type="button" onClick={onExport} disabled={!entries.length}>
           CSV 내보내기
         </button>
+      </div>
+
+      <div className="search">
+        <svg className="search-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle cx="9" cy="9" r="5.4" fill="none" stroke="currentColor" strokeWidth="1.7" />
+          <path d="M13 13.2 17 17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+        </svg>
+        <input
+          className="search-input"
+          type="search"
+          autoComplete="off"
+          enterKeyHint="search"
+          placeholder="메모 · 카테고리 · 작성자 · 금액으로 찾기"
+          aria-label="내역 검색"
+          value={query}
+          onChange={(event) => onQueryChange(event.target.value)}
+        />
+        {needle ? (
+          <button className="search-clear" type="button" aria-label="검색어 지우기" onClick={() => onQueryChange('')}>
+            ✕
+          </button>
+        ) : null}
       </div>
 
       <div className="filters" role="group" aria-label="작성자 필터">
@@ -120,8 +164,8 @@ export default function EntryList({ entries, filter, onFilterChange, onSelect, o
 
       {entries.length === 0 ? (
         <div className="empty">
-          <div>{filter === '전체' ? '이번 달 기록이 아직 없어요.' : `${filter} 님 기록이 이번 달에는 없어요.`}</div>
-          <div>아래 + 버튼으로 남겨 보세요.</div>
+          <div>{emptyText}</div>
+          <div>{needle ? '다른 말로 찾아보거나 검색어를 지워 보세요.' : '아래 + 버튼으로 남겨 보세요.'}</div>
         </div>
       ) : (
         groupByDay(entries).map((group) => {

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Session } from '@supabase/supabase-js';
+import CalendarCard from './components/CalendarCard';
 import ConfirmDialog from './components/ConfirmDialog';
 import EditSheet from './components/EditSheet';
 import EntryForm from './components/EntryForm';
 import EntryList from './components/EntryList';
+import Login from './components/Login';
 import MoneyBag from './components/MoneyBag';
 import MonthBar from './components/MonthBar';
 import SidePanel from './components/SidePanel';
@@ -12,56 +15,94 @@ import {
   buildEntry,
   entrySignature,
   filterByMonth,
-  isPerson,
+  searchEntries,
   sortEntries,
   totalsOf,
 } from './lib/entries';
 import { clockLabel, currentMonth, formatAmount, monthOf, shiftMonth, todayISO } from './lib/format';
-import { deleteEntry, fetchEntries, upsertEntry } from './lib/supabase';
-import type { BudgetEntry, EntryDraft, Filter, Person } from './types';
+import { initialOf, myDisplayName, personNames, personTone } from './lib/people';
+import {
+  addMember,
+  createLedger,
+  deleteEntry,
+  deleteLedger,
+  fetchCalendarEvents,
+  fetchEntries,
+  fetchLedgers,
+  fetchMembers,
+  myEmail,
+  removeMember,
+  signOutNow,
+  subscribeLedger,
+  supabase,
+  upsertEntry,
+} from './lib/supabase';
+import { ALL_FILTER, type BudgetEntry, type CalendarEvent, type EntryDraft, type Filter, type Ledger, type LedgerMember } from './types';
 
 const K_PERIOD = 'cb_view_period';
 const K_FILTER = 'cb_list_filter';
 const K_LAST_PERSON = 'cb_last_author';
+const K_LEDGER = 'cb_ledger';
 
 type SyncState = 'loading' | 'ok' | 'stale' | 'error';
 
-function readPeriod(): string {
+function readSession(key: string, fallback: string): string {
   try {
-    const saved = sessionStorage.getItem(K_PERIOD) ?? '';
-    if (/^\d{4}-\d{2}$/.test(saved)) return saved;
+    return sessionStorage.getItem(key) ?? fallback;
   } catch {
-    /* 세션 저장소를 못 읽어도 이번 달로 시작한다 */
+    return fallback;
   }
+}
+
+function readPeriod(): string {
+  const saved = readSession(K_PERIOD, '');
+  if (/^\d{4}-\d{2}$/.test(saved)) return saved;
   return currentMonth();
 }
 
 function readFilter(): Filter {
-  try {
-    const saved = sessionStorage.getItem(K_FILTER) ?? '';
-    if (saved === '전체' || isPerson(saved)) return saved as Filter;
-  } catch {
-    /* 못 읽으면 전체로 */
-  }
-  return '전체';
+  return readSession(K_FILTER, ALL_FILTER) || ALL_FILTER;
 }
 
-function readLastPerson(): Person {
+function readLastPerson(): string {
+  return readSession(K_LAST_PERSON, '');
+}
+
+function readLedgerId(): string {
   try {
-    const saved = sessionStorage.getItem(K_LAST_PERSON) ?? '';
-    if (isPerson(saved)) return saved;
+    return localStorage.getItem(K_LEDGER) ?? '';
   } catch {
-    /* 못 읽으면 기본 사람으로 */
+    return '';
   }
-  return '승현';
+}
+
+/** 매직링크가 오류와 함께 돌아왔으면 그 한 줄을 꺼낸다. */
+function readUrlError(): string | null {
+  if (!window.location.hash) return null;
+  const params = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const detail = params.get('error_description') || params.get('error');
+  if (!detail) return null;
+  const text = decodeURIComponent(detail).replace(/\+/g, ' ');
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+  return text;
 }
 
 export default function App() {
+  const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const [urlError] = useState<string | null>(readUrlError);
+
+  const [ledgers, setLedgers] = useState<Ledger[]>([]);
+  const [members, setMembers] = useState<LedgerMember[]>([]);
+  const [currentLedgerId, setCurrentLedgerId] = useState<string>(readLedgerId);
+
   const [entries, setEntries] = useState<BudgetEntry[]>([]);
+  const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [sync, setSync] = useState<SyncState>('loading');
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
+
   const [period, setPeriod] = useState<string>(readPeriod);
   const [filter, setFilter] = useState<Filter>(readFilter);
+  const [query, setQuery] = useState('');
   const [addOpen, setAddOpen] = useState(false);
   const [addKey, setAddKey] = useState(0);
   const [editing, setEditing] = useState<BudgetEntry | null>(null);
@@ -75,10 +116,89 @@ export default function App() {
     entriesRef.current = entries;
   }, [entries]);
 
+  const email = myEmail(session ?? null);
+  const ledgerIdRef = useRef(currentLedgerId);
+  useEffect(() => {
+    ledgerIdRef.current = currentLedgerId;
+  }, [currentLedgerId]);
+
+  /* ---------------------------------------------------------------- 로그인 */
+
+  useEffect(() => {
+    let alive = true;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (alive) setSession(data.session ?? null);
+    });
+    const { data } = supabase.auth.onAuthStateChange((_event, next) => {
+      setSession(next ?? null);
+    });
+    return () => {
+      alive = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  /* ------------------------------------------------------------ 가계부 목록 */
+
+  const loadWorkspace = useCallback(async (address: string, keep?: string): Promise<boolean> => {
+    try {
+      const list = await fetchLedgers();
+      const rows = await fetchMembers(list.map((ledger) => ledger.id));
+      setLedgers(list);
+      setMembers(rows);
+
+      const lower = address.trim().toLowerCase();
+      const mine = list.filter(
+        (ledger) =>
+          ledger.owner_email.trim().toLowerCase() === lower ||
+          rows.some(
+            (member) =>
+              member.ledger_id === ledger.id && member.email.trim().toLowerCase() === lower,
+          ),
+      );
+      const pool = mine.length ? mine : list;
+      const kept = keep ?? ledgerIdRef.current ?? readLedgerId();
+      const next = pool.some((ledger) => ledger.id === kept) ? kept : (pool[0]?.id ?? '');
+      setCurrentLedgerId(next);
+      return next !== '';
+    } catch {
+      setSync('error');
+      return false;
+    }
+  }, []);
+
+  useEffect(() => {
+    if (session === undefined || session === null) {
+      if (session === null) {
+        setLedgers([]);
+        setMembers([]);
+        setEntries([]);
+        setCurrentLedgerId('');
+        setSync('loading');
+      }
+      return;
+    }
+    setSync('loading');
+    void loadWorkspace(email);
+  }, [session, email, loadWorkspace]);
+
+  useEffect(() => {
+    try {
+      if (currentLedgerId) localStorage.setItem(K_LEDGER, currentLedgerId);
+    } catch {
+      /* 기억 못 해도 이번 화면은 그대로 돈다 */
+    }
+  }, [currentLedgerId]);
+
+  /* ---------------------------------------------------------------- 내역 */
+
   const refresh = useCallback(async (silent: boolean): Promise<void> => {
+    const ledgerId = ledgerIdRef.current;
+    if (!ledgerId) return;
     if (!silent) setSync('loading');
     try {
-      const list = await fetchEntries();
+      const list = await fetchEntries(ledgerId);
+      if (ledgerIdRef.current !== ledgerId) return;
       const previous = entriesRef.current;
       const changed =
         previous.length !== list.length ||
@@ -91,18 +211,64 @@ export default function App() {
     }
   }, []);
 
-  useEffect(() => {
-    void refresh(false);
-  }, [refresh]);
+  const loadCalendar = useCallback(async (ledgerId: string, month: string): Promise<void> => {
+    try {
+      const from = `${shiftMonth(month, -2)}-01`;
+      const to = `${shiftMonth(month, 2)}-28`;
+      const list = await fetchCalendarEvents(ledgerId, from, to);
+      if (ledgerIdRef.current !== ledgerId) return;
+      setCalendar(list);
+    } catch {
+      setCalendar([]);
+    }
+  }, []);
 
-  // 두 사람이 같이 쓰므로, 장부로 다시 돌아오면 최신 내역을 불러온다.
+  useEffect(() => {
+    if (!currentLedgerId) {
+      setEntries([]);
+      setCalendar([]);
+      return;
+    }
+    setEntries([]);
+    entriesRef.current = [];
+    setSync('loading');
+    void refresh(false);
+    void loadCalendar(currentLedgerId, period);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentLedgerId, refresh, loadCalendar]);
+
+  useEffect(() => {
+    if (!currentLedgerId) return;
+    void loadCalendar(currentLedgerId, period);
+  }, [currentLedgerId, period, loadCalendar]);
+
+  // 두 사람 이상이 같이 쓰므로, 다른 기기에서 넣은 내역이 바로 보이도록 실시간으로 받는다.
+  useEffect(() => {
+    if (!currentLedgerId) return;
+    let timer = 0;
+    const stop = subscribeLedger(currentLedgerId, () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        void refresh(true);
+        void loadWorkspace(email, currentLedgerId);
+      }, 250);
+    });
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, [currentLedgerId, refresh, loadWorkspace, loadCalendar, email]);
+
+  // 장부로 다시 돌아오면 최신 내역을 불러온다.
   useEffect(() => {
     const onVisible = () => {
-      if (document.visibilityState === 'visible') void refresh(true);
+      if (document.visibilityState !== 'visible') return;
+      void refresh(true);
+      if (currentLedgerId) void loadCalendar(currentLedgerId, period);
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
-  }, [refresh]);
+  }, [refresh, loadCalendar, currentLedgerId, period]);
 
   useEffect(() => {
     try {
@@ -122,14 +288,53 @@ export default function App() {
     }
   }, [filter]);
 
-  const monthEntries = useMemo(() => filterByMonth(entries, period), [entries, period]);
-  const totals = useMemo(() => totalsOf(monthEntries), [monthEntries]);
-  const visible = useMemo(
-    () => (filter === '전체' ? monthEntries : monthEntries.filter((entry) => entry.person === filter)),
-    [monthEntries, filter],
+  /* ------------------------------------------------------------ 파생 값 */
+
+  const currentLedger = useMemo(
+    () => ledgers.find((ledger) => ledger.id === currentLedgerId) ?? null,
+    [ledgers, currentLedgerId],
   );
 
+  const currentMembers = useMemo(
+    () => members.filter((member) => member.ledger_id === currentLedgerId),
+    [members, currentLedgerId],
+  );
+
+  const people = useMemo(() => personNames(currentMembers, entries), [currentMembers, entries]);
+
+  const myName = useMemo(
+    () => (email ? myDisplayName(currentMembers, email) : '나'),
+    [currentMembers, email],
+  );
+
+  const myRole = useMemo<'owner' | 'member' | null>(() => {
+    const lower = email.trim().toLowerCase();
+    const found = currentMembers.find((member) => member.email.trim().toLowerCase() === lower);
+    if (found) return found.role;
+    if (currentLedger && currentLedger.owner_email.trim().toLowerCase() === lower) return 'owner';
+    return null;
+  }, [currentMembers, currentLedger, email]);
+
+  const monthEntries = useMemo(() => filterByMonth(entries, period), [entries, period]);
+  const peopleForMonth = useMemo(() => {
+    const set = new Set<string>(people);
+    monthEntries.forEach((entry) => set.add(entry.person));
+    return [...set];
+  }, [people, monthEntries]);
+
+  const totals = useMemo(() => totalsOf(monthEntries, peopleForMonth), [monthEntries, peopleForMonth]);
+  const visible = useMemo(() => {
+    const byFilter = filter === ALL_FILTER ? monthEntries : monthEntries.filter((entry) => entry.person === filter);
+    return searchEntries(byFilter, query);
+  }, [monthEntries, filter, query]);
+
   const defaultDate = period === currentMonth() ? todayISO() : `${period}-01`;
+  const defaultPerson = useMemo(() => {
+    const last = readLastPerson();
+    if (last && people.includes(last)) return last;
+    if (people.includes(myName)) return myName;
+    return people[0] ?? myName;
+  }, [people, myName]);
 
   const openAdd = useCallback(() => {
     setAddOpen(true);
@@ -141,10 +346,13 @@ export default function App() {
     }, 30);
   }, []);
 
+  /* -------------------------------------------------------------- 쓰기 */
+
   const handleSave = useCallback(
     async (draft: EntryDraft, base: BudgetEntry | null): Promise<string | null> => {
+      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       try {
-        const saved = await upsertEntry(buildEntry(draft, base));
+        const saved = await upsertEntry(buildEntry(draft, currentLedgerId, base));
         setEntries((prev) => sortEntries([...prev.filter((item) => item.id !== saved.id), saved]));
         setSync('ok');
         setSyncedAt(Date.now());
@@ -165,7 +373,7 @@ export default function App() {
         return '저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [],
+    [currentLedgerId],
   );
 
   const handleDelete = useCallback(async (entry: BudgetEntry): Promise<void> => {
@@ -182,6 +390,86 @@ export default function App() {
     }
   }, []);
 
+  /* ------------------------------------------------------------ 가계부 관리 */
+
+  const handleCreateLedger = useCallback(
+    async (name: string): Promise<string | null> => {
+      try {
+        const ledger = await createLedger(name, email, myName);
+        await loadWorkspace(email, ledger.id);
+        setCurrentLedgerId(ledger.id);
+        void loadCalendar(ledger.id, period);
+        return null;
+      } catch {
+        return '새 가계부를 만들지 못했어요. 잠시 뒤 다시 해 주세요.';
+      }
+    },
+    [email, myName, loadWorkspace, loadCalendar, period],
+  );
+
+  const handleInvite = useCallback(
+    async (address: string, displayName: string): Promise<string | null> => {
+      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
+      try {
+        await addMember(currentLedgerId, address, displayName);
+        const rows = await fetchMembers(ledgers.map((ledger) => ledger.id));
+        setMembers(rows);
+        return null;
+      } catch (failure) {
+        const text = failure instanceof Error ? failure.message : '';
+        if (text.includes('duplicate') || text.includes('23505') || text.includes('unique')) {
+          return '이미 이 가계부에 있는 주소예요.';
+        }
+        return '초대하지 못했어요. 이메일 주소를 확인해 주세요.';
+      }
+    },
+    [currentLedgerId, ledgers],
+  );
+
+  const handleRemoveMember = useCallback(
+    async (member: LedgerMember): Promise<string | null> => {
+      try {
+        await removeMember(member.id);
+        setMembers((prev) => prev.filter((row) => row.id !== member.id));
+        void refresh(true);
+        return null;
+      } catch {
+        return '내보내지 못했어요. 잠시 뒤 다시 해 주세요.';
+      }
+    },
+    [refresh],
+  );
+
+  const handleLeaveLedger = useCallback(async (): Promise<string | null> => {
+    const lower = email.trim().toLowerCase();
+    const mine = currentMembers.find((member) => member.email.trim().toLowerCase() === lower);
+    if (!mine) return '이 가계부의 멤버가 아니에요.';
+    try {
+      await removeMember(mine.id);
+      setMembers((prev) => prev.filter((row) => row.id !== mine.id));
+      await loadWorkspace(email);
+      return null;
+    } catch {
+      return '가계부에서 나가지 못했어요. 잠시 뒤 다시 해 주세요.';
+    }
+  }, [email, currentMembers, loadWorkspace]);
+
+  const handleDeleteLedger = useCallback(async (): Promise<string | null> => {
+    if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
+    try {
+      await deleteLedger(currentLedgerId);
+      await loadWorkspace(email);
+      return null;
+    } catch {
+      return '가계부를 지우지 못했어요. 만든 사람만 지울 수 있어요.';
+    }
+  }, [currentLedgerId, email, loadWorkspace]);
+
+  const handleSignOut = useCallback(() => {
+    setSideOpen(null);
+    void signOutNow();
+  }, []);
+
   const handleExport = useCallback(() => {
     if (!visible.length) return;
     downloadCsv(visible, period);
@@ -192,9 +480,31 @@ export default function App() {
     menuBtnRef.current?.focus({ preventScroll: true });
   }, []);
 
+  /* ---------------------------------------------------------------- 그리기 */
+
+  if (session === undefined) {
+    return (
+      <div className="boot" role="status">
+        <span className="boot-bag">
+          <MoneyBag />
+        </span>
+        <p>장부를 펴는 중…</p>
+      </div>
+    );
+  }
+
+  if (session === null) {
+    return <Login notice={urlError ?? undefined} />;
+  }
+
+  const heads = currentMembers.slice(0, 2);
+  const memberNames = currentMembers.map((member) => member.display_name).join(', ');
+
   let syncText = '';
   if (sync === 'error') syncText = '장부를 불러오지 못했어요 · 잠시 뒤 다시 열어 주세요';
   else if (sync === 'stale') syncText = '지난번에 불러온 내역을 보고 있어요';
+
+  const noLedger = ledgers.length === 0;
 
   return (
     <>
@@ -219,101 +529,141 @@ export default function App() {
             </span>
             <div className="brand-txt">
               <div className="title-row">
-                <h1>부부 공용 가계부</h1>
+                <h1>{currentLedger?.name ?? '부부 가계부'}</h1>
                 <button
                   className="who"
                   type="button"
-                  aria-label="함께 쓰는 사람 보기 · 승현, 세린"
+                  aria-label={memberNames ? `함께 쓰는 사람 보기 · ${memberNames}` : '함께 쓰는 사람 보기'}
                   aria-haspopup="dialog"
                   aria-expanded={sideOpen !== null}
-                  title="함께 쓰는 사람 · 승현, 세린"
+                  title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
                   onClick={() => setSideOpen('members')}
                 >
-                  <span className="av av-hyun" aria-hidden="true">
-                    승
-                  </span>
-                  <span className="av av-serin" aria-hidden="true">
-                    세
-                  </span>
+                  {heads.map((member) => (
+                    <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
+                      {initialOf(member.display_name)}
+                    </span>
+                  ))}
                 </button>
               </div>
-              <p>세린 · 승현 함께 쓰는 살림 기록</p>
+              <p>{memberNames ? `${memberNames} 함께 쓰는 살림 기록` : '함께 쓰는 살림 기록'}</p>
             </div>
           </div>
         </header>
 
-        <MonthBar
-          month={period}
-          onPrev={() => setPeriod((current) => shiftMonth(current, -1))}
-          onNext={() => setPeriod((current) => shiftMonth(current, 1))}
-        />
+        {noLedger ? (
+          <section className="card empty-book" aria-label="가계부 만들기">
+            <h2>아직 가계부가 없어요</h2>
+            <p>새 가계부를 만들면 바로 기록을 시작할 수 있어요. 초대받은 가계부는 초대한 주소로 로그인하면 여기에 나타나요.</p>
+            <button className="save-btn" type="button" onClick={() => setSideOpen('top')}>
+              가계부 만들기
+            </button>
+          </section>
+        ) : (
+          <>
+            <MonthBar
+              month={period}
+              onPrev={() => setPeriod((current) => shiftMonth(current, -1))}
+              onNext={() => setPeriod((current) => shiftMonth(current, 1))}
+            />
 
-        {syncText ? <p className="sync warn">{syncText}</p> : null}
-        {sync === 'ok' && syncedAt ? (
-          <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
-        ) : null}
+            {syncText ? <p className="sync warn">{syncText}</p> : null}
+            {sync === 'ok' && syncedAt ? (
+              <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
+            ) : null}
 
-        <SummaryCard totals={totals} />
+            <SummaryCard totals={totals} people={peopleForMonth} />
 
-        <section className="card add" ref={addCardRef} aria-label="내역 추가">
-          <button
-            className="add-head"
-            type="button"
-            aria-expanded={addOpen}
-            aria-controls="addBody"
-            onClick={() => setAddOpen((open) => !open)}
-          >
-            <span>내역 추가</span>
-            <span className="add-state">{addOpen ? '접기' : '펼치기'}</span>
-          </button>
-          {addOpen ? (
-            <div className="add-body" id="addBody">
-              <EntryForm
-                key={addKey}
-                initial={{
-                  tx_type: 'expense',
-                  amount: '',
-                  tx_date: defaultDate,
-                  person: readLastPerson(),
-                  category: '식비',
-                  memo: '',
-                }}
-                entries={entries}
-                onSave={(draft) => handleSave(draft, null)}
-              />
-            </div>
-          ) : null}
-        </section>
+            <CalendarCard month={period} events={calendar} />
 
-        <EntryList
-          entries={visible}
-          filter={filter}
-          onFilterChange={setFilter}
-          onSelect={(entry) => setEditing(entry)}
-          onDelete={(entry) => setPendingDelete(entry)}
-          onExport={handleExport}
-        />
+            <section className="card add" ref={addCardRef} aria-label="내역 추가">
+              <button
+                className="add-head"
+                type="button"
+                aria-expanded={addOpen}
+                aria-controls="addBody"
+                onClick={() => setAddOpen((open) => !open)}
+              >
+                <span>내역 추가</span>
+                <span className="add-state">{addOpen ? '접기' : '펼치기'}</span>
+              </button>
+              {addOpen ? (
+                <div className="add-body" id="addBody">
+                  <EntryForm
+                    key={addKey}
+                    initial={{
+                      tx_type: 'expense',
+                      amount: '',
+                      tx_date: defaultDate,
+                      person: defaultPerson,
+                      category: '식비',
+                      memo: '',
+                    }}
+                    people={peopleForMonth}
+                    entries={entries}
+                    events={calendar}
+                    onSave={(draft) => handleSave(draft, null)}
+                  />
+                </div>
+              ) : null}
+            </section>
+
+            <EntryList
+              entries={visible}
+              people={peopleForMonth}
+              filter={filter}
+              onFilterChange={setFilter}
+              query={query}
+              onQueryChange={setQuery}
+              onSelect={(entry) => setEditing(entry)}
+              onDelete={(entry) => setPendingDelete(entry)}
+              onExport={handleExport}
+            />
+          </>
+        )}
       </div>
 
-      <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
-        +
-      </button>
+      {!noLedger ? (
+        <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
+          +
+        </button>
+      ) : null}
 
       {sideOpen ? (
         <SidePanel
           focus={sideOpen}
+          ledgers={ledgers}
+          members={members}
+          currentLedgerId={currentLedgerId}
+          myEmail={email}
+          myName={myName}
+          myRole={myRole}
           onClose={closeSide}
           onExport={() => {
             setSideOpen(null);
             handleExport();
           }}
+          onSwitchLedger={(id) => {
+            setSideOpen(null);
+            setQuery('');
+            setFilter(ALL_FILTER);
+            setCurrentLedgerId(id);
+          }}
+          onCreateLedger={handleCreateLedger}
+          onInvite={handleInvite}
+          onRemoveMember={handleRemoveMember}
+          onLeaveLedger={handleLeaveLedger}
+          onDeleteLedger={handleDeleteLedger}
+          onSignOut={handleSignOut}
         />
       ) : null}
 
       {editing ? (
         <EditSheet
           entry={editing}
+          people={peopleForMonth}
           entries={entries}
+          events={calendar}
           onClose={() => setEditing(null)}
           onSave={(entry, draft) => handleSave(draft, entry)}
           onDelete={(entry) => setPendingDelete(entry)}

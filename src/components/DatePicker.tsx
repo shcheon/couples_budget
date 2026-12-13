@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { currentMonth, dayLabel, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 
@@ -16,6 +16,15 @@ interface DatePickerProps {
   value: string;
   onChange: (date: string) => void;
   id?: string;
+  /** 그 날에 일정이 있으면 달력에 점을 찍고, 고른 날의 일정 제목을 아래에 보여 준다. */
+  events?: readonly PickerEvent[];
+}
+
+/** 달력에 얹을 일정 (calendar_events 의 일부) */
+export interface PickerEvent {
+  title: string;
+  start_date: string;
+  end_date: string;
 }
 
 interface Cell {
@@ -61,7 +70,7 @@ function cellsOf(month: string): Cell[] {
  * 누르면 그 아래에 달력이 펼쳐진다(달을 넘기거나 '오늘'로 바로 고를 수 있다).
  * iOS 의 <input type="date"> 가 좁은 화면을 넘어가던 문제도 이걸로 없앴다.
  */
-export default function DatePicker({ value, onChange, id }: DatePickerProps) {
+export default function DatePicker({ value, onChange, id, events = [] }: DatePickerProps) {
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => monthOf(value) || currentMonth());
   const boxRef = useRef<HTMLDivElement>(null);
@@ -71,6 +80,16 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
   const today = todayISO();
   const tone = dateTone(value);
   const holiday = holidayName(value);
+
+  const titlesOn = useCallback(
+    (date: string) =>
+      events
+        .filter((event) => event.start_date <= date && date <= event.end_date)
+        .map((event) => event.title.trim())
+        .filter(Boolean),
+    [events],
+  );
+  const selectedTitles = useMemo(() => titlesOn(value), [titlesOn, value]);
 
   const close = () => {
     setOpen(false);
@@ -148,18 +167,22 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
             {cells.map((cell) => {
               const selected = cell.date === value;
               const cellTone = dateTone(cell.date);
+              const hasEvent = titlesOn(cell.date).length > 0;
               return (
                 <button
                   key={cell.date}
                   type="button"
                   className={`cal-day${cell.outside ? ' is-out' : ''}${
                     cellTone ? ` is-${cellTone}` : ''
-                  }${cell.date === today && !selected ? ' is-today' : ''}${selected ? ' is-on' : ''}`}
+                  }${cell.date === today && !selected ? ' is-today' : ''}${selected ? ' is-on' : ''}${
+                    hasEvent ? ' has-ev' : ''
+                  }`}
                   aria-current={selected ? 'date' : undefined}
-                  aria-label={dayLabel(cell.date)}
+                  aria-label={`${dayLabel(cell.date)}${hasEvent ? ' · 일정 있음' : ''}`}
                   onClick={() => pick(cell.date)}
                 >
                   {cell.day}
+                  {hasEvent ? <i className="cal-ev-dot" aria-hidden="true" /> : null}
                 </button>
               );
             })}
@@ -170,6 +193,14 @@ export default function DatePicker({ value, onChange, id }: DatePickerProps) {
               오늘
             </button>
           </div>
+          {selectedTitles.length > 0 ? (
+            <ul className="cal-evs" aria-label="이 날의 일정">
+              {selectedTitles.slice(0, 3).map((title) => (
+                <li key={title}>{title}</li>
+              ))}
+              {selectedTitles.length > 3 ? <li>외 {selectedTitles.length - 3}개</li> : null}
+            </ul>
+          ) : null}
         </div>
       ) : null}
     </div>

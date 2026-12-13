@@ -1,15 +1,20 @@
 import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
-import DatePicker from './DatePicker';
+import DatePicker, { type PickerEvent } from './DatePicker';
 import { categoryMeta } from '../lib/categories';
 import { categoryOptions, digitsOnly, memoSuggestions, validateDraft } from '../lib/entries';
 import { formatAmount, oneLine } from '../lib/format';
-import { PEOPLE, type BudgetEntry, type EntryDraft, type Person, type TxType } from '../types';
+import { personTone } from '../lib/people';
+import type { BudgetEntry, EntryDraft, TxType } from '../types';
 
 interface EntryFormProps {
   /** 처음 채워 둘 값 (추가면 빈 값, 수정이면 그 내역) */
   initial: EntryDraft;
+  /** 작성자 칩 — 지금 가계부 멤버(와 예전 기록의 이름) */
+  people: readonly string[];
   /** 카테고리·메모 후보를 뽑을 전체 내역 */
   entries: readonly BudgetEntry[];
+  /** 달력에 점으로 표시할 가족 일정 */
+  events?: readonly PickerEvent[];
   submitLabel?: string;
   /** 저장. 실패하면 화면에 보여 줄 문구를, 성공하면 null 을 돌려준다. */
   onSave: (draft: EntryDraft) => Promise<string | null>;
@@ -19,7 +24,7 @@ interface EntryFormProps {
  * 내역 입력 폼 — 추가 카드와 수정 시트가 같은 폼을 쓴다.
  * 지출/수입 · 금액 · 작성자 · 카테고리 · 날짜 · 메모(지난 메모 자동완성).
  */
-export default function EntryForm({ initial, entries, submitLabel = '저장하기', onSave }: EntryFormProps) {
+export default function EntryForm({ initial, people, entries, events = [], submitLabel = '저장하기', onSave }: EntryFormProps) {
   const [draft, setDraft] = useState<EntryDraft>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -30,6 +35,10 @@ export default function EntryForm({ initial, entries, submitLabel = '저장하�
   const dateId = useId();
 
   const categories = useMemo(() => categoryOptions(draft.tx_type, entries), [draft.tx_type, entries]);
+  const authors = useMemo(
+    () => (people.includes(draft.person) || !draft.person ? [...people] : [...people, draft.person]),
+    [people, draft.person],
+  );
   const suggestions = useMemo(() => memoSuggestions(entries, draft.memo), [entries, draft.memo]);
   const showSuggest = memoOpen && suggestions.length > 0;
 
@@ -105,11 +114,11 @@ export default function EntryForm({ initial, entries, submitLabel = '저장하�
       <div className="group">
         <span className="g-label">작성자</span>
         <div className="chips">
-          {PEOPLE.map((person: Person) => (
+          {authors.map((person) => (
             <button
               key={person}
               type="button"
-              className={draft.person === person ? 'p-chip is-on' : 'p-chip'}
+              className={`p-chip p-${personTone(person)}${draft.person === person ? ' is-on' : ''}`}
               aria-pressed={draft.person === person}
               onClick={() => {
                 setDraft((current) => ({ ...current, person }));
@@ -151,6 +160,7 @@ export default function EntryForm({ initial, entries, submitLabel = '저장하�
         <DatePicker
           id={dateId}
           value={draft.tx_date}
+          events={events}
           onChange={(tx_date) => {
             setDraft((current) => ({ ...current, tx_date }));
             setError(null);

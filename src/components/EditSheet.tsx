@@ -1,19 +1,24 @@
 import { useEffect } from 'react';
 import EntryForm from './EntryForm';
+import type { PickerEvent } from './DatePicker';
 import { toDraft } from '../lib/entries';
 import type { BudgetEntry, EntryDraft } from '../types';
 
 interface EditSheetProps {
   entry: BudgetEntry;
+  /** 작성자 칩 — 지금 가계부 멤버(와 예전 기록의 이름) */
+  people: readonly string[];
   /** 카테고리·메모 후보를 뽑을 전체 내역 */
   entries: readonly BudgetEntry[];
+  /** 달력에 점으로 표시할 가족 일정 */
+  events?: readonly PickerEvent[];
   onClose: () => void;
   onSave: (entry: BudgetEntry, draft: EntryDraft) => Promise<string | null>;
   onDelete: (entry: BudgetEntry) => void;
 }
 
 /** 내역 한 건 고치기 — 아래에서 올라오는 시트. */
-export default function EditSheet({ entry, entries, onClose, onSave, onDelete }: EditSheetProps) {
+export default function EditSheet({ entry, people, entries, events = [], onClose, onSave, onDelete }: EditSheetProps) {
   useEffect(() => {
     document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
@@ -41,7 +46,9 @@ export default function EditSheet({ entry, entries, onClose, onSave, onDelete }:
           <EntryForm
             key={entry.id}
             initial={toDraft(entry)}
+            people={people}
             entries={entries}
+            events={events}
             onSave={(draft) => onSave(entry, draft)}
           />
           <button className="del-btn" type="button" onClick={() => onDelete(entry)}>

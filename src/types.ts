@@ -1,13 +1,14 @@
 /**
  * 장부의 자료 모양.
  *
- * 화면에서 쓰는 값은 모두 Supabase `budget_entries` 테이블의 행과 1:1로 맞췄다.
- * (id, tx_type, amount, tx_date, person, category, memo, created_at)
+ * 화면에서 쓰는 값은 Supabase 테이블의 행과 1:1로 맞췄다.
+ * - budget_entries: id, ledger_id, tx_type, amount, tx_date, person, category, memo, created_at
+ * - ledgers: id, name, owner_email, created_at
+ * - ledger_members: id, ledger_id, email, display_name, role, created_at
+ * - calendar_events: id, ledger_id, title, start_date, end_date, is_all_day, owner_tag
+ *
+ * 작성자(person)·멤버 이름은 고정 목록이 아니라 가계부의 ledger_members.display_name 에서 온다.
  */
-
-/** 작성자 칩 순서 — 세린 · 승현 */
-export const PEOPLE = ['세린', '승현'] as const;
-export type Person = (typeof PEOPLE)[number];
 
 export type TxType = 'income' | 'expense';
 
@@ -15,16 +16,50 @@ export type TxType = 'income' | 'expense';
 export interface BudgetEntry {
   /** 기본 키. 같은 id로 다시 저장하면 새 줄이 생기지 않고 덮어쓴다(upsert). */
   id: string;
+  /** 어느 가계부에 속한 내역인지 */
+  ledger_id: string;
   tx_type: TxType;
   /** 원 단위 정수 */
   amount: number;
   /** YYYY-MM-DD */
   tx_date: string;
-  person: Person;
+  /** 작성자 표시 이름 (ledger_members.display_name) */
+  person: string;
   category: string;
   memo: string;
   /** ISO 8601 문자열 (timestamptz) */
   created_at: string;
+}
+
+/** 가계부 하나. */
+export interface Ledger {
+  id: string;
+  name: string;
+  /** 만든 사람 이메일 — 이 사람만 가계부를 지울 수 있다. */
+  owner_email: string;
+  created_at: string;
+}
+
+/** 가계부를 함께 쓰는 사람. 이메일로 초대하고, 이름이 작성자 칩의 재료가 된다. */
+export interface LedgerMember {
+  id: string;
+  ledger_id: string;
+  email: string;
+  display_name: string;
+  role: 'owner' | 'member';
+  created_at: string;
+}
+
+/** 구글 캘린더에서 가져온 일정 한 건 (백엔드가 동기화). */
+export interface CalendarEvent {
+  id: string;
+  ledger_id: string;
+  title: string;
+  /** YYYY-MM-DD */
+  start_date: string;
+  /** YYYY-MM-DD (종일 일정은 마지막 날까지) */
+  end_date: string;
+  is_all_day: boolean;
 }
 
 /** 추가·수정 폼이 들고 있는 값. 저장 직전에 BudgetEntry 로 바뀐다. */
@@ -33,7 +68,7 @@ export interface EntryDraft {
   /** 입력 중인 숫자 문자열 (쉼표 없음) */
   amount: string;
   tx_date: string;
-  person: Person;
+  person: string;
   category: string;
   memo: string;
 }
@@ -43,7 +78,7 @@ export interface PersonTotals {
   expense: number;
 }
 
-export type PersonTotalsMap = Record<Person, PersonTotals>;
+export type PersonTotalsMap = Record<string, PersonTotals>;
 
 export interface CategoryTotal {
   name: string;
@@ -61,9 +96,7 @@ export interface Totals {
   byCategory: CategoryTotal[];
 }
 
-export type Filter = '전체' | Person;
+/** 작성자 필터. '전체' 또는 사람 이름. */
+export type Filter = string;
 
-/** 작성자 배지 색 (CSS 클래스 이름). */
-export function personClass(person: Person): string {
-  return person === '승현' ? 'hyun' : 'serin';
-}
+export const ALL_FILTER = '전체';

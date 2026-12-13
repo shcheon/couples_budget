@@ -1,19 +1,17 @@
 /**
  * 장부 한 건을 다루는 순수 함수들.
- * DB(row) 모양 <-> 화면 모양을 맞추고, 검증·정렬·집계를 맡는다.
+ * DB(row) 모양 <-> 화면 모양을 맞추고, 검증·정렬·집계·검색을 맡는다.
  */
 
 import { categoryMeta, categoryNames } from './categories';
 import { currentMonth, monthOf } from './format';
-import {
-  PEOPLE,
-  type BudgetEntry,
-  type CategoryTotal,
-  type EntryDraft,
-  type Person,
-  type PersonTotalsMap,
-  type Totals,
-  type TxType,
+import type {
+  BudgetEntry,
+  CategoryTotal,
+  EntryDraft,
+  PersonTotalsMap,
+  Totals,
+  TxType,
 } from '../types';
 
 /** 원 단위 금액의 최대값 (int4 범위 안에서 넉넉하게) */
@@ -38,10 +36,6 @@ export function digitsOnly(value: string, maxDigits: number = MAX_AMOUNT_DIGITS)
   return value.replace(/[^\d]/g, '').slice(0, maxDigits);
 }
 
-export function isPerson(value: string): value is Person {
-  return (PEOPLE as readonly string[]).includes(value);
-}
-
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
 }
@@ -51,6 +45,11 @@ function asIsoString(value: unknown): string {
   if (!raw) return new Date().toISOString();
   const ms = Date.parse(raw.replace(' ', 'T'));
   return Number.isFinite(ms) ? new Date(ms).toISOString() : new Date().toISOString();
+}
+
+/** 이름은 이제 자유 문자열 — 공백만 정리한다. */
+export function cleanPerson(value: unknown): string {
+  return asString(value).replace(/\s+/g, ' ').trim().slice(0, 20);
 }
 
 /**
@@ -72,8 +71,7 @@ export function normalizeRow(input: unknown): BudgetEntry | null {
 
   const txType: TxType = row.tx_type === 'income' ? 'income' : 'expense';
 
-  const personRaw = asString(row.person).trim();
-  const person: Person = isPerson(personRaw) ? personRaw : '승현';
+  const person = cleanPerson(row.person) || '작성자';
 
   const category =
     asString(row.category).replace(/\s+/g, ' ').trim().slice(0, 20) ||
@@ -83,6 +81,7 @@ export function normalizeRow(input: unknown): BudgetEntry | null {
 
   return {
     id,
+    ledger_id: asString(row.ledger_id).trim(),
     tx_type: txType,
     amount,
     tx_date: txDate,
@@ -111,7 +110,7 @@ export function validateDraft(draft: EntryDraft): string | null {
   if (!Number.isFinite(amount) || amount <= 0) return '금액을 입력해 주세요.';
   if (amount > MAX_AMOUNT) return '금액이 너무 커요.';
   if (!isDateString(draft.tx_date)) return '날짜를 골라 주세요.';
-  if (!isPerson(draft.person)) return '작성자를 골라 주세요.';
+  if (!cleanPerson(draft.person)) return '작성자를 골라 주세요.';
   return null;
 }
 
@@ -122,17 +121,18 @@ export function newEntryId(): string {
 
 /**
  * 입력값 -> 저장할 행.
- * base 를 주면(수정) 그 건의 id 와 created_at 을 그대로 이어 쓴다.
+ * base 를 주면(수정) 그 건의 id·created_at·가계부를 그대로 이어 쓴다.
  */
-export function buildEntry(draft: EntryDraft, base?: BudgetEntry | null): BudgetEntry {
+export function buildEntry(draft: EntryDraft, ledgerId: string, base?: BudgetEntry | null): BudgetEntry {
   const amount = Math.min(Math.round(Number(draft.amount) || 0), MAX_AMOUNT);
   const fallbackCategory = draft.tx_type === 'income' ? '급여' : '기타';
   return {
     id: base ? base.id : newEntryId(),
+    ledger_id: base ? base.ledger_id : ledgerId,
     tx_type: draft.tx_type,
     amount,
     tx_date: draft.tx_date,
-    person: draft.person,
+    person: cleanPerson(draft.person) || '작성자',
     category: categoryMeta(draft.category).name.replace(/\s+/g, ' ').trim().slice(0, 20) || fallbackCategory,
     memo: draft.memo.replace(/\s+/g, ' ').trim().slice(0, 80),
     created_at: base ? base.created_at : new Date().toISOString(),
@@ -156,18 +156,38 @@ export function filterByMonth(entries: readonly BudgetEntry[], month: string): B
   return entries.filter((entry) => monthOf(entry.tx_date) === month);
 }
 
+/**
+ * 검색어로 내역을 거른다 — 메모·카테고리·작성자·금액.
+ * '12/25', '12월 25일' 같은 날짜 표기도 받는다.
+ */
+export function searchEntries(entries: readonly BudgetEntry[], query: string): BudgetEntry[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...entries];
+  const digits = needle.replace(/[^\d]/g, '');
+  return entries.filter((entry) => {
+    if (entry.memo.toLowerCase().includes(needle)) return true;
+    if (entry.category.toLowerCase().includes(needle)) return true;
+    if (entry.person.toLowerCase().includes(needle)) return true;
+    if (entry.tx_type === 'income' && '수입'.includes(needle)) return true;
+    if (entry.tx_type === 'expense' && '지출'.includes(needle)) return true;
+    if (String(entry.amount).includes(digits || needle)) return true;
+    if (entry.amount.toLocaleString('ko-KR').includes(needle)) return true;
+    return false;
+  });
+}
+
 /** 수입·지출·사람별·카테고리별 합계를 한 번에. */
-export function totalsOf(list: readonly BudgetEntry[]): Totals {
-  const byPerson: PersonTotalsMap = {
-    세린: { income: 0, expense: 0 },
-    승현: { income: 0, expense: 0 },
-  };
+export function totalsOf(list: readonly BudgetEntry[], people: readonly string[] = []): Totals {
+  const byPerson: PersonTotalsMap = {};
+  people.forEach((name) => {
+    if (name && !byPerson[name]) byPerson[name] = { income: 0, expense: 0 };
+  });
   const categoryMap = new Map<string, number>();
   let income = 0;
   let expense = 0;
 
   list.forEach((entry) => {
-    const bucket = byPerson[entry.person] ?? byPerson['승현'];
+    const bucket = byPerson[entry.person] ?? (byPerson[entry.person] = { income: 0, expense: 0 });
     if (entry.tx_type === 'income') {
       income += entry.amount;
       bucket.income += entry.amount;
@@ -219,10 +239,18 @@ export function memoSuggestions(entries: readonly BudgetEntry[], query: string, 
 
 /** 같은 내용인지 비교할 때 쓰는 지문 (불필요한 다시 그리기를 줄인다). */
 export function entrySignature(entry: BudgetEntry): string {
-  return [entry.id, entry.tx_type, entry.amount, entry.tx_date, entry.person, entry.category, entry.memo].join('|');
+  return [
+    entry.id,
+    entry.ledger_id,
+    entry.tx_type,
+    entry.amount,
+    entry.tx_date,
+    entry.person,
+    entry.category,
+    entry.memo,
+  ].join('|');
 }
 
-/** 마지막에 쓴 작성자 (다음에 추가할 때 미리 골라 둔다). */
 export function isCurrentMonth(month: string): boolean {
   return month === currentMonth();
 }
