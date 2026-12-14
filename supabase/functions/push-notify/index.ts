@@ -50,9 +50,9 @@ interface SubRow {
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
 const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
-const VAPID_PUBLIC = Deno.env.get('VAPID_PUBLIC_KEY') ?? '';
-const VAPID_PRIVATE = Deno.env.get('VAPID_PRIVATE_KEY') ?? '';
-const VAPID_SUBJECT = Deno.env.get('VAPID_SUBJECT') ?? 'mailto:hello@example.com';
+const VAPID_PUBLIC = (Deno.env.get('VAPID_PUBLIC_KEY') ?? '').trim();
+const VAPID_PRIVATE = (Deno.env.get('VAPID_PRIVATE_KEY') ?? '').trim();
+const VAPID_SUBJECT = (Deno.env.get('VAPID_SUBJECT') ?? 'mailto:hello@example.com').trim();
 /** 알림을 누르면 열리는 앱 주소 */
 const APP_URL = (Deno.env.get('APP_URL') ?? 'https://shcheon.github.io/couples_budget/').replace(/\/$/, '');
 
@@ -119,16 +119,19 @@ function emailFromJwt(request: Request): string {
   }
 }
 
-/** 이메일들로 이 기기들의 구독을 찾는다. (다른 앱과 같은 표라 컬럼이 다를 수 있어 두 번 시도) */
+/** 이메일들로 이 기기들의 구독을 찾는다. (다른 앱과 같은 표라 컬럼이 다를 수 있어 차례로 시도) */
 async function lookupSubscriptions(emails: string[]): Promise<SubRow[]> {
   if (!emails.length) return [];
-  const filter = `email=in.(${emails.map((email) => `"${email}"`).join(',')})`;
-  let response = await rest(`push_subscriptions?select=endpoint,subscription&${encodeURIComponent(filter)}`);
-  if (!response.ok) {
-    response = await rest(`push_subscriptions?select=endpoint,p256dh,auth&${encodeURIComponent(filter)}`);
+  // PostgREST 문법(`=in.(…)`)은 그대로 두고 값 목록만 인코딩한다.
+  // 필터 전체를 encodeURIComponent 로 감싸면 `=` 가 %3D 가 되어 조건이 통째로 무시된다.
+  const inList = emails.map((email) => `"${String(email).trim().toLowerCase()}"`).join(',');
+  const filter = `email=in.(${encodeURIComponent(inList)})`;
+  const selects = ['endpoint,subscription,p256dh,auth', 'endpoint,subscription', 'endpoint,p256dh,auth'];
+  for (const select of selects) {
+    const response = await rest(`push_subscriptions?select=${select}&${filter}`);
+    if (response.ok) return (await response.json()) as SubRow[];
   }
-  if (!response.ok) return [];
-  return (await response.json()) as SubRow[];
+  return [];
 }
 
 /** 구독들로 알림을 보내고, 사라진 구독(404/410)은 표에서 치운다. */
@@ -153,8 +156,8 @@ async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; 
   );
 
   if (stale.length) {
-    const endpointFilter = `endpoint=in.(${stale.map((endpoint) => `"${endpoint}"`).join(',')})`;
-    await rest(`push_subscriptions?${encodeURIComponent(endpointFilter)}`, { method: 'DELETE' });
+    const endpointList = stale.map((endpoint) => `"${endpoint}"`).join(',');
+    await rest(`push_subscriptions?endpoint=in.(${encodeURIComponent(endpointList)})`, { method: 'DELETE' });
   }
   return { sent, stale };
 }
