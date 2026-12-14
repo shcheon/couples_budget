@@ -572,5 +572,5 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **세션**: 브라우저 `localStorage.cb_auth_v2`, 보기 설정(달·필터·화면)은 `sessionStorage`, 약관 동의는 `localStorage.cb_consent_v1`(이메일별).
 - **보기 링크 주소**: `https://shcheon.github.io/couples_budget/?share=<token>` (`src/lib/supabase.ts`의 `SHARE_BASE_URL`).
 - **배포 버전**: 지금 배포된 버전은 `src/lib/version.ts`의 `APP_VERSION`이 기준입니다(서랍의 버전 배지·Supabase `app_release` 기록이 모두 이 값).
-- **변경이력**: 화면은 `src/data/changelog.ts`(내장 데이터)를 쓰고, 같은 내용을 `public/changelog.json`·`CHANGELOG.md`에 둡니다. 사이드 서랍 아래 `변경이력` 버튼(`APP_VERSION` 배지) → `ChangelogDialog`. 버전을 올릴 때 세 곳을 같이 고치면 됩니다.
+- **변경이력**: 화면은 `src/data/changelog.ts`(내장 데이터)를 쓰고, 같은 내용을 `public/changelog.json`·`CHANGELOG.md`에 둡니다. 사이드 서랍 아래 `변경이력` 버튼(`APP_VERSION` 배지) → `ChangelogDialog`. 버전을 올릴 때 세 곳을 같이 고치면 됩니다. 항목은 `[Feat]`·`[Fix]`·`[UI]`·`[Style]`·`[Refactor]`·`[Infra]`·`[Docs]` 태그로 시작하는 한 줄이고, 이름은 `src/components/`·`src/lib/` 의 실제 모듈명을 씁니다(백틱은 쓰지 않습니다 — 팝업에 글자 그대로 보이기 때문).
 - **문의**: thrkfl00@gmail.com

@@ -5049,6 +5049,7 @@ button.day-row:active {
 .cl-items li {
   margin: 3px 0;
   word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 서랍 바닥: 안내·정책·변경이력 (세로) ---------- */

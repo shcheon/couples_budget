@@ -5,163 +5,179 @@
     {
       "version": "v1.11.1",
       "date": "2026-12-14",
-      "title": "웹 푸시 알림 연동 및 문구 개선",
+      "title": "Web Push 연동 및 발송 로직 수정",
       "items": [
-        "기능 추가 · My Page 테스트 알림 ↔ Edge Function(push-on-budget-entry) 연동",
-        "로직 수정 · 푸시 구독 조회·작성자 제외(이메일 없으면 이름 대조)",
-        "문구 변경 · 알림 포맷 개편 (제목: 가계부명 / 본문: 작성자, 지출·수입 : 금액 기입완료)"
+        "[Feat] SettingsView 테스트 알림 → push-on-budget-entry Edge Function test 모드 연결(sendTestPush, 404 → not-deployed)",
+        "[Fix] lookupSubscriptions — email=in.(…) 필터는 값만 인코딩, select 폴백(endpoint,subscription,p256dh,auth → 좁은 조합)",
+        "[Fix] 작성자 본인 제외 — created_by_email 우선, 없으면 person과 display_name 끝자리 대조(sameName)",
+        "[Fix] VAPID 시크릿 .trim() 적용, stale 구독(404·410) 삭제 필터 동일 처리",
+        "[UI] 페이로드 — title 가계부명(없으면 리치봉봉), body {작성자}, {지출|수입} : {금액} 기입완료, tag entry-{id}",
+        "[Docs] CHANGELOG · changelog.json · changelog.ts 항목을 유형 태그 + 한 줄로 통일"
       ]
     },
     {
       "version": "v1.11.0",
       "date": "2026-12-13",
-      "title": "나눔스퀘어라운드 글꼴 적용",
+      "title": "NanumSquareRound 번들링 · 배포 버전 기록",
       "items": [
-        "디자인 변경 · 앱 전체 글꼴을 나눔스퀘어라운드 4굵기로 교체",
-        "글꼴 파일 저장소 내장 — 외부 CDN 없이 웹·홈 화면 앱 동일 적용",
-        "숫자 고정폭(tabular-nums) 유지 — 금액·날짜 정렬",
-        "font-display: swap + 시스템 글꼴 폴백"
+        "[Style] NanumSquareRound woff2 4굵기(300·400·700·800) 저장소 번들, @font-face 정의·--font 첫 글꼴 지정",
+        "[Style] 글꼴 폴백 Pretendard → 시스템, font-display: swap, 금액 tabular-nums 유지",
+        "[Infra] supabase/app_release.sql — 배포 버전 표(id=1, version·commit_sha·updated_at) + RLS(읽기 anon·authenticated)",
+        "[Infra] deploy.yml — src/lib/version.ts의 APP_VERSION을 읽어 배포 성공 후 app_release upsert(service_role, 시크릿 없으면 skip)",
+        "[Docs] TECHNICAL_GUIDE 7절 배포 버전 기록 절차 추가"
       ]
     },
     {
       "version": "v1.10.0",
       "date": "2026-12-13",
-      "title": "파스텔 바탕 · 핑크 달력 · 네이비 공유 버튼",
+      "title": "파스텔 토큰 · 핑크 ExpenseCalendar · 공유 FAB",
       "items": [
-        "디자인 변경 · 배경을 파스텔 그라데이션(고정)으로, 카드에 옅은 1px 링·그림자 조정",
-        "다크 모드에서도 라이트 톤 유지 (앱이 다크 테마를 지정할 때만 어둡게)",
-        "디자인 변경 · 지출 달력의 오늘·선택일·금액을 핑크 계열로 통일, 제목 옆 핑크 점",
-        "공유 버튼을 흰 카드 + 네이비 아이콘으로 — + 버튼·달력과 구분",
-        "theme-color 연핑크로 변경"
+        "[Style] 파스텔 그라데이션 배경을 고정 레이어로 적용, 카드에 1px 링 추가",
+        "[Style] 다크 모드를 html[data-theme=dark] 지정 시로 한정 — 시스템 다크 모드에서도 라이트 톤 유지",
+        "[Style] ExpenseCalendar 오늘·선택일·금액을 핑크 계열로, 제목 옆 핑크 점",
+        "[UI] fab-share를 흰 카드 + 네이비 아이콘으로 분리 — fab(+)·달력과 구분",
+        "[Infra] theme-color · manifest theme_color #FCE9F5"
       ]
     },
     {
       "version": "v1.9.0",
       "date": "2026-12-13",
-      "title": "바텀시트 스타일 보강 · 일정관리 보라 테마",
+      "title": "바텀시트 스타일 · ScheduleView 테마 분리",
       "items": [
-        "디자인 변경 · 내역 추가/수정 시트 — 흰 표면·테두리·그림자·핸들, 배경 딤 강화",
-        "컴포넌트 변경 · 시트 닫기 버튼을 '✕ 닫기' 알약 버튼으로",
-        "컴포넌트 추가 · 일정관리 상단 일정 요약 카드 (이번 달·남은·오늘 일정 수, 월 이동 포함)",
-        "디자인 변경 · 일정관리 색상을 보라 계열로 분리 (달력·목록·배지·머리 그림)"
+        "[Style] AddSheet·EditSheet 표면 — 흰 배경·1px 테두리·그림자·굵은 핸들, backdrop 딤 강화",
+        "[UI] 시트 닫기 버튼을 ✕ 닫기 알약(40px)으로 교체",
+        "[Feat] ScheduleView sched-hero 요약 카드 — 이 달·남은·오늘 일정 수, 이전·다음 달 이동",
+        "[Style] ScheduleView 색상 토큰을 보라 계열로 분리 — 달력·목록·배지·브랜드 아이콘"
       ]
     },
     {
       "version": "v1.8.0",
       "date": "2026-12-13",
-      "title": "가계부 화면 구조 변경 — 날짜별 내역 패널",
+      "title": "내역 입력 FAB · DayEntries 도입",
       "items": [
-        "UI 재배치 · 내역 추가 카드 제거 → 우측 하단 플로팅 + 버튼(시트로 열림)",
-        "컴포넌트 추가 · 지출 달력 아래 날짜별 내역 패널 (지출·수입 합계, 내역 목록)",
-        "기능 추가 · 빈 날 안내와 '이 날 추가' 버튼 — 해당 날짜로 시트 열기",
-        "날짜 재선택·'전체 보기'로 월 전체 복귀, 내역 목록은 월 전체 유지",
-        "저장 후 시트 닫힘 + 저장 완료 안내"
+        "[UI] 메인 내역 추가 카드 제거 → 우측 하단 fab(+)가 AddSheet 바텀시트를 열도록 변경",
+        "[Feat] DayEntries — ExpenseCalendar에서 고른 날의 지출·수입 합계·내역 목록, 빈 날 이 날 추가 버튼",
+        "[Refactor] EntryRow 분리 — EntryList·DayEntries가 같은 행 컴포넌트 공유, AddSheet·EditSheet는 EntryForm 공유",
+        "[Fix] dayFilter 정리 — 같은 날짜 재선택·전체 보기로 해제, 저장 후 시트 닫힘 + 저장 완료 안내",
+        "[Docs] OnboardingDialog·README·TECHNICAL_GUIDE 새 구조 반영"
       ]
     },
     {
       "version": "v1.7.0",
       "date": "2026-12-13",
-      "title": "비밀번호 설정 추가 · 일정 표시 일원화",
+      "title": "비밀번호 설정 · 일정 날짜 필터",
       "items": [
-        "컴포넌트 추가 · My Page 비밀번호 설정(미니앱 로그인용, 6자 이상, 보기/숨기기)",
-        "기능 추가 · 피클 미니앱 이메일+비밀번호 로그인 (Google 로그인 유지)",
-        "기능 추가 · 일정관리 날짜 필터 — 미선택 시 월 전체, 선택 시 해당 날짜만",
-        "UI 정리 · 가계부 화면의 가족 일정 카드·내역 날짜 일정 점 제거"
+        "[Feat] SettingsView 비밀번호 설정 — supabase.auth.updateUser({password}), 6자 이상·확인 입력·IconEye 표시",
+        "[Feat] ScheduleView 날짜 필터 — 미선택 시 월 전체, 선택 시 그 날, 재선택·전체 보기로 복귀",
+        "[UI] 가계부 화면의 CalendarCard(가족 일정)와 내역 목록 일정 점 제거 — 일정은 ScheduleView로 일원화",
+        "[Refactor] CalendarCard 컴포넌트 삭제"
       ]
     },
     {
       "version": "v1.6.0",
       "date": "2026-12-13",
-      "title": "리치봉봉 리브랜딩 · 앱 아이콘 교체",
+      "title": "리치봉봉 리브랜딩 · PiggyBank 아이콘",
       "items": [
-        "디자인 변경 · 앱 이름을 리치봉봉으로 통일 (탭·홈 화면·로그인·메뉴·약관)",
-        "이미지 교체 · 돈주머니 그림 → 핑크 돼지저금통 (머리말·로그인·로딩·안내·메뉴)",
-        "앱 아이콘·파비콘·PWA 아이콘을 핑크 돼지저금통으로 교체",
-        "문구 변경 · 로딩 화면을 '장부 펴는 중' 한 줄로 축약",
-        "기능·토스 테마는 변경 없음"
+        "[Style] MoneyBag → PiggyBank(핑크 돼지저금통 SVG) 교체 — 머리말·Login·LoadingScreen·OnboardingDialog·SidePanel",
+        "[Style] 앱 이름을 리치봉봉으로 통일 — index.html title, manifest name·short_name, about·privacy·terms, 로딩·동의 화면",
+        "[Infra] icon-192·512 · apple-touch-icon · favicon.svg 재생성, manifest background_color #FFD1E5",
+        "[UI] LoadingScreen 문구를 장부 펴는 중 한 줄로 축약",
+        "[Refactor] 디자인 확인용 임시 페이지(public/_design-preview.html · _brand-check.html) 제거",
+        "[Docs] README · TECHNICAL_GUIDE 브랜드명 갱신"
       ]
     },
     {
       "version": "v1.5.0",
       "date": "2026-12-13",
-      "title": "토스 모던 리디자인",
+      "title": "Toss 모던 디자인 시스템 적용",
       "items": [
-        "디자인 변경 · 토스 블루(#3182F6) 중심, 회색 바탕 위 흰 카드",
-        "카드 라운드·버튼·입력칸·칩 스타일 통일",
-        "아이콘 교체 · 이모지 → 라인/듀오톤 SVG (헤더·메뉴·대시보드·카테고리·플로팅 버튼)",
-        "컴포넌트 추가 · 카테고리 13종 전용 아이콘·색상, 목록·차트·달력 공유",
-        "수입 파랑 · 지출 빨강, 달력 주말 색 유지",
-        "로그인·로딩·팝업·My Page·일정관리 동일 톤 적용",
-        "앱 아이콘·manifest·theme-color 색 통일",
-        "금액 tabular-nums 정렬"
+        "[Style] 디자인 토큰 전면 교체 — 바탕 #F2F4F6, 카드 #FFFFFF, 글자 #191F28·#4E5968·#8B95A1, 선 #E5E8EB, 액센트 #3182F6",
+        "[Style] 카드 라운드 22~26px, 버튼·입력 칸·칩 스타일 통일, 수입 파랑 · 지출 #F04452",
+        "[Refactor] Icons.tsx 라인·듀오톤 SVG 도입 — 화면 이모지 제거, currentColor 사용",
+        "[Feat] CategoryIcon — 지출 13종 아이콘·색상(lib/categories.ts), EntryList·CategoryBar·ExpenseCalendar 공용",
+        "[UI] MoneyBag 브랜드 칩을 앱 아이콘과 같은 블루로, Login·LoadingScreen·SettingsView 동일 톤",
+        "[Infra] 앱 아이콘 · favicon.svg · manifest.json · theme-color 갱신, about·privacy·terms Toss 톤",
+        "[Docs] README · TECHNICAL_GUIDE 토큰 설명 갱신"
       ]
     },
     {
       "version": "v1.4.0",
       "date": "2026-12-13",
-      "title": "공유 캘린더 · 테스트 알림 · 메뉴 정리",
+      "title": "공유 캘린더 동기화 · My Page 통합 · 첫 사용 안내",
       "items": [
-        "기능 추가 · 공유 캘린더(Family) 읽기 — 캘린더 목록 API와 calendar.readonly 권한",
-        "컴포넌트 추가 · 일정 입력 시 캘린더 선택, 일정별 캘린더 표시",
-        "로직 수정 · 캘린더 중복 일정 키 정리(calendarId::eventId)",
-        "컴포넌트 추가 · My Page 테스트 알림 버튼 (push-notify 테스트 모드)",
-        "UI 재배치 · 푸시 설정·로그아웃을 My Page로, 사이드 메뉴는 이동만",
-        "사이드 메뉴 글자·여백 확대",
-        "카테고리별 지출 접기/펼치기 버튼 추가",
-        "My Page 구글 캘린더 연동/해제 + 연동 상태 표시"
+        "[Feat] Google 캘린더 목록 API(calendarList) — 내 캘린더·공유 캘린더 조회, calendar.readonly scope 추가",
+        "[Feat] 일정 키 calendarId::eventId 분리(joinGcalId·splitGcalId), EventDialog 캘린더 선택·출처 표시",
+        "[Feat] SettingsView 구글 캘린더 연동·해제(connectGoogleCalendar·markGcalReleased), ScheduleView gcal-banner",
+        "[Feat] SettingsView 테스트 알림 — sendTestPush → push-notify test 모드({test:true,email})",
+        "[UI] 푸시 스위치·로그아웃을 SettingsView로 이동, SidePanel은 화면 이동만",
+        "[Feat] OnboardingDialog 첫 사용 안내 — 계정별 localStorage cb_onboarded_v1(lib/onboarding.ts)",
+        "[UI] 서비스 소개·방침·약관을 InfoDialog 팝업으로(src/data/info.ts), 서랍 바닥 세로 메뉴",
+        "[UI] 화면 가장자리 스와이프로 SidePanel 열기·닫기",
+        "[Fix] 아이폰 상단 안전 영역(safe-area) 여백 조정",
+        "[Feat] CategoryBar 접기·펼치기",
+        "[Infra] CI 빌드에 VITE_VAPID_PUBLIC_KEY 주입"
       ]
     },
     {
       "version": "v1.3.0",
       "date": "2026-12-13",
-      "title": "권한 · 공유 · 일정 · 지출 달력 · PWA",
+      "title": "권한 · 공유 링크 · 일정관리 · PWA (Phase 3)",
       "items": [
-        "권한 분리 owner/editor/viewer — 초대 시 선택, 읽기 전용은 RLS로 차단",
-        "이메일 가입자 이름 조회(find_user_by_email) · profiles 자동 저장",
-        "기능 추가 · 1시간 임시 보기 링크(?share=) + 남은 시간·만료 화면",
-        "구조 변경 · 사이드 메뉴 3단(가계부·일정관리·설정) + 설정 화면",
-        "일정관리 월간 달력·일정 추가·수정·삭제 + Google 캘린더 양방향 동기화(calendar.events)",
-        "컴포넌트 추가 · 지출 달력 (날짜별 지출 합계, 날짜 선택 시 해당 날짜 내역)",
-        "카테고리 추가 · 수입 '잔액이월', 가계부 이름 변경",
-        "UI · 로딩 진행 막대·화면 페이드, 헤더 초대·나가기 아이콘 버튼화",
-        "PWA(manifest·sw.js)와 웹 푸시(push_subscriptions·Edge Function push-notify·Database Webhook)",
-        "소개·개인정보처리방침·이용약관 페이지, 로그인 후 동의 화면",
-        "서비스명 '함께 쓰는 공용 가계부' 정리, README·TECHNICAL_GUIDE 분리"
+        "[Infra] supabase/phase3.sql — ledger_members.role check(owner·editor·viewer), profiles·ledger_share_links·push_subscriptions·calendar_events 시간 컬럼",
+        "[Infra] RLS 정책 + RPC — is_ledger_member · can_edit_ledger · find_user_by_email · create_share_link · get_shared_ledger",
+        "[Feat] 역할별 권한 — viewer 쓰기 차단(RLS), canWrite·isOwner 판정(lib/roles.ts)",
+        "[Feat] 1시간 보기 링크 — create_share_link(60) → ?share= SharedView 읽기 전용, 만료 배지",
+        "[Feat] ScheduleView 월간 달력 · EventDialog 일정 CRUD, lib/gcal.ts Google Calendar 양방향(calendar.events)",
+        "[Feat] ExpenseCalendar — tx_date별 지출 합계, 날짜 선택 시 그 날 내역",
+        "[Feat] 잔액이월 카테고리, RenameLedgerDialog 가계부 이름 변경",
+        "[Infra] PWA manifest.json · sw.js(push·notificationclick), Web Push — push_subscriptions · Edge Function push-notify · Database Webhook",
+        "[Feat] ConsentGate 동의 화면(이메일별 localStorage), LoadingScreen 진행 막대, about·privacy·terms 페이지",
+        "[Feat] ChangelogDialog 변경이력 팝업 + src/data/changelog.ts",
+        "[Docs] README · TECHNICAL_GUIDE 분리"
       ]
     },
     {
       "version": "v1.2.0",
       "date": "2026-12-13",
-      "title": "카테고리 · 여행 · 로그인 정리",
+      "title": "Google 로그인 중심 전환 · 카테고리 비율 막대",
       "items": [
-        "디자인 변경 · 카테고리별 지출을 도넛 → 한 줄 비율 막대 + 범례",
-        "카테고리 추가 · 여행 3종(숙박 / 항공·이동 / 투어·입장권)",
-        "로그인 화면 Google 중심, 이메일 링크·6자리 코드 보조",
-        "UI 정리 · 사이드 메뉴(☰) 고정 버튼화, 초대·나가기 정리",
-        "문구 변경 · Google 로그인 취소·오류 메시지 한글화"
+        "[Feat] Google OAuth 로그인 중심 전환(signInWithGoogle), 이메일 코드 로그인은 보조로 유지",
+        "[UI] CategoryDonut 제거 → CategoryBar 한 줄 비율 막대 + 범례(금액·비율)",
+        "[Feat] 여행 카테고리 3종 — 숙박 · 항공·이동 · 투어·입장권 (lib/categories.ts)",
+        "[UI] ☰ 스크롤 고정 플로팅 버튼, 헤더 초대·나가기 아이콘 버튼화, SidePanel 항목 축소",
+        "[Refactor] 초대 폼을 SidePanel에서 InviteDialog로 분리",
+        "[Fix] Google 로그인 취소·오류 메시지 한글화"
       ]
     },
     {
       "version": "v1.1.0",
       "date": "2026-12-13",
-      "title": "모바일 대시보드 · 달력",
+      "title": "Supabase Auth · 다중 가계부 · 모바일 대시보드",
       "items": [
-        "구조 변경 · 모바일 세로 우선 레이아웃, 라이트/다크 모드",
-        "컴포넌트 추가 · 대시보드 카드(수입·지출·잔액)와 수입 대비 지출 진행률",
-        "개인별 지출 칸, 카테고리 도넛(이후 막대로 대체)",
-        "커스텀 달력 (토 파랑·일/공휴일 빨강)",
-        "내역 검색·작성자 필터, CSV(BOM) 내보내기"
+        "[Feat] Supabase Auth 이메일 6자리 코드 로그인 — sendLoginCode · verifyLoginCode (Login)",
+        "[Feat] 다중 가계부(ledgers·ledger_members) — 생성·전환, 멤버 초대(addMember)·나가기",
+        "[Feat] Realtime — subscribeLedger가 postgres_changes 구독 후 내역·멤버 재조회",
+        "[Feat] 내역 검색(searchEntries)·작성자 필터, CSV(BOM) 내보내기(lib/csv.ts)",
+        "[Feat] 가족 일정 카드(CalendarCard) — calendar_events 조회, lib/holidays.ts 공휴일 표",
+        "[UI] 모바일 세로 우선 레이아웃, SidePanel 도입, 라이트·다크 모드",
+        "[UI] SummaryCard 한 카드로 통합 — 수입 대비 지출 진행률, MonthBar·커스텀 달력(토 파랑·일·공휴일 빨강)",
+        "[Refactor] 입력 모달을 EntryForm + EditSheet로 분리 — 추가·수정 폼 공유",
+        "[Docs] USER_GUIDE.md 분리"
       ]
     },
     {
       "version": "v1.0.0",
       "date": "2026-12-13",
-      "title": "첫 배포",
+      "title": "React · TypeScript · Vite 전환 및 첫 배포",
       "items": [
-        "구조 · React 18 + TypeScript + Vite 5 + Supabase(Postgres·RLS·Auth)",
-        "내역 추가·수정·삭제, 수입/지출·카테고리·메모",
-        "배포 · GitHub Actions → GitHub Pages (SHA-256 저장소 체크아웃)",
-        "Google 로그인·이메일 초대·다중 가계부·실시간 동기화는 이후 버전"
+        "[Infra] React 18 · TypeScript · Vite 5 + Supabase(@supabase/supabase-js) 스택 구성",
+        "[Feat] 내역 CRUD — budget_entries(tx_type·amount·tx_date·person·category·memo) 조회·저장·삭제(lib/entries.ts)",
+        "[Feat] 요약 카드(수입·지출·잔액)·내역 목록·입력 모달 초기 구현 (현 SummaryCard·EntryList·EntryForm)",
+        "[Feat] 개인별 비교·카테고리별 집계 초기 구현 (이후 CategoryBar로 대체)",
+        "[Infra] 피클 미니앱 백엔드 pickle-backend/app.py 분리 — 웹과 같은 DB를 REST로 조회",
+        "[Infra] .github/workflows/deploy.yml — main 푸시 시 tsc · vite build → GitHub Pages 배포",
+        "[Infra] SHA-256 저장소 수동 체크아웃 — actions/checkout 대신 git init --object-format=sha256, actions/deploy-pages@v4",
+        "[Docs] README 초기 작성"
       ]
     }
   ]
