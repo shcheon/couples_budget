@@ -461,9 +461,15 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 `supabase/functions/push-notify/index.ts`
 
+- 배포된 함수 이름은 `push-on-budget-entry` 이고, 앱의 `My Page → 테스트 알림 보내기`(`src/lib/push.ts`)도 이 함수의 `test` 모드를 부릅니다.
+
 - Supabase **Database Webhook**(`budget_entries` / `INSERT`)이 `{type, table, record}` 를 POST.
 - 서비스 롤 키로 `ledger_members`에서 같은 `ledger_id`의 이메일을, `push_subscriptions`에서 구독을 읽습니다(글쓴이 이메일은 제외).
-- `web-push`(`npm:web-push@3.6.7`)로 `{title: 'OO 님이 지출을 넣었어요', body: '식비 -8,960원 · 계란', url: APP_URL/?ledger=…}` 발송.
+- `web-push`(`npm:web-push@3.6.7`)로 아래 형태로 발송 — 가계부 이름과 금액을 앞세웁니다.
+  - `title`: `[가계부명] OO님이 지출을 기입했어요.` (수입이면 `수입`, 가계부 이름을 못 읽으면 대괄호를 뺍니다)
+  - `body`: `금액: 8,960원` 뒤에 카테고리·메모가 있으면 ` · 식비 (점심)` 처럼 붙입니다
+  - `url`: `APP_URL/?ledger=…`
+  - 내역을 쓴 사람 본인(같은 이메일)에게는 보내지 않습니다.
 - 404/410 구독은 지웁니다.
 
 배포:
