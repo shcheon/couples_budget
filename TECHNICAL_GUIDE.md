@@ -469,7 +469,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
   - `title`: 가계부명 (이름을 못 읽으면 `리치봉봉`)
   - `body`: `승현, 지출 : 12,000원 기입완료` (수입이면 `수입`, 카테고리·메모는 넣지 않습니다)
   - `url`: `APP_URL/?ledger=…`
-  - 내역을 쓴 사람 본인(같은 이메일)에게는 보내지 않습니다.
+  - 내역을 쓴 사람 본인(같은 이메일)에게는 보내지 않습니다. `created_by_email`이 비어 있으면 `person`(작성자 이름)과 멤버 `display_name`이 같거나 끝자리가 같을 때(예: `천승현` vs `승현`) 본인으로 봅니다.
 - 대시보드에 배포한 `push-on-budget-entry` 코드는 이 파일(`push-notify/index.ts`)과 같게 유지합니다. 둘이 다르면 알림이 가지 않거나 옛 문구로 나갑니다.
 - 404/410 구독은 지웁니다.
 

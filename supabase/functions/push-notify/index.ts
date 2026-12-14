@@ -66,6 +66,18 @@ function json(body: unknown, status = 200): Response {
   });
 }
 
+/**
+ * 두 이름이 같은 사람인지 — '천승현' 과 '승현' 처럼 한쪽이 다른 쪽의 끝자리면 같은 사람으로 본다.
+ * (budget_entries.person 에는 성을 빼고 적는 경우가 있고, ledger_members.display_name 에는 성이 붙기도 한다)
+ * 한 글자 이름은 아무 이름에나 걸리므로 보지 않는다.
+ */
+function sameName(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const [shorter, longer] = a.length <= b.length ? [a, b] : [b, a];
+  return shorter.length >= 2 && longer.endsWith(shorter);
+}
+
 function won(value: number): string {
   try {
     return `${Math.round(value).toLocaleString('ko-KR')}원`;
@@ -216,19 +228,31 @@ Deno.serve(async (request) => {
   const memberRows = membersResponse.ok
     ? ((await membersResponse.json()) as { email?: string; display_name?: string }[])
     : [];
-  const author = String(record.created_by_email ?? '').toLowerCase();
+  // 작성자 본인에게는 보내지 않는다.
+  // created_by_email 이 있으면 그 이메일로, 없으면 person(작성자 이름)과 멤버 display_name 을 대조한다.
+  const authorEmail = String(record.created_by_email ?? '').trim().toLowerCase();
+  const authorName = String(record.person ?? '').trim().toLowerCase();
+
+  const isAuthor = (row: { email?: string; display_name?: string }): boolean => {
+    const email = String(row.email ?? '').trim().toLowerCase();
+    const name = String(row.display_name ?? '').trim().toLowerCase();
+    if (authorEmail) return !!email && email === authorEmail;
+    return sameName(name, authorName);
+  };
+
   const emails = memberRows
+    .filter((row) => !isAuthor(row))
     .map((row) => String(row.email ?? '').trim().toLowerCase())
-    .filter((email) => email && email !== author);
+    .filter((email) => !!email);
   const uniqueEmails = [...new Set(emails)];
 
   if (uniqueEmails.length === 0) {
-    return json({ ok: true, sent: 0, reason: 'no members' });
+    return json({ ok: true, sent: 0, reason: memberRows.length ? 'only author' : 'no members' });
   }
 
   const subs = await lookupSubscriptions(uniqueEmails);
 
-  const who = String(record.person ?? '함께 쓰는 사람');
+  const who = String(record.person ?? '').trim() || '함께 쓰는 사람';
   const kind = record.tx_type === 'income' ? '수입' : '지출';
   const amount = won(Number(record.amount ?? 0));
   const title = ledgerName || '리치봉봉';
