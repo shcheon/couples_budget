@@ -1,7 +1,7 @@
 // 부부 가계부 · 웹 푸시 발송 Edge Function
 //
 // ① Supabase Database Webhook 이 budget_entries 에 새 줄이 들어올 때(INSERT) 이 함수를 부릅니다.
-//    같은 가계부의 다른 멤버(push_subscriptions)에게 "OO 님이 내역을 넣었어요" 알림을 보냅니다.
+//    같은 가계부의 다른 멤버(push_subscriptions)에게 "[가계부명] OO님이 지출을 기입했어요." 알림을 보냅니다.
 // ② My Page 의 '테스트 알림 보내기' 는 `{ "test": true, "email": "..." }` 로 부릅니다.
 //    그 사용자의 구독으로 "🔔 테스트 알림" 한 건을 보내고 `{ ok: true, sent: N }` 을 돌려줍니다.
 //
@@ -206,13 +206,24 @@ Deno.serve(async (request) => {
     return json({ ok: true, skipped: 'no ledger_id' });
   }
 
-  // 이 가계부의 멤버 이메일 (글쓴이는 빼고)
-  const membersResponse = await rest(
-    `ledger_members?select=email,display_name&ledger_id=eq.${encodeURIComponent(ledgerId)}`,
-  );
+  // 이 가계부의 멤버 이메일 (글쓴이는 빼고) 과 가계부 이름
+  const [membersResponse, ledgerResponse] = await Promise.all([
+    rest(`ledger_members?select=email,display_name&ledger_id=eq.${encodeURIComponent(ledgerId)}`),
+    rest(`ledgers?select=name&id=eq.${encodeURIComponent(ledgerId)}`),
+  ]);
   const memberRows = membersResponse.ok
     ? ((await membersResponse.json()) as { email?: string; display_name?: string }[])
     : [];
+  // 가계부 이름을 못 가져오면 제목에서 대괄호 부분만 뺀다.
+  let ledgerName = '';
+  try {
+    if (ledgerResponse.ok) {
+      const ledgerRows = (await ledgerResponse.json()) as { name?: string }[];
+      ledgerName = String(ledgerRows[0]?.name ?? '').trim();
+    }
+  } catch {
+    ledgerName = '';
+  }
   const author = String(record.created_by_email ?? '').toLowerCase();
   const emails = memberRows
     .map((row) => String(row.email ?? '').trim().toLowerCase())
@@ -228,9 +239,11 @@ Deno.serve(async (request) => {
   const who = String(record.person ?? '함께 쓰는 사람');
   const kind = record.tx_type === 'income' ? '수입' : '지출';
   const amount = won(Number(record.amount ?? 0));
+  const category = String(record.category ?? '').trim();
   const memo = String(record.memo ?? '').trim();
-  const title = `${who} 님이 ${kind}을 넣었어요`;
-  const text = `${record.category ?? '기타'} ${kind === '수입' ? '+' : '-'}${amount}${memo ? ` · ${memo}` : ''}`;
+  const title = `${ledgerName ? `[${ledgerName}] ` : ''}${who}님이 ${kind}을 기입했어요.`;
+  const detail = category && memo ? ` · ${category} (${memo})` : category ? ` · ${category}` : memo ? ` · (${memo})` : '';
+  const text = `금액: ${amount}${detail}`;
   const payload = JSON.stringify({
     title,
     body: text,
