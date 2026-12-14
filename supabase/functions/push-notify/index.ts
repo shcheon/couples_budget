@@ -1,15 +1,15 @@
 // 부부 가계부 · 웹 푸시 발송 Edge Function
 //
 // ① Supabase Database Webhook 이 budget_entries 에 새 줄이 들어올 때(INSERT) 이 함수를 부릅니다.
-//    같은 가계부의 다른 멤버(push_subscriptions)에게 "[가계부명] OO님이 지출을 기입했어요." 알림을 보냅니다.
+//    같은 가계부의 다른 멤버(push_subscriptions)에게 제목 `가계부명`, 본문 `작성자, 지출 : 12,000원 기입완료` 로 보냅니다.
+//    (아이폰 배너에서 잘리지 않도록 제목은 가계부 이름만, 본문은 한 줄로 짧게 — 카테고리·메모는 넣지 않습니다)
 // ② My Page 의 '테스트 알림 보내기' 는 `{ "test": true, "email": "..." }` 로 부릅니다.
 //    그 사용자의 구독으로 "🔔 테스트 알림" 한 건을 보내고 `{ ok: true, sent: N }` 을 돌려줍니다.
 //
-// 준비물은 README 의 "웹 푸시" 항목을 보세요. 요약:
-//   supabase functions deploy push-notify --no-verify-jwt
-//   supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:...
-//   (SUPABASE_URL·SUPABASE_SERVICE_ROLE_KEY 는 Supabase 가 자동으로 넣어 줍니다)
-//   Database Webhooks: budget_entries / INSERT / push-notify
+// 배포: Supabase 대시보드 -> Edge Functions -> `push-on-budget-entry` -> Code 에 이 파일을 그대로 붙여넣고 Deploy.
+//   - Secrets: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT / APP_URL
+//   - Database Webhooks: budget_entries / INSERT / push-on-budget-entry
+//   - 배포한 코드는 이 파일과 같게 유지합니다(다르면 알림이 안 가거나 옛 문구로 나갑니다).
 
 import webpush from 'npm:web-push@3.6.7';
 
@@ -35,9 +35,7 @@ interface WebhookBody {
   type?: string;
   table?: string;
   record?: EntryRecord;
-  /** 테스트 알림 요청 */
   test?: boolean;
-  /** 테스트 알림을 받을 사람 (JWT 에서 이메일을 못 찾았을 때만 쓴다) */
   email?: string;
 }
 
@@ -53,12 +51,7 @@ const SERVICE_KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
 const VAPID_PUBLIC = (Deno.env.get('VAPID_PUBLIC_KEY') ?? '').trim();
 const VAPID_PRIVATE = (Deno.env.get('VAPID_PRIVATE_KEY') ?? '').trim();
 const VAPID_SUBJECT = (Deno.env.get('VAPID_SUBJECT') ?? 'mailto:hello@example.com').trim();
-/** 알림을 누르면 열리는 앱 주소 */
 const APP_URL = (Deno.env.get('APP_URL') ?? 'https://shcheon.github.io/couples_budget/').replace(/\/$/, '');
-
-if (VAPID_PUBLIC && VAPID_PRIVATE) {
-  webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
-}
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -93,7 +86,6 @@ async function rest(path: string, init: RequestInit = {}): Promise<Response> {
   });
 }
 
-/** Authorization 헤더의 Supabase access token 에서 이메일을 꺼낸다 (없으면 ''). */
 function emailFromJwt(request: Request): string {
   const header = request.headers.get('Authorization') ?? '';
   const token = header.replace(/^Bearer\s+/i, '').trim();
@@ -108,9 +100,7 @@ function emailFromJwt(request: Request): string {
       email?: string;
       aud?: string;
       iss?: string;
-      role?: string;
     };
-    // anon 키처럼 이메일이 없는 토큰은 여기서 걸러진다.
     const isAuthToken = String(claims.iss ?? '').includes('/auth/v1') && claims.aud === 'authenticated';
     if (!isAuthToken) return '';
     return String(claims.email ?? '').trim().toLowerCase();
@@ -119,38 +109,47 @@ function emailFromJwt(request: Request): string {
   }
 }
 
-/** 이메일들로 이 기기들의 구독을 찾는다. (다른 앱과 같은 표라 컬럼이 다를 수 있어 차례로 시도) */
 async function lookupSubscriptions(emails: string[]): Promise<SubRow[]> {
   if (!emails.length) return [];
-  // PostgREST 문법(`=in.(…)`)은 그대로 두고 값 목록만 인코딩한다.
-  // 필터 전체를 encodeURIComponent 로 감싸면 `=` 가 %3D 가 되어 조건이 통째로 무시된다.
-  const inList = emails.map((email) => `"${String(email).trim().toLowerCase()}"`).join(',');
+  const inList = emails.map((email) => `"${email}"`).join(',');
   const filter = `email=in.(${encodeURIComponent(inList)})`;
-  const selects = ['endpoint,subscription,p256dh,auth', 'endpoint,subscription', 'endpoint,p256dh,auth'];
-  for (const select of selects) {
-    const response = await rest(`push_subscriptions?select=${select}&${filter}`);
-    if (response.ok) return (await response.json()) as SubRow[];
+  let response = await rest(`push_subscriptions?select=endpoint,subscription,p256dh,auth&${filter}`);
+  if (!response.ok) {
+    response = await rest(`push_subscriptions?select=endpoint,p256dh,auth&${filter}`);
   }
-  return [];
+  if (!response.ok) {
+    response = await rest(`push_subscriptions?select=endpoint,subscription&${filter}`);
+  }
+  if (!response.ok) return [];
+  return (await response.json()) as SubRow[];
 }
 
-/** 구독들로 알림을 보내고, 사라진 구독(404/410)은 표에서 치운다. */
-async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; stale: string[] }> {
+async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; stale: string[]; errors: string[] }> {
   let sent = 0;
   const stale: string[] = [];
+  const errors: string[] = [];
+  try {
+    webpush.setVapidDetails(VAPID_SUBJECT, VAPID_PUBLIC, VAPID_PRIVATE);
+  } catch (e) {
+    return { sent: 0, stale: [], errors: [`setVapidDetails: ${String(e)}`] };
+  }
   await Promise.all(
     subs.map(async (row) => {
       const subscription = (row.subscription as PushSubscriptionLike | undefined) ??
         (row.p256dh
           ? { endpoint: String(row.endpoint ?? ''), keys: { p256dh: row.p256dh, auth: row.auth } }
           : undefined);
-      if (!subscription || !subscription.endpoint) return;
+      if (!subscription || !subscription.endpoint) {
+        errors.push('invalid_subscription_row');
+        return;
+      }
       try {
         await webpush.sendNotification(subscription, payload);
         sent += 1;
       } catch (error) {
-        const status = (error as { statusCode?: number }).statusCode;
-        if (status === 404 || status === 410) stale.push(subscription.endpoint);
+        const err = error as { statusCode?: number; body?: string; message?: string };
+        errors.push(`${err.statusCode ?? 'err'}: ${err.body ?? err.message ?? String(error)}`);
+        if (err.statusCode === 404 || err.statusCode === 410) stale.push(subscription.endpoint);
       }
     }),
   );
@@ -159,7 +158,7 @@ async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; 
     const endpointList = stale.map((endpoint) => `"${endpoint}"`).join(',');
     await rest(`push_subscriptions?endpoint=in.(${encodeURIComponent(endpointList)})`, { method: 'DELETE' });
   }
-  return { sent, stale };
+  return { sent, stale, errors };
 }
 
 Deno.serve(async (request) => {
@@ -178,7 +177,6 @@ Deno.serve(async (request) => {
     return json({ ok: true, skipped: 'no body' });
   }
 
-  /* ------------------------------------------------ ② 테스트 알림 (My Page) */
   if (body.test === true) {
     const target = emailFromJwt(request) || String(body.email ?? '').trim().toLowerCase();
     if (!target) return json({ ok: false, error: 'no_email' }, 400);
@@ -192,11 +190,10 @@ Deno.serve(async (request) => {
       url: APP_URL,
       tag: `test-${Date.now()}`,
     });
-    const { sent } = await pushTo(subs, payload);
-    return json({ ok: true, sent });
+    const { sent, errors } = await pushTo(subs, payload);
+    return json({ ok: true, sent, count: subs.length, errors });
   }
 
-  /* --------------------------------------- ① 새 내역 알림 (Database Webhook) */
   const record = body.record ?? {};
   if (body.type && body.type !== 'INSERT') {
     return json({ ok: true, skipped: body.type });
@@ -206,24 +203,19 @@ Deno.serve(async (request) => {
     return json({ ok: true, skipped: 'no ledger_id' });
   }
 
-  // 이 가계부의 멤버 이메일 (글쓴이는 빼고) 과 가계부 이름
-  const [membersResponse, ledgerResponse] = await Promise.all([
-    rest(`ledger_members?select=email,display_name&ledger_id=eq.${encodeURIComponent(ledgerId)}`),
+  const [ledgerResponse, membersResponse] = await Promise.all([
     rest(`ledgers?select=name&id=eq.${encodeURIComponent(ledgerId)}`),
+    rest(`ledger_members?select=email,display_name&ledger_id=eq.${encodeURIComponent(ledgerId)}`),
   ]);
+
+  const ledgerRows = ledgerResponse.ok
+    ? ((await ledgerResponse.json()) as { name?: string }[])
+    : [];
+  const ledgerName = String(ledgerRows[0]?.name ?? '').trim();
+
   const memberRows = membersResponse.ok
     ? ((await membersResponse.json()) as { email?: string; display_name?: string }[])
     : [];
-  // 가계부 이름을 못 가져오면 제목에서 대괄호 부분만 뺀다.
-  let ledgerName = '';
-  try {
-    if (ledgerResponse.ok) {
-      const ledgerRows = (await ledgerResponse.json()) as { name?: string }[];
-      ledgerName = String(ledgerRows[0]?.name ?? '').trim();
-    }
-  } catch {
-    ledgerName = '';
-  }
   const author = String(record.created_by_email ?? '').toLowerCase();
   const emails = memberRows
     .map((row) => String(row.email ?? '').trim().toLowerCase())
@@ -239,11 +231,8 @@ Deno.serve(async (request) => {
   const who = String(record.person ?? '함께 쓰는 사람');
   const kind = record.tx_type === 'income' ? '수입' : '지출';
   const amount = won(Number(record.amount ?? 0));
-  const category = String(record.category ?? '').trim();
-  const memo = String(record.memo ?? '').trim();
-  const title = `${ledgerName ? `[${ledgerName}] ` : ''}${who}님이 ${kind}을 기입했어요.`;
-  const detail = category && memo ? ` · ${category} (${memo})` : category ? ` · ${category}` : memo ? ` · (${memo})` : '';
-  const text = `금액: ${amount}${detail}`;
+  const title = ledgerName || '리치봉봉';
+  const text = `${who}, ${kind} : ${amount} 기입완료`;
   const payload = JSON.stringify({
     title,
     body: text,
@@ -251,6 +240,6 @@ Deno.serve(async (request) => {
     tag: `entry-${record.id ?? Date.now()}`,
   });
 
-  const { sent } = await pushTo(subs, payload);
-  return json({ ok: true, sent, skipped: subs.length - sent });
+  const { sent, errors } = await pushTo(subs, payload);
+  return json({ ok: true, sent, skipped: subs.length - sent, errors });
 });
