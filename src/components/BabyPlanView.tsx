@@ -1,0 +1,488 @@
+/**
+ * 2세 계획 준비 — 「우리 아이 로드맵」의 체크리스트·지원금·검진 일정을
+ * 「영어스피킹」 튜토리얼처럼 3단계(임신준비 → 임신중 → 출산) 스텝퍼로 옮긴 화면.
+ *
+ * - 단계는 탭으로도, 아래 이전/다음 단추로도 오간다. 막아 두는 단계는 없다(순서가 정해진 학습이 아니다).
+ * - 체크는 항목마다 localStorage 에 따로 남는다(lib/babyPlan.ts). 진행률은 단계별·전체로 센다.
+ * - 역할(남편·아내·함께)과 필수/옵션으로 걸러 볼 수 있고, 항목마다 이유와 자세한 설명을 펼친다.
+ * - 3단계는 다시 출산·신생아 / 영유아로 나눠 보여 주고, 검진·접종 일정은 타임라인으로 붙인다.
+ */
+
+import { useMemo, useState } from 'react';
+import {
+  BABY_BENEFITS,
+  BABY_GROUPS,
+  BABY_ITEMS,
+  BABY_SCHEDULE,
+  BABY_STEPS,
+  BABY_TOTAL,
+  babyItemsOfStep,
+  type BabyBenefit,
+  type BabyItem,
+  type BabyNeed,
+  type BabyRole,
+  type BabyStepKey,
+  type BabyStage,
+} from '../data/babyPlan';
+import { readBabyDue, readBabyStep, readBabyTicks, saveBabyDue, saveBabyStep, saveBabyTick } from '../lib/babyPlan';
+import { todayISO } from '../lib/format';
+import { IconCheck, IconChevron } from './Icons';
+
+const ROLE_LABEL: Record<BabyRole, string> = { husband: '남편', wife: '아내', both: '함께' };
+const NEED_LABEL: Record<BabyNeed, string> = { must: '필수', opt: '옵션' };
+
+type RoleFilter = BabyRole | 'all';
+type NeedFilter = BabyNeed | 'all';
+
+const ROLE_TABS: { key: RoleFilter; label: string }[] = [
+  { key: 'all', label: '전체' },
+  { key: 'husband', label: '남편' },
+  { key: 'wife', label: '아내' },
+  { key: 'both', label: '함께' },
+];
+
+const NEED_TABS: { key: NeedFilter; label: string }[] = [
+  { key: 'all', label: '전체' },
+  { key: 'must', label: '필수' },
+  { key: 'opt', label: '옵션' },
+];
+
+function ymdToUTC(ymd: string): number {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return Date.UTC(y, (m ?? 1) - 1, d ?? 1);
+}
+
+function dateText(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return `${y}년 ${m}월 ${d}일`;
+}
+
+/** 예정일까지 남은 날 · 임신 주수 — 기기 시간대의 오늘을 기준으로 센다. */
+function dueSummary(due: string): { dday: string; note: string } | null {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(due)) return null;
+  const left = Math.round((ymdToUTC(due) - ymdToUTC(todayISO())) / 86400000);
+  if (left > 0) {
+    const passed = Math.max(0, 280 - left);
+    const week = Math.floor(passed / 7);
+    const day = passed % 7;
+    return { dday: `D-${left}`, note: `임신 ${week}주 ${day}일 · ${dateText(due)}` };
+  }
+  if (left === 0) return { dday: 'D-day', note: `오늘이 출산예정일이에요 · ${dateText(due)}` };
+  return { dday: `D+${-left}`, note: `출산 후 ${-left}일 · ${dateText(due)}` };
+}
+
+export default function BabyPlanView() {
+  const [step, setStep] = useState<BabyStepKey>(readBabyStep);
+  const [role, setRole] = useState<RoleFilter>('all');
+  const [need, setNeed] = useState<NeedFilter>('all');
+  const [ticks, setTicks] = useState<Record<string, boolean>>(() => readBabyTicks(BABY_ITEMS.map((item) => item.id)));
+  /** 펼쳐 둔 체크 항목 — 한 번에 하나만 펼친다 */
+  const [openItem, setOpenItem] = useState<string | null>(null);
+  const [openBenefit, setOpenBenefit] = useState<string | null>(null);
+  /** 3단계 안에서 보는 갈래 — 출산·신생아 / 영유아 */
+  const [part, setPart] = useState<BabyStage>('birth');
+  const [due, setDue] = useState<string>(readBabyDue);
+
+  const stepIndex = BABY_STEPS.findIndex((item) => item.key === step);
+  const stepDef = BABY_STEPS[stepIndex];
+  const stepItems = useMemo(() => babyItemsOfStep(step), [step]);
+  const doneCount = (list: readonly BabyItem[]) => list.filter((item) => ticks[item.id]).length;
+  const overallDone = doneCount(BABY_ITEMS);
+  const overallPct = Math.round((overallDone / BABY_TOTAL) * 100);
+
+  const goStep = (key: BabyStepKey) => {
+    setStep(key);
+    saveBabyStep(key);
+    setOpenItem(null);
+    if (key === 'birth') setPart('birth');
+  };
+
+  const toggle = (id: string) => {
+    const on = !ticks[id];
+    saveBabyTick(id, on);
+    setTicks((prev) => {
+      const next = { ...prev };
+      if (on) next[id] = true;
+      else delete next[id];
+      return next;
+    });
+  };
+
+  const changeDue = (value: string) => {
+    setDue(value);
+    saveBabyDue(value);
+  };
+
+  /** 이 단계에서 보여 줄 체크 항목 — 3단계는 고른 갈래만 */
+  const visible = stepItems.filter(
+    (item) =>
+      (step !== 'birth' || item.stage === part) &&
+      (role === 'all' || item.role === role) &&
+      (need === 'all' || item.need === need),
+  );
+  const stepParts = stepDef.parts;
+  const stepBenefits = BABY_BENEFITS.filter((benefit) => stepDef.stages.includes(benefit.stage));
+  const dueInfo = dueSummary(due);
+
+  return (
+    <div className="bp">
+      {/* ---------- 머리: 전체 진행률 ---------- */}
+      <section className="bp-hero" aria-label="2세 계획 준비 진행률">
+        <span className="bp-hero-badge">
+          <span aria-hidden="true">🍼</span> 우리 아이 로드맵
+        </span>
+        <div className="bp-hero-row">
+          <p className="bp-hero-pct">
+            <b>{overallPct}</b>
+            <i>%</i>
+          </p>
+          <p className="bp-hero-meta">
+            <b>{overallDone}개 완료</b>
+            <span>체크리스트 {BABY_TOTAL}개</span>
+          </p>
+        </div>
+        <div className="bp-bar" role="presentation">
+          <span style={{ width: `${overallPct}%` }} />
+        </div>
+      </section>
+
+      {/* ---------- 3단계 스텝퍼 ---------- */}
+      <ol className="bp-steps" aria-label="2세 계획 단계">
+        {BABY_STEPS.map((item) => {
+          const list = babyItemsOfStep(item.key);
+          const done = doneCount(list);
+          const full = done === list.length;
+          const now = item.key === step;
+          return (
+            <li key={item.key} className={`bp-step${now ? ' is-now' : ''}${full ? ' is-full' : ''}`}>
+              <button
+                type="button"
+                className="bp-step-btn"
+                aria-current={now ? 'step' : undefined}
+                onClick={() => goStep(item.key)}
+              >
+                <span className="bp-step-no" aria-hidden="true">
+                  {full ? <IconCheck /> : item.no}
+                </span>
+                <span className="bp-step-lb">{item.name}</span>
+                <span className="bp-step-n">
+                  {done}/{list.length}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      <p className="bp-step-line">{stepDef.line}</p>
+
+      {/* ---------- 2단계: 출산예정일 D-day ---------- */}
+      {step === 'preg' ? (
+        <section className="card bp-due" aria-label="출산예정일">
+          <div className="bp-due-head">
+            <h2>출산예정일</h2>
+            {due ? <button className="bp-due-clear" type="button" onClick={() => changeDue('')}>지우기</button> : null}
+          </div>
+          {dueInfo ? (
+            <div className="bp-due-nums">
+              <b className={dueInfo.dday.startsWith('D+') ? 'is-after' : undefined}>{dueInfo.dday}</b>
+              <span>{dueInfo.note}</span>
+            </div>
+          ) : (
+            <p className="bp-due-empty">예정일을 넣으면 D-day와 임신 주수가 보여요.</p>
+          )}
+          <input
+            className="bp-due-input"
+            type="date"
+            value={due}
+            aria-label="출산예정일"
+            onChange={(event) => changeDue(event.target.value)}
+          />
+        </section>
+      ) : null}
+
+      {/* ---------- 체크리스트 ---------- */}
+      <section className="card bp-list" aria-label="체크리스트">
+        <div className="bp-list-head">
+          <h2>
+            {stepDef.name} 체크리스트
+            <em>
+              {doneCount(step === 'birth' ? stepItems.filter((item) => item.stage === part) : stepItems)}/
+              {step === 'birth' ? stepItems.filter((item) => item.stage === part).length : stepItems.length}
+            </em>
+          </h2>
+        </div>
+
+        {step === 'birth' ? (
+          <div className="bp-parts" role="tablist" aria-label="출산 단계 안의 갈래">
+            {stepParts.map((partDef) => {
+              const list = stepItems.filter((item) => item.stage === partDef.stage);
+              const now = partDef.stage === part;
+              return (
+                <button
+                  key={partDef.stage}
+                  type="button"
+                  role="tab"
+                  aria-selected={now}
+                  className={`bp-part${now ? ' is-on' : ''}`}
+                  onClick={() => {
+                    setPart(partDef.stage);
+                    setOpenItem(null);
+                  }}
+                >
+                  <b>{partDef.name}</b>
+                  <i>{partDef.line}</i>
+                  <span>
+                    {doneCount(list)}/{list.length}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        <div className="bp-filters">
+          <div className="bp-filter" role="group" aria-label="역할로 거르기">
+            <span className="bp-filter-lb">역할</span>
+            {ROLE_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`bp-chip${role === tab.key ? ' is-on' : ''}`}
+                aria-pressed={role === tab.key}
+                onClick={() => setRole(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <div className="bp-filter" role="group" aria-label="필수·옵션으로 거르기">
+            <span className="bp-filter-lb">구분</span>
+            {NEED_TABS.map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                className={`bp-chip${need === tab.key ? ' is-on' : ''}`}
+                aria-pressed={need === tab.key}
+                onClick={() => setNeed(tab.key)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {visible.length === 0 ? (
+          <div className="bp-empty">
+            <p>고른 조건에 맞는 항목이 없어요.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setRole('all');
+                setNeed('all');
+              }}
+            >
+              조건 풀기
+            </button>
+          </div>
+        ) : (
+          BABY_GROUPS.filter((group) => visible.some((item) => item.group === group.key)).map((group) => {
+            const all = stepItems.filter((item) => item.group === group.key);
+            const list = visible.filter((item) => item.group === group.key);
+            return (
+              <section className="bp-group" key={group.key} aria-label={group.name}>
+                <header className="bp-group-h">
+                  <h3>{group.name}</h3>
+                  {group.when ? <span className="bp-group-when">{group.when}</span> : null}
+                  <em>
+                    {doneCount(all)}/{all.length}
+                  </em>
+                </header>
+                <ul className="bp-items">
+                  {list.map((item) => {
+                    const on = Boolean(ticks[item.id]);
+                    const opened = openItem === item.id;
+                    return (
+                      <li className={`bp-item${on ? ' is-done' : ''}`} key={item.id}>
+                        <button
+                          type="button"
+                          className="bp-check"
+                          role="checkbox"
+                          aria-checked={on}
+                          aria-label={`${item.title} ${on ? '완료 취소' : '완료로 표시'}`}
+                          onClick={() => toggle(item.id)}
+                        >
+                          {on ? <IconCheck /> : null}
+                        </button>
+                        <div className="bp-body">
+                          <button
+                            type="button"
+                            className="bp-title"
+                            aria-expanded={item.detail ? opened : undefined}
+                            onClick={() => setOpenItem(opened ? null : item.id)}
+                          >
+                            <b>{item.title}</b>
+                            <span className="bp-badges">
+                              <i className={`bp-role r-${item.role}`}>{ROLE_LABEL[item.role]}</i>
+                              <i className={`bp-need n-${item.need}`}>{NEED_LABEL[item.need]}</i>
+                              {item.when ? <i className="bp-when">{item.when}</i> : null}
+                              {item.amount ? <i className="bp-amt">{item.amount}</i> : null}
+                            </span>
+                          </button>
+                          <p className="bp-why">{item.why}</p>
+                          {item.detail ? (
+                            <>
+                              {opened ? <p className="bp-detail">{item.detail}</p> : null}
+                              <button
+                                type="button"
+                                className="bp-more"
+                                aria-expanded={opened}
+                                onClick={() => setOpenItem(opened ? null : item.id)}
+                              >
+                                {opened ? '접기' : '자세히'}
+                                <IconChevron className={opened ? 'is-up' : undefined} />
+                              </button>
+                            </>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            );
+          })
+        )}
+      </section>
+
+      {/* ---------- 지원금 ---------- */}
+      {stepBenefits.length > 0 ? (
+        <section className="card bp-sec" aria-label="받을 수 있는 지원금">
+          <div className="bp-sec-head">
+            <h2>
+              받을 수 있는 지원금 <em>{stepBenefits.length}</em>
+            </h2>
+            <p>2026년 기준 · 신청 전 담당 기관에 한 번 더 확인하세요</p>
+          </div>
+          <ul className="bp-benefits">
+            {stepBenefits.map((benefit: BabyBenefit) => {
+              const opened = openBenefit === benefit.id;
+              return (
+                <li className={`bp-benefit${opened ? ' is-open' : ''}`} key={benefit.id}>
+                  <button
+                    type="button"
+                    className="bp-benefit-h"
+                    aria-expanded={opened}
+                    onClick={() => setOpenBenefit(opened ? null : benefit.id)}
+                  >
+                    <span className="bp-benefit-t">
+                      <b>{benefit.title}</b>
+                      {benefit.amount ? <i>{benefit.amount}</i> : null}
+                    </span>
+                    <IconChevron className={opened ? 'is-up' : undefined} />
+                  </button>
+                  {opened ? (
+                    <div className="bp-benefit-body">
+                      <dl>
+                        {benefit.who ? (
+                          <>
+                            <dt>누가</dt>
+                            <dd>{benefit.who}</dd>
+                          </>
+                        ) : null}
+                        {benefit.when ? (
+                          <>
+                            <dt>언제</dt>
+                            <dd>{benefit.when}</dd>
+                          </>
+                        ) : null}
+                        {benefit.how ? (
+                          <>
+                            <dt>어떻게</dt>
+                            <dd>{benefit.how}</dd>
+                          </>
+                        ) : null}
+                      </dl>
+                      {benefit.note ? <p className="bp-benefit-note">{benefit.note}</p> : null}
+                      {benefit.links.map((link) => (
+                        <a className="bp-link" key={link.url} href={link.url} target="_blank" rel="noreferrer noopener">
+                          {link.label} ↗
+                        </a>
+                      ))}
+                    </div>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ) : null}
+
+      {/* ---------- 3단계: 검진·접종 일정 ---------- */}
+      {step === 'birth' ? (
+        <section className="card bp-sec" aria-label="검진·접종 일정">
+          <div className="bp-sec-head">
+            <h2>
+              검진·접종 일정 <em>{BABY_SCHEDULE.length}</em>
+            </h2>
+            <p>출생 직후 ~ 만 6세 · 누르면 체크리스트와 함께 체크돼요</p>
+          </div>
+          <ol className="bp-tl">
+            {BABY_SCHEDULE.map((row, index) => {
+              const on = row.item ? Boolean(ticks[row.item]) : false;
+              return (
+                <li className={`bp-tl-row${on ? ' is-done' : ''}`} key={`${row.title}-${index}`}>
+                  <div className="bp-tl-main">
+                    <span className="bp-tl-when">{row.when}</span>
+                    <i className={`bp-kind k-${row.kind}`}>{row.kind}</i>
+                    <b className="bp-tl-t">{row.title}</b>
+                  </div>
+                  {row.item ? (
+                    <button
+                      type="button"
+                      className="bp-tl-check"
+                      role="checkbox"
+                      aria-checked={on}
+                      aria-label={`${row.title} ${on ? '완료 취소' : '완료로 표시'}`}
+                      onClick={() => toggle(row.item)}
+                    >
+                      {on ? <IconCheck /> : null}
+                    </button>
+                  ) : (
+                    <span className="bp-tl-check is-quiet" aria-hidden="true" />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </section>
+      ) : null}
+
+      {/* ---------- 단계 이동 ---------- */}
+      <div className="bp-nav">
+        <button
+          type="button"
+          className="bp-nav-btn"
+          disabled={stepIndex === 0}
+          onClick={() => goStep(BABY_STEPS[stepIndex - 1].key)}
+        >
+          ← 이전
+        </button>
+        <button
+          type="button"
+          className="bp-nav-btn is-next"
+          disabled={stepIndex === BABY_STEPS.length - 1}
+          onClick={() => goStep(BABY_STEPS[stepIndex + 1].key)}
+        >
+          {stepIndex === BABY_STEPS.length - 1 ? '마지막 단계' : `다음 · ${BABY_STEPS[stepIndex + 1].name} →`}
+        </button>
+      </div>
+
+      <p className="bp-note">
+        금액과 일정은 2026년 12월 13일 기준 보건복지부·국민건강보험공단·질병관리청·고용노동부 안내를
+        정리한 것이에요. 지자체 지원금과 산후조리비는 지역·소득·출산 순위에 따라 달라지니 신청 전에
+        담당 기관에 확인하세요. 이 화면은 의료적 판단을 대신하지 않아요.
+      </p>
+    </div>
+  );
+}

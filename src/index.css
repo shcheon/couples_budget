@@ -5741,3 +5741,1022 @@ button.day-row:active {
   width: 11px;
   height: 11px;
 }
+
+/* ==========================================================================
+   2세 계획 준비 — 임신준비 · 임신중 · 출산 3단계
+   가계부(핑크) · 일정관리(보라)와 갈라지는 민트 계열. 카드·글꼴·반경은 앱의 다른 화면과 같다.
+   ========================================================================== */
+.bp {
+  --baby: #2f9e7e;
+  --baby-ink: #1f7a60;
+  --baby-soft: #e7f6f0;
+  --baby-line: #c8e9dc;
+  --baby-hero: linear-gradient(152deg, #86d4b8 0%, #2f9e7e 55%, #1d6f57 100%);
+  --baby-hero-shadow: 0 14px 32px -18px rgba(29, 111, 87, 0.55);
+  min-width: 0;
+  padding-bottom: 4px;
+}
+
+/* ---------- 머리: 전체 진행률 ---------- */
+.bp-hero {
+  position: relative;
+  overflow: hidden;
+  padding: 15px 16px 14px;
+  border-radius: var(--radius);
+  background: var(--baby-hero);
+  color: #ffffff;
+  box-shadow: var(--baby-hero-shadow);
+}
+
+.bp-hero::after {
+  content: '';
+  position: absolute;
+  top: -54px;
+  right: -40px;
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
+  pointer-events: none;
+}
+
+.bp-hero-badge {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px 5px 9px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.bp-hero-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.bp-hero-pct {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  line-height: 1;
+}
+
+.bp-hero-pct b {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-hero-pct i {
+  font-style: normal;
+  font-size: 15px;
+  font-weight: 800;
+  opacity: 0.85;
+}
+
+.bp-hero-meta {
+  margin: 0 0 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 1px;
+  min-width: 0;
+}
+
+.bp-hero-meta b {
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.bp-hero-meta span {
+  font-size: 11px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.8);
+}
+
+.bp-bar {
+  position: relative;
+  z-index: 1;
+  height: 7px;
+  margin-top: 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.26);
+  overflow: hidden;
+}
+
+.bp-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #ffffff;
+  transition: width 0.3s ease;
+}
+
+/* ---------- 3단계 스텝퍼 ---------- */
+.bp-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  margin: 10px 0 0;
+  padding: 4px;
+  list-style: none;
+  background: var(--card);
+  border-radius: 16px;
+  box-shadow: 0 0 0 1px rgba(23, 37, 63, 0.035), var(--shadow);
+}
+
+.bp-step {
+  min-width: 0;
+}
+
+.bp-step-btn {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 3px 7px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.bp-step-no {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.bp-step-no svg {
+  width: 11px;
+  height: 11px;
+}
+
+.bp-step-lb {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+.bp-step-n {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-step.is-now .bp-step-btn {
+  background: var(--baby-soft);
+}
+
+.bp-step.is-now .bp-step-no {
+  background: var(--baby);
+  color: #ffffff;
+}
+
+.bp-step.is-now .bp-step-lb,
+.bp-step.is-now .bp-step-n {
+  color: var(--baby-ink);
+}
+
+.bp-step.is-full .bp-step-no {
+  background: var(--baby);
+  color: #ffffff;
+}
+
+.bp-step-line {
+  margin: 8px 2px 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  line-height: 1.45;
+  letter-spacing: -0.01em;
+}
+
+/* ---------- 출산예정일 D-day ---------- */
+.bp-due {
+  padding: 16px 16px 14px;
+}
+
+.bp-due-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bp-due-head h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--baby-ink);
+}
+
+.bp-due-clear {
+  border: 0;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 5px 10px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.bp-due-nums {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.bp-due-nums b {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: var(--baby-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+}
+
+.bp-due-nums b.is-after {
+  color: var(--ink-2);
+}
+
+.bp-due-nums span {
+  font-size: 12px;
+  color: var(--ink-3);
+  min-width: 0;
+}
+
+.bp-due-empty {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+}
+
+.bp-due-input {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 10px;
+  padding: 11px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.bp-due-input:focus {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--baby);
+  background: var(--card);
+}
+
+/* ---------- 체크리스트 ---------- */
+.bp-list {
+  padding-bottom: 10px;
+}
+
+.bp-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bp-list-head h2,
+.bp-sec-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.bp-list-head h2 em,
+.bp-sec-head h2 em {
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--baby-ink);
+  background: var(--baby-soft);
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3단계 안의 두 갈래 — 출산·신생아 / 영유아 */
+.bp-parts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.bp-part {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 9px 11px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--card);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp-part b {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--ink);
+  letter-spacing: -0.02em;
+}
+
+.bp-part i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bp-part span {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-part.is-on {
+  border-color: var(--baby-line);
+  background: var(--baby-soft);
+}
+
+.bp-part.is-on b,
+.bp-part.is-on span {
+  color: var(--baby-ink);
+}
+
+/* 거르기 — 역할 · 구분 */
+.bp-filters {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 12px 0 2px;
+  padding: 10px 11px;
+  border-radius: 14px;
+  background: var(--paper-2);
+}
+
+.bp-filter {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.bp-filter-lb {
+  flex: none;
+  width: 26px;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+
+.bp-chip {
+  flex: none;
+  border: 0;
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 999px;
+  cursor: pointer;
+  letter-spacing: -0.01em;
+}
+
+.bp-chip.is-on {
+  background: var(--baby);
+  color: #ffffff;
+}
+
+/* 묶음 */
+.bp-group {
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.bp-group-h {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 1px 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.bp-group-h h3 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.bp-group-when {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  white-space: nowrap;
+}
+
+.bp-group-h em {
+  margin-left: auto;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.bp-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bp-item {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  gap: 10px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.bp-item:last-child {
+  border-bottom: 0;
+}
+
+.bp-check {
+  width: 24px;
+  height: 24px;
+  margin-top: 1px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--card);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.bp-check svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bp-item.is-done .bp-check {
+  border-color: var(--baby);
+  background: var(--baby);
+}
+
+.bp-body {
+  min-width: 0;
+}
+
+.bp-title {
+  display: block;
+  width: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp-title b {
+  display: block;
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.35;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.bp-item.is-done .bp-title b {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.bp-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 5px;
+}
+
+.bp-badges i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 1.3;
+  padding: 3px 7px;
+  border-radius: 7px;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+}
+
+.bp-badges .bp-role.r-husband {
+  background: var(--hyun-bg);
+  color: var(--hyun-ink);
+}
+
+.bp-badges .bp-role.r-wife {
+  background: var(--serin-bg);
+  color: var(--serin-ink);
+}
+
+.bp-badges .bp-role.r-both {
+  background: var(--shared-bg);
+  color: var(--shared-ink);
+}
+
+.bp-badges .bp-need.n-must {
+  background: var(--pink-soft);
+  color: var(--pink-ink);
+}
+
+.bp-badges .bp-need.n-opt {
+  background: var(--paper-2);
+  color: var(--ink-3);
+}
+
+.bp-badges .bp-amt {
+  background: var(--baby-soft);
+  color: var(--baby-ink);
+}
+
+.bp-why {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  letter-spacing: -0.01em;
+}
+
+.bp-detail {
+  margin: 7px 0 0;
+  padding: 9px 11px;
+  border-radius: 12px;
+  background: var(--paper-2);
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  letter-spacing: -0.01em;
+}
+
+.bp-more {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-top: 5px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.bp-more svg {
+  width: 12px;
+  height: 12px;
+  transition: transform 0.18s ease;
+}
+
+.bp-more svg.is-up {
+  transform: rotate(180deg);
+}
+
+.bp-empty {
+  padding: 18px 0 12px;
+  text-align: center;
+  color: var(--ink-3);
+  font-size: 12.5px;
+}
+
+.bp-empty button {
+  margin-top: 8px;
+  border: 0;
+  background: var(--baby-soft);
+  color: var(--baby-ink);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  padding: 9px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+/* ---------- 지원금 · 검진 일정 ---------- */
+.bp-sec {
+  padding-bottom: 8px;
+}
+
+.bp-sec-head p {
+  margin: 4px 0 0;
+  font-size: 11.5px;
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+}
+
+.bp-benefits {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.bp-benefit {
+  border-top: 1px solid var(--line);
+}
+
+.bp-benefit:first-child {
+  border-top: 0;
+}
+
+.bp-benefit-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 11px 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bp-benefit-h svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-3);
+  transition: transform 0.18s ease;
+}
+
+.bp-benefit-h svg.is-up {
+  transform: rotate(180deg);
+}
+
+.bp-benefit-t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.bp-benefit-t b {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.bp-benefit-t i {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--baby-ink);
+}
+
+.bp-benefit-body {
+  padding: 0 0 12px;
+}
+
+.bp-benefit-body dl {
+  margin: 0;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 4px 8px;
+}
+
+.bp-benefit-body dt {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-3);
+  padding-top: 1px;
+}
+
+.bp-benefit-body dd {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-2);
+  letter-spacing: -0.01em;
+}
+
+.bp-benefit-note {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--warn-soft);
+  color: #8a5a10;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.bp-link {
+  display: inline-block;
+  margin-top: 9px;
+  margin-right: 10px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--baby-ink);
+  text-decoration: none;
+  border-bottom: 1px solid var(--baby-line);
+}
+
+/* 검진 · 접종 타임라인 */
+.bp-tl {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.bp-tl-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px;
+  gap: 8px;
+  align-items: center;
+  padding: 9px 0;
+  border-top: 1px solid var(--line);
+}
+
+.bp-tl-row:first-child {
+  border-top: 0;
+}
+
+.bp-tl-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 3px 6px;
+  min-width: 0;
+}
+
+.bp-tl-when {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.bp-kind {
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--paper-2);
+  color: var(--ink-3);
+}
+
+.bp-kind.k-접종 {
+  background: var(--baby-soft);
+  color: var(--baby-ink);
+}
+
+.bp-kind.k-검진 {
+  background: var(--cal-soft);
+  color: var(--cal-ink);
+}
+
+.bp-kind.k-행정 {
+  background: var(--hyun-bg);
+  color: var(--hyun-ink);
+}
+
+.bp-kind.k-검사 {
+  background: var(--warn-soft);
+  color: #8a5a10;
+}
+
+.bp-kind.k-지원 {
+  background: var(--pink-soft);
+  color: var(--pink-ink);
+}
+
+.bp-tl-t {
+  flex: 1 1 100%;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+
+.bp-tl-row.is-done .bp-tl-t {
+  color: var(--ink-3);
+  text-decoration: line-through;
+  text-decoration-thickness: 1px;
+}
+
+.bp-tl-check {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--card);
+  color: #ffffff;
+  cursor: pointer;
+}
+
+.bp-tl-check svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bp-tl-row.is-done .bp-tl-check {
+  border-color: var(--baby);
+  background: var(--baby);
+}
+
+.bp-tl-check.is-quiet {
+  border-style: dashed;
+  border-color: var(--line);
+  cursor: default;
+}
+
+/* ---------- 단계 이동 — 화면 아래에 붙어 따라온다 ---------- */
+.bp-nav {
+  position: sticky;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 4;
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  gap: 6px;
+  margin-top: 14px;
+  padding: 6px;
+  border-radius: 16px;
+  background: var(--float-bg);
+  box-shadow: 0 0 0 1px rgba(23, 37, 63, 0.04), 0 10px 26px -16px rgba(23, 37, 63, 0.5);
+  backdrop-filter: blur(8px);
+}
+
+.bp-nav-btn {
+  border: 0;
+  border-radius: 12px;
+  padding: 12px 8px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bp-nav-btn.is-next {
+  background: var(--baby);
+  color: #ffffff;
+}
+
+.bp-nav-btn[disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.bp-note {
+  margin: 12px 2px 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+}
+
+@media (max-width: 379px) {
+  .bp-hero-pct b {
+    font-size: 30px;
+  }
+
+  .bp-step-lb {
+    font-size: 12px;
+  }
+
+  .bp-filter-lb {
+    width: 24px;
+  }
+
+  .bp-chip {
+    padding: 7px 10px;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='dark'] .bp {
+    --baby-soft: rgba(47, 158, 126, 0.18);
+    --baby-line: rgba(47, 158, 126, 0.42);
+  }
+
+  html[data-theme='dark'] .bp-hero {
+    box-shadow: none;
+  }
+
+  html[data-theme='dark'] .bp-part,
+  html[data-theme='dark'] .bp-chip,
+  html[data-theme='dark'] .bp-check,
+  html[data-theme='dark'] .bp-tl-check {
+    background: var(--card);
+  }
+
+  html[data-theme='dark'] .bp-benefit-note {
+    background: rgba(245, 166, 35, 0.16);
+    color: #f0c47a;
+  }
+}
+
+/* 2세 계획 준비 화면의 머리 그림 — 가계부 핑크 돼지·일정관리 보라 달력 대신 민트 타일 + 젖병 */
+.brand-icon.is-baby {
+  background: linear-gradient(160deg, #effbf6 0%, #d3f0e5 55%, #aee2d1 100%);
+  box-shadow: 0 4px 12px -4px rgba(47, 158, 126, 0.42);
+}
+
+.brand-baby {
+  font-size: 25px;
+  line-height: 1;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme='dark'] .brand-icon.is-baby {
+    background: rgba(47, 158, 126, 0.22);
+    box-shadow: none;
+  }
+}
+
+/* 마지막 단계에서 '다음' 단추가 꺼져 있을 때 — 초록 바탕에 흰 글씨가 흐려지지 않게 회색으로 */
+.bp-nav-btn.is-next[disabled] {
+  background: var(--paper-2);
+  color: var(--ink-3);
+  opacity: 1;
+}

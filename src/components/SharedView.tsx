@@ -95,7 +95,7 @@ export default function SharedView({ token }: SharedViewProps) {
         <span className="boot-bag">
           <PiggyBank />
         </span>
-        <p className="boot-label">장부 펴는 중</p>
+        <p className="boot-label">로딩중</p>
         <span className="boot-bar" aria-hidden="true">
           <span />
         </span>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import AddSheet from './components/AddSheet';
+import BabyPlanView from './components/BabyPlanView';
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { IconCalendar, IconEye, IconPlus } from './components/Icons';
@@ -148,7 +149,7 @@ function readLedgerId(): string {
 
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
-  return saved === 'calendar' || saved === 'settings' ? saved : 'budget';
+  return saved === 'calendar' || saved === 'settings' || saved === 'baby' ? saved : 'budget';
 }
 
 /** 주소의 ?share=<token> — 있으면 로그인 없이 보기 전용 화면으로 간다. */
@@ -1141,10 +1142,12 @@ export default function App() {
   let title = currentLedger?.name ?? '리치봉봉';
   if (view === 'calendar') title = '일정관리';
   else if (view === 'settings') title = 'My Page';
+  else if (view === 'baby') title = '2세 계획 준비';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
   else if (view === 'settings') subtitle = '내 계정과 알림';
+  else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
 
   const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
@@ -1182,8 +1185,20 @@ export default function App() {
                 <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" fill="none" />
               </svg>
             </button>
-            <span className={view === 'calendar' ? 'brand-icon is-cal' : 'brand-icon'}>
-              {view === 'calendar' ? <IconCalendar className="brand-cal" /> : <PiggyBank />}
+            <span
+              className={
+                'brand-icon' + (view === 'calendar' ? ' is-cal' : '') + (view === 'baby' ? ' is-baby' : '')
+              }
+            >
+              {view === 'calendar' ? (
+                <IconCalendar className="brand-cal" />
+              ) : view === 'baby' ? (
+                <span className="brand-baby" aria-hidden="true">
+                  🍼
+                </span>
+              ) : (
+                <PiggyBank />
+              )}
             </span>
             <div className="brand-txt">
               <p className="brand-kicker">리치봉봉</p>
@@ -1274,7 +1289,9 @@ export default function App() {
         </header>
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
-          {noLedger ? (
+          {view === 'baby' ? (
+            <BabyPlanView />
+          ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
               <p>

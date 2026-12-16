@@ -14,6 +14,21 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.12.0',
+    date: '2026-12-16',
+    title: '2세 계획 준비 3단계 화면 · 로딩 문구',
+    items: [
+      '[Feat] BabyPlanView · data/babyPlan.ts — 「우리 아이 로드맵」 체크리스트 82개·정부 지원금 19건·검진·접종 26건을 임신준비 → 임신중 → 출산 3단계 스텝퍼로',
+      '[Feat] 항목별 체크 저장(lib/babyPlan.ts rb_baby_chk:<id>), 역할(남편·아내·함께)·필수/옵션 필터, 단계별·전체 진행률',
+      '[Feat] 2단계 출산예정일 입력 → D-day·임신 주수(readBabyDue·saveBabyDue, rb_baby_due)',
+      '[UI] SidePanel 3번 섹션 \'🍼 2세 계획 준비\' 추가, My Page는 4번으로 · App.tsx 헤더 brand-icon.is-baby + 제목 \'2세 계획 준비\'',
+      '[UI] 3단계 안 서브 탭(BabyPlanView bp-parts) 출산·신생아 / 영유아 + 검진·접종 타임라인 bp-tl(체크리스트와 체크 공유)',
+      '[UI] LoadingScreen · SharedView 로딩 문구 \'장부 펴는 중\' → \'로딩중\'',
+      '[Docs] CHANGELOG · changelog.json · changelog.ts 같은 항목, README 6절·TECHNICAL_GUIDE 컴포넌트 트리에 BabyPlanView 반영',
+
+    ],
+  },
+  {
     version: 'v1.11.1',
     date: '2026-12-14',
     title: 'Web Push 연동 및 발송 로직 수정',

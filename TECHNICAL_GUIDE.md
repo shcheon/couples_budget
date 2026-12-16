@@ -56,10 +56,12 @@ couples_budget/
 │  │  ├─ push.ts                  # pushManager.subscribe / unsubscribe
 │  │  ├─ consent.ts               # 방침·약관 동의 (이메일별 localStorage)
 │  │  ├─ share.ts                 # 클립보드 복사 · navigator.share
+│  │  ├─ babyPlan.ts              # 2세 계획 준비 저장값(항목별 rb_baby_chk:<id> · rb_baby_due · cb_baby_step)
 │  │  ├─ people.ts, categories.ts, holidays.ts, format.ts, csv.ts, version.ts
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
-│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ My Page(계정·푸시·로그아웃) + 바닥 안내 스택
+│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ My Page(계정·푸시·로그아웃) + 바닥 안내 스택
+│     ├─ BabyPlanView.tsx         # 2세 계획 준비 — 3단계 스텝퍼·체크리스트·지원금·검진 접종 (data/babyPlan.ts, lib/babyPlan.ts)
 │     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, DayEntries.tsx   # 대시보드·지출 달력·고른 날 세부 내역
 │     ├─ EntryForm.tsx, EntryList.tsx, EntryRow.tsx, AddSheet.tsx, EditSheet.tsx, DatePicker.tsx
 │     ├─ ScheduleView.tsx, EventDialog.tsx, SettingsView.tsx

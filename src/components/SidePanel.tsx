@@ -262,10 +262,33 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ③ My Page — 내 프로필 버튼만. 계정·구글 캘린더·알림·로그아웃은 My Page 화면 안에서 */}
+        {/* ③ 2세 계획 준비 — 가계부와 상관없이 열리는 준비 화면 */}
+        <section className={`dr-sec${view === 'baby' ? ' is-now' : ''}`} aria-label="2세 계획 준비">
+          <h3 className="dr-label">
+            <span className="dr-num" aria-hidden="true">
+              3
+            </span>{' '}
+            2세 계획 준비
+            {view === 'baby' ? <span className="dr-here">보는 중</span> : null}
+          </h3>
+          <button className="dr-quick" type="button" onClick={() => goView('baby')}>
+            <span>
+              <b className="dr-quick-title">🍼 2세 계획 준비</b>
+              <i className="dr-quick-sub">임신준비 · 임신중 · 출산 체크리스트</i>
+            </span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </button>
+        </section>
+
+        {/* ④ My Page — 내 프로필 버튼만. 계정·구글 캘린더·알림·로그아웃은 My Page 화면 안에서 */}
         <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="My Page">
           <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">3</span> My Page
+            <span className="dr-num" aria-hidden="true">
+              4
+            </span>{' '}
+            My Page
             {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
           </h3>
 
