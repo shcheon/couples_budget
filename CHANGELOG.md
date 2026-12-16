@@ -19,6 +19,17 @@
 
 ---
 
+## v1.16.2 (2026-12-17) — 여행계획 일정 팝업 · 시작/종료 시간 2열 · 일차 제목 입력
+
+- [UI] TravelPlanView — `일정 추가`(`ADD_FIELDS.schedule`) · `일정 수정` 팝업의 시작 시간(`time`) · 종료 시간(`endTime`) 칸을 `.tp-field-row`(grid · `minmax(0, 1fr) minmax(0, 1fr)` · gap 8px)로 묶어 한 줄 2열 배치 — 390px 에서도 넘침 없이 나란히 선다(`addFieldRows()` 로 팝업 칸을 줄 단위로 묶음)
+- [Feat] TravelPlanView — 두 팝업에 `일차 제목` 입력 칸(`dayTitle` · maxLength 40) 추가: 고른 일차의 지금 제목(직접 고친 값 또는 `TRIP_ITALY_DAYS.title` 샘플 제목)이 미리 채워지고, 저장하면 `rb_trip_day_titles`(키 `${일차}`)에 남아 타임라인 머리 `.tp-card-head` 의 `📅 N일차 · 제목` 에 바로 반영되며 새로고침 후에도 유지
+- [Feat] TravelPlanView — 일차를 바꾸면 그 일차 제목을 다시 채우고(`dayTitleOf`), 제목을 비우고 저장하면 `saveDayTitle` 이 그 키를 지워 샘플 제목으로 되돌린다
+- [Style] index.css — `.tp-field-row` 추가(grid 2열 · gap 8px · `> .tp-field` margin-bottom 0), `.tp-field` 에 `min-width: 0`
+- [UI] 피클 미니앱 — `renderTripAddDialog()` 의 칸을 `fieldNode()` 로 빼고 `TRIP_FIELDS.schedule` 에 `dayTitle` 을 넣어 `.trip-field-row` 2열 시간 칸 + `일차 제목` 칸, `#tripEditDayTitle` 수정 팝업 칸, 일차를 바꿀 때 제목을 다시 채움
+- [Feat] 피클 미니앱 — `tripDayTitles`(`rb_trip_day_titles`) · `tripDayTitle()` · `tripSetDayTitle()` 로 일차 제목을 저장하고 `renderTrip()` 일정 카드 머리에 반영
+- [Style] 피클 미니앱 CSS — `.trip-field-row` · `.trip-field{min-width:0}` 추가
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · APP_VERSION 을 v1.16.2 로 동기화
+
 ## v1.16.1 (2026-12-17) — 여행계획 `+` 고정 FAB · 일정 누르면 수정·숨김 팝업
 
 - [Fix] TravelPlanView · App — 여행계획(목록·상세 모든 탭) 우하단 `+`(`.tp-fab`)가 스크롤을 따라 올라가던 문제: `.view-fade` 의 `viewIn` 애니메이션이 `animation-fill-mode: both` 로 `transform: translateY(0)` 을 남겨 `position: fixed` 기준이 뷰포트가 아니었다. `@keyframes viewIn` 끝 프레임을 `transform: none` 으로 바꿔 모든 화면의 `.fab`·`.tp-fab`·`.sheet-wrap` 이 뷰포트에 고정

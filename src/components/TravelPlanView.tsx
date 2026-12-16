@@ -154,6 +154,21 @@ function readScheduleEdits(): TripScheduleEditMap {
   }
 }
 
+function readDayTitles(): Record<string, string> {
+  try {
+    const raw = window.localStorage.getItem(DAY_TITLE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const titles: Record<string, string> = {};
+    Object.entries(parsed as Record<string, unknown>).forEach(([key, value]) => {
+      if (typeof value === 'string' && value.trim()) titles[key] = value.trim();
+    });
+    return titles;
+  } catch {
+    return {};
+  }
+}
+
 function readHiddenSchedule(): string[] {
   try {
     const raw = window.localStorage.getItem(SCHED_HIDE_KEY);
@@ -250,7 +265,16 @@ interface TripScheduleEditForm {
   kind: 'default' | 'extra';
   /** default: `${원래일차}-${원래순번}`, extra: TripExtraDay.id */
   key: string;
-  values: { day: string; time: string; endTime: string; tag: TripTag; title: string; memo: string };
+  values: {
+    day: string;
+    /** 그 일차의 제목 — 저장하면 rb_trip_day_titles 에 남는다 */
+    dayTitle: string;
+    time: string;
+    endTime: string;
+    tag: TripTag;
+    title: string;
+    memo: string;
+  };
 }
 
 interface TripTimelineEntry {
@@ -263,6 +287,8 @@ interface TripTimelineEntry {
 const SCHED_EDIT_KEY = 'rb_trip_sched_edit';
 /** 샘플 일정에서 숨긴 키 목록 */
 const SCHED_HIDE_KEY = 'rb_trip_sched_hide';
+/** 일차 제목을 직접 고친 값 — 키 `${일차}` → 제목, 비우면 샘플 제목으로 돌아간다 */
+const DAY_TITLE_KEY = 'rb_trip_day_titles';
 
 type AddKind = 'schedule' | 'flight' | 'car' | 'transit' | 'stay' | 'tour' | 'food' | 'cost';
 type AddTabKey = 'plan' | 'transport' | 'book';
@@ -296,6 +322,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
       label: '일차',
       options: TRIP_ITALY_DAYS.map((d) => ({ value: String(d.day), label: `${d.day}일차 · ${d.label}` })),
     },
+    { key: 'dayTitle', label: '일차 제목', placeholder: '예: 로마 도착' },
     { key: 'time', label: '시작 시간', placeholder: '12:20' },
     { key: 'endTime', label: '종료 시간', placeholder: '18:30' },
     {
@@ -495,16 +522,33 @@ function numberFrom(text: string): number {
   return digits ? Number(digits) : 0;
 }
 
-function defaultValues(kind: AddKind, day: number): Record<string, string> {
+function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string, string> {
   const values: Record<string, string> = {};
   ADD_FIELDS[kind].forEach((field) => {
     if (field.options && field.options.length > 0) values[field.key] = field.options[0].value;
   });
   if (kind === 'schedule') {
     values.day = String(day);
+    values.dayTitle = dayTitle;
     values.tag = '관광';
   }
   return values;
+}
+
+/** 팝업의 칸을 줄 단위로 — 일정 팝업은 시작·종료 시간을 한 줄 2열에 묶는다 */
+function addFieldRows(kind: AddKind): AddField[][] {
+  const fields = ADD_FIELDS[kind];
+  const rows: AddField[][] = [];
+  fields.forEach((field) => {
+    if (kind === 'schedule' && field.key === 'endTime') return;
+    if (kind === 'schedule' && field.key === 'time') {
+      const endField = fields.find((item) => item.key === 'endTime');
+      rows.push(endField ? [field, endField] : [field]);
+      return;
+    }
+    rows.push([field]);
+  });
+  return rows;
 }
 
 /** 같은 팝업에서 고를 수 있는 종류들 (일정·경비처럼 한 종류뿐이면 칩을 그리지 않는다) */
@@ -679,6 +723,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   /** 샘플 일정을 고친 값(rb_trip_sched_edit)과 숨긴 샘플 일정(rb_trip_sched_hide) */
   const [schedEdits, setSchedEdits] = useState<TripScheduleEditMap>(readScheduleEdits);
   const [hiddenSched, setHiddenSched] = useState<string[]>(readHiddenSchedule);
+  /** 일차 제목을 직접 고친 값(rb_trip_day_titles) — 없으면 샘플 제목을 쓴다 */
+  const [dayTitles, setDayTitles] = useState<Record<string, string>>(readDayTitles);
   /** 일정 수정 팝업 — null 이면 닫힘 */
   const [editForm, setEditForm] = useState<TripScheduleEditForm | null>(null);
   const [editError, setEditError] = useState(false);
@@ -753,6 +799,23 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   useEffect(() => saveList(MATES_KEY, mates), [mates]);
   useEffect(() => saveList(SCHED_EDIT_KEY, schedEdits), [schedEdits]);
   useEffect(() => saveList(SCHED_HIDE_KEY, hiddenSched), [hiddenSched]);
+  useEffect(() => saveList(DAY_TITLE_KEY, dayTitles), [dayTitles]);
+
+  /** 그 일차의 지금 제목 — 직접 고친 값이 있으면 그것, 없으면 샘플 제목 */
+  const dayTitleOf = (dayNo: number): string =>
+    (dayTitles[String(dayNo)] ?? '').trim() || TRIP_ITALY_DAYS[dayNo - 1]?.title || '';
+
+  /** 일차 제목 저장 — 비우거나 샘플 제목 그대로면 직접 고친 값을 지워 샘플 제목을 쓴다 */
+  const saveDayTitle = (dayNo: number, title: string) => {
+    const text = title.trim();
+    const sample = TRIP_ITALY_DAYS[dayNo - 1]?.title ?? '';
+    setDayTitles((cur) => {
+      const next = { ...cur };
+      if (text && text !== sample) next[String(dayNo)] = text;
+      else delete next[String(dayNo)];
+      return next;
+    });
+  };
 
   const dayInfo = TRIP_ITALY_DAYS[day - 1] ?? TRIP_ITALY_DAYS[0];
 
@@ -897,13 +960,13 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const openAdd = (kind: AddKind) => {
     setCheckForm(null);
     setAddError(false);
-    setAddForm({ kind, values: defaultValues(kind, day) });
+    setAddForm({ kind, values: defaultValues(kind, day, dayTitleOf(day)) });
   };
 
   /** 팝업의 종류 바꾸기 — 그 종류의 기본값으로 다시 */
   const changeAddKind = (kind: AddKind) => {
     setAddError(false);
-    setAddForm({ kind, values: defaultValues(kind, day) });
+    setAddForm({ kind, values: defaultValues(kind, day, dayTitleOf(day)) });
   };
 
   const setAddValue = (key: string, value: string) => {
@@ -946,9 +1009,10 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       setTab('cost');
       notify(`「${entry.title}」 경비를 추가했어요 💰`);
     } else {
+      const dayNo = Number(pick(values, 'day')) || 1;
       const item: TripExtraDay = {
         id,
-        day: Number(pick(values, 'day')) || 1,
+        day: dayNo,
         time: pick(values, 'time') || undefined,
         endTime: pick(values, 'endTime') || undefined,
         tag: (pick(values, 'tag') || '관광') as TripTag,
@@ -956,6 +1020,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         memo: pick(values, 'memo') || undefined,
       };
       setExtraDays((cur) => [...cur, item]);
+      saveDayTitle(dayNo, pick(values, 'dayTitle'));
       setDay(item.day);
       setTab('plan');
       notify(`「${item.title}」 일정을 ${item.day}일차에 추가했어요 📅`);
@@ -978,6 +1043,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       key: entry.key,
       values: {
         day: String(entry.item.day || day),
+        dayTitle: dayTitleOf(Number(entry.item.day || day)),
         time: entry.item.time ?? '',
         endTime: entry.item.endTime ?? '',
         tag: entry.item.tag,
@@ -1014,6 +1080,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     } else {
       setSchedEdits((cur) => ({ ...cur, [editForm.key]: next }));
     }
+    saveDayTitle(next.day, values.dayTitle);
     setDay(next.day);
     setEditForm(null);
     setEditError(false);
@@ -1256,6 +1323,45 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     </button>
   );
 
+  /* 추가 팝업의 한 칸 — 라벨 + 입력/선택. 일차를 바꾸면 그 일차의 제목을 다시 채운다 */
+  const addFieldNode = (field: AddField) => {
+    const value = addForm?.values[field.key] ?? '';
+    const onChange = (next: string) => {
+      if (addForm?.kind === 'schedule' && field.key === 'day') {
+        const nextDay = Number(next) || 1;
+        setAddForm((cur) =>
+          cur ? { kind: cur.kind, values: { ...cur.values, day: next, dayTitle: dayTitleOf(nextDay) } } : cur,
+        );
+        if (addError) setAddError(false);
+        return;
+      }
+      setAddValue(field.key, next);
+    };
+    return (
+      <label className="tp-field" key={field.key}>
+        <span>{field.label}</span>
+        {field.options ? (
+          <select className="tp-input" value={value} onChange={(event) => onChange(event.target.value)}>
+            {field.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <input
+            className="tp-input"
+            type="text"
+            value={value}
+            maxLength={field.key === 'dayTitle' ? 40 : 60}
+            placeholder={field.placeholder}
+            onChange={(event) => onChange(event.target.value)}
+          />
+        )}
+      </label>
+    );
+  };
+
   /* 항목 추가 팝업 — 일정 · 교통 · 예약 · 경비가 같은 형식(종류 칩 + 칸)을 쓴다 */
   const addFormNode = addForm ? (
     <div className="sheet-wrap">
@@ -1306,33 +1412,15 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               ))}
             </div>
           ) : null}
-          {ADD_FIELDS[addForm.kind].map((field) => (
-            <label className="tp-field" key={field.key}>
-              <span>{field.label}</span>
-              {field.options ? (
-                <select
-                  className="tp-input"
-                  value={addForm.values[field.key] ?? ''}
-                  onChange={(event) => setAddValue(field.key, event.target.value)}
-                >
-                  {field.options.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <input
-                  className="tp-input"
-                  type="text"
-                  value={addForm.values[field.key] ?? ''}
-                  maxLength={60}
-                  placeholder={field.placeholder}
-                  onChange={(event) => setAddValue(field.key, event.target.value)}
-                />
-              )}
-            </label>
-          ))}
+          {addFieldRows(addForm.kind).map((row) =>
+            row.length === 1 ? (
+              addFieldNode(row[0])
+            ) : (
+              <div className="tp-field-row" key={`row-${row[0].key}`}>
+                {row.map((field) => addFieldNode(field))}
+              </div>
+            ),
+          )}
           {addError ? (
             <p className="tp-form-err" role="alert">
               {ADD_FIELDS[addForm.kind].find((field) => field.key === ADD_REQUIRED[addForm.kind])?.label ?? '필수 항목'}
@@ -1468,7 +1556,18 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             <select
               className="tp-input"
               value={editForm.values.day}
-              onChange={(event) => setEditValue('day', event.target.value)}
+              onChange={(event) => {
+                const nextDay = Number(event.target.value) || 1;
+                setEditForm((cur) =>
+                  cur
+                    ? {
+                        ...cur,
+                        values: { ...cur.values, day: event.target.value, dayTitle: dayTitleOf(nextDay) },
+                      }
+                    : cur,
+                );
+                if (editError) setEditError(false);
+              }}
             >
               {TRIP_ITALY_DAYS.map((d) => (
                 <option key={d.day} value={String(d.day)}>
@@ -1478,27 +1577,40 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             </select>
           </label>
           <label className="tp-field">
-            <span>시작 시간</span>
+            <span>일차 제목</span>
             <input
               className="tp-input"
               type="text"
-              value={editForm.values.time}
-              maxLength={20}
-              placeholder="12:20"
-              onChange={(event) => setEditValue('time', event.target.value)}
+              value={editForm.values.dayTitle}
+              maxLength={40}
+              placeholder="예: 로마 도착"
+              onChange={(event) => setEditValue('dayTitle', event.target.value)}
             />
           </label>
-          <label className="tp-field">
-            <span>종료 시간</span>
-            <input
-              className="tp-input"
-              type="text"
-              value={editForm.values.endTime}
-              maxLength={20}
-              placeholder="18:30"
-              onChange={(event) => setEditValue('endTime', event.target.value)}
-            />
-          </label>
+          <div className="tp-field-row">
+            <label className="tp-field">
+              <span>시작 시간</span>
+              <input
+                className="tp-input"
+                type="text"
+                value={editForm.values.time}
+                maxLength={20}
+                placeholder="12:20"
+                onChange={(event) => setEditValue('time', event.target.value)}
+              />
+            </label>
+            <label className="tp-field">
+              <span>종료 시간</span>
+              <input
+                className="tp-input"
+                type="text"
+                value={editForm.values.endTime}
+                maxLength={20}
+                placeholder="18:30"
+                onChange={(event) => setEditValue('endTime', event.target.value)}
+              />
+            </label>
+          </div>
           <label className="tp-field">
             <span>태그</span>
             <select
@@ -1718,7 +1830,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           <section className="card tp-card" aria-label={`${dayInfo.day}일차 일정`}>
             <div className="tp-card-head">
               <h3>
-                📅 {dayInfo.day}일차 <em>{dayInfo.dateText} · {dayInfo.title}</em>
+                📅 {dayInfo.day}일차 <em>{dayInfo.dateText} · {dayTitleOf(dayInfo.day)}</em>
               </h3>
               <span className="tp-count">{timelineEntries.length}개</span>
             </div>

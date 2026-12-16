@@ -7209,6 +7209,19 @@ body.is-locked .tp-fab {
   flex-direction: column;
   gap: 4px;
   margin-bottom: 10px;
+  min-width: 0;
+}
+
+/* 일정 팝업 — 시작·종료 시간을 한 줄 2열로 (390px 에서도 넘치지 않게) */
+.tp-field-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.tp-field-row > .tp-field {
+  margin-bottom: 0;
 }
 
 .tp-field span {
