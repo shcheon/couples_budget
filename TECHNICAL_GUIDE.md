@@ -63,8 +63,8 @@ couples_budget/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
 │     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(dr-sec-plain 구분선 아래 한 줄, 상위 제목 없음) + 바닥 안내 스택
 │     ├─ BabyPlanView.tsx         # 2세 계획 준비 — 3단계 스텝퍼·체크리스트·지원금·검진 접종 (data/babyPlan.ts, lib/babyPlan.ts)
-│     ├─ TravelPlanView.tsx       # 여행계획 껍데기 — 여행 목록 ↔ 여행 상세 5탭(일정·체크·예약·맛집·쇼핑·경비), 실제 저장 없음
-│     ├─ DDaySection.tsx          # 일정관리 상단 ⏳ D-day — 추가·수정·삭제(lib/ddays.ts, localStorage rb_ddays)
+│     ├─ TravelPlanView.tsx       # 여행계획 — 🇮🇹 이탈리아 여행 샘플 목업: 여행 목록 ↔ 상세 5탭(일정·체크·예약·맛집·쇼핑·경비), data/tripItaly.ts
+│     ├─ DDaySection.tsx          # 일정관리 대시보드(sched-hero) 안 D-day — 작은 태그 + 추가·수정·삭제 팝업(lib/ddays.ts, localStorage rb_ddays)
 │     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, DayEntries.tsx   # 대시보드·지출 달력·고른 날 세부 내역
 │     ├─ EntryForm.tsx, EntryList.tsx, EntryRow.tsx, AddSheet.tsx, EditSheet.tsx, DatePicker.tsx
 │     ├─ ScheduleView.tsx, EventDialog.tsx, SettingsView.tsx
@@ -433,7 +433,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 - `listGcalEvents(token, from, to)` — `GET /calendar/v3/calendars/primary/events?timeMin&timeMax&singleEvents=true&orderBy=startTime&timeZone=Asia/Seoul` (최대 4페이지).
 - 일정 저장/수정/삭제 — `POST/PATCH/DELETE /calendars/primary/events[/id]`. 종일 일정은 `start.date`/`end.date`(다음 날), 시간 일정은 `dateTime` + `timeZone: Asia/Seoul`.
 - 받아 온 일정은 화면에 바로 합치고, `calendar_events`에도 조용히 미러링합니다(한 달에 한 번, `mirroredRef`). 토큰이 없으면 `calendar_events` 캐시만 보여 주고 'Google 캘린더 연결' 안내를 띄웁니다.
-- 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내. 일정관리 달력 위에는 연동 전·만료·권한 부족일 때 `gcal-banner`(연동하기 / 다시 연결) 띠가 늘 보입니다.
+- 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내. 일정관리 대시보드(`.sched-hero-top`)에는 연동 전·만료·권한 부족일 때만 작은 알약 버튼 `Google Calendar 연결하기`(`.sched-gcal-link`)가 보이고(누르면 `onConnectGoogle`), 정상 연결되면 숨습니다(달력 머리 `Google 연결됨` 배지만 표시). 예전 `gcal-banner` 띠는 없앴습니다.
 - **설정(`SettingsView`)의 구글 캘린더 줄 → 팝업** — 기본 화면에는 `구글 캘린더` 한 줄과 상태 배지(`연동됨` / `미연결` / `재연결 필요` / `해제됨`)만, 줄을 누르면 `SettingsDialog` 팝업이 열려 `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`) / `다시 연동하기` / `연동 해제`(한 번 더 확인)를 고릅니다.
 - **설정의 비밀번호 줄(`PasswordRow`) → 팝업** — 구글 OAuth로 가입한 계정에는 비밀번호가 없으므로 `updatePassword`(`supabase.auth.updateUser({ password })`)로 붙입니다. 저장되면 줄 오른쪽에 `설정됨` 배지가 붙고, 피클 미니앱에서 이메일+비밀번호로 로그인할 수 있으며 구글 로그인은 그대로 동작합니다.
 - `연동 해제`는 `sessionStorage.cb_gcal_token`만 지우고 `localStorage.cb_gcal_released = '1'`을 남깁니다. 세션에 남아 있는 `session.provider_token`이 화면을 새로 열 때 다시 담겨 저절로 붙는 것을 막는 표시이고, 표(`calendar_events`)에 미러링해 둔 일정은 지우지 않습니다. `연동하기`를 누르면 이 표시를 지우고 다시 `signInWithGoogle({ calendar: true })`로 권한을 받습니다.

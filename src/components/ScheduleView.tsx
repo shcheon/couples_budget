@@ -146,10 +146,17 @@ export default function ScheduleView({
     <>
       {/* 일정관리 전용 머리 — 가계부(흰 카드·블루)와 한눈에 갈라지는 보라 요약 */}
       <section className="sched-hero" aria-label="일정관리 요약">
-        <span className="sched-hero-badge">
-          <IconCalendar className="sched-hero-ico" />
-          일정관리
-        </span>
+        <div className="sched-hero-top">
+          <span className="sched-hero-badge">
+            <IconCalendar className="sched-hero-ico" />
+            일정관리
+          </span>
+          {!googleConnected || needsReconnect ? (
+            <button className="sched-gcal-link" type="button" onClick={onConnectGoogle}>
+              Google Calendar 연결하기
+            </button>
+          ) : null}
+        </div>
         <div className="sched-hero-monthrow">
           <b className="sched-hero-month">{monthText(month)}</b>
           <div className="sched-hero-nav">
@@ -175,12 +182,12 @@ export default function ScheduleView({
             <span>오늘</span>
           </div>
         </div>
+
+        {/* 일정관리 대시보드 안 D-day — 작은 태그로 나열, + D-day 로 팝업 추가 (localStorage rb_ddays) */}
+        <DDaySection />
       </section>
 
       {syncNote ? <p className="sync warn">{syncNote}</p> : null}
-
-      {/* 일정관리 상단 D-day — 목표 날짜까지 남은 날(localStorage rb_ddays, 달력 스키마 변경 없음) */}
-      <DDaySection />
 
       <section className="card sched" aria-label="일정 달력">
         <div className="sched-head">
@@ -189,9 +196,7 @@ export default function ScheduleView({
             일정 달력
           </h2>
           <div className="sched-actions">
-            <span className={googleConnected && !needsReconnect ? 'sched-gcal is-on' : 'sched-gcal'}>
-              {googleConnected ? (needsReconnect ? 'Google 권한 필요' : 'Google 연결됨') : 'Google 미연결'}
-            </span>
+            {googleConnected && !needsReconnect ? <span className="sched-gcal is-on">Google 연결됨</span> : null}
             {canEdit ? (
               <button className="sched-add" type="button" onClick={onAdd}>
                 <IconPlus className="btn-ico" /> 일정
@@ -199,31 +204,6 @@ export default function ScheduleView({
             ) : null}
           </div>
         </div>
-
-        {/* 연동 전·토큰 만료·권한 부족 — 언제든 눈에 띄는 곳에서 바로 연결할 수 있게 */}
-        {!googleConnected || needsReconnect ? (
-          <div className="gcal-banner" role="group" aria-label="구글 캘린더 연결">
-            <div className="gcal-banner-txt">
-              <b>
-                {googleConnected
-                  ? '가족 캘린더까지 함께 보려면'
-                  : needsReconnect
-                    ? '구글 캘린더 연결이 끊겼어요'
-                    : '구글 캘린더를 연동해 보세요'}
-              </b>
-              <span>
-                {googleConnected
-                  ? '다시 연결하면 공유받은 캘린더의 일정도 함께 보여요.'
-                  : needsReconnect
-                    ? '다시 연결하면 최신 일정을 다시 가져와요.'
-                    : '구글 일정이 여기 함께 보이고, 여기서 넣은 일정이 구글에도 저장돼요.'}
-              </span>
-            </div>
-            <button className="gcal-banner-btn" type="button" onClick={onConnectGoogle}>
-              {googleConnected || needsReconnect ? '다시 연결' : '연동하기'}
-            </button>
-          </div>
-        ) : null}
 
         {googleConnected && calendars.length > 1 ? (
           <div className="sched-cals" aria-label="함께 보는 캘린더">

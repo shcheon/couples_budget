@@ -1,17 +1,18 @@
 /**
- * 일정관리 상단 D-day 관리 영역.
+ * 일정관리 대시보드(요약 배너) 안의 D-day 영역.
  *
- * - 목표 날짜마다 `D-12` · `D-DAY` · `D+3` 배지를 오늘 기준으로 계산해 다가오는 날짜 순으로 보여 준다.
- * - 오른쪽 위 `+ D-day 추가` 또는 카드를 누르면 제목 · 목표 날짜(YYYY-MM-DD) · 이모지 · 메모를 넣어
- *   추가·수정하고, 수정 폼에서 두 번(정말 삭제할까요?) 누르면 지운다.
- * - 저장은 Supabase 스키마 변경 없이 이 기기의 localStorage(rb_ddays)에만 한다(lib/ddays.ts).
+ * - 별도 카드가 아니라 일정관리 대시보드(.sched-hero) 안에 붙어, 목표 날짜마다
+ *   `D-12 · 제목` 같은 작은 알약 태그로 다가오는 순서대로 보여 준다(lib/ddays.ts).
+ * - 오른쪽의 작은 `+ D-day` 버튼을 누르면 제목 · 목표 날짜 · 메모만 있는 심플한 팝업이 열린다.
+ * - 태그를 누르면 같은 팝업이 수정 모드로 열리고, 두 번 누르면 삭제된다.
+ * - 저장은 Supabase 스키마 변경 없이 이 기기의 localStorage(rb_ddays)에만 한다.
  */
 
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { IconClose, IconPlus } from './Icons';
 import { todayISO } from '../lib/format';
 import {
-  DDAY_EMOJIS,
   ddayBadge,
   ddayTone,
   isYmd,
@@ -28,16 +29,6 @@ interface Draft {
   date: string;
   emoji: string;
   memo: string;
-}
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
-/** '2027.04.02 (금)' */
-function dateText(date: string): string {
-  const [y, m, d] = date.split('-').map(Number);
-  if (!Number.isFinite(y) || !Number.isFinite(m) || !Number.isFinite(d)) return date;
-  const day = WEEKDAYS[new Date(y, m - 1, d).getDay()];
-  return `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')} (${day})`;
 }
 
 export default function DDaySection() {
@@ -78,6 +69,20 @@ export default function DDaySection() {
     setAskDelete(false);
   };
 
+  useEffect(() => {
+    if (!draft) return;
+    document.body.classList.add('is-locked');
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') close();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.classList.remove('is-locked');
+      document.removeEventListener('keydown', onKeyDown);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft]);
+
   const patch = (next: Partial<Draft>) => setDraft((cur) => (cur ? { ...cur, ...next } : cur));
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -92,7 +97,7 @@ export default function DDaySection() {
       return;
     }
     if (!isYmd(date)) {
-      setError('목표 날짜를 YYYY-MM-DD 형식으로 골라 주세요.');
+      setError('목표 날짜를 골라 주세요.');
       return;
     }
     if (draft.id) {
@@ -113,37 +118,26 @@ export default function DDaySection() {
     close();
   };
 
-  return (
-    <section className="card dd-card" aria-label="D-day">
-      <div className="dd-head">
-        <h2>⏳ D-day</h2>
-        <button className="dd-add" type="button" onClick={openAdd}>
-          <IconPlus className="btn-ico" /> D-day 추가
-        </button>
-      </div>
+  const dialog = draft
+    ? createPortal(
+        <div className="dialog-wrap">
+          <button className="backdrop" type="button" aria-label="닫기" onClick={close} />
+          <form
+            className="dialog dd-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="ddDialogTitle"
+            onSubmit={submit}
+            noValidate
+          >
+            <div className="dd-dialog-head">
+              <h3 id="ddDialogTitle">{draft.id ? 'D-day 수정' : 'D-day 추가'}</h3>
+              <button className="icon-btn" type="button" aria-label="닫기" onClick={close}>
+                <IconClose />
+              </button>
+            </div>
 
-      {draft ? (
-        <form className="dd-form" onSubmit={submit} noValidate>
-          <div className="dd-form-head">
-            <b>{draft.id ? 'D-day 수정' : '새 D-day'}</b>
-            <button className="dd-close" type="button" aria-label="닫기" onClick={close}>
-              <IconClose />
-            </button>
-          </div>
-
-          <div className="dd-field-row">
-            <label className="dd-field dd-field-emoji">
-              <span>이모지</span>
-              <input
-                className="dd-input"
-                type="text"
-                maxLength={8}
-                placeholder="📌"
-                value={draft.emoji}
-                onChange={(event) => patch({ emoji: event.target.value })}
-              />
-            </label>
-            <label className="dd-field dd-field-title">
+            <label className="dd-field dd-dialog-field">
               <span>제목</span>
               <input
                 className="dd-input"
@@ -155,104 +149,90 @@ export default function DDaySection() {
                 onChange={(event) => patch({ title: event.target.value })}
               />
             </label>
-          </div>
 
-          <div className="dd-emoji-row" role="group" aria-label="이모지 고르기">
-            {DDAY_EMOJIS.map((emoji) => {
-              const on = draft.emoji === emoji;
-              return (
-                <button
-                  key={emoji}
-                  className={`dd-emoji-chip${on ? ' is-on' : ''}`}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => patch({ emoji })}
-                >
-                  {emoji}
-                </button>
-              );
-            })}
-          </div>
+            <label className="dd-field dd-dialog-field">
+              <span>목표 날짜</span>
+              <input
+                className="dd-input"
+                type="date"
+                value={draft.date}
+                onChange={(event) => patch({ date: event.target.value })}
+              />
+            </label>
 
-          <label className="dd-field">
-            <span>목표 날짜</span>
-            <input
-              className="dd-input"
-              type="date"
-              value={draft.date}
-              onChange={(event) => patch({ date: event.target.value })}
-            />
-          </label>
+            <label className="dd-field dd-dialog-field">
+              <span>메모 (선택)</span>
+              <input
+                className="dd-input"
+                type="text"
+                maxLength={60}
+                placeholder="예: 항공권 미리 예약하기"
+                value={draft.memo}
+                onChange={(event) => patch({ memo: event.target.value })}
+              />
+            </label>
 
-          <label className="dd-field">
-            <span>메모 (선택)</span>
-            <input
-              className="dd-input"
-              type="text"
-              maxLength={60}
-              placeholder="예: 항공권 미리 예약하기"
-              value={draft.memo}
-              onChange={(event) => patch({ memo: event.target.value })}
-            />
-          </label>
-
-          {error ? (
-            <p className="dd-error" role="alert">
-              {error}
-            </p>
-          ) : null}
-
-          <div className="dd-form-actions">
-            {draft.id ? (
-              <button className={`dd-del${askDelete ? ' is-ask' : ''}`} type="button" onClick={remove}>
-                {askDelete ? '정말 삭제할까요?' : '삭제'}
-              </button>
+            {error ? (
+              <p className="dd-error" role="alert">
+                {error}
+              </p>
             ) : null}
-            <span className="dd-spacer" />
-            <button className="dd-cancel" type="button" onClick={close}>
-              취소
-            </button>
-            <button className="dd-save" type="submit">
-              저장
-            </button>
-          </div>
-        </form>
-      ) : null}
+
+            <div className="dd-form-actions dd-dialog-actions">
+              {draft.id ? (
+                <button className={`dd-del${askDelete ? ' is-ask' : ''}`} type="button" onClick={remove}>
+                  {askDelete ? '정말 삭제할까요?' : '삭제'}
+                </button>
+              ) : null}
+              <span className="dd-spacer" />
+              <button className="dd-cancel" type="button" onClick={close}>
+                취소
+              </button>
+              <button className="dd-save" type="submit">
+                저장
+              </button>
+            </div>
+          </form>
+        </div>,
+        document.body,
+      )
+    : null;
+
+  return (
+    <div className="dd-dash" aria-label="D-day">
+      <div className="dd-dash-head">
+        <span className="dd-dash-title">⏳ D-day</span>
+        <button className="dd-add-sm" type="button" onClick={openAdd}>
+          <IconPlus className="dd-add-ico" /> D-day
+        </button>
+      </div>
 
       {sorted.length === 0 ? (
-        <p className="dd-empty">
-          아직 등록한 D-day가 없어요.
-          <br />
-          시험·여행·기념일을 남겨 두면 남은 날을 세어 드려요.
-        </p>
+        <p className="dd-dash-empty">아직 D-day가 없어요. 목표 날짜를 태그로 남겨 보세요.</p>
       ) : (
-        <ul className="dd-list">
+        <ul className="dd-tags">
           {sorted.map((item) => {
             const tone = ddayTone(item.date, today);
             const badge = ddayBadge(item.date, today);
             return (
               <li key={item.id}>
                 <button
-                  className={`dd-item is-${tone}`}
+                  className={`dd-tag is-${tone}`}
                   type="button"
                   aria-label={`${item.title} ${badge} — 고치기`}
                   onClick={() => openEdit(item)}
                 >
-                  <span className="dd-item-top">
-                    <span className="dd-emoji" aria-hidden="true">
-                      {item.emoji || '📌'}
-                    </span>
-                    <span className="dd-badge">{badge}</span>
-                  </span>
-                  <span className="dd-item-title">{item.title}</span>
-                  <span className="dd-item-date">{dateText(item.date)}</span>
-                  {item.memo ? <span className="dd-item-memo">{item.memo}</span> : null}
+                  <b>{badge}</b>
+                  <em aria-hidden="true">·</em>
+                  <span>{item.title}</span>
                 </button>
               </li>
             );
           })}
         </ul>
       )}
-    </section>
+
+      {dialog}
+    </div>
   );
 }

@@ -3,6 +3,25 @@
   "updated": "2026-12-16",
   "versions": [
     {
+      "version": "v1.14.0",
+      "date": "2026-12-16",
+      "title": "여행계획 이탈리아 샘플 목업 · 일정관리 대시보드 D-day 태그",
+      "items": [
+        "[Feat] data/tripItaly — 노션 「[25.06.05(목)] 이탈리아 여행 (12박 13일)」을 샘플 목업 데이터로: 일정 13일 · 체크 15개(13 완료) · 예약 카드 3장 + 숙소 5곳 · 맛집 7곳·쇼핑 5개 · 경비 19건(약 11,941,901원)",
+        "[Feat] TravelPlanView — 여행 목록 「지난 여행」 카드(🇮🇹 이탈리아 여행 (12박 13일) · 87% (13/15) · 샘플 목업) ↔ 여행 상세 5탭, ✅ 체크·🛍️ 쇼핑 토글 시 준비율 실시간 갱신",
+        "[UI] 📅 일정 — 13일 일차 칩(1일차 로마 도착 … 13일차 베네치아 귀국) + 시간·태그([이동]·[관광]·[식사]·[쇼핑])·상태 배지(예약완료·예약필요·미정) 타임라인",
+        "[UI] ✅ 체크 — 준비율 87% + 예약·티켓 / 환전·통신 / 준비물 / 출발 전 마무리 4그룹 토글 목록 · ✈️ 예약 — 항공편·교통·렌트·숙소 3장 요약 카드 + 숙소 리스트 5곳(총 12박 2,641,851원)",
+        "[UI] 🍽️ 맛집·쇼핑 — 맛집·카페 7곳 + 체크형 쇼핑 리스트 5개 · 💰 경비 — 총 지출 약 11,941,901원 · 카테고리별 막대 6개 · 주요 항목 19건(가계부 연동 미리보기)",
+        "[Style] index.css — 타임라인(tp-tl-meta·tp-tl-tag·tp-tl-state) · 체크 목록(tp-check-*) · 예약 상세(tp-book-rows.is-stack) · 숙소·맛집·경비 항목(tp-stay-*·tp-food-*·tp-ct-*) 규칙 추가, 일차 칩 두 줄형(tp-daychip b·i)",
+        "[UI] ScheduleView · DDaySection — 별도 ⏳ D-day 카드 제거, 일정관리 대시보드(sched-hero) 안으로 통합 · 작은 + D-day 버튼(dd-add-sm) · 태그(D-12 · 제목 · dd-tag) 클릭으로 수정/삭제 팝업",
+        "[UI] DDaySection — 추가·수정 입력을 심플한 모달 팝업(dd-dialog, createPortal)으로: 제목 · 목표 날짜 · 메모 3개 칸만 두고 이모지 입력·선택기 제거",
+        "[Style] index.css — 예전 D-day 카드 규칙(dd-card·dd-list·dd-item 등)을 대시보드 태그(dd-dash·dd-tags·dd-add-sm)와 팝업(dd-dialog·dd-field) 규칙으로 교체",
+        "[UI] ScheduleView — 달력의 구글 캘린더 연동 배너(gcal-banner) 제거, 일정관리 대시보드 머리(.sched-hero-top)에 작은 태그 버튼 Google Calendar 연결하기(.sched-gcal-link)를 미연결·재연결 필요일 때만 표시(onConnectGoogle) · 정상 연결 시 숨김",
+        "[Style] index.css — .sched-hero-top · .sched-gcal-link 규칙 추가(대시보드 보라 배경 위 흰 알약 버튼), 달력 머리 Google 연결됨 배지는 연결된 상태에서만 표시",
+        "[Docs] README · TECHNICAL_GUIDE · CHANGELOG · changelog.json · changelog.ts 동기화"
+      ]
+    },
+    {
       "version": "v1.13.2",
       "date": "2026-12-16",
       "title": "서랍 '5 설정' 상위 제목 제거 · 구분선 아래 설정 한 줄",
