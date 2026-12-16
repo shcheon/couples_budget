@@ -1946,6 +1946,13 @@ body.is-locked .fab {
   min-width: 0;
 }
 
+/* 상위 제목 없이 구분선만 두는 칸(⑤ 설정) */
+.dr-sec-plain {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
 .dr-label {
   margin: 0 0 10px;
   display: flex;

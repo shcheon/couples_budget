@@ -61,7 +61,7 @@ couples_budget/
 │  │  ├─ people.ts, categories.ts, holidays.ts, format.ts, csv.ts, version.ts
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
-│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(톱니바퀴 + 이름 한 줄) + 바닥 안내 스택
+│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(dr-sec-plain 구분선 아래 한 줄, 상위 제목 없음) + 바닥 안내 스택
 │     ├─ BabyPlanView.tsx         # 2세 계획 준비 — 3단계 스텝퍼·체크리스트·지원금·검진 접종 (data/babyPlan.ts, lib/babyPlan.ts)
 │     ├─ TravelPlanView.tsx       # 여행계획 껍데기 — 여행 목록 ↔ 여행 상세 5탭(일정·체크·예약·맛집·쇼핑·경비), 실제 저장 없음
 │     ├─ DDaySection.tsx          # 일정관리 상단 ⏳ D-day — 추가·수정·삭제(lib/ddays.ts, localStorage rb_ddays)
@@ -91,7 +91,7 @@ App
   └ 그 밖                           → app (view: budget | calendar | settings)
 ```
 
-- **view 전환**: 사이드 서랍 3단에서 고릅니다. `sessionStorage.cb_view`에 기억.
+- **view 전환**: 사이드 서랍 다섯 칸(① 가계부 · ② 일정관리 · ③ 2세 계획 준비 · ④ 여행계획 · ⑤ 설정 — 설정만 상위 제목 없이 구분선 아래 한 줄)에서 고릅니다. `sessionStorage.cb_view`에 기억.
 - **로딩 게이트**: `session===undefined` 또는 로그인 후 `workspaceReady===false`인 동안 `LoadingScreen`만 보여 주고, 준비가 끝나면 240ms 흐려진 뒤 화면을 바꿉니다(`.view-fade` = `viewIn` 애니메이션).
 - **역할**: `myRoleIn(members, owner_email, email)` → `owner` / `editor` / `viewer` / `null`. `canWrite = role !== 'viewer'`, `isOwner = role === 'owner'`.
 - **실시간**: `subscribeLedger()`가 `budget_entries`·`ledger_members`·`ledgers` 변경을 구독하고 250ms 묶어 다시 읽습니다.

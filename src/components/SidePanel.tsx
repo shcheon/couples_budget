@@ -26,7 +26,7 @@ type Inline = 'newBook' | null;
  * ② 일정관리: 달력과 일정 화면으로
  * ③ 2세 계획 준비: 임신준비 → 임신중 → 출산
  * ④ 여행계획: 노션 스타일 일정 · 경비
- * ⑤ 설정: 계정·알림·로그아웃은 설정 화면 안에만 있다.
+ * ⑤ 설정: 상위 제목 없이 구분선 아래 ⚙️ 설정 한 줄만 둔다. 계정·알림·로그아웃은 설정 화면 안에만 있다.
  */
 export default function SidePanel({
   ledgers,
@@ -285,20 +285,13 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ⑤ 설정 — 다른 메뉴와 같이 톱니바퀴 + 이름만. 계정·구글 캘린더·알림·로그아웃은 설정 화면 안에서 */}
-        <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
-          <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">
-              5
-            </span>{' '}
-            ⚙️ 설정
-            {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
-          </h3>
-
+        {/* ⑤ 설정 — 상위 제목('5 설정') 없이 구분선 아래 ⚙️ 설정 한 줄만. 계정·구글 캘린더·알림·로그아웃은 설정 화면 안에서 */}
+        <section className={`dr-sec dr-sec-plain${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
           <button className="dr-quick" type="button" onClick={() => goView('settings')}>
             <span>
               <b className="dr-quick-title">⚙️ 설정</b>
             </span>
+            {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
             <span className="chev" aria-hidden="true">
               <IconChevron />
             </span>
