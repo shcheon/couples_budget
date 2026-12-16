@@ -61,7 +61,7 @@ couples_budget/
 │  │  ├─ people.ts, categories.ts, holidays.ts, format.ts, csv.ts, version.ts
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
-│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(계정·푸시·로그아웃) + 바닥 안내 스택
+│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(톱니바퀴 + 이름 한 줄) + 바닥 안내 스택
 │     ├─ BabyPlanView.tsx         # 2세 계획 준비 — 3단계 스텝퍼·체크리스트·지원금·검진 접종 (data/babyPlan.ts, lib/babyPlan.ts)
 │     ├─ TravelPlanView.tsx       # 여행계획 껍데기 — 여행 목록 ↔ 여행 상세 5탭(일정·체크·예약·맛집·쇼핑·경비), 실제 저장 없음
 │     ├─ DDaySection.tsx          # 일정관리 상단 ⏳ D-day — 추가·수정·삭제(lib/ddays.ts, localStorage rb_ddays)
@@ -434,8 +434,8 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 - 일정 저장/수정/삭제 — `POST/PATCH/DELETE /calendars/primary/events[/id]`. 종일 일정은 `start.date`/`end.date`(다음 날), 시간 일정은 `dateTime` + `timeZone: Asia/Seoul`.
 - 받아 온 일정은 화면에 바로 합치고, `calendar_events`에도 조용히 미러링합니다(한 달에 한 번, `mirroredRef`). 토큰이 없으면 `calendar_events` 캐시만 보여 주고 'Google 캘린더 연결' 안내를 띄웁니다.
 - 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내. 일정관리 달력 위에는 연동 전·만료·권한 부족일 때 `gcal-banner`(연동하기 / 다시 연결) 띠가 늘 보입니다.
-- **설정(`SettingsView`)의 구글 캘린더 카드** — 연동 상태(`연동됨` / `미연결` / `권한 재연결 필요` / `연동 해제`), `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`), `연동 해제`(한 번 더 확인).
-- **설정의 비밀번호 설정 카드** — 구글 OAuth로 가입한 계정에는 비밀번호가 없으므로 `updatePassword`(`supabase.auth.updateUser({ password })`)로 붙입니다. 저장되면 피클 미니앱에서 이메일+비밀번호로 로그인할 수 있고, 구글 로그인은 그대로 동작합니다.
+- **설정(`SettingsView`)의 구글 캘린더 줄 → 팝업** — 기본 화면에는 `구글 캘린더` 한 줄과 상태 배지(`연동됨` / `미연결` / `재연결 필요` / `해제됨`)만, 줄을 누르면 `SettingsDialog` 팝업이 열려 `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`) / `다시 연동하기` / `연동 해제`(한 번 더 확인)를 고릅니다.
+- **설정의 비밀번호 줄(`PasswordRow`) → 팝업** — 구글 OAuth로 가입한 계정에는 비밀번호가 없으므로 `updatePassword`(`supabase.auth.updateUser({ password })`)로 붙입니다. 저장되면 줄 오른쪽에 `설정됨` 배지가 붙고, 피클 미니앱에서 이메일+비밀번호로 로그인할 수 있으며 구글 로그인은 그대로 동작합니다.
 - `연동 해제`는 `sessionStorage.cb_gcal_token`만 지우고 `localStorage.cb_gcal_released = '1'`을 남깁니다. 세션에 남아 있는 `session.provider_token`이 화면을 새로 열 때 다시 담겨 저절로 붙는 것을 막는 표시이고, 표(`calendar_events`)에 미러링해 둔 일정은 지우지 않습니다. `연동하기`를 누르면 이 표시를 지우고 다시 `signInWithGoogle({ calendar: true })`로 권한을 받습니다.
 
 ### 5.4 앱 게시(publishing)
@@ -459,7 +459,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 1. `npx web-push generate-vapid-keys`
 2. 빌드에 `VITE_VAPID_PUBLIC_KEY=<공개키>` (GitHub Actions면 repo variable → workflow env).
-3. 설정(또는 서랍)의 **푸시 알림** 스위치 → `Notification.requestPermission()` → `pushManager.subscribe({userVisibleOnly:true, applicationServerKey})` → `push_subscriptions` upsert(키: `endpoint`).
+3. 설정 → **알림** 팝업의 스위치 → `Notification.requestPermission()` → `pushManager.subscribe({userVisibleOnly:true, applicationServerKey})` → `push_subscriptions` upsert(키: `endpoint`).
 4. 끄면 `subscription.unsubscribe()` + 표에서 삭제.
 
 ### 6.3 Edge Function `push-notify`
@@ -490,7 +490,7 @@ supabase secrets set \
 
 Webhook: Supabase → Database → Webhooks → 테이블 `budget_entries`, 이벤트 `INSERT`, 타입 `Supabase Edge Function`, 함수 `push-notify`.
 
-> `VAPID` 키가 없으면 설정 화면은 "VAPID 키 설정 후 활성화됩니다"만 보여 주고, 스위치는 비활성입니다.
+> `VAPID` 키가 없으면 설정 → 알림 팝업에 "VAPID 키를 먼저 설정해야 켤 수 있어요" 안내가 뜨고 스위치는 비활성입니다.
 
 ---
 

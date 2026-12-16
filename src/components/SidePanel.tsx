@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { IconChevron, IconClose, IconPlus, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
-import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
 import type { AppView, Ledger } from '../types';
@@ -9,8 +8,6 @@ import type { AppView, Ledger } from '../types';
 interface SidePanelProps {
   ledgers: readonly Ledger[];
   currentLedgerId: string;
-  myEmail: string;
-  myName: string;
   /** 지금 보고 있는 화면 */
   view: AppView;
   onClose: () => void;
@@ -34,8 +31,6 @@ type Inline = 'newBook' | null;
 export default function SidePanel({
   ledgers,
   currentLedgerId,
-  myEmail,
-  myName,
   view,
   onClose,
   onSwitchLedger,
@@ -290,7 +285,7 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ⑤ 설정 — 내 프로필 버튼만. 계정·구글 캘린더·알림·로그아웃은 설정 화면 안에서 */}
+        {/* ⑤ 설정 — 다른 메뉴와 같이 톱니바퀴 + 이름만. 계정·구글 캘린더·알림·로그아웃은 설정 화면 안에서 */}
         <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
           <h3 className="dr-label">
             <span className="dr-num" aria-hidden="true">
@@ -300,13 +295,9 @@ export default function SidePanel({
             {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
           </h3>
 
-          <button className="dr-me dr-me-btn" type="button" onClick={() => goView('settings')}>
-            <span className={`av-lg av-${personTone(myName)}`} aria-hidden="true">
-              {initialOf(myName)}
-            </span>
-            <span className="dr-m-txt">
-              <span className="dr-m-name">{myName}</span>
-              <span className="dr-m-mail">{shortEmail(myEmail)}</span>
+          <button className="dr-quick" type="button" onClick={() => goView('settings')}>
+            <span>
+              <b className="dr-quick-title">⚙️ 설정</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

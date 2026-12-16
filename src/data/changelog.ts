@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.13.1',
+    date: '2026-12-16',
+    title: '설정 화면 설명 제거 · 설정 줄 → 팝업 통일',
+    items: [
+      '[UI] SettingsView — 설정 카드마다 붙던 안내·부제·상태 해설 문구 제거, 남긴 것은 내 계정(이름 · 이메일)과 한 단어 상태 배지(설정됨 · 연동됨 · 재연결 필요 · 켜짐 · 꺼짐)뿐',
+      '[Refactor] SettingsView — 비밀번호 · 구글 캘린더 · 알림을 set-row 한 줄 버튼으로 모으고, 입력·확인은 공통 SettingsDialog 팝업 안에서 (PasswordCard → PasswordRow)',
+      '[UI] 알림 — 기본 화면의 스위치를 팝업 안으로 옮기고 설정 줄에는 상태 배지만, 테스트 알림 보내기 단추도 팝업에서',
+      '[UI] SidePanel ⑤ 설정 — dr-me(아바타 · 이름 · 이메일) 줄 제거, dr-quick 한 줄 ⚙️ 설정으로 일정관리 · 2세 계획 준비 · 여행계획과 통일',
+      '[Style] index.css — set-list · set-row · set-row-name · set-switch-row 규칙 추가, pw-dialog → set-dialog 로 이름 정리',
+      '[Docs] README · TECHNICAL_GUIDE · CHANGELOG · changelog.json · changelog.ts 동기화',
+    ],
+  },
+  {
     version: 'v1.13.0',
     date: '2026-12-16',
     title: '여행계획 껍데기 화면 · D-day 관리 · 설정 메뉴 정리',

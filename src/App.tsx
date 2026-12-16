@@ -1470,8 +1470,6 @@ export default function App() {
         <SidePanel
           ledgers={ledgers}
           currentLedgerId={currentLedgerId}
-          myEmail={email}
-          myName={myName}
           view={view}
           onClose={closeSide}
           onSwitchLedger={(id) => {
