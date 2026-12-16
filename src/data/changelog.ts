@@ -14,6 +14,24 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.13.0',
+    date: '2026-12-16',
+    title: '여행계획 껍데기 화면 · D-day 관리 · 설정 메뉴 정리',
+    items: [
+      '[Feat] TravelPlanView — 여행계획 껍데기 화면: 여행 목록(예정된 여행 미리보기 샘플 카드 · 지난 여행 빈 상태 · 우하단 + 새 여행) ↔ 여행 상세 5탭',
+      '[UI] 여행 상세 요약 배너(여행명 · 날짜/박수 · 도시 루트 · 준비율 바) + 가로 스크롤 알약 탭(📅 일정 · ✅ 체크 · ✈️ 예약 · 🍽️ 맛집·쇼핑 · 💰 경비)',
+      '[UI] 📅 일정 — 일차 칩 + 세로 타임라인 빈 슬롯 / ✅ 체크 — 완료율 바 + 예약·출발당일·준비물 아코디언 / ✈️ 예약 — 항공편·교통·렌트·숙소 3장 요약 카드',
+      '[UI] 🍽️ 맛집·쇼핑 — 방문 전/완료 필터 칩 + 빈 리스트 / 💰 경비 — 가계부 연동 예정 총 지출 카드 + 카테고리별 막대 자리',
+      '[UI] SidePanel 4번 섹션 \'✈️ 여행계획\' 추가, 설정은 5번으로 · App.tsx 헤더 brand-icon.is-trip + 제목 \'여행계획\' · 부제 \'노션 스타일 일정 · 경비\'',
+      '[UI] SidePanel 서랍 메뉴 설명 문구 제거 — dr-quick-sub(일정관리·2세 계획 준비·여행계획)와 dr-book-txt 하위 문구 제거, 아이콘 + 이름만 표시',
+      '[Feat] DDaySection · lib/ddays.ts — 일정관리 달력 위 ⏳ D-day: + D-day 추가(제목 · 목표 날짜 YYYY-MM-DD · 이모지 · 메모) · 카드 눌러 수정 · 두 번 눌러 삭제, localStorage rb_ddays(Supabase 스키마 변경 없음)',
+      '[Feat] D-12 · D-DAY · D+3 배지 자동 계산(ddayBadge · ddayTone) · 다가오는 날짜 순 정렬(sortDDays), ScheduleView 달력 위에 배치',
+      '[UI] 서랍 메뉴 5번·헤더 제목 \'My Page\' → \'⚙️ 설정\' — SidePanel · App.tsx settings 헤더 · OnboardingDialog 메뉴 다섯 칸 안내',
+      '[UI] 설정 비밀번호 입력 폼 → \'비밀번호 설정 / 변경\' 버튼 + 모달 팝업(SettingsView PasswordCard · pw-dialog): 6자 이상·확인 일치 검사, 보기/숨기기, ✕·취소·바깥·Esc 닫기',
+      '[Docs] CHANGELOG · changelog.json · changelog.ts · README · TECHNICAL_GUIDE 동기화',
+    ],
+  },
+  {
     version: 'v1.12.0',
     date: '2026-12-16',
     title: '2세 계획 준비 3단계 화면 · 로딩 문구',

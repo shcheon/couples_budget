@@ -57,11 +57,14 @@ couples_budget/
 │  │  ├─ consent.ts               # 방침·약관 동의 (이메일별 localStorage)
 │  │  ├─ share.ts                 # 클립보드 복사 · navigator.share
 │  │  ├─ babyPlan.ts              # 2세 계획 준비 저장값(항목별 rb_baby_chk:<id> · rb_baby_due · cb_baby_step)
+│  │  ├─ ddays.ts                 # 일정관리 D-day 값(localStorage rb_ddays) · ddayBadge · sortDDays
 │  │  ├─ people.ts, categories.ts, holidays.ts, format.ts, csv.ts, version.ts
 │  └─ components/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
-│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ My Page(계정·푸시·로그아웃) + 바닥 안내 스택
+│     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(계정·푸시·로그아웃) + 바닥 안내 스택
 │     ├─ BabyPlanView.tsx         # 2세 계획 준비 — 3단계 스텝퍼·체크리스트·지원금·검진 접종 (data/babyPlan.ts, lib/babyPlan.ts)
+│     ├─ TravelPlanView.tsx       # 여행계획 껍데기 — 여행 목록 ↔ 여행 상세 5탭(일정·체크·예약·맛집·쇼핑·경비), 실제 저장 없음
+│     ├─ DDaySection.tsx          # 일정관리 상단 ⏳ D-day — 추가·수정·삭제(lib/ddays.ts, localStorage rb_ddays)
 │     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, DayEntries.tsx   # 대시보드·지출 달력·고른 날 세부 내역
 │     ├─ EntryForm.tsx, EntryList.tsx, EntryRow.tsx, AddSheet.tsx, EditSheet.tsx, DatePicker.tsx
 │     ├─ ScheduleView.tsx, EventDialog.tsx, SettingsView.tsx
@@ -431,8 +434,8 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 - 일정 저장/수정/삭제 — `POST/PATCH/DELETE /calendars/primary/events[/id]`. 종일 일정은 `start.date`/`end.date`(다음 날), 시간 일정은 `dateTime` + `timeZone: Asia/Seoul`.
 - 받아 온 일정은 화면에 바로 합치고, `calendar_events`에도 조용히 미러링합니다(한 달에 한 번, `mirroredRef`). 토큰이 없으면 `calendar_events` 캐시만 보여 주고 'Google 캘린더 연결' 안내를 띄웁니다.
 - 401/403이면 `GcalAuthError` → 토큰을 지우고 "연결이 만료됐어요. 다시 연결해 주세요" 안내. 일정관리 달력 위에는 연동 전·만료·권한 부족일 때 `gcal-banner`(연동하기 / 다시 연결) 띠가 늘 보입니다.
-- **My Page(`SettingsView`)의 구글 캘린더 카드** — 연동 상태(`연동됨` / `미연결` / `권한 재연결 필요` / `연동 해제`), `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`), `연동 해제`(한 번 더 확인).
-- **My Page의 비밀번호 설정 카드** — 구글 OAuth로 가입한 계정에는 비밀번호가 없으므로 `updatePassword`(`supabase.auth.updateUser({ password })`)로 붙입니다. 저장되면 피클 미니앱에서 이메일+비밀번호로 로그인할 수 있고, 구글 로그인은 그대로 동작합니다.
+- **설정(`SettingsView`)의 구글 캘린더 카드** — 연동 상태(`연동됨` / `미연결` / `권한 재연결 필요` / `연동 해제`), `구글 캘린더 연동하기`(= `connectGoogleCalendar`, `calendar.events` + `calendar.readonly`), `연동 해제`(한 번 더 확인).
+- **설정의 비밀번호 설정 카드** — 구글 OAuth로 가입한 계정에는 비밀번호가 없으므로 `updatePassword`(`supabase.auth.updateUser({ password })`)로 붙입니다. 저장되면 피클 미니앱에서 이메일+비밀번호로 로그인할 수 있고, 구글 로그인은 그대로 동작합니다.
 - `연동 해제`는 `sessionStorage.cb_gcal_token`만 지우고 `localStorage.cb_gcal_released = '1'`을 남깁니다. 세션에 남아 있는 `session.provider_token`이 화면을 새로 열 때 다시 담겨 저절로 붙는 것을 막는 표시이고, 표(`calendar_events`)에 미러링해 둔 일정은 지우지 않습니다. `연동하기`를 누르면 이 표시를 지우고 다시 `signInWithGoogle({ calendar: true })`로 권한을 받습니다.
 
 ### 5.4 앱 게시(publishing)
@@ -463,7 +466,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 `supabase/functions/push-notify/index.ts`
 
-- 배포된 함수 이름은 `push-on-budget-entry` 이고, 앱의 `My Page → 테스트 알림 보내기`(`src/lib/push.ts`)도 이 함수의 `test` 모드를 부릅니다.
+- 배포된 함수 이름은 `push-on-budget-entry` 이고, 앱의 `설정 → 테스트 알림 보내기`(`src/lib/push.ts`)도 이 함수의 `test` 모드를 부릅니다.
 
 - Supabase **Database Webhook**(`budget_entries` / `INSERT`)이 `{type, table, record}` 를 POST.
 - 서비스 롤 키로 `ledger_members`에서 같은 `ledger_id`의 이메일을, `push_subscriptions`에서 구독을 읽습니다(글쓴이 이메일은 제외).
@@ -533,12 +536,13 @@ gh run watch <run-id> -R shcheon/couples_budget
 (ID `251e7832-4570-4716-a20e-c438f4dc078d`, 제목 "부부 가계부" → 화면 브랜드는 "리치봉봉").
 
 - 미니앱 페이지는 외부 네트워크가 막혀 있어 Supabase를 직접 부르지 못합니다. `app.py`가 로그인 세션을 사람별 SQLite(`X-User` 해시)에 보관하고, 사용자의 `access_token`으로 Supabase REST를 호출해 RLS를 그대로 통과합니다.
-- 미니앱에서 이메일+비밀번호로 로그인하려면, 그 계정에 비밀번호가 있어야 합니다. 구글 OAuth로 가입한 계정은 웹 **My Page → 비밀번호 설정**에서 한 번 정해 두면 됩니다(또는 아래 이메일 링크·6자리 코드 로그인).
+- 미니앱에서 이메일+비밀번호로 로그인하려면, 그 계정에 비밀번호가 있어야 합니다. 구글 OAuth로 가입한 계정은 웹·미니앱 **설정 → 비밀번호 설정** 버튼(모달 팝업)에서 한 번 정해 두면 됩니다(또는 아래 이메일 링크·6자리 코드 로그인).
 - 구글 캘린더 동기화는 `app.py`가 `gog calendar events --readonly`로 3시간에 한 번 가져와 `calendar_events`에 넣습니다(`owner_tag` personal/family). 직접 넣은 일정(`owner_tag=local`)은 동기화가 지우지 않습니다.
 
 | 미니앱 경로 | 하는 일 |
 | --- | --- |
 | `POST api/auth/start` · `api/auth/verify` · `api/auth/verify-link` · `api/auth/out` | 이메일 링크·6자리 코드 로그인, 로그아웃 |
+| `POST api/auth/update-password` | 설정 모달 — 세션 토큰으로 Supabase `/auth/v1/user` 비밀번호 설정·변경 |
 | `GET api/state` | 로그인 여부 + 가계부·멤버 목록 |
 | `GET/POST/DELETE api/entries…` | 내역 읽기·저장·삭제 |
 | `POST api/ledgers` · `PATCH api/ledgers/<id>` | 만들기 · 이름 바꾸기 |
@@ -569,7 +573,7 @@ mini-app call 251e7832-4570-4716-a20e-c438f4dc078d GET api/load --shared
 - **디자인 토큰**: `src/index.css` `:root` — 바탕 `#F2F4F6`, 카드 `#FFFFFF`, 글자 `#191F28`/`#4E5968`/`#8B95A1`, 선 `#E5E8EB`, 액센트 `#3182F6`(진한 `#1B64DA`, 연한 칩 `#E8F3FF`), 수입 파랑·지출 `#F04452`. 카드 라운드 22~26px.
 - **아이콘**: 화면 아이콘은 `src/components/Icons.tsx`의 라인·듀오톤 SVG(`currentColor`). 이모지를 쓰지 않습니다.
 - **첫 사용 안내**: 약관 동의 뒤 계정별 `localStorage.cb_onboarded_v1`(미니앱은 `cb_onboarded:<email>`) 기록이 없으면 `OnboardingDialog`가 한 번 뜹니다.
-- **안내 문서**: 로그인·동의 화면·My Page·서랍 바닥의 `서비스 소개 / 개인정보처리방침 / 이용약관`은 `src/data/info.ts` + `InfoDialog`로 앱 안 팝업에 띄웁니다. 같은 내용의 정적 페이지(`public/*.html`)는 Google OAuth 브랜딩용으로 유지합니다.
+- **안내 문서**: 로그인·동의 화면·설정·서랍 바닥의 `서비스 소개 / 개인정보처리방침 / 이용약관`은 `src/data/info.ts` + `InfoDialog`로 앱 안 팝업에 띄웁니다. 같은 내용의 정적 페이지(`public/*.html`)는 Google OAuth 브랜딩용으로 유지합니다.
 - **제스처**: `App`의 가장자리 터치(dx≥52, 가로 우세)로 사이드 패널을 열고, `SidePanel`의 왼쪽 쓸기로 닫습니다. 모달이 열려(`body.is-locked`) 있으면 열지 않습니다.
 - **세션**: 브라우저 `localStorage.cb_auth_v2`, 보기 설정(달·필터·화면)은 `sessionStorage`, 약관 동의는 `localStorage.cb_consent_v1`(이메일별).
 - **보기 링크 주소**: `https://shcheon.github.io/couples_budget/?share=<token>` (`src/lib/supabase.ts`의 `SHARE_BASE_URL`).

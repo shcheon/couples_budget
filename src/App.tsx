@@ -24,6 +24,7 @@ import SettingsView from './components/SettingsView';
 import SharedView from './components/SharedView';
 import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
+import TravelPlanView from './components/TravelPlanView';
 import { downloadCsv } from './lib/csv';
 import { hasConsent, saveConsent } from './lib/consent';
 import { hasOnboarded, saveOnboarded } from './lib/onboarding';
@@ -149,7 +150,7 @@ function readLedgerId(): string {
 
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
-  return saved === 'calendar' || saved === 'settings' || saved === 'baby' ? saved : 'budget';
+  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' ? saved : 'budget';
 }
 
 /** 주소의 ?share=<token> — 있으면 로그인 없이 보기 전용 화면으로 간다. */
@@ -1141,13 +1142,15 @@ export default function App() {
   const noLedger = ledgers.length === 0;
   let title = currentLedger?.name ?? '리치봉봉';
   if (view === 'calendar') title = '일정관리';
-  else if (view === 'settings') title = 'My Page';
+  else if (view === 'settings') title = '설정';
   else if (view === 'baby') title = '2세 계획 준비';
+  else if (view === 'trip') title = '여행계획';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
   else if (view === 'settings') subtitle = '내 계정과 알림';
   else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
+  else if (view === 'trip') subtitle = '노션 스타일 일정 · 경비';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
 
   const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
@@ -1187,7 +1190,10 @@ export default function App() {
             </button>
             <span
               className={
-                'brand-icon' + (view === 'calendar' ? ' is-cal' : '') + (view === 'baby' ? ' is-baby' : '')
+                'brand-icon' +
+                (view === 'calendar' ? ' is-cal' : '') +
+                (view === 'baby' ? ' is-baby' : '') +
+                (view === 'trip' ? ' is-trip' : '')
               }
             >
               {view === 'calendar' ? (
@@ -1195,6 +1201,10 @@ export default function App() {
               ) : view === 'baby' ? (
                 <span className="brand-baby" aria-hidden="true">
                   🍼
+                </span>
+              ) : view === 'trip' ? (
+                <span className="brand-trip" aria-hidden="true">
+                  ✈️
                 </span>
               ) : (
                 <PiggyBank />
@@ -1289,7 +1299,9 @@ export default function App() {
         </header>
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
-          {view === 'baby' ? (
+          {view === 'trip' ? (
+            <TravelPlanView />
+          ) : view === 'baby' ? (
             <BabyPlanView />
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
@@ -1457,7 +1469,6 @@ export default function App() {
       {sideOpen ? (
         <SidePanel
           ledgers={ledgers}
-          members={members}
           currentLedgerId={currentLedgerId}
           myEmail={email}
           myName={myName}

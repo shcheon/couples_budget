@@ -111,7 +111,7 @@ export interface SharedLedger {
 }
 
 /** 대화 창(모달)이 열린 화면에서 무엇을 하려는지 */
-export type AppView = 'budget' | 'calendar' | 'settings' | 'baby';
+export type AppView = 'budget' | 'calendar' | 'settings' | 'baby' | 'trip';
 
 /** 추가·수정 폼이 들고 있는 값. 저장 직전에 BudgetEntry 로 바뀐다. */
 export interface EntryDraft {

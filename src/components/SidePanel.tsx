@@ -1,15 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { IconChevron, IconClose, IconPlus, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
-import type { AppView, Ledger, LedgerMember } from '../types';
+import type { AppView, Ledger } from '../types';
 
 interface SidePanelProps {
   ledgers: readonly Ledger[];
-  /** 가계부마다 몇 명이 함께 쓰는지만 세어 보여 준다. */
-  members: readonly LedgerMember[];
   currentLedgerId: string;
   myEmail: string;
   myName: string;
@@ -26,14 +24,15 @@ interface SidePanelProps {
 type Inline = 'newBook' | null;
 
 /**
- * 왼쪽에서 미끄러지는 서랍 — 세 칸으로 나눈다.
+ * 왼쪽에서 미끄러지는 서랍 — 다섯 칸으로 나눈다.
  * ① 가계부: 가계부 고르기 · 새 가계부
  * ② 일정관리: 달력과 일정 화면으로
- * ③ My Page: 계정·알림·로그아웃은 My Page 화면 안에만 있다.
+ * ③ 2세 계획 준비: 임신준비 → 임신중 → 출산
+ * ④ 여행계획: 노션 스타일 일정 · 경비
+ * ⑤ 설정: 계정·알림·로그아웃은 설정 화면 안에만 있다.
  */
 export default function SidePanel({
   ledgers,
-  members,
   currentLedgerId,
   myEmail,
   myName,
@@ -81,12 +80,6 @@ export default function SidePanel({
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [requestClose]);
-
-  const countByLedger = useMemo(() => {
-    const map = new Map<string, number>();
-    members.forEach((member) => map.set(member.ledger_id, (map.get(member.ledger_id) ?? 0) + 1));
-    return map;
-  }, [members]);
 
   const resetForms = () => {
     setInline(null);
@@ -167,7 +160,6 @@ export default function SidePanel({
           <div className="dr-books">
             {ledgers.map((ledger) => {
               const active = ledger.id === currentLedgerId;
-              const count = countByLedger.get(ledger.id) ?? 0;
               return (
                 <button
                   key={ledger.id}
@@ -185,7 +177,6 @@ export default function SidePanel({
                   </span>
                   <span className="dr-book-txt">
                     <b>{ledger.name}</b>
-                    <i>{count > 1 ? `${count}명 함께 쓰는 장부` : '함께 쓰는 경비 장부'}</i>
                   </span>
                   {active ? <span className="dr-now">보는 중</span> : null}
                 </button>
@@ -254,7 +245,6 @@ export default function SidePanel({
           <button className="dr-quick" type="button" onClick={() => goView('calendar')}>
             <span>
               <b className="dr-quick-title">일정관리</b>
-              <i className="dr-quick-sub">달력 · 가족 일정 · 구글 캘린더</i>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -274,7 +264,6 @@ export default function SidePanel({
           <button className="dr-quick" type="button" onClick={() => goView('baby')}>
             <span>
               <b className="dr-quick-title">🍼 2세 계획 준비</b>
-              <i className="dr-quick-sub">임신준비 · 임신중 · 출산 체크리스트</i>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -282,13 +271,32 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* ④ My Page — 내 프로필 버튼만. 계정·구글 캘린더·알림·로그아웃은 My Page 화면 안에서 */}
-        <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="My Page">
+        {/* ④ 여행계획 — 가계부와 상관없이 열리는 준비 화면 */}
+        <section className={`dr-sec${view === 'trip' ? ' is-now' : ''}`} aria-label="여행계획">
           <h3 className="dr-label">
             <span className="dr-num" aria-hidden="true">
               4
             </span>{' '}
-            My Page
+            여행계획
+            {view === 'trip' ? <span className="dr-here">보는 중</span> : null}
+          </h3>
+          <button className="dr-quick" type="button" onClick={() => goView('trip')}>
+            <span>
+              <b className="dr-quick-title">✈️ 여행계획</b>
+            </span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </button>
+        </section>
+
+        {/* ⑤ 설정 — 내 프로필 버튼만. 계정·구글 캘린더·알림·로그아웃은 설정 화면 안에서 */}
+        <section className={`dr-sec${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
+          <h3 className="dr-label">
+            <span className="dr-num" aria-hidden="true">
+              5
+            </span>{' '}
+            ⚙️ 설정
             {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
           </h3>
 

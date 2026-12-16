@@ -24,8 +24,8 @@ const TIPS: { icon: ReactElement; title: string; body: string }[] = [
   },
   {
     icon: <IconMenu />,
-    title: '메뉴는 세 칸',
-    body: '왼쪽 메뉴(또는 화면 왼쪽 가장자리에서 오른쪽으로 쓸기) → ① 가계부 · ② 일정관리 · ③ My Page 로 이동해요.',
+    title: '메뉴는 다섯 칸',
+    body: '왼쪽 메뉴(또는 화면 왼쪽 가장자리에서 오른쪽으로 쓸기) → ① 가계부 · ② 일정관리 · ③ 2세 계획 준비 · ④ 여행계획 · ⑤ 설정 으로 이동해요.',
   },
 ];
 

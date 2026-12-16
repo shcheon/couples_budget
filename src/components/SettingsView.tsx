@@ -1,5 +1,5 @@
-import { useId, useState, type FormEvent } from 'react';
-import { IconEye, IconEyeOff } from './Icons';
+import { useEffect, useId, useState, type FormEvent } from 'react';
+import { IconClose, IconEye, IconEyeOff } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { updatePassword } from '../lib/supabase';
 
@@ -50,6 +50,38 @@ function PasswordCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+  /** 비밀번호 입력 폼은 모달 팝업 안에만 둔다 — 기본 화면에는 버튼만 */
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    document.body.classList.add('is-locked');
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !busy) setOpen(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.classList.remove('is-locked');
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open, busy]);
+
+  const openModal = () => {
+    setPassword('');
+    setConfirm('');
+    setShow(false);
+    setError(null);
+    setOpen(true);
+  };
+
+  const closeModal = () => {
+    if (busy) return;
+    setOpen(false);
+    setPassword('');
+    setConfirm('');
+    setShow(false);
+    setError(null);
+  };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -70,6 +102,7 @@ function PasswordCard() {
       setConfirm('');
       setShow(false);
       setDone(true);
+      setOpen(false);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : '비밀번호를 저장하지 못했어요.');
     } finally {
@@ -78,103 +111,126 @@ function PasswordCard() {
   };
 
   return (
-    <section className="card set-card" aria-label="비밀번호 설정">
-      <div className="set-head">
-        <h2>비밀번호 설정</h2>
-        <span className={done ? 'set-badge is-on' : 'set-badge'}>
-          {done ? '설정됨' : '미니앱 로그인용'}
-        </span>
-      </div>
-      <p className="set-line">
-        피클 미니앱에서 이메일과 비밀번호로 한 번에 들어오려면 여기서 정해 두세요. 구글
-        로그인은 그대로 쓸 수 있어요.
-      </p>
-
-      {done ? (
-        <>
-          <p className="set-done">{PASSWORD_SAVED}</p>
-          <div className="set-actions">
-            <button
-              className="set-btn"
-              type="button"
-              onClick={() => {
-                setDone(false);
-                setError(null);
-              }}
-            >
-              비밀번호 바꾸기
-            </button>
-          </div>
-        </>
-      ) : (
-        <form className="set-form" noValidate onSubmit={submit}>
-          <label className="set-label" htmlFor={`${uid}-pw`}>
-            새 비밀번호
-          </label>
-          <div className="set-field">
-            <input
-              id={`${uid}-pw`}
-              className="set-input"
-              type={show ? 'text' : 'password'}
-              autoComplete="new-password"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="6자 이상"
-              value={password}
-              onChange={(event) => {
-                setPassword(event.target.value);
-                setError(null);
-              }}
-            />
-            <button
-              className="set-eye"
-              type="button"
-              aria-label={show ? '비밀번호 숨기기' : '비밀번호 보기'}
-              aria-pressed={show}
-              onClick={() => setShow((current) => !current)}
-            >
-              {show ? <IconEyeOff className="set-eye-svg" /> : <IconEye className="set-eye-svg" />}
-            </button>
-          </div>
-
-          <label className="set-label" htmlFor={`${uid}-pw2`}>
-            비밀번호 확인
-          </label>
-          <div className="set-field">
-            <input
-              id={`${uid}-pw2`}
-              className="set-input"
-              type={show ? 'text' : 'password'}
-              autoComplete="new-password"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder="한 번 더 입력"
-              value={confirm}
-              onChange={(event) => {
-                setConfirm(event.target.value);
-                setError(null);
-              }}
-            />
-          </div>
-
-          {error ? <p className="set-note is-warn">{error}</p> : null}
-
-          <button className="set-btn is-primary" type="submit" disabled={busy}>
-            {busy ? '저장하는 중…' : '비밀번호 저장'}
+    <>
+      <section className="card set-card" aria-label="비밀번호 설정">
+        <div className="set-head">
+          <h2>비밀번호 설정</h2>
+          <span className={done ? 'set-badge is-on' : 'set-badge'}>
+            {done ? '설정됨' : '미니앱 로그인용'}
+          </span>
+        </div>
+        <p className="set-line">
+          피클 미니앱에서 이메일과 비밀번호로 한 번에 들어오려면 여기서 정해 두세요. 구글
+          로그인은 그대로 쓸 수 있어요.
+        </p>
+        {done ? <p className="set-done">{PASSWORD_SAVED}</p> : null}
+        <div className="set-actions">
+          <button className={done ? 'set-btn' : 'set-btn is-primary'} type="button" onClick={openModal}>
+            {done ? '비밀번호 변경' : '비밀번호 설정'}
           </button>
-          <p className="set-note">
-            영문·숫자·기호를 섞으면 더 안전해요. 정해 둔 비밀번호는 앱에서 다시 볼 수 없어요.
-          </p>
-        </form>
-      )}
-    </section>
+        </div>
+      </section>
+
+      {open ? (
+        <div className="dialog-wrap">
+          <button className="backdrop" type="button" aria-label="닫기" onClick={closeModal} />
+          <div
+            className="dialog pw-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${uid}-title`}
+          >
+            <div className="pw-dialog-head">
+              <h3 id={`${uid}-title`}>{done ? '비밀번호 변경' : '비밀번호 설정'}</h3>
+              <button className="icon-btn" type="button" aria-label="닫기" onClick={closeModal} disabled={busy}>
+                <IconClose />
+              </button>
+            </div>
+            <p>
+              피클 미니앱에서 이메일과 비밀번호로 로그인할 때 쓰는 비밀번호예요. 6자 이상으로 정해
+              주세요.
+            </p>
+
+            <form className="set-form" noValidate onSubmit={submit}>
+              <label className="set-label" htmlFor={`${uid}-pw`}>
+                새 비밀번호
+              </label>
+              <div className="set-field">
+                <input
+                  id={`${uid}-pw`}
+                  className="set-input"
+                  type={show ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="6자 이상"
+                  autoFocus
+                  value={password}
+                  onChange={(event) => {
+                    setPassword(event.target.value);
+                    setError(null);
+                  }}
+                />
+                <button
+                  className="set-eye"
+                  type="button"
+                  aria-label={show ? '비밀번호 숨기기' : '비밀번호 보기'}
+                  aria-pressed={show}
+                  onClick={() => setShow((current) => !current)}
+                >
+                  {show ? <IconEyeOff className="set-eye-svg" /> : <IconEye className="set-eye-svg" />}
+                </button>
+              </div>
+
+              <label className="set-label" htmlFor={`${uid}-pw2`}>
+                비밀번호 확인
+              </label>
+              <div className="set-field">
+                <input
+                  id={`${uid}-pw2`}
+                  className="set-input"
+                  type={show ? 'text' : 'password'}
+                  autoComplete="new-password"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="한 번 더 입력"
+                  value={confirm}
+                  onChange={(event) => {
+                    setConfirm(event.target.value);
+                    setError(null);
+                  }}
+                />
+              </div>
+
+              {error ? (
+                <p className="set-note is-warn" role="alert">
+                  {error}
+                </p>
+              ) : null}
+
+              <div className="set-actions">
+                <button className="set-btn" type="button" onClick={closeModal} disabled={busy}>
+                  취소
+                </button>
+                <button className="set-btn is-primary" type="submit" disabled={busy}>
+                  {busy ? '저장하는 중…' : '비밀번호 저장'}
+                </button>
+              </div>
+              <p className="set-note">
+                영문·숫자·기호를 섞으면 더 안전해요. 정해 둔 비밀번호는 앱에서 다시 볼 수 없어요.
+              </p>
+            </form>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
 
 /**
- * My Page — 내 계정(이메일), 비밀번호 설정(미니앱 로그인용), 구글 캘린더 연동·해제,
+ * 설정 — 내 계정(이메일), 비밀번호 설정(미니앱 로그인용, 누르면 모달), 구글 캘린더 연동·해제,
  * 푸시 알림(+테스트 알림), 로그아웃.
  * 푸시 알림 스위치와 로그아웃, 구글 캘린더 연동 관리는 이 화면에만 있다(사이드 메뉴에는 없다).
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,

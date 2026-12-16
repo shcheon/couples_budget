@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { IconCalendar, IconChevron, IconPlus } from './Icons';
+import DDaySection from './DDaySection';
 import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import { type GcalCalendar } from '../lib/gcal';
@@ -177,6 +178,9 @@ export default function ScheduleView({
       </section>
 
       {syncNote ? <p className="sync warn">{syncNote}</p> : null}
+
+      {/* 일정관리 상단 D-day — 목표 날짜까지 남은 날(localStorage rb_ddays, 달력 스키마 변경 없음) */}
+      <DDaySection />
 
       <section className="card sched" aria-label="일정 달력">
         <div className="sched-head">
