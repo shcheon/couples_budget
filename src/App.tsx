@@ -1211,7 +1211,8 @@ export default function App() {
               )}
             </span>
             <div className="brand-txt">
-              <p className="brand-kicker">리치봉봉</p>
+              {/* 가계부 화면은 가계부 이름만 — '리치봉봉' 브랜드 줄은 다른 화면에만 둔다 */}
+              {view === 'budget' ? null : <p className="brand-kicker">리치봉봉</p>}
               <div className="title-row">
                 <h1 title={title}>{title}</h1>
                 {view === 'budget' && currentLedger && canWrite ? (
@@ -1250,8 +1251,9 @@ export default function App() {
                   </button>
                 ) : null}
               </div>
-              <div className="sub-row">
-                <p>{subtitle}</p>
+              <div className={view === 'budget' ? 'sub-row is-bare' : 'sub-row'}>
+                {/* 가계부 화면에서는 '함께 쓰는 경비 기록' 부제 없이 초대·나가기 단추만 */}
+                {view === 'budget' ? null : <p>{subtitle}</p>}
                 {!noLedger && view === 'budget' ? (
                   <div className="head-actions">
                     <button

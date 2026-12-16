@@ -298,17 +298,23 @@ export default function ScheduleView({
             {listed.map((event) => {
               const multi = event.end_date !== event.start_date;
               const tone = dateTone(event.start_date);
-              /* 두 줄 — ① 날짜 ② 종일·시간, 일정제목 (제목이 길면 줄바꿈해 자르지 않는다) */
+              /* 두 줄 — ① 날짜 · 종일/시간 ② 일정제목 (제목이 길면 줄바꿈해 자르지 않는다) */
               const body = (
                 <>
-                  {selected ? null : (
-                    <span className={tone ? `day-date is-${tone}` : 'day-date'}>
-                      {dateChip(event.start_date)}
-                    </span>
-                  )}
-                  <span className="day-when">
+                  <span className="day-line1">
+                    {selected ? null : (
+                      <span className={tone ? `day-date is-${tone}` : 'day-date'}>
+                        {dateChip(event.start_date)}
+                      </span>
+                    )}
+                    {selected ? null : (
+                      <i className="day-dot" aria-hidden="true">
+                        ·
+                      </i>
+                    )}
                     <span className={event.is_all_day ? 'day-time is-all' : 'day-time'}>{timeText(event)}</span>
-                    {', '}
+                  </span>
+                  <span className="day-when">
                     <span className="day-title">{event.title}</span>
                     {multi ? <i className="day-multi">~{dayCore(event.end_date)}</i> : null}
                   </span>

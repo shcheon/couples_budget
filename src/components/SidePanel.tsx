@@ -21,12 +21,10 @@ interface SidePanelProps {
 type Inline = 'newBook' | null;
 
 /**
- * 왼쪽에서 미끄러지는 서랍 — 다섯 칸으로 나눈다.
- * ① 가계부: 가계부 고르기 · 새 가계부
- * ② 일정관리: 달력과 일정 화면으로
- * ③ 2세 계획 준비: 임신준비 → 임신중 → 출산
- * ④ 여행계획: 노션 스타일 일정 · 경비
- * ⑤ 설정: 상위 제목 없이 구분선 아래 ⚙️ 설정 한 줄만 둔다. 계정·알림·로그아웃은 설정 화면 안에만 있다.
+ * 왼쪽에서 미끄러지는 서랍 — 두 묶음으로 나눈다.
+ * ① 가계부: '가계부' 제목 아래 가계부 고르기 · 새 가계부 (번호 배지 없음)
+ * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 📅 일정관리 · 🍼 2세 계획 준비 · ✈️ 여행계획 · ⚙️ 설정을
+ *    설정 메뉴와 같은 모양으로 이어 붙인다. 계정·알림·로그아웃은 설정 화면 안에만 있다.
  */
 export default function SidePanel({
   ledgers,
@@ -147,10 +145,7 @@ export default function SidePanel({
 
         {/* ① 가계부 */}
         <section className={`dr-sec${view === 'budget' ? ' is-now' : ''}`} aria-label="가계부">
-          <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">1</span> 가계부
-            {view === 'budget' ? <span className="dr-here">보는 중</span> : null}
-          </h3>
+          <h3 className="dr-label">가계부</h3>
 
           <div className="dr-books">
             {ledgers.map((ledger) => {
@@ -173,7 +168,6 @@ export default function SidePanel({
                   <span className="dr-book-txt">
                     <b>{ledger.name}</b>
                   </span>
-                  {active ? <span className="dr-now">보는 중</span> : null}
                 </button>
               );
             })}
@@ -231,32 +225,28 @@ export default function SidePanel({
           ) : null}
         </section>
 
-        {/* ② 일정관리 */}
-        <section className={`dr-sec${view === 'calendar' ? ' is-now' : ''}`} aria-label="일정관리">
-          <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">2</span> 일정관리
-            {view === 'calendar' ? <span className="dr-here">보는 중</span> : null}
-          </h3>
-          <button className="dr-quick" type="button" onClick={() => goView('calendar')}>
+        {/* ②~⑤ 화면 이동 — 상위 제목·번호 없이, 설정처럼 메뉴 줄만 이어 붙인다 */}
+        <section className="dr-sec dr-sec-plain dr-nav" aria-label="화면 이동">
+          <button
+            className={view === 'calendar' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'calendar' ? 'page' : undefined}
+            onClick={() => goView('calendar')}
+          >
             <span>
-              <b className="dr-quick-title">일정관리</b>
+              <b className="dr-quick-title">📅 일정관리</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
             </span>
           </button>
-        </section>
 
-        {/* ③ 2세 계획 준비 — 가계부와 상관없이 열리는 준비 화면 */}
-        <section className={`dr-sec${view === 'baby' ? ' is-now' : ''}`} aria-label="2세 계획 준비">
-          <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">
-              3
-            </span>{' '}
-            2세 계획 준비
-            {view === 'baby' ? <span className="dr-here">보는 중</span> : null}
-          </h3>
-          <button className="dr-quick" type="button" onClick={() => goView('baby')}>
+          <button
+            className={view === 'baby' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'baby' ? 'page' : undefined}
+            onClick={() => goView('baby')}
+          >
             <span>
               <b className="dr-quick-title">🍼 2세 계획 준비</b>
             </span>
@@ -264,18 +254,13 @@ export default function SidePanel({
               <IconChevron />
             </span>
           </button>
-        </section>
 
-        {/* ④ 여행계획 — 가계부와 상관없이 열리는 준비 화면 */}
-        <section className={`dr-sec${view === 'trip' ? ' is-now' : ''}`} aria-label="여행계획">
-          <h3 className="dr-label">
-            <span className="dr-num" aria-hidden="true">
-              4
-            </span>{' '}
-            여행계획
-            {view === 'trip' ? <span className="dr-here">보는 중</span> : null}
-          </h3>
-          <button className="dr-quick" type="button" onClick={() => goView('trip')}>
+          <button
+            className={view === 'trip' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'trip' ? 'page' : undefined}
+            onClick={() => goView('trip')}
+          >
             <span>
               <b className="dr-quick-title">✈️ 여행계획</b>
             </span>
@@ -283,15 +268,16 @@ export default function SidePanel({
               <IconChevron />
             </span>
           </button>
-        </section>
 
-        {/* ⑤ 설정 — 상위 제목('5 설정') 없이 구분선 아래 ⚙️ 설정 한 줄만. 계정·구글 캘린더·알림·로그아웃은 설정 화면 안에서 */}
-        <section className={`dr-sec dr-sec-plain${view === 'settings' ? ' is-now' : ''}`} aria-label="설정">
-          <button className="dr-quick" type="button" onClick={() => goView('settings')}>
+          <button
+            className={view === 'settings' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'settings' ? 'page' : undefined}
+            onClick={() => goView('settings')}
+          >
             <span>
               <b className="dr-quick-title">⚙️ 설정</b>
             </span>
-            {view === 'settings' ? <span className="dr-here">보는 중</span> : null}
             <span className="chev" aria-hidden="true">
               <IconChevron />
             </span>

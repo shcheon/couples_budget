@@ -3,6 +3,30 @@
   "updated": "2026-12-16",
   "versions": [
     {
+      "version": "v1.15.0",
+      "date": "2026-12-16",
+      "title": "화면 모드(라이트·다크) 설정 · 일정관리·가계부 여백 정리 · 서랍 메뉴 통일",
+      "items": [
+        "[Feat] lib/theme.ts · SettingsView — ⚙️ 설정에 `화면 모드` 줄과 팝업: 라이트/다크를 고르면 localStorage(rb_theme)에 저장하고 `<html data-theme>` · theme-color(#FCE9F5 ↔ #17171C) 로 즉시 적용, 기본값은 지금의 라이트",
+        "[Feat] index.html 부트 스크립트 — 첫 그리기 전에 rb_theme 를 읽어 data-theme 을 붙여, 다크를 고른 기기에서 흰 화면이 번쩍이지 않게",
+        "[Fix] index.css — 남아 있던 @media (prefers-color-scheme: dark) 7묶음을 벗겨 html[data-theme='dark'] 로만 다크가 켜지게 (아이폰 다크 모드에서 강제로 어두워지지 않음) + color-scheme: dark",
+        "[Style] index.css — `--cal-on-white`(#5B3FB5) · `--trip-on-white`(#B8642A) 토큰: 보라·주황 판 위 흰 알약(.sched-gcal-link · .dd-add-sm · .dd-tag b · .dd-tag.is-today · .tp-trip-dday · .tp-hero-badge em)의 글씨가 다크에서 흐려지지 않게",
+        "[UI] ScheduleView — 전체 일정 한 항목을 ① 날짜 · 종일/시간 ② 일정제목 두 줄로 (날짜를 고른 화면은 시간 · 제목 두 줄), 여러 날 일정은 `~12.21 (월)` 을 제목 뒤에 유지",
+        "[Style] index.css — .day-line1(날짜·시간 한 줄) · .day-dot(·) 추가, .day-list gap 0 · .day-row gap 1px · padding 7px 8px · .day-when line-height 1.32 — 일정 사이 위아래 간격을 더 좁혀 한 화면에 더 많이",
+        "[Style] index.css — .sc-grid row-gap 1px · .sc-day min-height 58→50px · padding 5px 1px 4px→3px 1px · .sc-wd margin-bottom 2px — 달력 칸 높이를 줄여 달력 전체가 슬림하게 (숫자·일정 점 크기는 유지)",
+        "[Style] index.css — .sched-hero padding 15px 16px 14px→12px 14px 11px · .sched-hero-monthrow 6px · .sched-hero-nums 8px · .sched-hero-nums > div 6px 4px 5px · .dd-dash 9/8px · .sched-head 8px — 일정관리 대시보드 위아래 슬림화",
+        "[Style] index.css — 가계부 화면 여백: .card padding 15px · margin-top 9px, .card.dash 15px 15px 5px, .budget·.mine·.cat-sec 12/10px, .cat-bar 9px, .legend li 6px 0, .month 46px, .list-card 14px 14px 3px, .filters 9px, .tx-day 12px, .tx padding 9px 0 · gap 10px, .tx-ico 42px, .top 20/9px",
+        "[UI] SidePanel — 서랍의 상위 제목·번호 배지(2 일정관리 · 3 2세 계획 준비 · 4 여행계획)를 없애고 `📅 일정관리` · `🍼 2세 계획 준비` · `✈️ 여행계획` · `⚙️ 설정` 네 줄(.dr-nav, 구분선 하나)로 통일, 가계부 제목의 번호 `1` 도 제거",
+        "[UI] SidePanel — `보는 중` 배지(.dr-here · .dr-now) 삭제, 지금 보는 화면은 .dr-quick.is-on(terra-soft 바탕 + 테두리) 하이라이트로만 표시",
+        "[UI] App — 가계부 화면 머리에서 `리치봉봉` 브랜드 줄(.brand-kicker)과 `함께 쓰는 경비 기록` 부제를 없애고 가계부 이름 · 초대 · 나가기만 남김(.sub-row.is-bare), 다른 화면의 이름·부제는 그대로",
+        "[UI] 피클 미니앱 — 설정에 화면 모드 줄(#themeOpenBtn)과 팝업(#themeWrap · .set-mode), rb_theme · html[data-theme] · theme-color 적용",
+        "[Fix] 피클 미니앱 CSS — 기기 다크 미디어쿼리 6묶음을 html[data-theme='dark'] 로 바꿔 고른 테마로만 다크가 켜지게",
+        "[UI] 피클 미니앱 — 전체 일정 첫 줄 `날짜 · 종일/시간`, 둘째 줄 제목(eventRow · .day-line1 · .day-dot), 달력 칸(.sc-day 50px) · 일정관리 대시보드(.sched-hero) · 가계부(.card · .tx · .top) 여백 축소",
+        "[UI] 피클 미니앱 — 서랍 상위 제목·번호·`보는 중` 배지 제거(.dr-nav 네 줄 · .dr-quick.is-on), 가계부 머리의 `리치봉봉` · `함께 쓰는 경비 기록` 제거(renderMeta)",
+        "[Docs] CHANGELOG · changelog.json · changelog.ts · 미니앱 변경이력 동기화"
+      ]
+    },
+    {
       "version": "v1.14.1",
       "date": "2026-12-16",
       "title": "일정관리 버튼 정리 · 전체 일정 두 줄 배치 · 월 이동을 대시보드로",

@@ -1,7 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { IconChevron, IconClose, IconEye, IconEyeOff } from './Icons';
+import { IconCheck, IconChevron, IconClose, IconEye, IconEyeOff } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { updatePassword } from '../lib/supabase';
+import { useTheme } from '../lib/theme';
 
 interface SettingsViewProps {
   myName: string;
@@ -253,8 +254,84 @@ function PasswordRow() {
 }
 
 /**
- * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄 세 개
- * (비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
+ * 화면 모드 — 라이트(지금의 파스 텔 화면) / 다크를 직접 고른다.
+ * 기기 설정(prefers-color-scheme)은 따르지 않고, 고른 값은 localStorage(rb_theme)에 남는다.
+ * 기호를 누르면 바로 바뀌고 팝업을 닫아, 설정 화면 전체가 바뀐 모습을 그자리에서 보여 준다.
+ */
+function ThemeRow() {
+  const [theme, setTheme] = useTheme();
+  const [open, setOpen] = useState(false);
+
+  const pick = (next: 'light' | 'dark') => {
+    setTheme(next);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        className="set-row"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="화면 모드"
+        onClick={() => setOpen(true)}
+      >
+        <span className="set-row-name">화면 모드</span>
+        <span className={theme === 'dark' ? 'set-badge is-on' : 'set-badge'}>
+          {theme === 'dark' ? '다크' : '라이트'}
+        </span>
+        <span className="chev" aria-hidden="true">
+          <IconChevron />
+        </span>
+      </button>
+
+      {open ? (
+        <SettingsDialog title="화면 모드" onClose={() => setOpen(false)}>
+          <div className="set-modes" role="radiogroup" aria-label="화면 모드">
+            <button
+              className={theme === 'light' ? 'set-mode is-on' : 'set-mode'}
+              type="button"
+              role="radio"
+              aria-checked={theme === 'light'}
+              onClick={() => pick('light')}
+            >
+              <span className="set-mode-swatch is-light" aria-hidden="true" />
+              <span className="set-mode-txt">
+                <b>라이트</b>
+                <i>지금의 파스텔 화면</i>
+              </span>
+              <span className={theme === 'light' ? 'set-mode-check is-on' : 'set-mode-check'} aria-hidden="true">
+                {theme === 'light' ? <IconCheck /> : null}
+              </span>
+            </button>
+
+            <button
+              className={theme === 'dark' ? 'set-mode is-on' : 'set-mode'}
+              type="button"
+              role="radio"
+              aria-checked={theme === 'dark'}
+              onClick={() => pick('dark')}
+            >
+              <span className="set-mode-swatch is-dark" aria-hidden="true" />
+              <span className="set-mode-txt">
+                <b>다크</b>
+                <i>어두운 화면</i>
+              </span>
+              <span className={theme === 'dark' ? 'set-mode-check is-on' : 'set-mode-check'} aria-hidden="true">
+                {theme === 'dark' ? <IconCheck /> : null}
+              </span>
+            </button>
+          </div>
+          <p className="set-note">고른 화면 모드는 이 기기에 저장돼요.</p>
+        </SettingsDialog>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄 네 개
+ * (화면 모드 · 비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,
  * 서비스 소개·약관·변경이력은 사이드 패널 맨 아래에 있습니다.
  */
@@ -306,6 +383,8 @@ export default function SettingsView({
       </section>
 
       <section className="card set-card set-list" aria-label="설정 항목">
+        <ThemeRow />
+
         <PasswordRow />
 
         <button
