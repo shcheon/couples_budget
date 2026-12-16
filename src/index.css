@@ -7061,33 +7061,35 @@ html[data-theme='dark'] .brand-icon.is-baby {
   margin-bottom: 4px;
 }
 
+/* 오른쪽 아래 원형 `+` — 가계부 화면의 .fab 과 같은 크기·자리, 여행계획은 살구색 */
 .tp-fab {
   position: fixed;
   right: 16px;
   bottom: calc(18px + env(safe-area-inset-bottom));
   z-index: 30;
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 52px;
-  padding: 0 20px 0 15px;
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
+  border-radius: 50%;
   background: var(--trip);
   color: #ffffff;
   font-family: inherit;
-  font-size: 14px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  font-size: 30px;
+  font-weight: 400;
+  line-height: 1;
   cursor: pointer;
   box-shadow: 0 8px 20px -6px rgba(198, 104, 42, 0.6);
   transition: transform 0.16s ease;
 }
 
 .tp-fab span {
-  font-size: 19px;
-  font-weight: 700;
+  font-size: 30px;
+  font-weight: 400;
   line-height: 1;
+  margin-top: -2px;
 }
 
 .tp-fab:active {
@@ -7096,6 +7098,434 @@ html[data-theme='dark'] .brand-icon.is-baby {
 
 body.is-locked .tp-fab {
   display: none;
+}
+
+/* `+` 가 여는 여행 항목 추가 시트 — 가계부 추가 시트(.sheet-wrap · .sheet)를 그대로 쓰고 내용만 다르다 */
+.tp-sheet .tp-sheet-close {
+  flex: none;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.tp-sheet-note {
+  margin: 2px 0 10px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+}
+
+.tp-sheet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tp-sheet-list button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  text-align: left;
+  cursor: pointer;
+}
+
+.tp-sheet-list button:active {
+  background: var(--trip-soft);
+  border-color: var(--trip-line);
+}
+
+.tp-sheet-ico {
+  flex: none;
+  font-size: 15px;
+  line-height: 1;
+}
+
+.tp-sheet-list em {
+  flex: none;
+  margin-left: auto;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+
+/* 체크 항목 추가 팝업 안 입력 — 분류 칩 · 항목/메모 · 추가하기 */
+.tp-form-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.tp-form-chip {
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+
+.tp-form-chip.is-on {
+  border-color: var(--trip-line);
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+}
+
+.tp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 10px;
+}
+
+.tp-field span {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-3);
+  letter-spacing: -0.01em;
+}
+
+.tp-input {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tp-input::placeholder {
+  color: var(--ink-3);
+  font-weight: 600;
+}
+
+.tp-input:focus {
+  outline: none;
+  border-color: var(--trip);
+}
+
+.tp-form-err {
+  margin: -2px 0 8px;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--red);
+}
+
+.tp-form-save {
+  width: 100%;
+  margin-top: 4px;
+  padding: 13px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--trip);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+
+.tp-form-save:active {
+  opacity: 0.9;
+}
+
+/* 체크 목록 — 직접 추가한 항목은 오른쪽에 ✕ 삭제 단추가 붙는다 */.tp-check-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tp-check-row .tp-check-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.tp-check-del {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tp-check-del:active {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* 예시 카드 · 숙소 · 일정 줄에 붙는 ✕ — 내가 추가한 항목만 지울 수 있게 */
+.tp-card-del {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tp-card-del:active {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.tp-stay-extra .tp-stay-top {
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-stay-extra .tp-card-del {
+  margin-left: auto;
+}
+
+.tp-tl-del {
+  margin-left: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  vertical-align: 1px;
+  cursor: pointer;
+}
+
+.tp-tl-del:active {
+  color: var(--red);
+}
+
+/* 경비 내역 — 교통 · 예약 · 식비에서 넘어온 줄에 붙는 연동 배지 */
+.tp-link-badge {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.tp-link-badge.is-transport {
+  background: #e9f1ff;
+  color: #2f62b5;
+}
+
+.tp-link-badge.is-booking {
+  background: #f1ecff;
+  color: #6446b8;
+}
+
+.tp-link-badge.is-food {
+  background: #fff0e2;
+  color: #b15a1e;
+}
+
+html[data-theme='dark'] .tp-link-badge.is-transport {
+  background: rgba(74, 125, 214, 0.22);
+  color: #a9c8ff;
+}
+
+html[data-theme='dark'] .tp-link-badge.is-booking {
+  background: rgba(130, 100, 220, 0.24);
+  color: #cbb9ff;
+}
+
+html[data-theme='dark'] .tp-link-badge.is-food {
+  background: rgba(232, 132, 60, 0.22);
+  color: #ffc08a;
+}
+
+/* 연동된 경비는 지울 수 없다 — 누르면 안내만 */
+.tx-del.is-locked {
+  border-color: var(--line-2);
+  background: var(--paper-2);
+  color: var(--ink-3);
+}
+
+/* ── 함께 보는 사람 — 가계부 머리의 참여자 배지와 같은 톤 ── */
+.tp-mates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0 0 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+
+.tp-mates-label {
+  flex: none;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-2);
+  letter-spacing: -0.02em;
+}
+
+.tp-mates-avs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.tp-mates-count {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+
+.tp-mates-invite {
+  flex: none;
+  margin-left: auto;
+  padding: 5px 10px;
+  border: 1px solid var(--trip-line);
+  border-radius: 999px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+
+.tp-mates-invite:active {
+  background: var(--trip);
+  border-color: var(--trip);
+  color: #ffffff;
+}
+
+.tp-mate-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tp-mate-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+
+.tp-mate-list li:first-child {
+  border-top: 0;
+}
+
+.tp-mate-list b {
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-mate-list em {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-style: normal;
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.tp-mate-del {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-3);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tp-mate-del:active {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+.tp-sheet-link {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
 }
 
 /* ---------- 화면 2 — 여행 상세 껍데기 ---------- */
@@ -7123,6 +7553,46 @@ body.is-locked .tp-fab {
   background: var(--trip-soft);
   border-color: var(--trip-line);
   color: var(--trip-ink);
+}
+
+/* App 없이 이 화면만 띄웠을 때(미리보기) 우측 상단에 두는 자체 `목록으로` 단추 */
+.tp-back-top {
+  display: flex;
+  width: fit-content;
+  margin: 0 0 8px auto;
+}
+
+/* 머리 제목 줄 오른쪽 끝 — 여행 상세에서만 뜨는 `← 목록으로` 알약 (App.tsx)
+   .tp 밖(머리)이라 살구 토큰을 직접 쓴다 — .tp 의 --trip-* 변수를 쓸 수 없다 */
+.trip-back-pill {
+  flex: none;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 5px 10px;
+  border: 1px solid #ffd9bc;
+  border-radius: 999px;
+  background: #fff1e4;
+  color: #b8642a;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.trip-back-pill:active {
+  background: #e8843c;
+  border-color: #e8843c;
+  color: #ffffff;
+}
+
+html[data-theme='dark'] .trip-back-pill {
+  border-color: rgba(232, 132, 60, 0.45);
+  background: rgba(232, 132, 60, 0.18);
+  color: #ffc08a;
 }
 
 .tp-hero {
@@ -7208,44 +7678,110 @@ body.is-locked .tp-fab {
   opacity: 0.88;
 }
 
-.tp-tabs {
-  display: flex;
-  gap: 6px;
-  max-width: 100%;
-  min-width: 0;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-  margin: 12px -2px 12px;
-  padding: 2px 2px 4px;
-}
-
-.tp-tabs::-webkit-scrollbar,
-.tp-dayrow::-webkit-scrollbar {
-  display: none;
-}
-
-.tp-tab {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  padding: 9px 13px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
+/* ---------- 위쪽 5카테고리 — 「영어스피킹」 튜토리얼 5단계와 같은 한 줄 스텝퍼 ----------
+   390px 에서도 일정 · 교통 · 예약 · 체크 · 경비 다섯 칸이 한 줄에 들어가고,
+   지금 보고 있는 칸만 살구 바탕 + 주황 번호로 띄운다. (가로 스크롤 없음) */
+.tp-stepper {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 2px;
+  list-style: none;
+  margin: 2px 0 10px;
+  padding: 4px;
   background: var(--card);
-  color: var(--ink-2);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.tp-step-unit {
+  min-width: 0;
+}
+
+.tp-step-btn {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-3);
   font-family: inherit;
+  font-size: clamp(8.5px, 2.55vw, 10.5px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.tp-step-num {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--paper-2);
+  color: var(--ink-3);
+  font-size: 8.5px;
+  font-weight: 800;
+  letter-spacing: 0;
+}
+
+.tp-step-lb {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tp-step-unit.is-now .tp-step-btn {
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+}
+
+.tp-step-unit.is-now .tp-step-num {
+  background: var(--trip);
+  color: #ffffff;
+}
+
+/* 일정 탭이 아닐 때 — 뒤로가기 단추는 머리(.trip-back-pill)로 올렸으므로 스텝퍼 바로 아래에 내용이 온다 */
+
+/* 일정 탭 대시보드 안 핵심 요약 — 일정 · 예약 · 체크 · 총 지출 네 칸 */
+.tp-sum {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-top: 11px;
+}
+
+.tp-sum-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.tp-sum-cell b {
   font-size: 12.5px;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.tp-tab.is-on {
-  background: var(--trip);
-  border-color: var(--trip);
-  color: #ffffff;
-  box-shadow: 0 5px 12px -7px rgba(198, 104, 42, 0.6);
+.tp-sum-cell i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.9;
 }
 
 .tp-panel {
@@ -7351,7 +7887,7 @@ body.is-locked .tp-fab {
 .tp-tl-row {
   display: flex;
   gap: 10px;
-  min-height: 58px;
+  min-height: 0;
 }
 
 .tp-tl-rail {
@@ -7761,26 +8297,36 @@ body.is-locked .tp-fab {
   white-space: nowrap;
 }
 
-/* ---------- 📅 일정 — 실제 타임라인 항목 ---------- */
-.tp-tl-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
+/* ---------- 📅 일정 — 실제 타임라인 항목 ----------
+   한 항목은 두 줄: ① `12:20 - 18:30` `[이동]` 일정내용 ② 메모(있을 때만) */
+.tp-tl-line {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.5;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .tp-tl-time {
-  flex: none;
+  margin-right: 5px;
+  font-weight: 800;
+  color: var(--trip-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .tp-tl-tag {
-  flex: none;
-  padding: 2px 6px;
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 6px;
   border-radius: 7px;
   font-size: 10.5px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  line-height: 1.4;
+  line-height: 1.35;
+  vertical-align: 1px;
 }
 
 .tp-tl-tag.is-move {
@@ -7803,41 +8349,8 @@ body.is-locked .tp-fab {
   color: #23795a;
 }
 
-.tp-tl-state {
-  flex: none;
-  margin-left: auto;
-  padding: 2px 7px;
-  border-radius: 999px;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.5;
-  white-space: nowrap;
-}
-
-.tp-tl-state.is-done {
-  background: #e7f6ee;
-  color: #1f7a54;
-}
-
-.tp-tl-state.is-need {
-  background: var(--trip-soft);
-  color: var(--trip-ink);
-}
-
-.tp-tl-state.is-todo {
-  background: var(--paper-2);
-  color: var(--ink-3);
-}
-
 .tp-tl-title {
-  margin: 0;
-  font-size: 13px;
   font-weight: 800;
-  letter-spacing: -0.02em;
-  line-height: 1.4;
-  color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
 .tp-tl-note {
@@ -7958,6 +8471,12 @@ body.is-locked .tp-fab {
   border: 1px solid var(--trip-line);
   background: var(--trip-soft);
   color: var(--trip-ink);
+}
+
+.tp-book-state.is-need {
+  border: 1px solid var(--line-2);
+  background: var(--warn-soft);
+  color: var(--warn);
 }
 
 .tp-book-rows.is-stack .tp-book-row {
@@ -8176,11 +8695,6 @@ html[data-theme='dark'] .tp-tl-tag.is-food {
 }
 
 html[data-theme='dark'] .tp-tl-tag.is-shop {
-  background: rgba(48, 150, 110, 0.22);
-  color: #9fe0c4;
-}
-
-html[data-theme='dark'] .tp-tl-state.is-done {
   background: rgba(48, 150, 110, 0.22);
   color: #9fe0c4;
 }

@@ -196,6 +196,11 @@ export default function App() {
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
 
   const [view, setView] = useState<AppView>(readView);
+  /** 여행계획 상세를 열었는지 — 머리 오른쪽 끝 `목록으로` 단추를 그리려고 App 이 함께 든다 */
+  const [tripDetailOpen, setTripDetailOpen] = useState(false);
+  useEffect(() => {
+    if (view !== 'trip') setTripDetailOpen(false);
+  }, [view]);
   const [period, setPeriod] = useState<string>(readPeriod);
   const [schedulePeriod, setSchedulePeriod] = useState<string>(readPeriod);
   /** 달력에서 고른 날 — null 이면 이 달 전체 일정을 보여 준다. */
@@ -1250,6 +1255,16 @@ export default function App() {
                     ))}
                   </button>
                 ) : null}
+                {view === 'trip' && tripDetailOpen ? (
+                  <button
+                    className="trip-back-pill"
+                    type="button"
+                    aria-label="여행 목록으로 돌아가기"
+                    onClick={() => setTripDetailOpen(false)}
+                  >
+                    <span aria-hidden="true">←</span> 목록으로
+                  </button>
+                ) : null}
               </div>
               <div className={view === 'budget' ? 'sub-row is-bare' : 'sub-row'}>
                 {/* 가계부 화면에서는 '함께 쓰는 경비 기록' 부제 없이 초대·나가기 단추만 */}
@@ -1302,7 +1317,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <TravelPlanView />
+            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} />
           ) : view === 'baby' ? (
             <BabyPlanView />
           ) : noLedger ? (

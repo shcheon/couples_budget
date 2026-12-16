@@ -19,6 +19,27 @@
 
 ---
 
+## v1.16.0 (2026-12-16) — 여행계획 6카테고리(일정·교통·예약·식비·체크·경비) · 경비 자동 연동 · 함께 보기 초대
+
+- [Feat] TravelPlanView — 여행 상세를 6카테고리 스텝퍼(`일정`·`교통`·`예약`·`식비`·`체크`·`경비`)로 재구성: `.tp-stepper`(repeat(6, minmax(0,1fr)) · 14px 번호 · clamp(8.5px,2.55vw,10.5px))로 390px 에서도 여섯 칸이 한 줄
+- [Feat] TravelPlanView — 우하단 원형 `+` 플로팅 버튼(`.tp-fab`, 56px): 목록은 새 여행 안내, 상세는 그 탭의 항목 추가 팝업
+- [Feat] TravelPlanView — 항목 추가 팝업(`.tp-sheet` + `ADD_FIELDS`): 일정(일차·시작/종료·태그·내용·메모) · 교통(항공편/렌트카/현지 교통) · 예약(숙소/투어·입장권) · 식비(날짜·식당·결제자·금액·메모) · 경비(금액·항목·카테고리·결제자·날짜·메모). 저장 키 `rb_trip_transport_add` · `rb_trip_tour_add` · `rb_trip_stay_add` · `rb_trip_sched_add` · `rb_trip_food_add` · `rb_trip_cost_add` · `rb_trip_check_add`
+- [Feat] TravelPlanView — 교통·예약·식비에 금액을 적어 추가하면 경비에 자동 기입(`linkedCosts`): 저장을 복제하지 않고 매번 계산해 만들어, 원래 탭에서 지우면 경비에서도 함께 사라지고 합계가 원복
+- [Feat] TravelPlanView — 경비 삭제 잠금: 연동 줄은 `.tp-link-badge`(`교통 연동`·`예약 연동`·`식비 연동`)를 달고 삭제 단추 대신 `연동`(누르면 “교통/예약/식비 탭에서 삭제해 주세요” 안내), 직접 추가한 경비만 `삭제`
+- [Feat] TravelPlanView — 함께 보기: `.tp-mates`(👥 함께 · 아바타 · N명 · + 초대)와 여행 초대 팝업 — 이메일 추가/제거 · 초대 링크 복사, `rb_trip_mates` 저장
+- [Feat] data/tripItaly — `TRIP_ITALY_TRANSPORT`(항공편·렌트카 Sicily by Car·공항/시내 이동·운전 팁)와 `TRIP_ITALY_RESERVATIONS`(콜로세움 투어·판테온·티본스테이크) 분리, `TripScheduleItem.endTime` 추가, 1일차/13일차 항공 이동을 한 줄로 통합, 경비→가계부 카테고리 매핑(`TRIP_COST_TO_LEDGER`)
+- [UI] TravelPlanView — 일정 항목을 두 줄로: ①`12:20 - 18:30` `[이동]` 일정내용 ②메모(있을 때만). 오른쪽 상태 배지(`.tp-tl-state` — 예약완료·예약필요·미정) 제거
+- [UI] App — 여행 상세의 `← 목록으로`를 화면 안에서 머리 제목 줄 오른쪽 끝 알약(`.trip-back-pill`)으로 옮김. `TravelPlanView` 가 `detailOpen`·`onDetailOpenChange` 로 상세 상태를 App 과 공유
+- [UI] TravelPlanView — `일정` 탭 = 대시보드(여행명·날짜/박수·루트·준비율·핵심 요약 4칸 `.tp-sum`) + 그 아래 일자별 상세(1~13일차 칩 + 타임라인), 다른 탭은 대시보드 없이 스텝퍼 바로 아래 내용
+- [UI] TravelPlanView — `경비` 탭을 가계부 메인 양식으로 통일: `.card.dash`(총 지출·하루 평균·1인당 + 결제자별 지출 + `CategoryBar`) + `.card.list-card` `.tx` 내역 19건(카테고리 아이콘·결제자 배지·금액·삭제)
+- [UI] TravelPlanView — `체크` 탭에 TodoList 15 + 쇼핑 리스트 5 를 한 화면으로 모으고 `+` 로 분류(예약·티켓/환전·통신/준비물/출발 전 마무리/쇼핑)를 골라 항목 추가·삭제
+- [Style] index.css — .tp-stepper · .tp-step-btn · .tp-step-num, .tp-fab 원형 56px, .tp-sum · .tp-sum-cell, .tp-tl-line · .tp-tl-time · .tp-tl-tag, .tp-form-group · .tp-form-chip · .tp-field · .tp-input · .tp-form-save, .tp-link-badge, .tp-mates · .tp-mate-list, .trip-back-pill, .tp-card-del · .tp-tl-del
+- [Style] index.css — .tp-tl-row min-height 58px→0, .tp-tl-meta · .tp-tl-state 규칙 삭제, `.tx-del.is-locked`(연동 줄) 추가
+- [Fix] TravelPlanView — 경비 카테고리 매핑: 지출내역 meta 앞머리(`항공`·`교통`·`숙소`·`경비`·`관광`·`통신·보험`)를 가계부 카테고리(항공·이동/교통·차량/숙박/투어·입장권/기타)로 정확히 연결
+- [UI] 피클 미니앱 — renderTrip(): 6카테고리 스텝퍼 · 일정 대시보드 `.tp-sum` · 원형 `+` · 경비 가계부 양식(.dash · .cat-bar · .legend · .list-card · .tx) · 연동 배지/삭제 잠금 · `#tripAddWrap` 동적 추가 팝업 · `#tripInviteWrap` 초대 팝업 · `#tripBackPill` 머리 목록으로 · `syncTripBack()`
+- [Style] 피클 미니앱 CSS — v1.16.0 레이어: .tp-stepper · .tp-step-* · .tp-fab · .tp-sum · .tp-tl-line · .tp-mates · .trip-form-* · .tp-link-badge · .trip-back-pill · .tp-card-del
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 동기화 (v1.16.0)
+
 ## v1.15.0 (2026-12-16) — 화면 모드(라이트·다크) 설정 · 일정관리·가계부 여백 정리 · 서랍 메뉴 통일
 
 - [Feat] lib/theme.ts · SettingsView — ⚙️ 설정에 `화면 모드` 줄과 팝업: 라이트/다크를 고르면 localStorage(rb_theme)에 저장하고 `<html data-theme>` · theme-color(#FCE9F5 ↔ #17171C) 로 즉시 적용, 기본값은 지금의 라이트

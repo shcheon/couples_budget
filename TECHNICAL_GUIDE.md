@@ -63,7 +63,7 @@ couples_budget/
 │     ├─ Login.tsx, ConsentGate.tsx, LoadingScreen.tsx
 │     ├─ SidePanel.tsx            # ① 가계부 ② 일정관리 ③ 2세 계획 준비 ④ 여행계획 ⑤ ⚙️ 설정(dr-sec-plain 구분선 아래 한 줄, 상위 제목 없음) + 바닥 안내 스택
 │     ├─ BabyPlanView.tsx         # 2세 계획 준비 — 3단계 스텝퍼·체크리스트·지원금·검진 접종 (data/babyPlan.ts, lib/babyPlan.ts)
-│     ├─ TravelPlanView.tsx       # 여행계획 — 🇮🇹 이탈리아 여행 샘플 목업: 여행 목록 ↔ 상세 5탭(일정·체크·예약·맛집·쇼핑·경비), data/tripItaly.ts
+│     ├─ TravelPlanView.tsx       # 여행계획 — 🇮🇹 이탈리아 여행 샘플 목업: 여행 목록 ↔ 상세 6카테고리(일정·교통·예약·식비·체크·경비) + 항목 추가 팝업 + 경비 자동 연동, data/tripItaly.ts
 │     ├─ DDaySection.tsx          # 일정관리 대시보드(sched-hero) 안 D-day — 작은 태그 + 추가·수정·삭제 팝업(lib/ddays.ts, localStorage rb_ddays)
 │     ├─ SummaryCard.tsx, ExpenseCalendar.tsx, DayEntries.tsx   # 대시보드·지출 달력·고른 날 세부 내역
 │     ├─ EntryForm.tsx, EntryList.tsx, EntryRow.tsx, AddSheet.tsx, EditSheet.tsx, DatePicker.tsx

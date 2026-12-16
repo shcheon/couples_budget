@@ -10,8 +10,10 @@ export type TripTag = '이동' | '관광' | '식사' | '쇼핑';
 export type TripState = '예약완료' | '예약필요' | '미정';
 
 export interface TripScheduleItem {
-  /** 비어 있으면 종일/시간 미정 */
+  /** 시작 시간 — 비어 있으면 종일/시간 미정 */
   time?: string;
+  /** 종료 시간 — 있을 때만 `시작 - 종료` 로 붙는다 */
+  endTime?: string;
   tag: TripTag;
   title: string;
   memo?: string;
@@ -52,6 +54,9 @@ export interface TripBookCard {
   state: string;
   rows: { label: string; lines: string[] }[];
 }
+
+/** 🚌 교통 탭의 카드 — 예약 카드와 같은 모양(제목 · 상태 · 라벨/줄 묶음)을 쓴다. */
+export type TripTransportGroup = TripBookCard;
 
 export interface TripStay {
   name: string;
@@ -107,8 +112,14 @@ export const TRIP_ITALY_DAYS: TripDay[] = [
     label: '로마 도착',
     title: '로마 도착',
     items: [
-      { time: '12:20', tag: '이동', title: '인천(ICN) 출발', memo: '아시아나항공 · 2인', state: '예약완료' },
-      { time: '18:30', tag: '이동', title: '로마 다빈치(FCO) 도착', memo: '로마 현지 18:30', state: '예약완료' },
+      {
+        time: '12:20',
+        endTime: '18:30',
+        tag: '이동',
+        title: '인천(ICN) 출발 → 로마 다빈치(FCO) 도착',
+        memo: '아시아나항공 · 2인 · 로마 현지 18:30 도착',
+        state: '예약완료',
+      },
       { tag: '이동', title: '택시로 Pigneto 숙소 이동', memo: '공식 택시 정액 50~55유로 · 수하물 포함', state: '미정' },
       { tag: '식사', title: '숙소 근처 식당 · Coop/Conad 마트 장보기', memo: '마트에서 식료품 사서 저녁 해결도 가능', state: '미정' },
     ],
@@ -270,8 +281,12 @@ export const TRIP_ITALY_DAYS: TripDay[] = [
     title: '베네치아로 이동 · 귀국',
     items: [
       { time: '10:00', tag: '이동', title: '베네치아 마르코폴로 공항 렌트 반납', memo: 'Sicily by Car · P1 3층 · 터미널까지 400m 도보', state: '예약완료' },
-      { tag: '이동', title: '베네치아(VCE) 출발 루프트한자 → 인천', memo: '경유 1시간 30분 · 약 13시간 30분', state: '예약완료' },
-      { tag: '이동', title: '인천(ICN) 도착', memo: '06.18(수) · 입국 +1일', state: '예약완료' },
+      {
+        tag: '이동',
+        title: '베네치아(VCE) 출발 → 인천(ICN) 도착',
+        memo: '루프트한자 · 경유 1시간 30분 · 약 13시간 30분 · 06.18(수) 입국',
+        state: '예약완료',
+      },
     ],
   },
 ];
@@ -323,8 +338,8 @@ export const TRIP_ITALY_CHECKS: TripCheckGroup[] = [
   },
 ];
 
-/* ───────────── ✈️ 예약 — 요약 카드 3장 + 숙소 리스트 ───────────── */
-export const TRIP_ITALY_BOOKS: TripBookCard[] = [
+/* ───────────── 🚌 교통 — 항공 · 렌트 · 공항/시내 이동 · 운전 팁 ───────────── */
+export const TRIP_ITALY_TRANSPORT: TripTransportGroup[] = [
   {
     key: 'flight',
     emoji: '✈️',
@@ -332,31 +347,80 @@ export const TRIP_ITALY_BOOKS: TripBookCard[] = [
     state: '예약완료',
     rows: [
       { label: '가는 편', lines: ['아시아나항공 · ICN 06.05(목) 12:20 → FCO 18:30', '2인 1,909,200원 · 수화물 포함'] },
-      { label: '오는 편', lines: ['루프트한자 · VCE → ICN', '경유 1시간 30분 · 약 13시간 30분', '1인 1,023,174원'] },
+      {
+        label: '오는 편',
+        lines: ['루프트한자 · VCE 06.17(화) → ICN 06.18(수)', '경유 1시간 30분 · 약 13시간 30분', '1인 1,023,174원'],
+      },
     ],
   },
   {
     key: 'car',
     emoji: '🚘',
-    title: '교통·렌트',
+    title: '렌트카 · Sicily by Car',
     state: '예약완료',
     rows: [
-      { label: '렌트', lines: ['Sicily by Car · 쿠프라 포멘터 또는 동급 SUV'] },
+      { label: '차량', lines: ['쿠프라 포멘터 또는 동급 SUV · 9일'] },
       { label: '픽업', lines: ['6/8(일) 10:00 · 로마 테르미니역', 'Via G. Giolitti 34, Rent a Car Hall'] },
       { label: '반납', lines: ['6/17(화) 10:00 · 베네치아 마르코폴로 공항', 'P1 3층 · 반납 후 터미널까지 400m 도보'] },
       { label: '요금', lines: ['선결제 867,600원 + 현장 376,837원'] },
-      { label: '운전 팁', lines: ['Waze 앱 설치 · ZTL 구간 주의', '공항 택시 정액 50~55유로 · 기차 1인 14유로'] },
+      { label: '준비물', lines: ['국제운전면허증 · 렌트카 바우처 인쇄본'] },
     ],
   },
   {
-    key: 'stay',
-    emoji: '🏝️',
-    title: '숙소',
-    state: '총 12박',
+    key: 'airport',
+    emoji: '🚕',
+    title: '공항 · 시내 이동',
+    state: '현장 결제',
     rows: [
-      { label: '숙소', lines: ['5곳 · 로마 3박 · 토스카나 1박 · 피렌체 2박', '돌로미티 서부 3박 · 돌로미티 동부 3박'] },
-      { label: '총 요금', lines: ['2,641,851원'] },
-      { label: '체크인 · 아웃', lines: ['로마 14:00~22:00 / 11:00 · 그 외 4곳은 아래 목록'] },
+      { label: '로마 FCO → 숙소', lines: ['공식 택시 정액 50~55유로 · 수하물 포함', '1일차 도착 18:30 이후, 택시 승강장 이용'] },
+      { label: '공항 철도', lines: ['레오나르도 익스프레스 1인 14유로'] },
+      { label: '인천공항 주차', lines: ['13일 59,000원'] },
+      { label: '베네치아', lines: ['렌트 반납 후 터미널까지 400m 도보'] },
+    ],
+  },
+  {
+    key: 'tips',
+    emoji: '🧭',
+    title: '운전 팁',
+    state: '확인',
+    rows: [
+      { label: '내비', lines: ['Waze 앱 설치 · 오프라인 지도 미리 받아 두기'] },
+      { label: 'ZTL', lines: ['도심 제한구역 진입 금지 · 숙소 주차 위치 먼저 확인'] },
+      { label: '주차', lines: ['로마 숙소 노상 무료 · 피렌체 주변 공영 무료 · 돌로미티 동부 건물 내 무료'] },
+    ],
+  },
+];
+
+/* ───────────── 🎟️ 예약 — 사전 예약 3건 (+ 아래 숙소 리스트 5곳) ───────────── */
+export const TRIP_ITALY_RESERVATIONS: TripBookCard[] = [
+  {
+    key: 'colosseum',
+    emoji: '🎟️',
+    title: '콜로세움 & 포로로마노 가이드 투어',
+    state: '예약완료',
+    rows: [
+      { label: '일시', lines: ['6/7(토) 08:30 · 집결지로 사전 이동'] },
+      { label: '요금', lines: ['1인 50,000원 · 합계 150,000원'] },
+      { label: '준비', lines: ['입장권 사전 구매 완료 · 예약 확정'] },
+    ],
+  },
+  {
+    key: 'pantheon',
+    emoji: '🏛️',
+    title: '판테온',
+    state: '예약필요',
+    rows: [
+      { label: '일시', lines: ['6/6(금) 로마 시내 일정 중'] },
+      { label: '안내', lines: ['안에 들어가 보려면 사전 예약 필수'] },
+    ],
+  },
+  {
+    key: 'dinner',
+    emoji: '🥩',
+    title: "Trattoria Dall'Oste 티본스테이크",
+    state: '예약완료',
+    rows: [
+      { label: '일시', lines: ['6/10(화) 17:30 · 피렌체'] },
     ],
   },
 ];
@@ -404,7 +468,7 @@ export const TRIP_ITALY_STAYS: TripStay[] = [
   },
 ];
 
-/* ───────────── 🍽️ 맛집·쇼핑 ───────────── */
+/* ───────────── 🍽️ 맛집·카페 (일정 타임라인의 식사 항목으로도 들어 있다) ───────────── */
 export const TRIP_ITALY_FOODS: TripFood[] = [
   { name: '지올리띠 젤라또', meta: '로마 · 3대 젤라또' },
   { name: '올드브릿지 젤라또', meta: '바티칸 근처 · 3대 젤라또' },
@@ -457,6 +521,17 @@ export const TRIP_ITALY_COST_ITEMS: TripCostItem[] = [
 
 export const TRIP_ITALY_COST_TOTAL = TRIP_ITALY_COST_ITEMS.reduce((sum, item) => sum + item.amount, 0);
 export const TRIP_ITALY_COST_MAX = Math.max(...TRIP_ITALY_COST_CATEGORIES.map((c) => c.amount));
+
+/** 일정 탭 대시보드의 핵심 요약 숫자 */
+export const TRIP_ITALY_STATS = {
+  days: TRIP_ITALY_DAYS.length,
+  /** 13일에 걸친 일정 항목 수 */
+  scheduleItems: TRIP_ITALY_DAYS.reduce((sum, day) => sum + day.items.length, 0),
+  reservations: TRIP_ITALY_RESERVATIONS.length,
+  stays: TRIP_ITALY_STAYS.length,
+  costItems: TRIP_ITALY_COST_ITEMS.length,
+  costTotal: TRIP_ITALY_COST_TOTAL,
+} as const;
 
 /** 모든 체크 항목(그룹 순서대로) */
 export const TRIP_ITALY_CHECK_ITEMS: TripCheckItem[] = TRIP_ITALY_CHECKS.flatMap((group) => group.items);
