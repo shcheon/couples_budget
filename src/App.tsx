@@ -1338,7 +1338,6 @@ export default function App() {
                 setSelectedDate((current) => (current === date ? null : date));
                 if (date && monthOf(date) !== schedulePeriod) setSchedulePeriod(monthOf(date));
               }}
-              onAdd={() => setEventDialog({ initial: null })}
               onEdit={(event) => setEventDialog({ initial: event })}
               onConnectGoogle={() => void connectGoogleCalendar()}
             />

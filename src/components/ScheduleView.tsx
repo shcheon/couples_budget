@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { IconCalendar, IconChevron, IconPlus } from './Icons';
+import { IconCalendar, IconChevron } from './Icons';
 import DDaySection from './DDaySection';
 import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
@@ -26,7 +26,6 @@ interface ScheduleViewProps {
   onNext: () => void;
   /** 날짜를 누르면 그 날, null 이면 이 달 전체 */
   onSelectDate: (date: string | null) => void;
-  onAdd: () => void;
   onEdit: (event: CalendarEvent) => void;
   onConnectGoogle: () => void;
 }
@@ -97,11 +96,13 @@ function eventsInMonth(events: readonly CalendarEvent[], month: string): Calenda
     });
 }
 
-/** 목록 한 줄에 붙일 날짜 — '12/25 (금)' */
+/** 목록 첫 줄에 붙일 날짜 — '12.23 (수)', 해가 다르면 '2027.01.02 (토)' */
 function dateChip(date: string): string {
   const [year, m, d] = date.split('-').map(Number);
   if (!Number.isFinite(year) || !Number.isFinite(m) || !Number.isFinite(d)) return date;
-  return `${m}/${d} (${WEEKDAYS[new Date(year, m - 1, d).getDay()]})`;
+  const weekday = WEEKDAYS[new Date(year, m - 1, d).getDay()];
+  const head = year === new Date().getFullYear() ? '' : `${year}.`;
+  return `${head}${m}.${d} (${weekday})`;
 }
 
 /** 일정 이름을 3글자쯤으로 — 좁은 칸에서도 겹치지 않게. */
@@ -126,7 +127,6 @@ export default function ScheduleView({
   onPrev,
   onNext,
   onSelectDate,
-  onAdd,
   onEdit,
   onConnectGoogle,
 }: ScheduleViewProps) {
@@ -158,15 +158,13 @@ export default function ScheduleView({
           ) : null}
         </div>
         <div className="sched-hero-monthrow">
+          <button className="sched-nav" type="button" aria-label="이전 달" onClick={onPrev}>
+            <IconChevron className="flip" />
+          </button>
           <b className="sched-hero-month">{monthText(month)}</b>
-          <div className="sched-hero-nav">
-            <button className="sched-nav" type="button" aria-label="이전 달" onClick={onPrev}>
-              <IconChevron className="flip" />
-            </button>
-            <button className="sched-nav" type="button" aria-label="다음 달" onClick={onNext}>
-              <IconChevron />
-            </button>
-          </div>
+          <button className="sched-nav" type="button" aria-label="다음 달" onClick={onNext}>
+            <IconChevron />
+          </button>
         </div>
         <div className="sched-hero-nums">
           <div>
@@ -197,11 +195,6 @@ export default function ScheduleView({
           </h2>
           <div className="sched-actions">
             {googleConnected && !needsReconnect ? <span className="sched-gcal is-on">Google 연결됨</span> : null}
-            {canEdit ? (
-              <button className="sched-add" type="button" onClick={onAdd}>
-                <IconPlus className="btn-ico" /> 일정
-              </button>
-            ) : null}
           </div>
         </div>
 
@@ -283,13 +276,7 @@ export default function ScheduleView({
                 전체 보기
               </button>
             ) : null}
-            {canEdit ? (
-              <button className="head-pill" type="button" onClick={onAdd}>
-                <IconPlus className="btn-ico" /> 일정 추가
-              </button>
-            ) : (
-              <span className="view-badge">읽기 전용</span>
-            )}
+            {!canEdit ? <span className="view-badge">읽기 전용</span> : null}
           </div>
         </div>
 
@@ -311,6 +298,7 @@ export default function ScheduleView({
             {listed.map((event) => {
               const multi = event.end_date !== event.start_date;
               const tone = dateTone(event.start_date);
+              /* 두 줄 — ① 날짜 ② 종일·시간, 일정제목 (제목이 길면 줄바꿈해 자르지 않는다) */
               const body = (
                 <>
                   {selected ? null : (
@@ -318,16 +306,12 @@ export default function ScheduleView({
                       {dateChip(event.start_date)}
                     </span>
                   )}
-                  <span className={event.is_all_day ? 'day-time is-all' : 'day-time'}>{timeText(event)}</span>
-                  <span className="day-title">
-                    {event.title}
+                  <span className="day-when">
+                    <span className={event.is_all_day ? 'day-time is-all' : 'day-time'}>{timeText(event)}</span>
+                    {', '}
+                    <span className="day-title">{event.title}</span>
                     {multi ? <i className="day-multi">~{dayCore(event.end_date)}</i> : null}
                   </span>
-                  {event.gcal_id ? (
-                    <span className="day-src">
-                      {event.owner_tag?.startsWith('Google') ? event.owner_tag : 'Google'}
-                    </span>
-                  ) : null}
                 </>
               );
               return (

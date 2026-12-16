@@ -14,6 +14,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v1.14.1',
+    date: '2026-12-16',
+    title: '일정관리 버튼 정리 · 전체 일정 두 줄 배치 · 월 이동을 대시보드로',
+    items: [
+      '[UI] ScheduleView — 일정 달력 머리의 `＋ 일정` 버튼(.sched-add) 제거, 일정 추가는 화면 오른쪽 아래 .fab(view === \'calendar\') 한 곳으로',
+      '[UI] ScheduleView — 전체 일정 머리의 `일정 추가` 알약(.head-pill) 제거, 쓸 수 없는 계정에만 `읽기 전용` 배지(.view-badge)를 남김',
+      '[UI] ScheduleView — 전체 일정 항목 오른쪽 출처 태그(.day-src — `Google · Family` 등) 제거, 그만큼의 폭을 제목에 넘겨 가로 잘림 해설',
+      '[UI] ScheduleView — 목록 한 칸을 두 줄로: ① 날짜(.day-date, dateChip → `12.23 (수)`, 해가 다르면 `2027.1.2 (토)`) ② 종일 또는 시간, 일정제목(.day-when — `종일, 크리스마스 케이크 픽업`)',
+      '[UI] ScheduleView — 날짜를 골랐을 때는 머리에 날짜가 있으므로 ①줄을 빼고 ②줄만, 여러 날 일정은 `~12.25`를 제목 뒤에 유지',
+      '[UI] ScheduleView — 대시보드(.sched-hero) 월 이동을 월 이름 가운데(.sched-hero-month · text-align:center) + 양옆 이전·다음 달(.sched-nav)로 재배치, 오른쪽에 몰려 있던 .sched-hero-nav 묶음 삭제',
+      '[Style] index.css — .sched-hero-monthrow 를 grid-template-columns:32px 1fr 32px 로, .day-row 세로 배치(flex-direction:column · gap:3px), .day-when(13px · word-break:keep-all), .day-time·.day-title 인라인, .day-date 의 min-width:68px 해지',
+      '[Style] index.css — .day-title 의 overflow:hidden·text-overflow:ellipsis·white-space:nowrap 과 .day-src·.sched-hero-nav 규칙 삭제(제목이 잘리지 않고 줄바꿈)',
+      '[UI] 피클 미니앱 — `＋ 일정`(#scAdd)·`＋ 일정 추가`(#dayAdd) 제거, 달력 화면에서만 보이는 `+`(#scFab)로 일정 추가',
+      '[UI] 피클 미니앱 — 전체 일정의 날짜 묶음 머리(.day-group)를 없애고 항목마다 첫 줄 날짜(dateChipText → `12.23 (수)`), 둘째 줄 `종일 또는 시간, 제목`(.day-when), Google 출처 태그(.day-src) 제거',
+      '[Style] 피클 미니앱 CSS — .sched-hero-monthrow 그리드 · .day-row·.day-date·.day-when·.day-time·.day-title 정리, .day-src·.day-group·.sched-add·.sched-hero-nav 규칙 삭제',
+      '[Docs] CHANGELOG · changelog.json · changelog.ts · 미니앱 변경이력 동기화',
+    ],
+  },
+  {
     version: 'v1.14.0',
     date: '2026-12-16',
     title: '여행계획 이탈리아 샘플 목업 · 일정관리 대시보드 D-day 태그',
