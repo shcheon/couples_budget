@@ -55,34 +55,35 @@ function won(value: number): string {
   return `${value.toLocaleString('ko-KR')}원`;
 }
 
-/** 일정 한 줄 — ① `12:20 - 18:30` `[이동]` 일정내용 ② 메모(있을 때만). 직접 추가한 줄은 ✕ 로 지운다. */
+/** 일정 한 줄 — ① `12:20 - 18:30` `[이동]` 일정내용 ② 메모(있을 때만).
+    누르면 일정 수정 팝업이 열린다(샘플·직접 추가한 일정 모두). */
 function TripTimelineRow({
   item,
-  onDelete,
+  onEdit,
 }: {
   item: { time?: string; endTime?: string; tag: TripTag; title: string; memo?: string };
-  onDelete?: () => void;
+  onEdit: () => void;
 }) {
   return (
     <li className="tp-tl-row">
       <span className="tp-tl-rail" aria-hidden="true">
         <i className="tp-tl-dot" />
       </span>
-      <div className="tp-tl-body">
-        <p className="tp-tl-line">
+      <button
+        className="tp-tl-body tp-tl-edit"
+        type="button"
+        aria-label={`${item.title} 일정 수정`}
+        onClick={onEdit}
+      >
+        <span className="tp-tl-line">
           {item.time ? (
             <span className="tp-tl-time">{item.endTime ? `${item.time} - ${item.endTime}` : item.time}</span>
           ) : null}
           <span className={`tp-tl-tag is-${TAG_CLASS[item.tag]}`}>[{item.tag}]</span>
           <span className="tp-tl-title">{item.title}</span>
-          {onDelete ? (
-            <button className="tp-tl-del" type="button" aria-label={`${item.title} 삭제`} onClick={onDelete}>
-              ✕
-            </button>
-          ) : null}
-        </p>
-        {item.memo ? <p className="tp-tl-note">{item.memo}</p> : null}
-      </div>
+        </span>
+        {item.memo ? <span className="tp-tl-note">{item.memo}</span> : null}
+      </button>
     </li>
   );
 }
@@ -142,6 +143,26 @@ const CHECK_GROUPS: { key: string; emoji: string; title: string }[] = [
   ...TRIP_ITALY_CHECKS.map((group) => ({ key: group.key, emoji: group.emoji, title: group.title })),
   { key: 'shop', emoji: '🛍️', title: '쇼핑' },
 ];
+
+function readScheduleEdits(): TripScheduleEditMap {
+  try {
+    const raw = window.localStorage.getItem(SCHED_EDIT_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as TripScheduleEditMap) : {};
+  } catch {
+    return {};
+  }
+}
+
+function readHiddenSchedule(): string[] {
+  try {
+    const raw = window.localStorage.getItem(SCHED_HIDE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as unknown) : [];
+    return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [];
+  } catch {
+    return [];
+  }
+}
 
 function readExtraChecks(): TripExtraCheck[] {
   try {
@@ -212,6 +233,36 @@ interface TripExtraDay {
   title: string;
   memo?: string;
 }
+
+/** 일정 수정 팝업이 다루는 값 — 샘플 일정 덮어쓰기(rb_trip_sched_edit)와 직접 추가한 일정(rb_trip_sched_add) 모두 같은 모양 */
+interface TripScheduleValues {
+  day: number;
+  time?: string;
+  endTime?: string;
+  tag: TripTag;
+  title: string;
+  memo?: string;
+}
+
+type TripScheduleEditMap = Record<string, TripScheduleValues>;
+
+interface TripScheduleEditForm {
+  kind: 'default' | 'extra';
+  /** default: `${원래일차}-${원래순번}`, extra: TripExtraDay.id */
+  key: string;
+  values: { day: string; time: string; endTime: string; tag: TripTag; title: string; memo: string };
+}
+
+interface TripTimelineEntry {
+  kind: 'default' | 'extra';
+  key: string;
+  item: TripScheduleValues;
+}
+
+/** 샘플 일정을 고친 값 — 키 `${day}-${index}` */
+const SCHED_EDIT_KEY = 'rb_trip_sched_edit';
+/** 샘플 일정에서 숨긴 키 목록 */
+const SCHED_HIDE_KEY = 'rb_trip_sched_hide';
 
 type AddKind = 'schedule' | 'flight' | 'car' | 'transit' | 'stay' | 'tour' | 'food' | 'cost';
 type AddTabKey = 'plan' | 'transport' | 'book';
@@ -625,6 +676,12 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const [extraTours, setExtraTours] = useState<TripExtraCard[]>(() => readList(EXTRA_KEYS.tour));
   const [extraStays, setExtraStays] = useState<TripExtraStay[]>(() => readList(EXTRA_KEYS.stay));
   const [extraDays, setExtraDays] = useState<TripExtraDay[]>(() => readList(EXTRA_KEYS.schedule));
+  /** 샘플 일정을 고친 값(rb_trip_sched_edit)과 숨긴 샘플 일정(rb_trip_sched_hide) */
+  const [schedEdits, setSchedEdits] = useState<TripScheduleEditMap>(readScheduleEdits);
+  const [hiddenSched, setHiddenSched] = useState<string[]>(readHiddenSchedule);
+  /** 일정 수정 팝업 — null 이면 닫힘 */
+  const [editForm, setEditForm] = useState<TripScheduleEditForm | null>(null);
+  const [editError, setEditError] = useState(false);
   const [extraCosts, setExtraCosts] = useState<TripCostEntry[]>(() => readList(EXTRA_KEYS.cost));
   const [extraFoods, setExtraFoods] = useState<TripExtraFood[]>(() => readList(EXTRA_KEYS.food));
   /** 함께 보는 사람 — 가계부처럼 이름만 로컬에 (rb_trip_mates) */
@@ -658,22 +715,24 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     [],
   );
 
-  /* 추가 메뉴 시트 · 체크 항목 팝업 · 항목 추가 팝업이 열려 있는 동안 뒤 화면 스크롤을 잠근다 */
+  /* 추가 메뉴 시트 · 체크 항목 팝업 · 항목 추가 팝업 · 일정 수정 팝업이 열려 있는 동안 뒤 화면 스크롤을 잠근다 */
   useEffect(() => {
-    if (!checkForm && !addForm && !inviteOpen) return;
+    if (!checkForm && !addForm && !inviteOpen && !editForm) return;
     document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setCheckForm(null);
       setAddForm(null);
       setInviteOpen(false);
+      setEditForm(null);
+      setEditError(false);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [checkForm, addForm, inviteOpen]);
+  }, [checkForm, addForm, inviteOpen, editForm]);
 
   /* 직접 추가한 체크 항목은 기기에 남긴다 — 다음에 열어도 목록과 준비율이 그대로 */
   useEffect(() => {
@@ -692,6 +751,39 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   useEffect(() => saveList(EXTRA_KEYS.cost, extraCosts), [extraCosts]);
   useEffect(() => saveList(EXTRA_KEYS.food, extraFoods), [extraFoods]);
   useEffect(() => saveList(MATES_KEY, mates), [mates]);
+  useEffect(() => saveList(SCHED_EDIT_KEY, schedEdits), [schedEdits]);
+  useEffect(() => saveList(SCHED_HIDE_KEY, hiddenSched), [hiddenSched]);
+
+  const dayInfo = TRIP_ITALY_DAYS[day - 1] ?? TRIP_ITALY_DAYS[0];
+
+  /* 지금 고른 일차의 타임라인 — 샘플 일정(고친 값·숨김 반영) + 직접 추가한 일정 */
+  const timelineEntries: TripTimelineEntry[] = [];
+  TRIP_ITALY_DAYS.forEach((d) => {
+    d.items.forEach((orig, index) => {
+      const key = `${d.day}-${index}`;
+      if (hiddenSched.includes(key)) return;
+      const edited = schedEdits[key];
+      const item: TripScheduleValues = edited ?? {
+        day: d.day,
+        time: orig.time,
+        endTime: orig.endTime,
+        tag: orig.tag,
+        title: orig.title,
+        memo: orig.memo,
+      };
+      if ((item.day || d.day) !== dayInfo.day) return;
+      timelineEntries.push({ kind: 'default', key, item });
+    });
+  });
+  extraDays.forEach((extra) => {
+    if (extra.day !== dayInfo.day) return;
+    timelineEntries.push({ kind: 'extra', key: extra.id, item: extra });
+  });
+  const hiddenInDay = (TRIP_ITALY_DAYS[dayInfo.day - 1]?.items ?? []).filter((_, index) =>
+    hiddenSched.includes(`${dayInfo.day}-${index}`),
+  ).length;
+  const scheduleCount =
+    TRIP_ITALY_DAYS.reduce((sum, d) => sum + d.items.length, 0) - hiddenSched.length + extraDays.length;
 
   const checkDoneCount =
     TRIP_ITALY_CHECK_ITEMS.filter((item) => checked[item.id]).length +
@@ -877,7 +969,77 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const removeStay = (id: string) => setExtraStays((cur) => cur.filter((item) => item.id !== id));
   const removeCost = (id: string) => setExtraCosts((cur) => cur.filter((item) => item.id !== id));
   const removeFood = (id: string) => setExtraFoods((cur) => cur.filter((item) => item.id !== id));
-  const removeDay = (id: string) => setExtraDays((cur) => cur.filter((item) => item.id !== id));
+
+  /** 일정 한 줄 누르면 — 수정 팝업에 지금 값을 채운다 */
+  const openEditRow = (entry: TripTimelineEntry) => {
+    setEditError(false);
+    setEditForm({
+      kind: entry.kind,
+      key: entry.key,
+      values: {
+        day: String(entry.item.day || day),
+        time: entry.item.time ?? '',
+        endTime: entry.item.endTime ?? '',
+        tag: entry.item.tag,
+        title: entry.item.title,
+        memo: entry.item.memo ?? '',
+      },
+    });
+  };
+
+  const setEditValue = (key: keyof TripScheduleEditForm['values'], value: string) => {
+    setEditForm((cur) => (cur ? { ...cur, values: { ...cur.values, [key]: value } } : cur));
+    if (editError) setEditError(false);
+  };
+
+  /** 일정 수정 팝업에서 `저장하기` — 샘플은 덮어쓰기, 직접 추가는 그 자리 고치기 */
+  const saveEdit = () => {
+    if (!editForm) return;
+    const values = editForm.values;
+    const title = values.title.trim();
+    if (!title) {
+      setEditError(true);
+      return;
+    }
+    const next: TripScheduleValues = {
+      day: Number(values.day) || 1,
+      time: values.time.trim() || undefined,
+      endTime: values.endTime.trim() || undefined,
+      tag: values.tag || '관광',
+      title,
+      memo: values.memo.trim() || undefined,
+    };
+    if (editForm.kind === 'extra') {
+      setExtraDays((cur) => cur.map((item) => (item.id === editForm.key ? { ...item, ...next } : item)));
+    } else {
+      setSchedEdits((cur) => ({ ...cur, [editForm.key]: next }));
+    }
+    setDay(next.day);
+    setEditForm(null);
+    setEditError(false);
+    notify(`「${title}」 일정을 수정했어요 ✏️`);
+  };
+
+  /** 일정 수정 팝업에서 삭제 — 직접 추가는 지우고, 샘플은 숨김(되살릴 수 있음) */
+  const deleteEdit = () => {
+    if (!editForm) return;
+    if (editForm.kind === 'extra') {
+      const target = extraDays.find((item) => item.id === editForm.key);
+      setExtraDays((cur) => cur.filter((item) => item.id !== editForm.key));
+      if (target) notify(`「${target.title}」 일정을 지웠어요`);
+    } else {
+      setHiddenSched((cur) => (cur.includes(editForm.key) ? cur : [...cur, editForm.key]));
+      notify('샘플 일정을 숨겼어요 · 아래에서 되살릴 수 있어요');
+    }
+    setEditForm(null);
+    setEditError(false);
+  };
+
+  /** 그 일차에 숨긴 샘플 일정 되살리기 */
+  const restoreHiddenDay = () => {
+    setHiddenSched((cur) => cur.filter((key) => !key.startsWith(`${dayInfo.day}-`)));
+    notify(`${dayInfo.day}일차 샘플 일정을 되살렸어요`);
+  };
 
   /** 함께 보는 사람 추가 — 이메일을 그대로 이름 삼아 로컬에 남긴다 */
   const addMate = () => {
@@ -1268,6 +1430,126 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     </div>
   ) : null;
 
+  /* 일정 수정 팝업 — 일차 · 시작/종료 시간 · 태그 · 일정 내용 · 메모, 저장/삭제(샘플은 숨김) */
+  const editFormNode = editForm ? (
+    <div className="sheet-wrap">
+      <button
+        className="backdrop"
+        type="button"
+        aria-label="닫기"
+        onClick={() => {
+          setEditForm(null);
+          setEditError(false);
+        }}
+      />
+      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripEditTitle">
+        <div className="grip" />
+        <div className="sheet-head">
+          <h3 id="tripEditTitle">일정 수정</h3>
+          <button
+            className="tp-sheet-close"
+            type="button"
+            onClick={() => {
+              setEditForm(null);
+              setEditError(false);
+            }}
+          >
+            닫기
+          </button>
+        </div>
+        <div className="sheet-body">
+          <p className="tp-sheet-note">
+            {editForm.kind === 'default'
+              ? '샘플 일정도 고칠 수 있어요. 숨긴 일정은 일정 목록 아래에서 되살릴 수 있어요.'
+              : '직접 추가한 일정을 고치거나 지울 수 있어요.'}
+          </p>
+          <label className="tp-field">
+            <span>일차</span>
+            <select
+              className="tp-input"
+              value={editForm.values.day}
+              onChange={(event) => setEditValue('day', event.target.value)}
+            >
+              {TRIP_ITALY_DAYS.map((d) => (
+                <option key={d.day} value={String(d.day)}>
+                  {d.day}일차 · {d.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="tp-field">
+            <span>시작 시간</span>
+            <input
+              className="tp-input"
+              type="text"
+              value={editForm.values.time}
+              maxLength={20}
+              placeholder="12:20"
+              onChange={(event) => setEditValue('time', event.target.value)}
+            />
+          </label>
+          <label className="tp-field">
+            <span>종료 시간</span>
+            <input
+              className="tp-input"
+              type="text"
+              value={editForm.values.endTime}
+              maxLength={20}
+              placeholder="18:30"
+              onChange={(event) => setEditValue('endTime', event.target.value)}
+            />
+          </label>
+          <label className="tp-field">
+            <span>태그</span>
+            <select
+              className="tp-input"
+              value={editForm.values.tag}
+              onChange={(event) => setEditValue('tag', event.target.value)}
+            >
+              <option value="이동">이동</option>
+              <option value="관광">관광</option>
+              <option value="식사">식사</option>
+              <option value="쇼핑">쇼핑</option>
+            </select>
+          </label>
+          <label className="tp-field">
+            <span>일정 내용</span>
+            <input
+              className="tp-input"
+              type="text"
+              value={editForm.values.title}
+              maxLength={80}
+              placeholder="예: 트레비 분수"
+              onChange={(event) => setEditValue('title', event.target.value)}
+            />
+          </label>
+          <label className="tp-field">
+            <span>메모 (선택)</span>
+            <input
+              className="tp-input"
+              type="text"
+              value={editForm.values.memo}
+              maxLength={120}
+              placeholder="예: 사람이 많으니 이른 시간에"
+              onChange={(event) => setEditValue('memo', event.target.value)}
+            />
+          </label>
+          {editError ? (
+            <p className="tp-form-err" role="alert">
+              일정 내용을 적어 주세요.
+            </p>
+          ) : null}
+          <button className="tp-form-save" type="button" onClick={saveEdit}>
+            저장하기
+          </button>
+          <button className="tp-form-del" type="button" onClick={deleteEdit}>
+            {editForm.kind === 'default' ? '이 일정 숨기기' : '이 일정 삭제하기'}
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   /* ───────────── 화면 1 — 여행 목록 ───────────── */
   if (!tripOpen) {
     return (
@@ -1330,8 +1612,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   }
 
   /* ───────────── 화면 2 — 여행 상세 ───────────── */
-  const dayInfo = TRIP_ITALY_DAYS[day - 1] ?? TRIP_ITALY_DAYS[0];
-
   return (
     <div className="tp tp-detail">
       {ownBackButton && tripOpen ? (
@@ -1398,7 +1678,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             <div className="tp-sum">
               <div className="tp-sum-cell">
                 <b>
-                  {TRIP_ITALY_STATS.days}일 · {TRIP_ITALY_STATS.scheduleItems}개
+                  {TRIP_ITALY_STATS.days}일 · {scheduleCount}개
                 </b>
                 <i>일정</i>
               </div>
@@ -1440,18 +1720,22 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               <h3>
                 📅 {dayInfo.day}일차 <em>{dayInfo.dateText} · {dayInfo.title}</em>
               </h3>
-              <span className="tp-count">{dayInfo.items.length}개</span>
+              <span className="tp-count">{timelineEntries.length}개</span>
             </div>
             <ol className="tp-timeline">
-              {dayInfo.items.map((item, index) => (
-                <TripTimelineRow item={item} key={`${dayInfo.day}-${index}`} />
+              {timelineEntries.map((entry) => (
+                <TripTimelineRow
+                  key={entry.key}
+                  item={entry.item}
+                  onEdit={() => openEditRow(entry)}
+                />
               ))}
-              {extraDays
-                .filter((item) => item.day === dayInfo.day)
-                .map((item) => (
-                  <TripTimelineRow key={item.id} item={item} onDelete={() => removeDay(item.id)} />
-                ))}
             </ol>
+            {hiddenInDay > 0 ? (
+              <button className="tp-tl-restore" type="button" onClick={restoreHiddenDay}>
+                숨긴 샘플 일정 {hiddenInDay}개 되살리기
+              </button>
+            ) : null}
           </section>
         </div>
       ) : null}
@@ -1865,6 +2149,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       {fabNode}
       {checkFormNode}
       {addFormNode}
+      {editFormNode}
       {inviteNode}
       {toastNode}
     </div>

@@ -19,6 +19,18 @@
 
 ---
 
+## v1.16.1 (2026-12-17) — 여행계획 `+` 고정 FAB · 일정 누르면 수정·숨김 팝업
+
+- [Fix] TravelPlanView · App — 여행계획(목록·상세 모든 탭) 우하단 `+`(`.tp-fab`)가 스크롤을 따라 올라가던 문제: `.view-fade` 의 `viewIn` 애니메이션이 `animation-fill-mode: both` 로 `transform: translateY(0)` 을 남겨 `position: fixed` 기준이 뷰포트가 아니었다. `@keyframes viewIn` 끝 프레임을 `transform: none` 으로 바꿔 모든 화면의 `.fab`·`.tp-fab`·`.sheet-wrap` 이 뷰포트에 고정
+- [Feat] TravelPlanView — 일차별 일정 타임라인 항목(`TripTimelineRow` · `.tp-tl-edit`)을 누르면 `일정 수정` 팝업: 일차 · 시작 시간 · 종료 시간 · 태그(이동·관광·식사·쇼핑) · 일정 내용 · 메모를 고치고 저장, 직접 추가한 일정은 삭제
+- [Feat] TravelPlanView — 샘플 일정도 고칠 수 있게 덮어쓰기(`rb_trip_sched_edit`, 키 `day-index`)와 숨김(`rb_trip_sched_hide`)을 localStorage 에 저장. 숨긴 샘플이 있으면 일정 카드 아래 `.tp-tl-restore`(`숨긴 샘플 일정 N개 되살리기`)로 그 일차의 샘플을 복구, 일차를 바꾸면 그 일차로 이동
+- [Feat] TravelPlanView — `+` 로 추가해 `rb_trip_sched_add` 에 남은 일정도 같은 수정 팝업에서 고치고 지울 수 있고, 타임라인 개수(`.tp-count`)와 대시보드 일정 수가 수정·숨김·추가를 반영
+- [UI] TravelPlanView — 타임라인 한 줄을 `<button class="tp-tl-body tp-tl-edit">` 로 바꾸고 직접 추가한 줄의 인라인 `✕`(`.tp-tl-del`) 제거(삭제는 수정 팝업 안 `이 일정 삭제하기` · `이 일정 숨기기`)
+- [Style] index.css — `.tp-tl-edit` · `.tp-tl-restore` · `.tp-form-del` 추가, `.tp-tl-line` · `.tp-tl-note` display: block, `@keyframes viewIn` 끝 프레임 transform: none
+- [UI] 피클 미니앱 — `renderTrip()` 일정 타임라인을 `tripDayRows()` · `tripTlRowHTML()` 로 통일하고 일정을 누르면 `#tripEditWrap` 수정 팝업(일차·시작/종료·태그·내용·메모 · 저장/삭제), `tripSchedEdits`(`rb_trip_sched_edit`) · `tripSchedHidden`(`rb_trip_sched_hide`) · `tripHiddenInDay()` · `tripRestoreHidden()` · `tripScheduleCount()`
+- [Fix] 피클 미니앱 CSS — `@keyframes viewIn` 끝 프레임을 `transform: none` 으로 바꿔 `.view` 안 `.tp-fab` · `.fab` · `.dialog-wrap` 을 뷰포트에 고정, `.tp-tl-edit` · `.tp-tl-restore` · `.trip-tl-delbtn` · `.trip-dialog` 살구 토큰 추가
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · APP_VERSION 을 v1.16.1 로 동기화
+
 ## v1.16.0 (2026-12-16) — 여행계획 6카테고리(일정·교통·예약·식비·체크·경비) · 경비 자동 연동 · 함께 보기 초대
 
 - [Feat] TravelPlanView — 여행 상세를 6카테고리 스텝퍼(`일정`·`교통`·`예약`·`식비`·`체크`·`경비`)로 재구성: `.tp-stepper`(repeat(6, minmax(0,1fr)) · 14px 번호 · clamp(8.5px,2.55vw,10.5px))로 390px 에서도 여섯 칸이 한 줄

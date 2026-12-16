@@ -3094,7 +3094,9 @@ button.dr-book.is-on {
 
 /* ---------- 화면 전환 (fade-in) ---------- */
 .view-fade {
-  animation: viewIn 0.26s ease-out both;
+  /* fill-mode(both/forwards) 없이 — 끝난 뒤에도 변환을 붙잡으면 position: fixed 자식이
+     뷰포트가 아니라 이 상자를 기준으로 붙어 스크롤을 따라간다(.fab · .tp-fab · .sheet-wrap) */
+  animation: viewIn 0.26s ease-out;
 }
 
 @keyframes viewIn {
@@ -3104,7 +3106,10 @@ button.dr-book.is-on {
   }
   to {
     opacity: 1;
-    transform: translateY(0);
+    /* `transform: translateY(0)` 이 아니라 none 이어야 한다 — animation-fill-mode: both 에서
+       변환이 남으면 그 안의 position: fixed(.fab · .tp-fab · .sheet-wrap)가 화면이 아니라
+       이 상자를 기준으로 붙어 스크롤을 따라 올라간다. */
+    transform: none;
   }
 }
 
@@ -7262,6 +7267,27 @@ body.is-locked .tp-fab {
   opacity: 0.9;
 }
 
+/* 일정 수정 팝업 안 삭제(샘플은 숨김) — 저장 단추 아래 */
+.tp-form-del {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--red);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  cursor: pointer;
+}
+
+.tp-form-del:active {
+  border-color: var(--red);
+  background: var(--red-soft);
+}
+
 /* 체크 목록 — 직접 추가한 항목은 오른쪽에 ✕ 삭제 단추가 붙는다 */.tp-check-row {
   display: flex;
   align-items: center;
@@ -7932,6 +7958,45 @@ html[data-theme='dark'] .trip-back-pill {
   gap: 5px;
 }
 
+/* 타임라인 한 줄 누르면 일정 수정 팝업 — .tp-tl-body 를 그대로 단추로 쓴다 */
+.tp-tl-edit {
+  margin: 0;
+  padding: 0 4px 10px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tp-tl-edit:active {
+  background: var(--trip-soft);
+}
+
+.tp-tl-restore {
+  width: 100%;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--trip-line);
+  border-radius: 12px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
+
+.tp-tl-restore:active {
+  background: var(--trip);
+  border-color: var(--trip);
+  color: #ffffff;
+}
+
 .tp-tl-time {
   font-size: 11.5px;
   font-weight: 800;
@@ -8300,6 +8365,7 @@ html[data-theme='dark'] .trip-back-pill {
 /* ---------- 📅 일정 — 실제 타임라인 항목 ----------
    한 항목은 두 줄: ① `12:20 - 18:30` `[이동]` 일정내용 ② 메모(있을 때만) */
 .tp-tl-line {
+  display: block;
   margin: 0;
   font-size: 13px;
   font-weight: 700;
@@ -8354,6 +8420,7 @@ html[data-theme='dark'] .trip-back-pill {
 }
 
 .tp-tl-note {
+  display: block;
   margin: -1px 0 0;
   font-size: 11px;
   font-weight: 600;
