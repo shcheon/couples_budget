@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.21",
+      "date": "2026-12-18",
+      "title": "일정 상단 코스안내 목록 제거",
+      "items": [
+        "[UI] TravelPlanView — 일정 상단 일차별 코스안내 목록을 지우고, 여행 일정 아래 루트 줄을 일차 제목 순서 나열로 바꾼다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.21 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.20",
       "date": "2026-12-18",
       "title": "새 여행 추가",

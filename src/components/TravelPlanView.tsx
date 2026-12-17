@@ -3324,22 +3324,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
         <div className="tp-panel" role="tabpanel" aria-label="일정">
           <section className="tp-hero" aria-label="전체 여행일정">
             <h2 className="tp-hero-name">{trip.name}</h2>
-            <p className="tp-hero-meta">{trip.dateText}</p>
-            <p className="tp-hero-route">{trip.route}</p>
-            <div className="tp-course">
-              <h3>일차별 코스안내</h3>
-              <ol>
-                {tripDays.map((d) => (
-                  <li key={d.day}>
-                    <button type="button" onClick={() => setDay(d.day)}>
-                      <b>{d.day}일차</b>
-                      <i>{d.label}</i>
-                      <span>{dayTitleOf(d.day)}</span>
-                    </button>
-                  </li>
-                ))}
-              </ol>
-            </div>
+            <p className="tp-hero-meta">{trip.dateText ?? tripDateText(trip)}</p>
+            {/* 루트 줄은 일차 제목을 순서대로 나열한다 (v1.18.21) */}
+            <p className="tp-hero-route">
+              {tripDays.map((d) => dayTitleOf(d.day)).filter(Boolean).join(' → ') || trip.route}
+            </p>
           </section>
 
           <div className="tp-dayrow" role="group" aria-label="일차 선택">
