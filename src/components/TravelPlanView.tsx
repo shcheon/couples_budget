@@ -505,7 +505,7 @@ interface TripStayView {
 /**
  * 숙소 한 줄 — v1.17.2 템플릿 4줄.
  * ① `[3박] 숙소명` / 오른쪽 금액 (항공편·렌트카와 같은 머리, v1.17.4)
- * ② `06.05~06.08` ③ `체크인: 14:00 · 체크아웃: 11:00`(값이 있는 것만) ④ 메모 · 주소
+ * ② `06.05(목) ~ 06.08(일)  IN 14:00  OUT 11:00`(v1.18.2 — 시각은 날짜 바로 옆에) ④ 메모 · 주소
  * v1.18.2 — 카드 겉면의 ✕ 삭제 단추는 없애고, 눌러서 여는 수정 팝업 우상단 휴지통으로 통일.
  */
 function TripStayItem({
@@ -548,11 +548,25 @@ function TripStayItem({
           <span className="tp-stay-price">{stay.price ? won(stay.price) : '금액 미정'}</span>
         </span>
       </div>
-      {stay.dates ? <p className="tp-stay-meta">{stayDatesText(stay.dates)}</p> : null}
-      {hasTime ? (
-        <p className="tp-stay-meta tp-stay-time">
-          {stay.checkIn ? <span>체크인: {stay.checkIn}</span> : null}
-          {stay.checkOut ? <span>체크아웃: {stay.checkOut}</span> : null}
+      {stay.dates || hasTime ? (
+        /* v1.18.2 — 날짜(`06.05(목) ~ 06.08(일)`) 바로 옆에 `IN 14:00` `OUT 11:00` 을 나란히.
+           좁은 화면에서는 시각 묶음이 다음 줄로 내려가도록 flex-wrap. */
+        <p className="tp-stay-meta tp-stay-when">
+          {stay.dates ? <span className="tp-stay-dates">{stayDatesText(stay.dates)}</span> : null}
+          {hasTime ? (
+            <span className="tp-stay-inout">
+              {stay.checkIn ? (
+                <span>
+                  <i>IN</i> {stay.checkIn}
+                </span>
+              ) : null}
+              {stay.checkOut ? (
+                <span>
+                  <i>OUT</i> {stay.checkOut}
+                </span>
+              ) : null}
+            </span>
+          ) : null}
         </p>
       ) : null}
       {stay.area ? <p className="tp-stay-note tp-stay-addr">{stay.area}</p> : null}
@@ -3612,7 +3626,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                       </div>
                     </div>
                     <div className="tx-side">
-                      <span className="tx-amt">-{won(entry.amount)}</span>
+                      <span className="tx-amt">{won(entry.amount)}</span>
                       {entry.extra ? (
                         <button className="tx-del" type="button" onClick={() => removeCost(entry.id)}>
                           삭제

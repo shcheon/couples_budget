@@ -8816,11 +8816,35 @@ html[data-theme='dark'] .trip-back-pill {
   line-height: 1.45;
 }
 
-/* 숙소 둘째 줄 — `체크인: 14:00` `체크아웃: 11:00` 두 칸 (v1.17.2) */
-.tp-stay-time {
+/* 숙소 둘째 줄 — 날짜와 `IN` / `OUT` 시각을 한 줄에 나란히 (v1.18.2),
+   폭이 모자라면 시각 묶음이 통째로 다음 줄로 내려간다(390px · 320px) */
+.tp-stay-when {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px 12px;
+  align-items: baseline;
+  gap: 3px 10px;
+}
+
+.tp-stay-dates {
+  white-space: nowrap;
+}
+
+.tp-stay-inout {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  color: var(--ink-2);
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.tp-stay-inout i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: var(--ink-3);
 }
 
 /* 숙소 넷째 줄 — 주소는 조금 더 흐리게 */
@@ -10105,8 +10129,8 @@ html[data-theme='dark'] .tp-check-row.is-dragging {
   font-size: 11.5px;
 }
 
-.tp-panel .tp-stay-time {
-  gap: 5px 14px;
+.tp-panel .tp-stay-when {
+  gap: 4px 12px;
 }
 
 .tp-panel .tp-move-kind {
