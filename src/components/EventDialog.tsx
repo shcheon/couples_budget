@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import DatePicker from './DatePicker';
-import { IconClose } from './Icons';
+import { IconClose, IconTrash } from './Icons';
 import { PRIMARY_CALENDAR, type GcalCalendar } from '../lib/gcal';
 import type { CalendarEvent, EventDraft } from '../types';
 
@@ -94,9 +94,23 @@ export default function EventDialog({
       <div className="dialog event-dialog" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
         <div className="invite-head">
           <h3 id="eventTitle">{initial ? '일정 수정' : '새 일정'}</h3>
-          <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
-            <IconClose />
-          </button>
+          {/* v1.18.3 — 글자 단추 대신 우상단 휴지통 하나로 (다른 수정 팝업과 같은 모양) */}
+          <div className="tp-sheet-acts">
+            {initial && onDelete && !locked ? (
+              <button
+                className="tp-sheet-del"
+                type="button"
+                aria-label="이 일정 삭제하기"
+                title="이 일정 삭제하기"
+                onClick={() => setAskDelete(true)}
+              >
+                <IconTrash />
+              </button>
+            ) : null}
+            <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
+              <IconClose />
+            </button>
+          </div>
         </div>
 
         <form className="invite-form" onSubmit={submit}>
@@ -234,11 +248,7 @@ export default function EventDialog({
                   </button>
                 </div>
               </div>
-            ) : (
-              <button className="del-btn" type="button" onClick={() => setAskDelete(true)}>
-                이 일정 지우기
-              </button>
-            )
+            ) : null
           ) : null}
         </form>
       </div>

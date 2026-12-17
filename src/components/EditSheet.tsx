@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import EntryForm from './EntryForm';
-import { IconClose } from './Icons';
+import { IconClose, IconTrash } from './Icons';
 import { toDraft } from '../lib/entries';
 import type { BudgetEntry, EntryDraft } from '../types';
 
@@ -36,9 +36,21 @@ export default function EditSheet({ entry, people, entries, onClose, onSave, onD
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="editTitle">내역 수정</h3>
-          <button className="icon-btn sheet-close is-icon" type="button" aria-label="닫기" title="닫기" onClick={onClose}>
-            <IconClose />
-          </button>
+          {/* v1.18.3 — 글자 단추 대신 우상단 휴지통 하나로 (다른 수정 팝업 · 체크 항목과 같은 모양) */}
+          <div className="tp-sheet-acts">
+            <button
+              className="tp-sheet-del"
+              type="button"
+              aria-label="이 내역 삭제하기"
+              title="이 내역 삭제하기"
+              onClick={() => onDelete(entry)}
+            >
+              <IconTrash />
+            </button>
+            <button className="icon-btn sheet-close is-icon" type="button" aria-label="닫기" title="닫기" onClick={onClose}>
+              <IconClose />
+            </button>
+          </div>
         </div>
         <div className="sheet-body">
           <EntryForm
@@ -48,9 +60,6 @@ export default function EditSheet({ entry, people, entries, onClose, onSave, onD
             entries={entries}
             onSave={(draft) => onSave(entry, draft)}
           />
-          <button className="del-btn" type="button" onClick={() => onDelete(entry)}>
-            이 내역 삭제하기
-          </button>
         </div>
       </div>
     </div>

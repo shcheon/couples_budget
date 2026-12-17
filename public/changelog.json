@@ -3,6 +3,27 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.18.3",
+      "date": "2026-12-17",
+      "title": "여행계획 — 렌트카 일시·지점 버그 · 시각 입력 · 카드 순서 바꾸기 · 일비 최신순 · 삭제 휴지통 · iOS 확대 방지",
+      "items": [
+        "[Fix] TripDatePicker — 여행계획 일시 칸의 `시각`(HH:MM)을 한 글자도 칠 수 없던 문제를 고쳤다. 저장값(`YYYY-MM-DDTHH:MM`)에서 시각을 되읽어 칸에 보여 주던 구조라 첫 글자를 치는 순간 값이 `…T0` 이 되어 `HH:MM` 으로 되읽히지 않았고, 칸이 곧바로 비어 버렸다. 이제 치는 글자를 `draft` 로 그대로 들고 있다가 네 자리가 차면 저장하고, 칸을 떠날 때(·Enter) `9` → `09:00` · `930` → `09:30` 처럼 채운다",
+        "[Fix] TripDatePicker — 날짜를 고를 때 시각 칸에 쳐 둔 값도 함께 저장한다. 시각을 먼저 치고 날짜를 나중에 골라도 값이 남는다(예전에는 날짜가 비어 있으면 시각이 버려졌다)",
+        "[Fix] TravelPlanView — 일시 칸 값이 시각 없이(`2025-06-08` · `2025-06-08T0`) 저장돼 있어도 카드에는 날짜만 `06.08(일)` 로 적는다(`formatWhen`). 반쯤 저장된 값이 `2025-06-08T0` 같은 글자로 카드에 새지 않는다",
+        "[Fix] TravelPlanView — 렌트카 `픽업 지점` · `반납 지점` 이 일시 글자로 오염되던 문제를 고쳤다. 카드의 `06.08(일) 10:00 · 로마 테르미니역` · `2025-06-08T10:00 · 지점` · 날짜만 있는 값 · 지점만 있는 값을 모두 가려내는 `parseCarStop` 으로 다시 쓰고 `carStopLine` 도 그 결과를 쓴다. 예전에 깨져 저장된 카드(예: `2025-06-08T0 · 로마역`)도 수정 팝업에서 지점이 `로마역` 으로만 열린다",
+        "[Fix] TravelPlanView — 렌트카 카드도 입력값(`form`)을 그대로 저장해, 수정 팝업이 카드 글자를 다시 뜯지 않고 넣었던 값을 그대로 채운다(항공편 · 현지 교통 · 숙소와 같게)",
+        "[Feat] TravelPlanView · useReorder · index.css — `경비` 화면의 섹션 카드(항공편 · 렌트카 · 현지 교통 · 숙소) 순서를 머리 오른쪽 손잡이(`.tp-drag-grip`)를 꾹 눌러 끌어 바꾸고 `rb_trip_order.sections` 에 저장한다(새로고침해도 유지)",
+        "[Feat] TravelPlanView — `체크` 화면의 분류 카드 순서도 같은 손잡이로 바꾸고 `rb_trip_order` 의 `check-groups` 에 저장한다. 안쪽 항목 끌기 · 분류 삭제 롱프레스(600ms)와 겹치지 않게 손잡이에서 시작한 눌림만 끈다(`rowProps(..., { handleOnly: true })`)",
+        "[Fix] useReorder — 포인터 캡처를 누르는 순간이 아니라 드래그가 시작될 때(0.4초 뒤) 건다. 누르자마자 걸면 짧게 누를 때 click 이 줄로 가버려 `체크` 항목을 눌러도 완료가 바뀌지 않던 문제가 함께 고쳐졌다",
+        "[UI] TravelPlanView · index.css — 현지 교통 카드의 메모를 수단 태그(`택시` · `기차` · `지하철`) 바로 옆에 붙였다(`.tp-transit-memo`). 폭이 모자라면 메모만 다음 줄로 내려간다(390px · 320px 넘침 없음)",
+        "[Feat] TravelPlanView — `일비` 내역을 날짜 내림차순(최신이 위)으로 보여 준다. 꾹 눌러 바꾼 순서가 있으면 그 순서를 지키고, 저장된 순서에 없는 새 내역은 자기 날짜 자리에 끼어든다(`orderFoods`)",
+        "[UI] TravelPlanView — `체크` 화면 맨 아래 안내 문구와 `정산` 화면 맨 아래 안내 문구(`노션 지출내역 19건을 …`)를 없앴다(경비 · 일비에 이어)",
+        "[UI] EditSheet · EventDialog · EntryRow · TravelPlanView · index.css — 삭제 단추를 모두 휴지통 아이콘으로 통일했다. 가계부 내역 수정 시트의 `이 내역 삭제하기`, 일정관리 창의 `이 일정 지우기`, 내역 줄 · 정산 직접 추가 줄의 글자 `삭제` 를 우상단 `.tp-sheet-del` · 줄 오른쪽 `.tx-del-ico` 휴지통으로 바꾸고 `aria-label` · `title` 의 `삭제` 표시는 그대로 두었다",
+        "[Style] index.css — iOS Safari 가 입력 칸을 누를 때 화면을 제멋대로 확대하지 않도록, iOS(`@supports (-webkit-touch-callout: none)`)에서만 `input` · `select` · `textarea` 글자를 16px 로 올렸다. 안드로이드 · 데스크톱 화면은 그대로이고, 390px · 320px 에서 여행계획 입력 팝업 · 가계부 내역 시트 · 일정 창 모두 가로 넘침이 없다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.18.3 으로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.2",
       "date": "2026-12-17",
       "title": "여행계획 — 카드 삭제 단추 정리 · 닫기 × · 일비 카테고리 · 초대 위치 · 숙소 IN/OUT · 정산 금액",

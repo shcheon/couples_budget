@@ -9,6 +9,8 @@ import { currentMonth, monthOf, monthText, pad2, shiftMonth } from '../lib/forma
  * - `min` ~ `max`(여행 기간) 밖의 날짜는 흐리게 보이고 눌러도 골라지지 않는다.
  * - `time` 이면 날짜 아래에 `시각`(HH:MM) 칸을 함께 두어 `YYYY-MM-DDTHH:MM` 으로 돌려준다.
  * - 달력은 2열 입력 칸 폭에 갇히지 않게 시트 위에 넓게 뜨는 가운데 창으로 그린다 (v1.18.1).
+ * - v1.18.3 — 시각은 치는 동안 글자를 그대로 들고 있다가 네 자리가 차면 저장한다.
+ *   (예전에는 저장값을 `HH:MM` 으로만 되읽어서 한 글자 칠 때마다 칸이 비어 버려 시각을 아예 칠 수 없었다)
  */
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -59,6 +61,26 @@ export function maskClock(raw: string): string {
   return `${digits.slice(0, 2)}:${digits.slice(2)}`;
 }
 
+/** `09:30` 처럼 네 자리가 다 찬 시각인지 (24시간) */
+function isFullClock(text: string): boolean {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+}
+
+/** 친 시각 글자를 저장할 수 있는 `HH:MM` 으로 — `9` → `09:00` · `930` → `09:30` · 빈 값은 빈 값 (v1.18.3) */
+function normalizeClock(text: string): string {
+  const digits = String(text ?? '').replace(/\D/g, '').slice(0, 4);
+  if (!digits) return '';
+  let hour = digits;
+  let minute = '';
+  if (digits.length > 2) {
+    hour = digits.length === 3 ? `0${digits[0]}` : digits.slice(0, 2);
+    minute = digits.length === 3 ? digits.slice(1) : digits.slice(2);
+  }
+  const h = Math.min(23, Number(hour));
+  const m = minute ? Math.min(59, Number(minute)) : 0;
+  return `${pad2(h)}:${pad2(m)}`;
+}
+
 function datePartOf(value: string): string {
   const raw = String(value ?? '').trim();
   return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : '';
@@ -89,8 +111,18 @@ export default function TripDateField({ value, onChange, min, max, time, invalid
   const clock = timePartOf(value);
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => monthOf(date || min) || currentMonth());
+  /* 시각 칸에 치고 있는 글자 — 저장값(`HH:MM`)과 따로 들고 있어야 한 글자씩 칠 수 있다 (v1.18.3) */
+  const [draft, setDraft] = useState(clock);
   const boxRef = useRef<HTMLDivElement>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
+  const lastValue = useRef(value);
+
+  /* 밖에서 값이 바뀌면(수정 팝업 열기 · 다른 칸에서 초기화) 시각 칸도 그 값에 맞춘다 */
+  useEffect(() => {
+    if (lastValue.current === value) return;
+    lastValue.current = value;
+    setDraft(timePartOf(value));
+  }, [value]);
 
   const cells = useMemo(() => cellsOf(month), [month]);
   const from = min.slice(0, 10);
@@ -133,9 +165,32 @@ export default function TripDateField({ value, onChange, min, max, time, invalid
     onChange(nextClock ? `${nextDate}T${nextClock}` : nextDate);
   };
 
+  /** 시각 칸에 글자를 칠 때 — 보이는 글자는 그대로 두고, 네 자리가 차면 그때 저장한다 */
+  const onClockInput = (raw: string) => {
+    const next = maskClock(raw);
+    setDraft(next);
+    if (!time) return;
+    if (!next) {
+      if (date) emit(date, '');
+      return;
+    }
+    if (isFullClock(next)) emit(date, next);
+  };
+
+  /** 칸을 떠날 때(·Enter) — `9` · `930` 처럼 짧게 친 시각을 `09:00` · `09:30` 으로 채운다 */
+  const commitClock = () => {
+    if (!time) return;
+    const next = normalizeClock(draft);
+    setDraft(next);
+    if (date) emit(date, next);
+  };
+
   const pick = (nextDate: string) => {
     if (nextDate < from || nextDate > to) return;
-    emit(nextDate, clock);
+    /* 날짜를 고르면 시각 칸에 쳐 둔 값도 함께 저장한다 (v1.18.3) */
+    const nextClock = time ? normalizeClock(draft) : '';
+    if (time) setDraft(nextClock);
+    emit(nextDate, nextClock);
     setMonth(monthOf(nextDate) || month);
     close();
   };
@@ -172,10 +227,18 @@ export default function TripDateField({ value, onChange, min, max, time, invalid
             className="tp-input"
             type="text"
             inputMode="numeric"
+            autoComplete="off"
             maxLength={5}
             placeholder="--:--"
-            value={clock}
-            onChange={(event) => emit(date, maskClock(event.target.value))}
+            value={draft}
+            aria-label={`${ariaLabel ?? '일시'} 시각 (24시간, 예: 09:30)`}
+            onChange={(event) => onClockInput(event.target.value)}
+            onBlur={commitClock}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter') return;
+              event.preventDefault();
+              commitClock();
+            }}
           />
         </label>
       ) : null}

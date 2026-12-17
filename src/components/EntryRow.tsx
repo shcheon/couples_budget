@@ -1,4 +1,4 @@
-import { CategoryIcon } from './Icons';
+import { CategoryIcon, IconTrash } from './Icons';
 import { categoryMeta } from '../lib/categories';
 import { oneLine, won } from '../lib/format';
 import { personTone } from '../lib/people';
@@ -69,14 +69,16 @@ export default function EntryRow({ entry, onSelect, onDelete, readOnly }: EntryR
         </span>
         {readOnly ? null : (
           <button
-            className="tx-del"
+            className="tx-del tx-del-ico"
             type="button"
+            aria-label="삭제"
+            title="삭제"
             onClick={(event) => {
               event.stopPropagation();
               onDelete(entry);
             }}
           >
-            삭제
+            <IconTrash />
           </button>
         )}
       </div>
