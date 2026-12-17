@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.17.6",
+      date: "2026-12-17",
+      title: "여행계획 — 항공편 카드 항공사 이름을 구간 옆으로",
+      items: [
+      "[UI] TravelPlanView · index.css — 여행계획 `경비` 탭 항공편 카드의 편별 블록(`.tp-leg`)에서 항공사 이름이 오른쪽 끝(금액 쪽)이 아니라 구간(`ICN → FCO`) 바로 옆에 5px 간격으로 나란히 붙는다. 이름 줄 `.tp-leg-name` 안에서 `가는 편` 배지 · 구간(`.tp-leg-route`) · 항공사(`.tp-leg-carrier`)를 flex-wrap 으로 배치해 폭이 모자라면 항공사만 다음 줄로 내려가고, 구간이 아주 길면 말줄이기(ellipsis)로 카드 밖으로 넘치지 않는다. 320 · 360 · 390 · 414 · 430px 라이트·다크에서 가로 넘침 0, 금액·`(가는편 요금 포함)` 자리는 그대로",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.17.6 으로 동기화",
+      ],
+    },
+    {
       version: "v1.17.5",
       date: "2026-12-17",
       title: "여행계획 — 상단 5칸 탭 선택 채움 · 경계선 정렬",

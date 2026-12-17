@@ -593,12 +593,13 @@ function TripMoveItem({
         return (
           <div className="tp-leg" key={`${card.key}-leg-${index}`}>
             <div className="tp-leg-top">
+              {/* v1.17.6 — 항공사는 오른쪽 끝이 아니라 구간 바로 옆에 나란히 둔다 */}
               <b className="tp-leg-name">
                 {leg.dir ? <span className="tp-move-dir">{leg.dir}</span> : null}
-                {route || leg.carrier}
+                <span className="tp-leg-route">{route || leg.carrier}</span>
+                {route && leg.carrier ? <span className="tp-leg-carrier">{leg.carrier}</span> : null}
               </b>
               <span className="tp-leg-side">
-                {route && leg.carrier ? <span className="tp-leg-note">{leg.carrier}</span> : null}
                 {leg.amount ? <span className="tp-stay-price">{won(leg.amount)}</span> : null}
                 {leg.amountNote ? <span className="tp-leg-note">{leg.amountNote}</span> : null}
               </span>
