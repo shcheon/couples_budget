@@ -7550,6 +7550,40 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   height: 15px;
 }
 
+/* 정산 — 총 지출 · 1인당 두 칸, 결제자별 한 줄 세 칸 (v1.18.9) */
+.metrics.is-two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.mine-grid.is-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+/* 정산 일자별 지출 달력 — 여행 일자만 활성화 (v1.18.9) */
+.tp-settle-cal {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+.tp-settle-cal .mine-head em {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.tp-cal-month {
+  margin: 8px 0 4px;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--ink-2);
+}
+.tp-settle-cal .ec-day {
+  cursor: default;
+}
+.tp-settle-cal .ec-day.is-trip {
+  background: var(--paper-2);
+}
+.tp-settle-cal .ec-day.is-off {
+  opacity: 0.32;
+}
 .tp-mate-names {
   flex: 1 1 auto;
   min-width: 0;

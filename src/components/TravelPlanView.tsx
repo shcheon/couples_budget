@@ -153,6 +153,16 @@ function formatWhen(raw: string): string {
 }
 
 /** `<input type="date">` 값(`2025-06-07`)을 `06.07` 로 — 일비 날짜 표시 (v1.17.2) */
+/* 달력 좁은 칸용 금액 — 10만원부터는 `2.5만`처럼 (가계부 지출 달력과 같은 규칙) */
+function compactWon(value: number): string {
+  if (value >= 100_000) {
+    const man = value / 10_000;
+    const text = man >= 100 ? String(Math.round(man)) : man.toFixed(1).replace(/\.0$/, '');
+    return `${text}만`;
+  }
+  return formatAmount(value);
+}
+
 function formatDay(raw: string): string {
   const text = String(raw ?? '').trim();
   const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
@@ -495,13 +505,13 @@ function transitTone(mode: string): string {
 
 /** 제목 옆에 붙는 구분 배지 — 렌트카 반납 방식 (항공편 왕복/편도 태그는 v1.18.5 부터 띄우지 않는다) */
 function moveKindLabel(card: TripMoveCard): string | null {
-  if (card.returnMode === 'same') return '같은 곳 반납';
-  if (card.returnMode === 'diff') return '다른 곳 반납';
+  if (card.returnMode === 'same') return '왕복';
+  if (card.returnMode === 'diff') return '편도';
   /* 샘플·예전 추가분 — 픽업/반납 지점에서 거꾸로 가른다 (v1.17.4) */
   if (transportKindOf(card) === 'car') {
     const { stops } = carStopParts(card);
     const [pickup, back] = stops;
-    if (pickup.place && back.place) return pickup.place === back.place ? '같은 곳 반납' : '다른 곳 반납';
+    if (pickup.place && back.place) return pickup.place === back.place ? '왕복' : '편도';
   }
   return null;
 }
@@ -1186,10 +1196,10 @@ function carFields(values: Record<string, string>): AddField[] {
     { key: 'returnAt', label: '반납 일시', datetime: true, row: 'carStop', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
     {
       key: 'returnMode',
-      label: '반납 방식',
+      label: '구분',
       choices: [
-        { value: 'same', label: '같은 곳 반납' },
-        { value: 'diff', label: '다른 곳 반납' },
+        { value: 'same', label: '왕복' },
+        { value: 'diff', label: '편도' },
       ],
     },
     ...placeFields,
@@ -1873,8 +1883,27 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
     /* 카테고리 이름은 가계부 분류 그대로 쓰되, 화면에는 `식비` 를 `일비` 로 (v1.17.2) */
     .map(([name, amount]) => ({ name: name === '식비' ? '일비' : name, amount }))
     .sort((a, b) => b.amount - a.amount);
-  const costPerDay = Math.round(costTotal / TRIP_ITALY_STATS.days);
   const costPerPerson = Math.round(costTotal / Math.max(1, costPeople.filter((name) => name !== '공용').length));
+
+  /* 정산 달력 일자별 지출 — 경비(항공편·렌트카·현지 교통·숙소 연동)와 날짜 없는 샘플 경비는 빼고,
+     일비 연동 + 정산에 직접 적은 내역만 날짜(MM.DD)별로 합친다 (v1.18.9) */
+  const costByDay: Record<string, number> = {};
+  costEntries.forEach((entry) => {
+    if (entry.source === 'transport' || entry.source === 'booking') return;
+    if (!entry.extra && entry.source !== 'food') return;
+    if (!/^\d{2}\.\d{2}$/.test(entry.date)) return;
+    costByDay[entry.date] = (costByDay[entry.date] ?? 0) + entry.amount;
+  });
+  /* 여행 기간이 걸친 달들 — 달력에는 여행 일자만 활성화해 보여 준다 (v1.18.9) */
+  const settleMonths: { year: number; month: number; lead: number; last: number }[] = [];
+  {
+    const [sy, sm] = TRIP_ITALY.start.split('-').map(Number);
+    const [ey, em] = TRIP_ITALY.end.split('-').map(Number);
+    for (let y = sy, m = sm; y < ey || (y === ey && m <= em); m += 1) {
+      if (m > 12) { y += 1; m = 1; }
+      settleMonths.push({ year: y, month: m, lead: new Date(y, m - 1, 1).getDay(), last: new Date(y, m, 0).getDate() });
+    }
+  }
 
   const toggleCheckGroupFold = (key: string) =>
     setFoldedGroups((cur) => (cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]));
@@ -2461,7 +2490,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       );
     }
     if (field.choices) {
-      const ariaLabel = field.key === 'flightType' ? '항공편 구분 선택' : field.key === 'onewayDir' ? '편도 편 선택' : field.key === 'returnMode' ? '반납 방식 선택' : `${field.label} 선택`;
+      const ariaLabel = field.key === 'flightType' ? '항공편 구분 선택' : field.key === 'onewayDir' ? '편도 편 선택' : field.key === 'returnMode' ? '렌트카 구분 선택' : `${field.label} 선택`;
       return (
         <div className="tp-field" key={field.key}>
           <span>{labelNode}</span>
@@ -3571,18 +3600,11 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       {tab === 'settle' ? (
         <div className="tp-panel" role="tabpanel" aria-label="정산">
           <section className="card dash" aria-label="여행 경비 현황">
-            <div className="metrics">
+            <div className="metrics is-two">
               <div className="metric">
                 <span className="m-label">총 지출</span>
                 <span className="m-value exp">
                   <b>{formatAmount(costTotal)}</b>
-                  <i>원</i>
-                </span>
-              </div>
-              <div className="metric">
-                <span className="m-label">하루 평균</span>
-                <span className="m-value">
-                  <b>{formatAmount(costPerDay)}</b>
                   <i>원</i>
                 </span>
               </div>
@@ -3599,7 +3621,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               <div className="mine-head">
                 <span>결제자별 지출</span>
               </div>
-              <div className={costPeople.length > 2 ? 'mine-grid is-many' : 'mine-grid'}>
+              <div className="mine-grid is-three">
                 {costPeople.map((name) => (
                   <div className="mine-cell" key={name}>
                     <span className="mine-who">
@@ -3610,6 +3632,45 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* 일자별 지출 달력 — 여행 일자만 활성화, 금액은 경비 제외 (v1.18.9) */}
+            <div className="tp-settle-cal" aria-label="일자별 지출 달력">
+              <div className="mine-head">
+                <span>일자별 지출</span>
+                <em>경비 제외</em>
+              </div>
+              {settleMonths.map(({ year, month, lead, last }) => (
+                <div key={`${year}-${month}`}>
+                  <p className="tp-cal-month">{year}년 {month}월</p>
+                  <div className="ec-wd" aria-hidden="true">
+                    {['일', '월', '화', '수', '목', '금', '토'].map((name) => (
+                      <span key={name}>{name}</span>
+                    ))}
+                  </div>
+                  <div className="ec-grid" role="grid" aria-label={`${year}년 ${month}월 일자별 지출`}>
+                    {Array.from({ length: Math.ceil((lead + last) / 7) * 7 }, (_, i) => {
+                      const dayNum = i - lead + 1;
+                      if (dayNum < 1 || dayNum > last) return <span key={i} className="ec-day is-out" aria-hidden="true" />;
+                      const iso = `${year}-${String(month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
+                      const inTrip = iso >= TRIP_ITALY.start && iso <= TRIP_ITALY.end;
+                      const amount = inTrip ? (costByDay[`${String(month).padStart(2, '0')}.${String(dayNum).padStart(2, '0')}`] ?? 0) : 0;
+                      return (
+                        <span
+                          key={iso}
+                          role="gridcell"
+                          className={`ec-day${inTrip ? ' is-trip' : ' is-off'}${amount ? ' has-spend' : ''}`}
+                          aria-label={inTrip ? `${month}월 ${dayNum}일${amount ? ` 지출 ${formatAmount(amount)}원` : ''}` : undefined}
+                          aria-disabled={!inTrip}
+                        >
+                          <span className="ec-num">{dayNum}</span>
+                          {amount ? <span className="ec-amt">{compactWon(amount)}</span> : null}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="cat-sec">

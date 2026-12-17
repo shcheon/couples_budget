@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.9",
+      date: "2026-12-17",
+      title: "정산 — 하루 평균 제거 · 결제자별 3칸 · 일자별 지출 달력",
+      items: [
+      "[UI] TravelPlanView — 정산 화면에서 하루 평균을 빼고 총 지출 · 1인당 두 칸으로, 결제자별 지출은 한 줄에 세 칸으로 배치한다",
+      "[UI] TravelPlanView — 카테고리별 지출 위에 여행 기간 달력을 보여 준다. 여행 일자만 활성화되고, 각 날짜 아래에 그날 지출 합계가 붙는다. 달력 금액은 경비(항공편·렌트카·현지 교통·숙소)를 제외한 일비 · 정산 직접 입력 내역만 합친다",
+      "[UI] TravelPlanView — 렌트카 추가·수정 항목과 카드 배지에서 같은 곳 반납 · 다른 곳 반납 대신 왕복 · 편도로 표기한다 (저장 값은 그대로)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.9 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.8",
       date: "2026-12-17",
       title: "여행계획 — 일정 화면 초대 줄 제거 · 초대 아이콘 제목 옆으로",
