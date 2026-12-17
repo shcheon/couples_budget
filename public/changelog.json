@@ -3,6 +3,22 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.17.3",
+      "date": "2026-12-17",
+      "title": "여행계획 — 항공 도착 일시 +1일 · 입력 칸 높이 통일 · 빈 경비 영역 숨김 · 경비·일비 항목 수정 팝업",
+      "items": [
+        "[Feat] TravelPlanView — 항공편 추가 팝업(`flightFields()` · `flightLegFields()`)의 도착 일시(`outArriveAt` · `inArriveAt`) 상한을 여행 종료 다음 날 23:59(`TRIP_ARRIVE_DATETIME_MAX` = `2025-06-18T23:59`)까지 늘렸다. `TRIP_ITALY.end` 에 `addIsoDays()` 로 하루를 더해 계산하고, 출발 일시(`outDepartAt` · `inDepartAt`)·렌트카(`pickupAt` · `returnAt`)·일비 `날짜`·숙소 `숙박 시작일` 은 기존 여행 기간(`2025-06-05` ~ `2025-06-17`, `TRIP_DATETIME_MIN/MAX`) 그대로다. 귀국편이 다음 날 아침에 도착해도(예 `2025-06-18T08:30`) 저장되고 `2025-06-19T00:00` 부터는 빨간 테두리와 `여행 기간 내 날짜만 입력할 수 있어요` 로 막힌다",
+        "[Fix] TravelPlanView — 편도 항공편(`flightFields()`)의 `outDepartAt` · `outArriveAt` 칸에 빠져 있던 `min`/`max` 를 채워 왕복과 같은 기간 검증을 받게 했다(출발 `2025-06-17T23:59` 까지 · 도착 `2025-06-18T23:59` 까지)",
+        "[Style] index.css — 여행계획 팝업의 입력 칸 높이를 통일했다. `.tp-input` 에 `height: 38px; min-height: 38px; padding: 0 12px; box-sizing: border-box; line-height: normal` 을 주고 `.tp-input.tp-datetime`(`datetime-local` · `date`)도 같은 38px · `-webkit-appearance: none; appearance: none` 으로 맞춰, iOS WebKit에서 높이가 다르게 나오던 출발·도착 일시 칸이 다른 텍스트 칸과 같은 높이가 된다",
+        "[UI] TravelPlanView — `경비` 탭에서 항목이 1건 이상 있는 영역만 보여 준다. 항목이 없는 영역(`현지 교통` 등)은 `section.tp-card` 자체를 렌더링하지 않고, 네 영역(항공편 · 렌트카 · 현지 교통 · 숙소)이 모두 비었을 때만 빈 상태 안내를 한 번 보여 준다",
+        "[Feat] TravelPlanView — `경비` 탭의 항목 카드(`TripMoveItem` · `TripStayItem`)와 `일비` 탭의 `.tx` 줄을 누르면 기존 추가 팝업(`addForm`)이 수정 모드로 열린다(`openEditAdd()` · `openEditTransport()` · `openEditStay()` · `openEditFood()`). 제목은 `항공편 수정`·`숙소 수정`·`일비 수정` 등이고 종류 칩은 숨기며, 지금 값이 모든 칸에 채워진다. 카드에 저장한 `form` 값(`buildTransportCard()` · `buildStay()` · `buildFood()`)을 쓰고, 샘플·예전 추가분은 `transportFormValues()` · `stayFormValues()` · `foodFormValues()` 가 카드에서 거꾸로 만든다(`toDatetimeInput()` · `toDateInput()` · `parseCarStop()` · `parseStayDates()`)",
+        "[Feat] TravelPlanView — 수정 팝업에서 `수정하기` 로 저장하면 제자리에서 항목이 바뀐다. 직접 추가 항목은 `extraTransport` · `extraStays` · `extraFoods` 의 같은 `id` 를 갈아끼우고, 정산 탭의 연동 내역(`linkedCosts`: 금액·제목·날짜·메모)이 같은 값으로 바로 따라온다. 샘플 항공편·렌트카·숙소는 고친 값을 `rb_trip_transport_edit` · `rb_trip_stay_edit` 에 덮어써 보여 준다",
+        "[Feat] TravelPlanView — 수정 팝업 안 `.tp-form-del` 단추로 바로 지우거나 숨긴다. 직접 추가 항목은 `이 항목 삭제하기`(정산 연동 내역도 함께 사라짐), 샘플 항목은 `이 샘플 항목 숨기기`(`rb_trip_transport_hide` · `rb_trip_stay_hide`)이고, 경비 탭 아래 `숨긴 샘플 항목 N개 되살리기`(`.tp-tl-restore`)로 되돌린다. 누를 수 있는 줄은 `.tp-edit-tap` 으로 표시한다",
+        "[UI] 피클 미니앱 — 같은 변화를 `tripAddDays()` · `TRIP_DATETIME_ARRIVE_MAX` · `tripFlightLegFields()` · `tripFlightFields()`, `.trip-input` · `.trip-input.trip-datetime` 높이(42px), `renderTrip()` 경비 탭 빈 영역 제외, 카드의 `data-trip-act=\"editcard\"` + 수정 팝업(`openTripEditItem()` · `tripBuildTransport()` · `tripBuildStay()` · `tripBuildFood()` · `tripTransportFormValues()` · `tripStayFormValues()` · `tripFoodFormValues()` · `tripDeleteFromAdd()` · `#tripAddDelete`)으로 맞췄다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · `APP_VERSION` 을 v1.17.3 으로 동기화"
+      ]
+    },
+    {
       "version": "v1.17.2",
       "date": "2026-12-17",
       "title": "여행계획 개편 — 5칸 탭(일정·경비·일비·체크·정산) · 초대 줄 · 편별 3줄 · 예약 플랫폼 · 필수 표시/날짜 제한",

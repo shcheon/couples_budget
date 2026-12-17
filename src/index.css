@@ -7235,7 +7235,9 @@ body.is-locked .tp-fab {
 
 .tp-input {
   width: 100%;
-  padding: 11px 12px;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
   border: 1px solid var(--line-2);
   border-radius: 12px;
   background: var(--card);
@@ -7244,6 +7246,9 @@ body.is-locked .tp-fab {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -0.01em;
+  line-height: normal;
+  box-sizing: border-box;
+  vertical-align: middle;
 }
 
 .tp-input::placeholder {
@@ -7482,12 +7487,16 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   white-space: nowrap;
 }
 
-/* 날짜·시간을 한 번에 고르는 칸 — 390px 에서도 넘치지 않게 (v1.17.2) */
+/* 날짜·시간을 한 번에 고르는 칸 — 390px 에서도 넘치지 않게, 텍스트 칸과 같은 높이(38px) (v1.17.2 · v1.17.3) */
 .tp-input.tp-datetime {
   min-width: 0;
   max-width: 100%;
   width: 100%;
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
   box-sizing: border-box;
+  line-height: normal;
   -webkit-appearance: none;
   appearance: none;
 }
@@ -8605,6 +8614,22 @@ html[data-theme='dark'] .trip-back-pill {
 .tp-stay-item {
   padding: 11px 0;
   border-top: 1px solid var(--line);
+}
+
+/* 경비·일비 항목 누르면 수정 팝업 — 누를 수 있는 줄 표시 (v1.17.3) */
+.tp-edit-tap {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tp-edit-tap:active {
+  background: var(--trip-soft, var(--paper-2));
+}
+
+.tp-edit-tap:focus-visible {
+  outline: 2px solid var(--trip);
+  outline-offset: -2px;
+  border-radius: 10px;
 }
 
 .tp-stay-top {
