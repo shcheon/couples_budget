@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.13",
+      date: "2026-12-18",
+      title: "첫 화면 숫자 글꼴 교체 깜빡임 개선",
+      items: [
+      "[UI] App — 가계부 첫 진입 때 기본 글꼴로 그려진 숫자가 웹폰트(나눔스퀘어라운드)로 바뀌며 커졌다 작아져 보이던 현상을 막는다. 로딩 화면 뒤에서 글꼴을 먼저 받아 두고(최대 1.5초) 그 뒤에 화면을 연다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.13 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.12",
       date: "2026-12-18",
       title: "경비 · 체크 분류 아이콘을 일비 카테고리 형태로",

@@ -1135,9 +1135,28 @@ export default function App() {
       setBootLeaving(false);
       return;
     }
-    setBootLeaving(true);
-    const timer = window.setTimeout(() => setShowBoot(false), 260);
-    return () => window.clearTimeout(timer);
+    /* 웹폰트(나눔스퀘어라운드)가 늦게 붙으면 기본 글꼴로 그려진 숫자가
+       커졌다가 작아져 보인다. 로딩 화면 뒤에서 글꼴을 먼저 받아 두고
+       (최대 1.5초) 그 뒤에 화면을 연다 (v1.18.13). */
+    let cancelled = false;
+    let timer = 0;
+    const leave = () => {
+      if (cancelled) return;
+      setBootLeaving(true);
+      timer = window.setTimeout(() => setShowBoot(false), 260);
+    };
+    const fonts = document.fonts
+      ? Promise.all([
+          document.fonts.load('400 16px NanumSquareRound'),
+          document.fonts.load('700 16px NanumSquareRound'),
+          document.fonts.load('800 16px NanumSquareRound'),
+        ]).catch(() => undefined)
+      : Promise.resolve();
+    Promise.race([fonts, new Promise((resolve) => window.setTimeout(resolve, 1500))]).then(leave);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [loading, shareToken]);
 
   // 1시간 보기 링크로 들어온 화면 — 로그인 없이 읽기 전용.
