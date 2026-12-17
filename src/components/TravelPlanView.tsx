@@ -26,7 +26,6 @@ import {
   TRIP_ITALY_COST_ITEMS,
   TRIP_ITALY_DAYS,
   TRIP_ITALY_SHOPS,
-  TRIP_ITALY_STATS,
   TRIP_ITALY_STAYS,
   TRIP_ITALY_TRANSPORT,
   type TripCheckItem,
@@ -1611,6 +1610,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const [tab, setTab] = useState<TripTabKey>('plan');
   /** 정산 달력에서 고른 날(MM.DD) — 아래 내역이 그날 일비로 바뀐다 (v1.18.11) */
   const [settleDay, setSettleDay] = useState<string | null>(null);
+  /** 일차 제목을 그 자리에서 고치는 중 — 일차 번호와 입력값 (v1.18.18) */
+  const [dayTitleEdit, setDayTitleEdit] = useState<{ day: number; value: string } | null>(null);
   const [day, setDay] = useState(0);
   /** 목록별 항목 순서 — `경비` · `일비` · `체크` 에서 꾸 눌러 끌어 바꾼 순서 (v1.18.0) */
   const [orderMap, setOrderMap] = useState<Record<string, string[]>>(() => readMap<string[]>(ORDER_KEY));
@@ -1813,17 +1814,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
     hidden: hiddenCountOf(d.day),
   }));
 
-  const scheduleCount =
-    TRIP_ITALY_DAYS.reduce((sum, d) => sum + d.items.length, 0) - hiddenSched.length + extraDays.length;
-
   /* 지운 기본 제공 항목은 준비율에서 빠진다 (v1.18.0) */
-  const visibleCheckItems = TRIP_ITALY_CHECK_ITEMS.filter((item) => !hiddenChecks.includes(item.id));
   const visibleShops = TRIP_ITALY_SHOPS.filter((item) => !hiddenShops.includes(item.id));
-  const checkDoneCount =
-    visibleCheckItems.filter((item) => checked[item.id]).length +
-    extraChecks.filter((item) => item.group !== 'shop' && item.done).length;
-  const checkTotal = visibleCheckItems.length + extraChecks.filter((item) => item.group !== 'shop').length;
-  const ready = checkTotal > 0 ? Math.round((checkDoneCount / checkTotal) * 100) : 0;
   const extraShop = extraChecks.filter((item) => item.group === 'shop');
   const shopDoneCount =
     visibleShops.filter((item) => shopsDone[item.id]).length + extraShop.filter((item) => item.done).length;
@@ -2334,12 +2326,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       {toast}
     </p>
   ) : null;
-
-  const readyBar = (label: string) => (
-    <span className="tp-readybar" role="img" aria-label={label}>
-      <i style={{ width: `${ready}%` }} />
-    </span>
-  );
 
   const inviteNode = inviteOpen ? (
     <div className="sheet-wrap">
@@ -3095,31 +3081,17 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
           <button className="tp-trip-card" type="button" onClick={openTrip}>
             <span className="tp-trip-top">
               <span className="tp-trip-dday">🏁 지난 여행</span>
-              <span className="tp-trip-preview">샘플 목업</span>
             </span>
             <span className="tp-trip-name">
               <span aria-hidden="true">{TRIP_ITALY.emoji}</span> {TRIP_ITALY.name}
             </span>
             <span className="tp-trip-meta">{TRIP_ITALY.dateText}</span>
             <span className="tp-trip-route">📍 {TRIP_ITALY.route}</span>
-            <span className="tp-trip-ready">
-              <span className="tp-trip-ready-row">
-                <span>여행 준비율</span>
-                <b>
-                  {ready}% ({checkDoneCount}/{checkTotal})
-                </b>
-              </span>
-              {readyBar(`준비율 ${ready}%`)}
-            </span>
             <span className="tp-trip-go">
               여행 상세 보기
               <IconChevron className="tp-go-chev" />
             </span>
           </button>
-          <p className="tp-shell-note tp-list-note">
-            노션의 이탈리아 여행 기록(2025.06)을 샘플 목업으로 옮긴 화면이에요. 카드를 누르면 일정 · 교통 · 예약 · 체크 ·
-            경비 다섯 카테고리를 볼 수 있어요.
-          </p>
         </section>
 
         <section className="tp-list-sec" aria-label="예정된 여행">
@@ -3186,46 +3158,23 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
 
       {tab === 'plan' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일정">
-          <section className="tp-hero" aria-label="여행 대시보드">
-            <span className="tp-hero-badge">
-              🏁 지난 여행 · 2025.06 <em>샘플 목업</em>
-            </span>
-            <h2 className="tp-hero-name">
-              {TRIP_ITALY.emoji} {TRIP_ITALY.name}
-            </h2>
+          <section className="tp-hero" aria-label="전체 여행일정">
+            <h2 className="tp-hero-name">{TRIP_ITALY.name}</h2>
             <p className="tp-hero-meta">{TRIP_ITALY.dateText}</p>
-            <p className="tp-hero-route">📍 {TRIP_ITALY.route}</p>
-            <div className="tp-hero-ready">
-              <div className="tp-trip-ready-row">
-                <span>여행 준비율</span>
-                <b>
-                  {ready}% ({checkDoneCount}/{checkTotal})
-                </b>
-              </div>
-              {readyBar(`준비율 ${ready}%`)}
-            </div>
-            <div className="tp-sum">
-              <div className="tp-sum-cell">
-                <b>
-                  {TRIP_ITALY_STATS.days}일 · {scheduleCount}개
-                </b>
-                <i>일정</i>
-              </div>
-              <div className="tp-sum-cell">
-                {/* v1.17.2 — 예약 탭이 숙소만이라 대시보드 요약도 숙소만 */}
-                <b>숙소 {TRIP_ITALY_STATS.stays}곳</b>
-                <i>숙소</i>
-              </div>
-              <div className="tp-sum-cell">
-                <b>
-                  {checkDoneCount}/{checkTotal}
-                </b>
-                <i>준비 체크</i>
-              </div>
-              <div className="tp-sum-cell">
-                <b>약 {won(TRIP_ITALY_STATS.costTotal)}</b>
-                <i>총 지출</i>
-              </div>
+            <p className="tp-hero-route">{TRIP_ITALY.route}</p>
+            <div className="tp-course">
+              <h3>일차별 코스안내</h3>
+              <ol>
+                {TRIP_ITALY_DAYS.map((d) => (
+                  <li key={d.day}>
+                    <button type="button" onClick={() => setDay(d.day)}>
+                      <b>{d.day}일차</b>
+                      <i>{d.label}</i>
+                      <span>{dayTitleOf(d.day)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ol>
             </div>
           </section>
 
@@ -3257,12 +3206,56 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
             <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
               <div className="tp-card-head">
                 <h3>
-                  📅 {view.day}일차{' '}
-                  <em>
-                    {view.dateText} · {view.title}
-                  </em>
+                  <SectionIcon category="항공·이동" /> {view.day}일차{' '}
+                  <em>{view.dateText}</em>
                 </h3>
-                <span className="tp-count">{view.entries.length}개</span>
+                {dayTitleEdit?.day === view.day ? (
+                  <span className="tp-daytitle-edit">
+                    <input
+                      className="tp-input"
+                      value={dayTitleEdit.value}
+                      maxLength={40}
+                      autoFocus
+                      aria-label={`${view.day}일차 제목`}
+                      placeholder="일차 제목"
+                      onChange={(event) => setDayTitleEdit({ day: view.day, value: event.target.value })}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          saveDayTitle(view.day, dayTitleEdit.value);
+                          setDayTitleEdit(null);
+                        }
+                        if (event.key === 'Escape') setDayTitleEdit(null);
+                      }}
+                    />
+                    <button
+                      type="button"
+                      className="tp-daytitle-save"
+                      onClick={() => {
+                        saveDayTitle(view.day, dayTitleEdit.value);
+                        setDayTitleEdit(null);
+                      }}
+                    >
+                      저장
+                    </button>
+                    <button type="button" className="tp-daytitle-cancel" onClick={() => setDayTitleEdit(null)}>
+                      취소
+                    </button>
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className="tp-daytitle"
+                    aria-label={`${view.day}일차 제목 수정`}
+                    title="일차 제목 수정"
+                    onClick={() => setDayTitleEdit({ day: view.day, value: view.title })}
+                  >
+                    <span>{view.title}</span>
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                      <path d="M4 16h3.2l7.3-7.3-3.2-3.2L4 12.8V16Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                      <path d="m12.4 5.9 1.7-1.7 3.2 3.2-1.7 1.7-3.2-3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                )}
               </div>
               <ol className="tp-timeline">
                 {view.entries.map((entry) => (

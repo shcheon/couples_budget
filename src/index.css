@@ -10476,3 +10476,53 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .dr-nav-ico.is-baby { color: #2f9e7e; background: rgba(47, 158, 126, 0.12); }
 .dr-nav-ico.is-trip { color: #00a89a; background: rgba(0, 179, 164, 0.12); }
 .dr-nav-ico.is-settings { color: var(--terra-ink); background: var(--terra-soft); }
+
+
+/* 일차 제목 그 자리 수정 (v1.18.18) */
+.tp-daytitle {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 4px 2px;
+  text-align: right;
+}
+.tp-daytitle svg { width: 13px; height: 13px; flex: none; color: var(--ink-3); }
+.tp-daytitle-edit {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.tp-daytitle-edit .tp-input { width: 130px; padding: 6px 8px; }
+.tp-daytitle-save, .tp-daytitle-cancel {
+  border: 0;
+  border-radius: 8px;
+  padding: 6px 9px;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+.tp-daytitle-save { background: var(--terra); color: #fff; }
+
+
+/* 일정 상단 — 전체 여행일정 · 일차별 코스안내 (v1.18.18) */
+.tp-course { margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); text-align: left; }
+.tp-course h3 { margin: 0 0 7px; font-size: 13px; font-weight: 800; color: var(--ink); }
+.tp-course ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.tp-course button {
+  width: 100%; display: flex; align-items: baseline; gap: 7px;
+  border: 0; background: transparent; padding: 4px 0; cursor: pointer; text-align: left;
+  font-size: 12.5px; color: var(--ink-2);
+}
+.tp-course b { flex: none; color: var(--terra-ink); font-weight: 800; }
+.tp-course i { flex: none; font-style: normal; color: var(--ink-3); font-weight: 700; }
+.tp-course span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
