@@ -3,6 +3,15 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.18.4",
+      "date": "2026-12-17",
+      "title": "여행계획 — 항공편 편도 가는 편·오는 편 선택",
+      "items": [
+        "[Feat] TravelPlanView — 항공편 추가·수정 팝업에서 편도를 고르면 가는 편 · 오는 편 중 하나를 고르는 편 선택 메뉴가 구분 아래에 뜬다(flightFields 의 onewayDir, 기본값 가는 편). 고른 쪽 이름이 카드 편 배지에 그대로 적히고, 수정 팝업에서도 선택이 유지된다. 선택이 없던 예전 편도 값은 카드 편 이름에서 되살린다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.4 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.3",
       "date": "2026-12-17",
       "title": "여행계획 — 렌트카 일시·지점 버그 · 시각 입력 · 카드 순서 바꾸기 · 일비 최신순 · 삭제 휴지통 · iOS 확대 방지",

@@ -263,11 +263,19 @@ function parseStayDates(dates?: string, nights?: string): [string, string] {
 
 /** 교통 카드 한 개를 수정 팝업의 입력값으로 — 저장해 둔 form 이 있으면 그것, 없으면(샘플·예전 추가분) 카드에서 거꾸로 만든다 (v1.17.3) */
 function transportFormValues(card: TripMoveCard & { form?: Record<string, string> }): Record<string, string> {
-  if (card.form) return { ...card.form };
+  if (card.form) {
+    const values = { ...card.form };
+    /* 편도인데 가는 편/오는 편 선택이 없던 예전 값은 카드의 편 이름에서 되살린다 (v1.18.4) */
+    if (values.flightType === 'oneway' && !values.onewayDir) {
+      values.onewayDir = card.legs?.[0]?.dir === '오는 편' ? 'in' : 'out';
+    }
+    return values;
+  }
   if (card.legs && card.legs.length > 0) {
     const [out, inn] = card.legs;
     const values: Record<string, string> = {
       flightType: card.flightType ?? (card.legs.length > 1 ? 'round' : 'oneway'),
+      onewayDir: out.dir === '오는 편' ? 'in' : 'out',
       outCarrier: out.carrier ?? '',
       outRoute: out.route ?? '',
       outDepartAt: toDatetimeInput(out.departAt),
@@ -384,7 +392,7 @@ type TripCarReturnMode = 'same' | 'diff';
  * 왕복이면 가는 편 · 오는 편 두 블록이고, 오는 편 오른쪽에는 `(가는편 요금 포함)` 이 붙는다.
  */
 interface TripFlightLeg {
-  /** `가는 편` · `오는 편` · `편도` — 편도는 그 한 편에 금액이 붙는다 */
+  /** `가는 편` · `오는 편` — 편도도 둘 중 고른 쪽 이름으로 적는다 (v1.18.4) */
   dir?: string;
   carrier: string;
   /** `ICN → FCO` — 화면에서는 출발/도착 구간으로 나눠 일시 앞에 붙인다 */
@@ -1120,6 +1128,7 @@ function flightLegFields(prefix: 'out' | 'in'): AddField[] {
 
 /**
  * 항공편 칸 — `왕복` 은 가는 편/오는 편 두 블록, `편도` 는 한 블록.
+ * 편도는 그 한 편이 가는 편인지 오는 편인지 고르는 메뉴를 함께 둔다 (v1.18.4).
  * 금액은 v1.17.2 부터 편마다 두지 않고 맨 아래 `금액` 한 칸(왕복이면 총액)만 받는다.
  */
 function flightFields(values: Record<string, string>): AddField[] {
@@ -1134,9 +1143,17 @@ function flightFields(values: Record<string, string>): AddField[] {
   };
   const amount: AddField = { key: 'amount', label: '금액', money: true };
   if (!round) {
-    /* 편도 — 한 편만: 항공사 · 구간 · 출발/도착 일시 · 금액 · 메모 */
+    /* 편도 — 가는 편/오는 편 중 하나를 고르고, 그 한 편만 받는다 */
     return [
       head,
+      {
+        key: 'onewayDir',
+        label: '편 선택',
+        choices: [
+          { value: 'out', label: '가는 편' },
+          { value: 'in', label: '오는 편' },
+        ],
+      },
       { key: 'outCarrier', label: '항공사' },
       { key: 'outRoute', label: '출발 · 도착 구간' },
       { key: 'outDepartAt', label: '출발 일시', datetime: true, row: 'legTime', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
@@ -1365,6 +1382,8 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
     values.dayTitle = dayTitle;
     values.tag = '관광';
   }
+  /* 항공편 편도 기본값 — 가는 편 (편도를 누르면 선택 메뉴가 이 값으로 열린다, v1.18.4) */
+  if (kind === 'flight') values.onewayDir = 'out';
   /* 일비 날짜 기본값 — 여행 첫날 (v1.17.2) */
   if (kind === 'food') values.date = TRIP_ITALY.start;
   return values;
@@ -1457,7 +1476,8 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
   const amount = numberFrom(pick(values, 'amount'));
   const outDepartAt = formatWhen(pick(values, 'outDepartAt'));
   const outLeg: TripFlightLeg = {
-    dir: round ? '가는 편' : '편도',
+    /* 편도는 고른 쪽(가는 편/오는 편) 이름으로 카드에 적는다 (v1.18.4) */
+    dir: round || values.onewayDir !== 'in' ? '가는 편' : '오는 편',
     carrier: pick(values, 'outCarrier'),
     route: pick(values, 'outRoute'),
     departAt: outDepartAt,
@@ -2481,7 +2501,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       );
     }
     if (field.choices) {
-      const ariaLabel = field.key === 'flightType' ? '항공편 구분 선택' : field.key === 'returnMode' ? '반납 방식 선택' : `${field.label} 선택`;
+      const ariaLabel = field.key === 'flightType' ? '항공편 구분 선택' : field.key === 'onewayDir' ? '편도 편 선택' : field.key === 'returnMode' ? '반납 방식 선택' : `${field.label} 선택`;
       return (
         <div className="tp-field" key={field.key}>
           <span>{labelNode}</span>
