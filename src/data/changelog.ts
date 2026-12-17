@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.30",
+      date: "2026-12-18",
+      title: "남은 이모지 정리",
+      items: [
+      "[UI] 여행 목록 상태 태그와 초대 링크 복사 버튼의 이모지를 선 아이콘으로 바꾸고, 추가 완료 토스트 끝 이모지를 뺀다",
+      "[UI] 달력 금액은 10만원 넘어도 만 단위로 줄이지 않고 숫자로 다 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.30 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.29",
       date: "2026-12-18",
       title: "코스안내 제목 중복 제거",

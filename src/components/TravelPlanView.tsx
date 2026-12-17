@@ -193,13 +193,8 @@ function formatWhen(raw: string): string {
 }
 
 /** `<input type="date">` 값(`2025-06-07`)을 `06.07` 로 — 일비 날짜 표시 (v1.17.2) */
-/* 달력 좁은 칸용 금액 — 10만원부터는 `2.5만`처럼 (가계부 지출 달력과 같은 규칙) */
+/* 달력 금액 — 만 단위로 줄이지 않고 숫자로 다 보여 준다 */
 function compactWon(value: number): string {
-  if (value >= 100_000) {
-    const man = value / 10_000;
-    const text = man >= 100 ? String(Math.round(man)) : man.toFixed(1).replace(/\.0$/, '');
-    return `${text}만`;
-  }
   return formatAmount(value);
 }
 
@@ -2094,7 +2089,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     ]);
     setCheckForm(null);
     setCheckError(false);
-    notify(makingGroup ? `「${groupName}」 분류에 「${label}」을(를) 추가했어요 ✅` : `「${label}」 항목을 추가했어요 ✅`);
+    notify(makingGroup ? `「${groupName}」 분류에 「${label}」을(를) 추가했어요` : `「${label}」 항목을 추가했어요`);
   };
 
   /** 시트 안 스크롤을 맨 위로 — 종류를 바꿔도 칩과 프레임이 덜컹이지 않게 */
@@ -2189,22 +2184,22 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       const card = buildTransportCard(kind, values, id);
       setExtraTransport((cur) => [...cur, card]);
       setTab('budget');
-      notify(`「${card.title}」을(를) 교통에 추가했어요 🚌`);
+      notify(`「${card.title}」을(를) 교통에 추가했어요`);
     } else if (kind === 'stay') {
       const stay = buildStay(values, id);
       setExtraStays((cur) => [...cur, stay]);
       setTab('budget');
-      notify(`「${stay.name}」 숙소를 추가했어요 🏨`);
+      notify(`「${stay.name}」 숙소를 추가했어요`);
     } else if (kind === 'food') {
       const food = buildFood(values, id);
       setExtraFoods((cur) => [...cur, food]);
       setTab('food');
-      notify(`「${food.name}」 일비를 추가했어요 🍽️ · 정산에도 함께 잡혀요`);
+      notify(`「${food.name}」 일비를 추가했어요 · 정산에도 함께 잡혀요`);
     } else if (kind === 'cost') {
       const entry = buildCost(values, id);
       setExtraCosts((cur) => [...cur, entry]);
       setTab('settle');
-      notify(`「${entry.title}」 경비를 추가했어요 💰`);
+      notify(`「${entry.title}」 경비를 추가했어요`);
     } else {
       const dayNo = Number(pick(values, 'day')) || 1;
       const item: TripExtraDay = {
@@ -2220,7 +2215,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       saveDayTitle(dayNo, pick(values, 'dayTitle'));
       setDay(item.day);
       setTab('plan');
-      notify(`「${item.title}」 일정을 ${item.day}일차에 추가했어요 📅`);
+      notify(`「${item.title}」 일정을 ${item.day}일차에 추가했어요`);
     }
     setAddForm(null);
     setAddError(false);
@@ -2357,7 +2352,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     setMates((cur) => [...cur, value]);
     setInviteEmail('');
     setInviteNote(null);
-    notify(`${value} 님을 함께 보는 사람으로 더했어요 👥`);
+    notify(`${value} 님을 함께 보는 사람으로 더했어요`);
   };
 
   const removeMate = (name: string) => {
@@ -2369,7 +2364,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     const text = `리치봉봉 여행계획 · ${trip.name} 함께 보기 — https://shcheon.github.io/couples_budget/`;
     try {
       await navigator.clipboard.writeText(text);
-      notify('초대 링크를 복사했어요 🔗');
+      notify('초대 링크를 복사했어요');
     } catch {
       notify('링크를 복사하지 못했어요. 주소창의 주소를 복사해 주세요.');
     }
@@ -2470,7 +2465,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             초대하기
           </button>
           <button className="tp-sheet-link" type="button" onClick={copyInvite}>
-            🔗 초대 링크 복사
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="tp-link-ico">
+              <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.54 3.54 0 1 0-5-5l-1.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+              <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0l-3 3a3.54 3.54 0 1 0 5 5L10 15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            </svg>
+            초대 링크 복사
           </button>
         </div>
       </div>
@@ -3251,7 +3250,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         }}
       >
         <span className="tp-trip-top">
-          <span className="tp-trip-dday">{item.end < todayIso ? '🏁 지난 여행' : item.start > todayIso ? '✈️ 예정된 여행' : '🧳 여행 중'}</span>
+          <span className="tp-trip-dday">
+            <CategoryIcon name="항공·이동" />
+            {item.end < todayIso ? '지난 여행' : item.start > todayIso ? '예정된 여행' : '여행 중'}
+          </span>
         </span>
         <span className="tp-trip-name">{item.name}</span>
         <span className="tp-trip-meta">{item.dateText ?? tripDateText(item)}</span>

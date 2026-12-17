@@ -41,13 +41,8 @@ function cellsOf(month: string): Cell[] {
   return out;
 }
 
-/** 좁은 칸에 들어가게 — 10만원부터는 '2.5만'처럼. */
+/** 달력 금액 — 만 단위로 줄이지 않고 숫자로 다 보여 준다. */
 function compactWon(value: number): string {
-  if (value >= 100_000) {
-    const man = value / 10_000;
-    const text = man >= 100 ? String(Math.round(man)) : man.toFixed(1).replace(/\.0$/, '');
-    return `-${text}만`;
-  }
   return `-${formatAmount(value)}`;
 }
 

@@ -10593,3 +10593,10 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font: inherit; color: inherit;
 }
 .tp-day-head-btn em { font-style: normal; }
+
+
+/* 남은 이모지 → 선 아이콘 (v1.18.30) */
+.tp-trip-dday { display: inline-flex; align-items: center; gap: 5px; }
+.tp-trip-dday svg { width: 14px; height: 14px; }
+.tp-sheet-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tp-link-ico { width: 16px; height: 16px; }
