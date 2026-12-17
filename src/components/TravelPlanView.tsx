@@ -3143,13 +3143,20 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '여행 일정 수정' : '새 여행 추가'}>
         <div className="tp-sheet-head">
           <h2>{tripForm.editing ? '여행 일정 수정' : '새 여행 추가'}</h2>
-          <button className="icon-btn" type="button" aria-label="닫기" onClick={() => setTripForm(null)}>
-            <IconClose />
-          </button>
+          <div className="tp-sheet-head-actions">
+            <button className="tp-sheet-x" type="button" aria-label="닫기" title="닫기" onClick={() => setTripForm(null)}>
+              <IconClose />
+            </button>
+          </div>
         </div>
-        <div className="tp-sheet-body">
+        <div className="sheet-body">
+          <p className="tp-sheet-note">
+            {tripForm.editing ? '고친 내용을 저장하면 목록에 바로 반영돼요.' : '날짜만큼 일차가 자동으로 만들어져요.'}
+          </p>
           <label className="tp-field">
-            <span>여행 제목 *</span>
+            <span>
+              여행 제목<b className="tp-req" aria-hidden="true">*</b>
+            </span>
             <input
               className="tp-input"
               value={tripForm.name}
@@ -3158,36 +3165,32 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               onChange={(event) => setTripForm({ ...tripForm, name: event.target.value })}
             />
           </label>
-          <div className="tp-field">
-            <span>시작일 *</span>
-            <TripDateField
-              value={tripForm.start}
-              onChange={(next) => setTripForm({ ...tripForm, start: next, end: tripForm.end < next ? next : tripForm.end })}
-              min="2020-01-01"
-              max="2040-12-31"
-              ariaLabel="시작일"
-            />
+          <div className="tp-field-row">
+            <div className="tp-field">
+              <span>
+                시작일<b className="tp-req" aria-hidden="true">*</b>
+              </span>
+              <TripDateField
+                value={tripForm.start}
+                onChange={(next) => setTripForm({ ...tripForm, start: next, end: tripForm.end < next ? next : tripForm.end })}
+                min="2020-01-01"
+                max="2040-12-31"
+                ariaLabel="시작일"
+              />
+            </div>
+            <div className="tp-field">
+              <span>
+                종료일<b className="tp-req" aria-hidden="true">*</b>
+              </span>
+              <TripDateField
+                value={tripForm.end}
+                onChange={(next) => setTripForm({ ...tripForm, end: next })}
+                min={tripForm.start}
+                max="2040-12-31"
+                ariaLabel="종료일"
+              />
+            </div>
           </div>
-          <div className="tp-field">
-            <span>종료일 *</span>
-            <TripDateField
-              value={tripForm.end}
-              onChange={(next) => setTripForm({ ...tripForm, end: next })}
-              min={tripForm.start}
-              max="2040-12-31"
-              ariaLabel="종료일"
-            />
-          </div>
-          <label className="tp-field">
-            <span>루트</span>
-            <input
-              className="tp-input"
-              value={tripForm.route}
-              maxLength={80}
-              placeholder="예: 제주 → 서귀포 → 성산"
-              onChange={(event) => setTripForm({ ...tripForm, route: event.target.value })}
-            />
-          </label>
           {tripFormError ? (
             <p className="tp-form-err" role="alert">{tripFormError}</p>
           ) : null}
@@ -3207,7 +3210,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 name,
                 start: tripForm.start,
                 end: tripForm.end,
-                route: tripForm.route.trim(),
+                route: tripForm.editing ? trip.route : '',
                 dateText: undefined,
               };
               setTripForm(null);
@@ -3220,7 +3223,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               }
             }}
           >
-            {tripForm.editing ? '저장하기' : '여행 추가하기'}
+            {tripForm.editing ? '수정하기' : '추가하기'}
           </button>
         </div>
       </div>
