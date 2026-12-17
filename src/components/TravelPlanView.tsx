@@ -3383,7 +3383,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   onClick={(event) => { event.stopPropagation(); setDay(d.day); }}
                 >
                   <b>{d.day}일차</b>
-                  <span>{dayTitleOf(d.day)}</span>
                 </button>
               ))}
             </div>
@@ -3410,7 +3409,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                       className="tp-input"
                       value={dayTitleEdit.value}
                       maxLength={10}
-                      autoFocus
                       placeholder="예: 로마 도착"
                       onChange={(event) => setDayTitleEdit({ day: dayTitleEdit.day, value: event.target.value })}
                       onKeyDown={(event) => {

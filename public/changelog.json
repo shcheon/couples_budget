@@ -3,6 +3,16 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.31",
+      "date": "2026-12-18",
+      "title": "입력 확대 방지·일차 제목 정리",
+      "items": [
+        "[UI] 일정 제목 수정 팝업이 열릴 때 키보드가 바로 뜨지 않게 하고, 대시보드 일차 옆 제목 표기를 뺀다",
+        "[UI] 입력 칸을 눌러도 화면이 확대되지 않게 viewport 최대 배율을 고정한다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.31 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.30",
       "date": "2026-12-18",
       "title": "남은 이모지 정리",
