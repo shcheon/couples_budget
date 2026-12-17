@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.8",
+      date: "2026-12-17",
+      title: "여행계획 — 일정 화면 초대 줄 제거 · 초대 아이콘 제목 옆으로",
+      items: [
+      "[UI] TravelPlanView · App — 일정 화면 맨 위 함께 보는 사람 줄(아바타 · 초대 단추 · 이름)을 없애고, 사람+ 초대 아이콘만 맨 위 여행계획 제목 바로 옆에 둔다. 가계부를 함께 쓰는 사람(아바타 · 이름)은 여행계획 제목 아래 줄에 배치한다. 아이콘을 누르면 기존 여행 함께 보기 초대 창이 열린다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.8 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.7",
       date: "2026-12-17",
       title: "여행계획 — 렌트카 카드 픽업·반납 분리 표시",

@@ -841,6 +841,8 @@ interface TravelPlanViewProps {
   /** 상세 화면을 열었는지 — App 이 머리 오른쪽 끝에 `목록으로` 단추를 그리려고 함께 본다 */
   detailOpen?: boolean;
   onDetailOpenChange?: (open: boolean) => void;
+  /** App 머리 `여행계획` 제목 옆 초대 아이콘을 누를 때마다 값이 커진다 — 초대 창을 연다 (v1.18.8) */
+  inviteSignal?: number;
 }
 
 /* ───────────── `+` 팝업으로 직접 추가하는 항목 ─────────────
@@ -1557,7 +1559,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-export default function TravelPlanView({ detailOpen, onDetailOpenChange }: TravelPlanViewProps = {}) {
+export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteSignal }: TravelPlanViewProps = {}) {
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);
   const tripOpen = detailOpen ?? tripOpenState;
@@ -1626,6 +1628,10 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     return legacy.length > 0 ? legacy : ['승현', '세린'];
   });
   const [inviteOpen, setInviteOpen] = useState(false);
+  /* 머리 제목 옆 초대 아이콘(App) → 초대 창 열기 (v1.18.8) */
+  useEffect(() => {
+    if (inviteSignal) setInviteOpen(true);
+  }, [inviteSignal]);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteNote, setInviteNote] = useState<string | null>(null);
   /** 추가 팝업 — null 이면 닫힘. edit 가 있으면 수정 팝업(기존 입력 칸에 지금 값을 채워 연다, v1.17.3) */
@@ -2266,47 +2272,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     <span className="tp-readybar" role="img" aria-label={label}>
       <i style={{ width: `${ready}%` }} />
     </span>
-  );
-
-  /* 함께 보는 사람 — 가계부 머리(.sub-row · .who 아바타)와 같은 마크업·스타일 (v1.17.2)
-     v1.18.2 — `초대` 단추를 줄 오른쪽 끝(head-actions)에서 참여자 아바타 바로 옆으로 옮겼다. */
-  const mateNames = mates.join(', ');
-  const matesNode = (
-    <div className="sub-row is-bare tp-mate-row" aria-label="함께 보는 사람">
-      <button
-        className="who who-btn tp-mate-who"
-        type="button"
-        title={mateNames ? `함께 보는 사람 · ${mateNames}` : '함께 보는 사람'}
-        aria-label="함께 보는 사람 보기"
-        onClick={() => setInviteOpen(true)}
-      >
-        {mates.slice(0, 2).map((name) => (
-          <span key={name} className={`av av-${personTone(name)}`} title={name} aria-hidden="true">
-            {initialOf(name)}
-          </span>
-        ))}
-      </button>
-      <button
-        className="head-icon tp-mate-invite"
-        type="button"
-        aria-label="함께 볼 사람 초대"
-        title="초대"
-        onClick={() => setInviteOpen(true)}
-      >
-        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-          <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
-          <path
-            d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.7"
-            strokeLinecap="round"
-          />
-          <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
-        </svg>
-      </button>
-      <b className="tp-mate-names">{mateNames || '나'}</b>
-    </div>
   );
 
   const inviteNode = inviteOpen ? (
@@ -3148,7 +3113,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
 
       {tab === 'plan' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일정">
-          {matesNode}
           <section className="tp-hero" aria-label="여행 대시보드">
             <span className="tp-hero-badge">
               🏁 지난 여행 · 2025.06 <em>샘플 목업</em>

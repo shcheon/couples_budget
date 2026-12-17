@@ -202,6 +202,8 @@ export default function App() {
   const [view, setView] = useState<AppView>(readView);
   /** 여행계획 상세를 열었는지 — 머리 오른쪽 끝 `목록으로` 단추를 그리려고 App 이 함께 든다 */
   const [tripDetailOpen, setTripDetailOpen] = useState(false);
+  /** 머리 `여행계획` 제목 옆 초대 아이콘 → TravelPlanView 초대 창 열기 신호 (v1.18.8) */
+  const [tripInviteSignal, setTripInviteSignal] = useState(0);
   useEffect(() => {
     if (view !== 'trip') setTripDetailOpen(false);
   }, [view]);
@@ -1255,6 +1257,27 @@ export default function App() {
               {view === 'budget' ? null : <p className="brand-kicker">리치봉봉</p>}
               <div className="title-row">
                 <h1 title={title}>{title}</h1>
+                {view === 'trip' && tripDetailOpen ? (
+                  <button
+                    className="head-icon"
+                    type="button"
+                    aria-label="함께 볼 사람 초대"
+                    title="초대"
+                    onClick={() => setTripInviteSignal((cur) => cur + 1)}
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                      <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                      <path
+                        d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                      />
+                      <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+                    </svg>
+                  </button>
+                ) : null}
                 {view === 'budget' && currentLedger && canWrite ? (
                   <button
                     className="name-edit"
@@ -1275,7 +1298,8 @@ export default function App() {
                     </svg>
                   </button>
                 ) : null}
-                {!noLedger ? (
+                {/* 여행 상세에서는 함께 쓰는 사람을 제목 옆이 아니라 제목 아래 줄에 둔다 (v1.18.8) */}
+                {!noLedger && !(view === 'trip' && tripDetailOpen) ? (
                   <button
                     className="who who-btn"
                     type="button"
@@ -1304,6 +1328,25 @@ export default function App() {
               <div className={bareSubRow ? 'sub-row is-bare' : 'sub-row'}>
                 {/* 가계부 화면에서는 '함께 쓰는 경비 기록' 부제 없이 초대·나가기 단추만 */}
                 {bareSubRow ? null : <p>{subtitle}</p>}
+                {/* 여행 상세 — 가계부를 함께 쓰는 사람은 맨 위 여행계획 제목 아래에 (v1.18.8) */}
+                {!noLedger && view === 'trip' && tripDetailOpen ? (
+                  <>
+                    <button
+                      className="who who-btn"
+                      type="button"
+                      title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
+                      aria-label="함께 쓰는 사람과 권한 보기"
+                      onClick={() => setInviting(true)}
+                    >
+                      {heads.map((member) => (
+                        <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
+                          {initialOf(member.display_name)}
+                        </span>
+                      ))}
+                    </button>
+                    <b className="tp-mate-names">{memberNames}</b>
+                  </>
+                ) : null}
                 {!noLedger && view === 'budget' ? (
                   <div className="head-actions">
                     <button
@@ -1352,7 +1395,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} />
+            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} />
           ) : view === 'baby' ? (
             <BabyPlanView />
           ) : noLedger ? (
