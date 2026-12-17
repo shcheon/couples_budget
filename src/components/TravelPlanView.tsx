@@ -3814,7 +3814,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       {tab === 'settle' ? (
         <div className="tp-panel" role="tabpanel" aria-label="정산">
           <section className="card dash" aria-label="여행 경비 현황">
-            <div className="metrics is-two">
+            <div className="metrics">
               <div className="metric">
                 <span className="m-label">총 지출</span>
                 <span className="m-value exp">
@@ -3829,6 +3829,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   <i>원</i>
                 </span>
               </div>
+              <div className="metric">
+                <span className="m-label">경비 지출</span>
+                <span className="m-value exp">
+                  <b>{formatAmount(expenseTotal)}</b>
+                  <i>원</i>
+                </span>
+              </div>
             </div>
 
             <div className="mine">
@@ -3836,7 +3843,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 <span>결제자별 지출</span>
               </div>
               <div className="mine-grid is-three">
-                {costPeople.map((name) => (
+                {costPeople.filter((name) => name !== '공용').map((name) => (
                   <div className="mine-cell" key={name}>
                     <span className="mine-who">
                       <span className={`dot ${personTone(name)}`} />
