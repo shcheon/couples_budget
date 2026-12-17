@@ -3140,10 +3140,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const tripFormNode = tripForm ? (
     <div className="sheet-wrap">
       <button className="backdrop" type="button" aria-label="닫기" onClick={() => setTripForm(null)} />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '여행 일정 수정' : '새 여행 추가'}>
-        <div className="tp-sheet-head">
-          <h2>{tripForm.editing ? '여행 일정 수정' : '새 여행 추가'}</h2>
-          <div className="tp-sheet-head-actions">
+      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '전체일정 수정' : '새 여행 추가'}>
+        <div className="grip" />
+        <div className="sheet-head">
+          <h3>{tripForm.editing ? '전체일정 수정' : '새 여행 추가'}</h3>
+          <div className="tp-sheet-acts">
             <button className="tp-sheet-x" type="button" aria-label="닫기" title="닫기" onClick={() => setTripForm(null)}>
               <IconClose />
             </button>
@@ -3216,7 +3217,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               setTripForm(null);
               if (tripForm.editing) {
                 onUpdateTrip(saved);
-                notify('여행 일정을 수정했어요');
+                notify('전체일정을 수정했어요');
               } else {
                 onAddTrip(saved);
                 openTrip();
@@ -3345,7 +3346,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             aria-label="전체 여행일정"
             role="button"
             tabIndex={0}
-            title="여행 일정 수정"
+            title="전체일정 수정"
             onClick={() => {
               setTripFormError('');
               setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, editing: true });
@@ -3358,7 +3359,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             }}
           >
             <h2 className="tp-hero-name">{trip.name}</h2>
-            <p className="tp-hero-meta">{trip.dateText ?? tripDateText(trip)}</p>
+            <p className="tp-hero-meta">
+              {(trip.dateText ?? tripDateText(trip)).split(' · ')[0]}
+              <span className="tp-nights-tag">{tripNights(trip)}박 {tripNights(trip) + 1}일</span>
+            </p>
             {/* 코스안내 — 일차별로 한 줄씩 (v1.18.25) */}
             <div className="tp-course-lines" aria-label="일차별 코스">
               <button
@@ -3432,7 +3436,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                     title="일차 제목 수정"
                     onClick={() => setDayTitleEdit({ day: view.day, value: view.title })}
                   >
-                    <span>{view.title}</span>
                     <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
                       <path d="M4 16h3.2l7.3-7.3-3.2-3.2L4 12.8V16Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                       <path d="m12.4 5.9 1.7-1.7 3.2 3.2-1.7 1.7-3.2-3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
