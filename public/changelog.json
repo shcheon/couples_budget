@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.25",
+      "date": "2026-12-18",
+      "title": "일정 상단 코스안내 한 줄씩",
+      "items": [
+        "[UI] 일정 대시보드 아래 가로 일차 카드 줄을 지우고, 코스안내 텍스트를 일차별로 한 줄씩 보여 준다. 줄을 누르면 그 일차 일정으로 바뀐다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.25 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.24",
       "date": "2026-12-18",
       "title": "새 여행 추가 양식 정리",

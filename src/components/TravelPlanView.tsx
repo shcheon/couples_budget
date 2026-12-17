@@ -3359,55 +3359,32 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           >
             <h2 className="tp-hero-name">{trip.name}</h2>
             <p className="tp-hero-meta">{trip.dateText ?? tripDateText(trip)}</p>
-            {/* 일차별 태그를 ㄹ 모양으로 배치하고 선으로 잇는다 (v1.18.22) */}
-            {(() => {
-              const titles = tripDays.map((d) => dayTitleOf(d.day)).filter(Boolean);
-              if (titles.length === 0) return trip.route ? <p className="tp-hero-route">{trip.route}</p> : null;
-              const rows: string[][] = [];
-              for (let i = 0; i < titles.length; i += 3) rows.push(titles.slice(i, i + 3));
-              return (
-                <div className="tp-course-tags" aria-label="일차별 코스">
-                  {rows.map((row, rowIndex) => (
-                    <div key={rowIndex} className={`tp-course-row${rowIndex % 2 ? ' is-rev' : ''}`}>
-                      {row.map((title, i) => (
-                        <span key={`${rowIndex}-${i}`} className="tp-course-cell">
-                          {i > 0 ? <i className="tp-course-line" aria-hidden="true" /> : null}
-                          <span className="tp-course-tag">{title}</span>
-                        </span>
-                      ))}
-                      {rowIndex < rows.length - 1 ? <i className="tp-course-down" aria-hidden="true" /> : null}
-                    </div>
-                  ))}
-                </div>
-              );
-            })()}
+            {/* 코스안내 — 일차별로 한 줄씩 (v1.18.25) */}
+            <div className="tp-course-lines" aria-label="일차별 코스">
+              <button
+                type="button"
+                className={day === 0 ? 'is-on' : ''}
+                onClick={(event) => { event.stopPropagation(); setDay(0); }}
+              >
+                <b>전체</b>
+                <span>{tripDays.length}일 일정</span>
+              </button>
+              {tripDays.map((d) => (
+                <button
+                  key={d.day}
+                  type="button"
+                  className={day === d.day ? 'is-on' : ''}
+                  onClick={(event) => { event.stopPropagation(); setDay(d.day); }}
+                >
+                  <b>{d.day}일차</b>
+                  <i>{d.label}</i>
+                  <span>{dayTitleOf(d.day)}</span>
+                </button>
+              ))}
+            </div>
           </section>
           {tripFormNode}
 
-          <div className="tp-dayrow" role="group" aria-label="일차 선택">
-            {/* v1.17.2 — `전체` 를 고르면 1일차부터 마지막 날까지 타임라인을 이어서 보여 준다 */}
-            <button
-              className={`tp-daychip is-all${day === 0 ? ' is-on' : ''}`}
-              type="button"
-              aria-pressed={day === 0}
-              onClick={() => setDay(0)}
-            >
-              <b>전체</b>
-              <i>{tripDays.length}일</i>
-            </button>
-            {tripDays.map((d) => (
-              <button
-                key={d.day}
-                className={`tp-daychip${day === d.day ? ' is-on' : ''}`}
-                type="button"
-                aria-pressed={day === d.day}
-                onClick={() => setDay(d.day)}
-              >
-                <b>{d.day}일차</b>
-                <i>{d.label}</i>
-              </button>
-            ))}
-          </div>
           {dayViews.map((view) => (
             <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
               <div className="tp-card-head">

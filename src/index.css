@@ -10558,3 +10558,16 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 .tp-course-row:not(.is-rev) .tp-course-down { right: 18px; }
 .tp-course-row.is-rev .tp-course-down { left: 18px; }
+
+
+/* 일정 상단 코스안내 — 일차별 한 줄 (v1.18.25) */
+.tp-course-lines { margin-top: 10px; display: flex; flex-direction: column; }
+.tp-course-lines button {
+  display: flex; align-items: baseline; gap: 8px; width: 100%;
+  border: 0; background: transparent; padding: 5px 6px; border-radius: 8px;
+  font-size: 13px; color: var(--ink-2); text-align: left; cursor: pointer;
+}
+.tp-course-lines button.is-on { background: var(--terra-soft); color: var(--terra-ink); }
+.tp-course-lines b { flex: none; font-weight: 800; }
+.tp-course-lines i { flex: none; font-style: normal; color: var(--ink-3); font-weight: 700; font-size: 12px; }
+.tp-course-lines span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
