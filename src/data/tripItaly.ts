@@ -53,8 +53,6 @@ export interface TripBookCard {
   title: string;
   state: string;
   rows: { label: string; lines: string[] }[];
-  /** 예약 플랫폼(사이트) — 카드 제일 오른쪽 작은 태그 (v1.17.2) */
-  platform?: string;
   /** 항공편은 편별 블록으로 그린다 — `가는 편 · 항공사` / 구간 + 일시 / 메모 (v1.17.2) */
   legs?: {
     dir?: string;

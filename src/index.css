@@ -9550,24 +9550,6 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
   white-space: nowrap;
 }
 
-/* 예약 플랫폼(사이트) — 카드 제일 오른쪽 작은 태그 (v1.17.2) */
-.tp-platform-tag {
-  flex: none;
-  max-width: 96px;
-  padding: 2px 7px;
-  border: 1px solid var(--line-2);
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink-2);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  line-height: 1.35;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
 /* 항공편 편별 블록 — ① `가는 편 · 항공사` / 오른쪽 금액 ② 구간 + 일시 ③ 메모 (v1.17.2) */
 .tp-leg {
   margin-top: 7px;
@@ -9672,13 +9654,6 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
    카드 아래 예약 플랫폼 태그 · 렌트카 픽업→반납 한 줄 · 현지 교통 태그
    · 메모 여러 줄/글자수 · 커스텀 달력 · 팝업 우상단 삭제 · 꾹 눌러 순서 바꾸기
    ============================================================ */
-
-/* 카드 오른쪽 아래 — 예약 플랫폼 태그 자리 (v1.18.0) */
-.tp-card-foot {
-  display: flex;
-  justify-content: flex-end;
-  margin-top: 6px;
-}
 
 /* 렌트카 픽업 → 반납을 한 줄에 */
 .tp-move-arrow {
@@ -9855,13 +9830,86 @@ html[data-theme='dark'] .tp-transit-tag.is-metro {
   font-size: 11.5px;
 }
 
+/* v1.18.1 — 달력은 입력 칸(2열) 폭에 갇히지 않고 시트 위에 넓게 뜨는 가운데 창으로.
+   폼 전체 너비(모바일 390px 기준 354px)까지 넓히고, 날짜 칸도 그만큼 커진다. */
+.tp-cal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 78;
+  padding: 0;
+  border: 0;
+  background: var(--backdrop);
+  animation: backdropIn 0.16s ease-out;
+}
+
 .tp-cal {
-  margin-top: 6px;
-  padding: 10px 10px 8px;
+  position: fixed;
+  z-index: 79;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(354px, calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: min(86vh, 560px);
+  max-height: min(86svh, 560px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  margin: 0;
+  padding: 13px 14px 12px;
   border: 1px solid var(--line);
-  border-radius: 16px;
-  background: var(--paper-2);
-  box-shadow: none;
+  border-radius: 22px;
+  background: var(--card);
+  box-shadow: 0 24px 60px -26px rgba(25, 31, 40, 0.45);
+  animation: calPop 0.16s ease-out;
+}
+
+@keyframes calPop {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+
+/* 창 머리 — 어느 칸의 달력인지 (`출발 일시` · `숙박 시작일` …) */
+.tp-cal-title {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+}
+
+.tp-cal .cal-head {
+  margin-bottom: 6px;
+}
+
+.tp-cal .cal-head b {
+  font-size: 15px;
+}
+
+.tp-cal .cal-wd span {
+  font-size: 11px;
+  padding: 3px 0;
+}
+
+.tp-cal .cal-grid,
+.tp-cal .cal-wd {
+  gap: 3px;
+}
+
+.tp-cal .cal-day {
+  min-height: 38px;
+  font-size: 14px;
+}
+
+.tp-cal .cal-foot {
+  margin-top: 10px;
 }
 
 .cal-day.is-off {
@@ -9874,7 +9922,7 @@ html[data-theme='dark'] .tp-transit-tag.is-metro {
 }
 
 .tp-cal-range {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: -0.01em;
   color: var(--ink-3);
@@ -9945,4 +9993,124 @@ html[data-theme='dark'] .tp-check-row.is-dragging {
   letter-spacing: -0.01em;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   v1.18.1 — 경비 · 일비 항목 카드 가독성
+   글자 크기 · 줄 간격 · 위아래 여백을 조금씩 올려 읽기 편하게 (320~430px 넘침 없이)
+   ============================================================ */
+
+/* 카드 한 줄 — 위아래 숨 쉴 자리 */
+.tp-panel .tp-stay-item {
+  padding: 13px 0;
+}
+
+.tp-panel .tp-stay-list {
+  margin-top: 8px;
+}
+
+.tp-panel .tp-stay-top {
+  gap: 10px;
+}
+
+.tp-panel .tp-stay-item .tp-stay-top b,
+.tp-panel .tp-move-main b {
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.tp-panel .tp-stay-price {
+  font-size: 13.5px;
+  line-height: 1.4;
+}
+
+.tp-panel .tp-stay-meta {
+  margin-top: 5px;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+
+.tp-panel .tp-stay-note {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.tp-panel .tp-stay-addr {
+  font-size: 11.5px;
+}
+
+.tp-panel .tp-stay-time {
+  gap: 5px 14px;
+}
+
+.tp-panel .tp-move-kind {
+  padding: 2px 8px;
+  font-size: 10.5px;
+}
+
+.tp-panel .tp-move-dir {
+  padding: 2px 7px;
+  font-size: 10.5px;
+}
+
+/* 항공편 편별 블록 — 블록 사이도 조금 넓게 */
+.tp-panel .tp-leg {
+  margin-top: 9px;
+}
+
+.tp-panel .tp-leg + .tp-leg {
+  padding-top: 9px;
+}
+
+.tp-panel .tp-leg-name {
+  gap: 4px 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.tp-panel .tp-leg-carrier,
+.tp-panel .tp-leg-note {
+  font-size: 11px;
+}
+
+.tp-panel .tp-leg-when {
+  margin-top: 3px;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.tp-panel .tp-leg-memo {
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.tp-panel .tp-card-head h3 {
+  font-size: 14.5px;
+}
+
+/* `일비` 내역 카드 — 가계부 내역(.tx)과 같은 줄 모양이되 이 화면만 조금 크게 */
+.tp-food-rows .tx {
+  gap: 11px;
+  padding: 12px 0;
+}
+
+.tp-food-rows .tx-cat {
+  font-size: 15px;
+}
+
+.tp-food-rows .tx-memo {
+  margin-top: 4px;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+.tp-food-rows .tx-amt {
+  font-size: 15.5px;
+}
+
+.tp-food-rows .tx-side {
+  gap: 6px;
 }

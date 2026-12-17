@@ -8,6 +8,7 @@ import { currentMonth, monthOf, monthText, pad2, shiftMonth } from '../lib/forma
  *
  * - `min` ~ `max`(여행 기간) 밖의 날짜는 흐리게 보이고 눌러도 골라지지 않는다.
  * - `time` 이면 날짜 아래에 `시각`(HH:MM) 칸을 함께 두어 `YYYY-MM-DDTHH:MM` 으로 돌려준다.
+ * - 달력은 2열 입력 칸 폭에 갇히지 않게 시트 위에 넓게 뜨는 가운데 창으로 그린다 (v1.18.1).
  */
 
 const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -180,50 +181,61 @@ export default function TripDateField({ value, onChange, min, max, time, invalid
       ) : null}
 
       {open ? (
-        <div className="cal tp-cal" role="dialog" aria-label={`${ariaLabel ?? '날짜'} 달력`}>
-          <div className="cal-head">
-            <button className="cal-nav" type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
-              <IconChevron className="flip" />
-            </button>
-            <b>{monthText(month)}</b>
-            <button className="cal-nav" type="button" aria-label="다음 달" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
-              <IconChevron />
-            </button>
+        <>
+          {/* v1.18.1 — 2열 칸 안에 갇혀 좁게 보이지 않게, 시트 위에 넓게 뜨는 가운데 창으로 띄운다 */}
+          <button
+            className="tp-cal-backdrop"
+            type="button"
+            tabIndex={-1}
+            aria-label={`${ariaLabel ?? '날짜'} 달력 닫기`}
+            onClick={close}
+          />
+          <div className="cal tp-cal" role="dialog" aria-modal="true" aria-label={`${ariaLabel ?? '날짜'} 달력`}>
+            <span className="tp-cal-title">{ariaLabel ?? '날짜'}</span>
+            <div className="cal-head">
+              <button className="cal-nav" type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
+                <IconChevron className="flip" />
+              </button>
+              <b>{monthText(month)}</b>
+              <button className="cal-nav" type="button" aria-label="다음 달" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
+                <IconChevron />
+              </button>
+            </div>
+            <div className="cal-wd" aria-hidden="true">
+              {WEEKDAYS.map((name) => (
+                <span key={name}>{name}</span>
+              ))}
+            </div>
+            <div className="cal-grid" aria-label={`${monthText(month)} 달력`}>
+              {cells.map((cell) => {
+                const selected = cell.date === date;
+                const off = cell.date < from || cell.date > to;
+                return (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    disabled={off}
+                    className={`cal-day${cell.outside ? ' is-out' : ''}${off ? ' is-off' : ''}${selected ? ' is-on' : ''}`}
+                    aria-current={selected ? 'date' : undefined}
+                    aria-label={`${tripDayText(cell.date)}${off ? ' · 여행 기간 아님' : ''}`}
+                    aria-disabled={off}
+                    onClick={() => pick(cell.date)}
+                  >
+                    {cell.day}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="cal-foot">
+              <span className="tp-cal-range">
+                여행 기간 {tripDayText(from)} ~ {tripDayText(to)}
+              </span>
+              <button className="cal-today" type="button" onClick={close}>
+                닫기
+              </button>
+            </div>
           </div>
-          <div className="cal-wd" aria-hidden="true">
-            {WEEKDAYS.map((name) => (
-              <span key={name}>{name}</span>
-            ))}
-          </div>
-          <div className="cal-grid" aria-label={`${monthText(month)} 달력`}>
-            {cells.map((cell) => {
-              const selected = cell.date === date;
-              const off = cell.date < from || cell.date > to;
-              return (
-                <button
-                  key={cell.date}
-                  type="button"
-                  disabled={off}
-                  className={`cal-day${cell.outside ? ' is-out' : ''}${off ? ' is-off' : ''}${selected ? ' is-on' : ''}`}
-                  aria-current={selected ? 'date' : undefined}
-                  aria-label={`${tripDayText(cell.date)}${off ? ' · 여행 기간 아님' : ''}`}
-                  aria-disabled={off}
-                  onClick={() => pick(cell.date)}
-                >
-                  {cell.day}
-                </button>
-              );
-            })}
-          </div>
-          <div className="cal-foot">
-            <span className="tp-cal-range">
-              여행 기간 {tripDayText(from)} ~ {tripDayText(to)}
-            </span>
-            <button className="cal-today" type="button" onClick={close}>
-              닫기
-            </button>
-          </div>
-        </div>
+        </>
       ) : null}
     </div>
   );

@@ -19,6 +19,20 @@
 
 ---
 
+## v1.18.1 (2026-12-17) — 여행계획 — 예약 플랫폼 항목·태그 제거 · 달력 크기 · 카드 가독성 · 체크 화면 정리
+
+- [UI] TravelPlanView — 예약 플랫폼 입력 칸을 항공편 · 렌트카 · 현지 교통 · 숙소의 추가·수정 팝업에서 모두 없앴다(`ADD_FIELDS.transit`·`ADD_FIELDS.stay`·`flightFields()`·`carFields()`·`buildTransportCard()`·`buildStay()`·`transportFormValues()`·`stayFormValues()` 에서 `platform` 제거)
+- [UI] TravelPlanView · index.css — 카드에 붙던 예약 플랫폼 태그를 없앴다. 숙소·교통 카드의 `.tp-card-foot` · `.tp-platform-tag` 를 그리고 CSS 규칙까지 지웠고, 현지 교통의 수단 태그(`택시` · `기차` · `지하철`, `.tp-transit-tag`)는 그대로 둔다. 예전에 적어 둔 `platform` 값은 저장된 항목에 남아 있어도 화면에는 나오지 않는다
+- [Fix] TripDatePicker · index.css — 항공편 · 렌트카 · 숙소의 2열 입력 칸 안에서 달력이 그 칸 너비에 갇혀 작게 나오던 문제를 고쳤다. `.tp-cal` 을 시트 위에 뜨는 가운데 창(`position: fixed` · 딤 배경 `.tp-cal-backdrop`)으로 바꿔 폼 너비만큼 넓게 뜨고(390px 화면에서 354px, 320px 에서 288px, 날짜 칸 43.7px), 창 머리에 어느 칸의 달력인지(`출발 일시` · `숙박 시작일`) 적는다. 날짜를 고르거나 `닫기` · 바깥 누르기 · Esc 로 닫히고 수정 팝업은 그대로 남는다(기간 밖 날짜는 예전처럼 흐리게 · 눌리지 않음)
+- [UI] index.css — `경비` · `일비` 항목 카드의 글자 크기와 줄 간격 · 위아래 여백을 조금씩 올려 읽기 편하게 했다. 카드 한 줄 위아래 11px → 13px, 숙소명 · 카드 제목 13px → 14px, 금액 12.5px → 13.5px, 날짜 · 일정 줄 11.5px → 12.5px(줄 간격 1.45 → 1.55), 메모 · 주소 10.5px → 11.5px, 항공편 편 블록 사이 7px → 9px, 일비 내역은 이름 줄 12.5px → 13.5px · 금액 15.5px(`.tp-food-rows`). 320px · 390px 폭에서 가로 넘침 없음
+- [UI] TravelPlanView — `경비` 화면 맨 아래에 있던 안내 문구(`이동 정보는 「항공편 · 교통편」 기록을 옮긴 샘플이에요…`)를 없앴다. `일비` 화면 아래 안내를 지운 것과 같다
+- [UI] TravelPlanView — `체크` 화면 맨 위의 `여행 준비` 카드(완료율 막대 · `항목을 누르면 완료 상태가 바뀌고…` 안내)를 없앴다. 준비율은 여행 상세 위 카드의 `여행 준비율` 에 그대로 남는다
+- [UI] TravelPlanView — `체크` 화면에서 항목을 모두 지운 분류는 분류째 사라진다. 기본 제공 분류(`예약 · 티켓` 등) · 직접 만든 분류 · `쇼핑 리스트` 카드까지 `rows.length === 0` 이면 그리지 않고, 새로고침해도 빈 분류가 남지 않는다
+- [UI] TravelPlanView — `지운 체크 항목 N개 되살리기` 단추를 없앴다. 지운 항목은 그대로 지워진 채로 남고(`rb_trip_check_hide` · `rb_trip_shop_hide` 에 기록되어 다시 뜨지 않는다) 되살리는 길은 없다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.18.1 로 동기화
+
+---
+
 ## v1.18.0 (2026-12-17) — 여행계획 18건 — 카드 다듬기 · 메모 500자 · 커스텀 달력 · 꾹 눌러 순서 바꾸기 · 다크 시인성
 
 - [UI] TravelPlanView · index.css — 여행계획 `경비` 탭 카드의 예약 플랫폼 태그(`.tp-platform-tag`)를 카드 머리 오른쪽(금액 옆)에서 카드 오른쪽 아래(`.tp-card-foot`)로 옮겼다. 항공편 · 렌트카 · 현지 교통 · 숙소 네 카드 모두 같은 자리(오른쪽 정렬, 위 6px)에 작은 알약으로 붙고, 머리에는 금액만 남는다
