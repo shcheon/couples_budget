@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.12",
+      date: "2026-12-18",
+      title: "경비 · 체크 분류 아이콘을 일비 카테고리 형태로",
+      items: [
+      "[UI] TravelPlanView — 경비 화면 항공편 · 렌트카 · 현지 교통 · 숙소 분류 머리, 체크 화면 분류(예약 · 티켓 / 환전 · 통신 / 준비물 / 출발 전 마무리 / 쇼핑 리스트) 머리의 이모지를 일비 카테고리와 같은 색 바탕 둥근 칸 + 선 아이콘 형태로 바꾼다",
+      "[UI] TravelPlanView — 경비 종류 선택 칩과 체크 분류 선택 칩도 일비 카테고리 칩처럼 아이콘을 붙인다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.12 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.11",
       date: "2026-12-18",
       title: "정산 — 일비 지출내역 달력 · 경비 지출 내역 · 추가 버튼 숨김",

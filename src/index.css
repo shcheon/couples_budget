@@ -8028,6 +8028,24 @@ html[data-theme='dark'] .trip-back-pill {
   gap: 8px;
 }
 
+/* 경비 · 체크 분류 아이콘 — 일비 카테고리(.tx-ico)와 같은 색 바탕 둥근 칸 형태 (v1.18.12) */
+.tp-sec-ico {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+}
+.tp-sec-ico svg {
+  width: 18px;
+  height: 18px;
+}
+.tp-card-head h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
 .tp-card-head h3 {
   margin: 0;
   font-size: 14.5px;

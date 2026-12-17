@@ -1010,6 +1010,33 @@ interface AddField {
 /** 일비 카테고리 — 가계부 분류 이름을 그대로 쓰고, 여행에서 잘 쓰는 것만 추린다 (v1.18.2) */
 const FOOD_CATEGORIES = ['식비', '카페·간식', '생활·마트', '교통·차량', '쇼핑·미용', '투어·입장권', '기타'] as const;
 
+/* 경비 · 체크 화면 분류 아이콘 — 일비 카테고리와 같은 형태(색 바탕 둥근 칸 + 선 아이콘)로 맞춘다 (v1.18.12) */
+const SECTION_CATEGORY: Record<string, string> = {
+  flight: '항공·이동',
+  car: '교통·차량',
+  transit: '교통·차량',
+  stay: '숙박',
+};
+const CHECK_CATEGORY: Record<string, string> = {
+  book: '투어·입장권',
+  money: '급여',
+  pack: '생활·마트',
+  last: '기타',
+  shop: '쇼핑·미용',
+};
+function SectionIcon({ category }: { category: string }) {
+  const meta = categoryMeta(category);
+  return (
+    <span
+      className="tp-sec-ico"
+      aria-hidden="true"
+      style={{ color: meta.color, background: `${meta.color}1f` }}
+    >
+      <CategoryIcon name={category} />
+    </span>
+  );
+}
+
 /** 탭마다 고를 수 있는 종류 — v1.17.2 부터 `경비` 탭 하나에서 항공편 · 렌트카 · 현지 교통 · 숙소를 모두 추가한다 */
 const ADD_KINDS: Record<AddTabKey, { key: AddKind; label: string; emoji: string }[]> = {
   plan: [{ key: 'schedule', label: '일정', emoji: '📅' }],
@@ -2722,12 +2749,15 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               {addKindTabs(addForm.kind).map((kind) => (
                 <button
                   key={kind.key}
-                  className={`tp-form-chip${addForm.kind === kind.key ? ' is-on' : ''}`}
+                  className={`tp-form-chip has-ico${addForm.kind === kind.key ? ' is-on' : ''}`}
                   type="button"
                   aria-pressed={addForm.kind === kind.key}
                   onClick={() => changeAddKind(kind.key)}
                 >
-                  <span aria-hidden="true">{kind.emoji}</span> {kind.label}
+                  <span className="tp-chip-ico" aria-hidden="true">
+                    <CategoryIcon name={SECTION_CATEGORY[kind.key] ?? '기타'} />
+                  </span>
+                  {kind.label}
                 </button>
               ))}
             </div>
@@ -2789,12 +2819,15 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
             {[...CHECK_GROUPS, ...extraGroups].map((group) => (
               <button
                 key={group.key}
-                className={`tp-form-chip${checkForm.group === group.key ? ' is-on' : ''}`}
+                className={`tp-form-chip has-ico${checkForm.group === group.key ? ' is-on' : ''}`}
                 type="button"
                 aria-pressed={checkForm.group === group.key}
                 onClick={() => setCheckForm((cur) => (cur ? { ...cur, group: group.key } : cur))}
               >
-                <span aria-hidden="true">{group.emoji}</span> {group.title}
+                <span className="tp-chip-ico" aria-hidden="true">
+                  <CategoryIcon name={CHECK_CATEGORY[group.key] ?? '기타'} />
+                </span>
+                {group.title}
               </button>
             ))}
             {/* v1.17.2 — 사용자가 새 분류를 만들 수 있다 */}
@@ -3298,7 +3331,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                           {...dragProps}
                         >
                           <div className="tp-card-head">
-                            <h3>🏨 숙소</h3>
+                            <h3><SectionIcon category="숙박" /> 숙소</h3>
                             <span className="tp-drag-grip" data-drag-handle aria-hidden="true" />
                           </div>
                           <ul className="tp-stay-list" data-drag-list="stay">
@@ -3326,7 +3359,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                       >
                         <div className="tp-card-head">
                           <h3>
-                            <span aria-hidden="true">{section.emoji}</span> {section.title}
+                            <SectionIcon category={SECTION_CATEGORY[section.kind] ?? '기타'} /> {section.title}
                           </h3>
                           <span className="tp-drag-grip" data-drag-handle aria-hidden="true" />
                         </div>
@@ -3443,7 +3476,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               const custom = extraGroups.find((group) => group.key === groupKey);
               if (!builtin && !custom) return null;
               const title = builtin ? builtin.title : (custom as TripCheckGroup).title;
-              const emoji = builtin ? builtin.emoji : (custom as TripCheckGroup).emoji;
               /* v1.18.0 — 꾹 눌러 끌어 바꾼 순서(`rb_trip_order`)대로 샘플 · 직접 추가를 섞어서 */
               const rows: ({ kind: 'sample'; item: TripCheckItem } | { kind: 'extra'; item: TripExtraCheck })[] = builtin
                 ? orderedBy(
@@ -3488,9 +3520,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                     onPointerCancel={builtin ? undefined : endGroupPress}
                     onContextMenu={builtin ? undefined : (event) => event.preventDefault()}
                   >
-                    <span className="tp-acc-ico" aria-hidden="true">
-                      {emoji}
-                    </span>
+                    <SectionIcon category={CHECK_CATEGORY[groupKey] ?? '기타'} />
                     <b>{title}</b>
                     <span className="tp-acc-count">
                       {groupDone}/{rows.length}
@@ -3550,7 +3580,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
           {shopRows.length > 0 ? (
           <section className="card tp-card" aria-label="쇼핑 리스트">
             <div className="tp-card-head">
-              <h3>🛍️ 쇼핑 리스트</h3>
+              <h3><SectionIcon category="쇼핑·미용" /> 쇼핑 리스트</h3>
               <span className="tp-count">
                 {shopDoneCount}/{shopTotal}
               </span>
