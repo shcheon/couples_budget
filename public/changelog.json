@@ -3,6 +3,23 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.18.2",
+      "date": "2026-12-17",
+      "title": "여행계획 — 카드 삭제 단추 정리 · 닫기 × · 일비 카테고리 · 초대 위치",
+      "items": [
+        "[UI] TravelPlanView — `경비` 탭 카드(항공편 · 렌트카 · 현지 교통 · 숙소) 겉면의 `×` 삭제 단추를 모두 없앴다. `TripMoveItem` · `TripStayItem` 의 `onDelete` 프롭과 `.tp-card-del` 단추를 그리던 자리, 직접 추가 카드에만 붙던 `.tp-stay-extra` 클래스를 걷어내고, 삭제는 카드를 눌러 여는 수정 팝업 오른쪽 위 휴지통 하나로 통일했다(샘플은 숨기기, 직접 추가는 삭제)",
+        "[UI] TravelPlanView · index.css — 수정 팝업(경비 · 일정 · 일비)과 `여행 함께 보기` 팝업의 글자 `닫기` 단추를 `×` 아이콘 단추(`.tp-sheet-x`, `aria-label=\"닫기\"`)로 바꿨다. 오른쪽 위 휴지통(`.tp-sheet-del`)과 같은 32px 크기 · 같은 테두리 · 6px 간격으로 나란히 놓여 높이와 중심이 맞고, 휴지통이 없는 팝업에서는 × 하나만 같은 자리에 놓인다",
+        "[UI] EditSheet · AddSheet · index.css — 가계부 내역 추가·수정 시트의 `닫기` 글자를 없애고 `×` 아이콘만 남겼다(`.sheet-close.is-icon` — 40px 원형, `aria-label=\"닫기\"`). 앱 안 수정 팝업의 닫기 모양을 한 가지로 맞췄다",
+        "[UI] TravelPlanView — `일비` 카드 겉면의 `삭제` 단추(`.tx-del`)를 없앴다. 일비도 카드를 눌러 연 수정 팝업 오른쪽 위 휴지통에서 지운다",
+        "[UI] TravelPlanView — 화면에 보이던 `경비 연동` 태그를 없앴다. `일비` 내역 머리의 `.view-badge` 와 `정산` 내역 줄의 `일비 연동` · `경비 연동` 배지(`.tp-link-badge`)를 함께 걷어냈다(연동된 줄은 오른쪽 `연동` 표시로 그대로 구분된다)",
+        "[UI] TravelPlanView · index.css — `초대` 단추를 줄 오른쪽 끝(`.head-actions`)에서 여행계획 화면 맨 위 참여자 아바타(`승` · `세`) 바로 옆으로 옮겼다. `.tp-mate-invite` 26px 원형을 아바타(24px)와 같은 중심선에 6px 간격으로 두고, 그 오른쪽에 참여자 이름이 이어진다",
+        "[Feat] TravelPlanView — `일비` 추가·수정 팝업에 카테고리 칩을 넣었다. 가계부 분류 이름을 그대로 쓰는 `FOOD_CATEGORIES`(식비 · 카페·간식 · 생활·마트 · 교통·차량 · 쇼핑·미용 · 투어·입장권 · 기타)를 `AddField.chips` 로 그리고, 칩마다 `정산` 탭과 같은 `CategoryIcon` 아이콘을 붙였다(`.tp-form-chip.has-ico` · `.tp-chip-ico`). 기본값은 `식비`",
+        "[UI] TravelPlanView — 일비 팝업의 `식당 · 항목` 칸 라벨을 `내역명` 으로 바꿨다(카페·교통·쇼핑도 적을 수 있게). 목록이 비었을 때의 안내도 `아래 + 로 쓴 내역과 금액을 적으면 정산 탭에도 함께 잡혀요.` 로 다듬었다",
+        "[Feat] TravelPlanView — 일비에 고른 카테고리가 저장되고(`TripExtraFood.category`) 목록 카드의 아이콘 · 색 · 카테고리 알약(`.tp-food-cat`)에 그대로 나오며, `정산` 탭 연동 줄도 그 분류로 잡힌다(예: `카페·간식`). 카테고리가 없는 예전에 적은 일비는 `식비` 로 보이고 고칠 때 칩이 `식비` 에 맞춰 열린다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.18.2 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.1",
       "date": "2026-12-17",
       "title": "여행계획 — 예약 플랫폼 항목·태그 제거 · 달력 크기 · 카드 가독성 · 체크 화면 정리",

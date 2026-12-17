@@ -16,7 +16,7 @@ import CategoryBar from './CategoryBar';
 import ConfirmDialog from './ConfirmDialog';
 import TripDateField, { tripDayText } from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
-import { CategoryIcon, IconChevron, IconTrash } from './Icons';
+import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
 import { formatAmount } from '../lib/format';
 import { initialOf, personTone } from '../lib/people';
@@ -283,10 +283,12 @@ function stayFormValues(stay: TripStayView & { form?: Record<string, string> }):
 
 /** 일비 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
 function foodFormValues(food: TripExtraFood & { form?: Record<string, string> }): Record<string, string> {
-  if (food.form) return { ...food.form };
+  const category = food.category ?? '식비';
+  if (food.form) return { ...food.form, category: food.form.category ?? category };
   return {
     date: toDateInput(food.date),
     name: food.name,
+    category,
     person: food.person || '공용',
     amount: food.amount ? String(food.amount) : '',
     memo: food.memo ?? '',
@@ -504,16 +506,15 @@ interface TripStayView {
  * 숙소 한 줄 — v1.17.2 템플릿 4줄.
  * ① `[3박] 숙소명` / 오른쪽 금액 (항공편·렌트카와 같은 머리, v1.17.4)
  * ② `06.05~06.08` ③ `체크인: 14:00 · 체크아웃: 11:00`(값이 있는 것만) ④ 메모 · 주소
+ * v1.18.2 — 카드 겉면의 ✕ 삭제 단추는 없애고, 눌러서 여는 수정 팝업 우상단 휴지통으로 통일.
  */
 function TripStayItem({
   stay,
-  onDelete,
   onEdit,
   dragProps,
   dragClass,
 }: {
   stay: TripStayView;
-  onDelete?: () => void;
   onEdit?: () => void;
   /** 꾸 눌러 끌어 순서 바꾸기 — 목록이 붙여 주는 이벤트 (v1.18.0) */
   dragProps?: ReorderRowProps;
@@ -522,9 +523,7 @@ function TripStayItem({
   const hasTime = Boolean(stay.checkIn || stay.checkOut);
   return (
     <li
-      className={`tp-stay-item${onDelete ? ' tp-stay-extra' : ''}${onEdit ? ' tp-edit-tap' : ''}${
-        dragClass ? ` ${dragClass}` : ''
-      }`}
+      className={`tp-stay-item${onEdit ? ' tp-edit-tap' : ''}${dragClass ? ` ${dragClass}` : ''}`}
       {...dragProps}
       onClick={onEdit}
       role={onEdit ? 'button' : undefined}
@@ -547,19 +546,6 @@ function TripStayItem({
         </div>
         <span className="tp-move-side">
           <span className="tp-stay-price">{stay.price ? won(stay.price) : '금액 미정'}</span>
-          {onDelete ? (
-            <button
-              className="tp-card-del"
-              type="button"
-              aria-label={`${stay.name} 삭제`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDelete();
-              }}
-            >
-              ✕
-            </button>
-          ) : null}
         </span>
       </div>
       {stay.dates ? <p className="tp-stay-meta">{stayDatesText(stay.dates)}</p> : null}
@@ -583,13 +569,11 @@ function TripStayItem({
  */
 function TripMoveItem({
   card,
-  onDelete,
   onEdit,
   dragProps,
   dragClass,
 }: {
   card: TripMoveCard;
-  onDelete?: () => void;
   onEdit?: () => void;
   /** 꾸 눌러 끌어 순서 바꾸기 — 목록이 붙여 주는 이벤트 (v1.18.0) */
   dragProps?: ReorderRowProps;
@@ -654,19 +638,6 @@ function TripMoveItem({
         </div>
         <span className="tp-move-side">
           {showHeaderPrice ? <span className="tp-stay-price">{won(card.amount as number)}</span> : null}
-          {onDelete ? (
-            <button
-              className="tp-card-del"
-              type="button"
-              aria-label={`${card.title} 삭제`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onDelete();
-              }}
-            >
-              ✕
-            </button>
-          ) : null}
         </span>
       </div>
       {legs.map((leg, index) => {
@@ -835,6 +806,8 @@ interface TripExtraFood {
   id: string;
   date: string;
   name: string;
+  /** 가계부 분류 이름 그대로 — 비어 있으면 `식비` (v1.18.2) */
+  category?: string;
   person: string;
   amount: number;
   memo?: string;
@@ -950,9 +923,14 @@ interface AddField {
   tags?: boolean;
   /** 칩으로 고르는 값 — 고르면 아래 칸들이 바뀐다 (항공편 왕복/편도, 렌트카 반납 방식) */
   choices?: { value: string; label: string }[];
+  /** 카테고리 칩 — 가계부 분류 아이콘·색 점과 함께 고른다 (일비 카테고리, v1.18.2) */
+  chips?: { value: string; label: string }[];
   /** 입력 칸이 아닌 블록 제목 — `가는 편` · `오는 편` (.tp-flight-sec) */
   section?: boolean;
 }
+
+/** 일비 카테고리 — 가계부 분류 이름을 그대로 쓰고, 여행에서 잘 쓰는 것만 추린다 (v1.18.2) */
+const FOOD_CATEGORIES = ['식비', '카페·간식', '생활·마트', '교통·차량', '쇼핑·미용', '투어·입장권', '기타'] as const;
 
 /** 탭마다 고를 수 있는 종류 — v1.17.2 부터 `경비` 탭 하나에서 항공편 · 렌트카 · 현지 교통 · 숙소를 모두 추가한다 */
 const ADD_KINDS: Record<AddTabKey, { key: AddKind; label: string; emoji: string }[]> = {
@@ -1011,7 +989,9 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
   food: [
     /* v1.17.2 — 날짜는 여행 기간(TRIP_ITALY.start ~ end) 안에서만 고른다 */
     { key: 'date', label: '날짜', date: true, min: TRIP_ITALY.start, max: TRIP_ITALY.end },
-    { key: 'name', label: '식당 · 항목' },
+    /* v1.18.2 — `식당` 라벨을 `내역명` 으로 (카페·교통·쇼핑도 적을 수 있게) */
+    { key: 'name', label: '내역명' },
+    { key: 'category', label: '카테고리', chips: FOOD_CATEGORIES.map((name) => ({ value: name, label: name })) },
     {
       key: 'person',
       label: '결제자',
@@ -1314,6 +1294,7 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
   addFieldsFor(kind, {}).forEach((field) => {
     if (field.options && field.options.length > 0) values[field.key] = field.options[0].value;
     if (field.choices && field.choices.length > 0) values[field.key] = field.choices[0].value;
+    if (field.chips && field.chips.length > 0) values[field.key] = field.chips[0].value;
   });
   if (kind === 'schedule') {
     values.day = String(day);
@@ -1329,7 +1310,7 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
 function addFieldRows(kind: AddKind, values: Record<string, string>): AddField[][] {
   const rows: AddField[][] = [];
   addFieldsFor(kind, values).forEach((field) => {
-    if (field.section || field.choices) {
+    if (field.section || field.choices || field.chips) {
       rows.push([field]);
       return;
     }
@@ -1473,6 +1454,7 @@ function buildFood(values: Record<string, string>, id: string): TripExtraFood {
     id,
     date: formatDay(pick(values, 'date')) || '날짜 미정',
     name: pick(values, 'name'),
+    category: pick(values, 'category') || '식비',
     person: pick(values, 'person') || '공용',
     amount: numberFrom(pick(values, 'amount')),
     memo: pick(values, 'memo') || undefined,
@@ -1752,7 +1734,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       title: food.name,
       memo: food.memo,
       amount: food.amount,
-      category: '식비',
+      category: food.category ?? '식비',
       person: food.person,
       date: food.date,
       source: 'food' as const,
@@ -2189,7 +2171,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     </span>
   );
 
-  /* 함께 보는 사람 — 가계부 머리(.sub-row · .who 아바타 · .head-icon 초대)와 같은 마크업·스타일 (v1.17.2) */
+  /* 함께 보는 사람 — 가계부 머리(.sub-row · .who 아바타)와 같은 마크업·스타일 (v1.17.2)
+     v1.18.2 — `초대` 단추를 줄 오른쪽 끝(head-actions)에서 참여자 아바타 바로 옆으로 옮겼다. */
   const mateNames = mates.join(', ');
   const matesNode = (
     <div className="sub-row is-bare tp-mate-row" aria-label="함께 보는 사람">
@@ -2205,29 +2188,27 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             {initialOf(name)}
           </span>
         ))}
-        <b className="tp-mate-names">{mateNames || '나'}</b>
       </button>
-      <div className="head-actions">
-        <button
-          className="head-icon"
-          type="button"
-          aria-label="함께 볼 사람 초대"
-          title="초대"
-          onClick={() => setInviteOpen(true)}
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-            <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
-            <path
-              d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.7"
-              strokeLinecap="round"
-            />
-            <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
-          </svg>
-        </button>
-      </div>
+      <button
+        className="head-icon tp-mate-invite"
+        type="button"
+        aria-label="함께 볼 사람 초대"
+        title="초대"
+        onClick={() => setInviteOpen(true)}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+          <path
+            d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinecap="round"
+          />
+          <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+        </svg>
+      </button>
+      <b className="tp-mate-names">{mateNames || '나'}</b>
     </div>
   );
 
@@ -2247,14 +2228,16 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         <div className="sheet-head">
           <h3 id="tripInviteTitle">여행 함께 보기</h3>
           <button
-            className="tp-sheet-close"
+            className="tp-sheet-x"
             type="button"
+            aria-label="닫기"
+            title="닫기"
             onClick={() => {
               setInviteOpen(false);
               setInviteNote(null);
             }}
           >
-            닫기
+            <IconClose />
           </button>
         </div>
         <div className="sheet-body">
@@ -2383,6 +2366,36 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         <h4 className="tp-flight-sec" key={field.key}>
           {field.label}
         </h4>
+      );
+    }
+    if (field.chips) {
+      /* 카테고리 칩 — 정산 탭과 같은 카테고리 아이콘을 붙여 고른다 (v1.18.2) */
+      return (
+        <div className="tp-field" key={field.key}>
+          <span>{labelNode}</span>
+          <div className="tp-form-group is-tight" role="group" aria-label={`${field.label} 선택`}>
+            {field.chips.map((option) => {
+              const on = value === option.value;
+              return (
+                <button
+                  key={option.value}
+                  className={`tp-form-chip has-ico${on ? ' is-on' : ''}`}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setAddValue(field.key, option.value);
+                    resetSheetScroll();
+                  }}
+                >
+                  <span className="tp-chip-ico" aria-hidden="true">
+                    <CategoryIcon name={option.value} />
+                  </span>
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
       );
     }
     if (field.choices) {
@@ -2587,14 +2600,16 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               </button>
             ) : null}
             <button
-              className="tp-sheet-close"
+              className="tp-sheet-x"
               type="button"
+              aria-label="닫기"
+              title="닫기"
               onClick={() => {
                 setAddForm(null);
                 setAddError(false);
               }}
             >
-              닫기
+              <IconClose />
             </button>
           </div>
         </div>
@@ -2662,14 +2677,16 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         <div className="sheet-head">
           <h3 id="tripCheckTitle">체크 항목 추가</h3>
           <button
-            className="tp-sheet-close"
+            className="tp-sheet-x"
             type="button"
+            aria-label="닫기"
+            title="닫기"
             onClick={() => {
               setCheckForm(null);
               setCheckError(false);
             }}
           >
-            닫기
+            <IconClose />
           </button>
         </div>
         <div className="sheet-body">
@@ -2792,14 +2809,16 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               <IconTrash />
             </button>
             <button
-              className="tp-sheet-close"
+              className="tp-sheet-x"
               type="button"
+              aria-label="닫기"
+              title="닫기"
               onClick={() => {
                 setEditForm(null);
                 setEditError(false);
               }}
             >
-              닫기
+              <IconClose />
             </button>
           </div>
         </div>
@@ -3185,12 +3204,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                           dragProps={reorder.rowProps(section.kind, row.card.key, section.keys)}
                           dragClass={reorder.rowClass(row.card.key)}
                           onEdit={() => openEditTransport(row.card, row.source)}
-                          /* v1.18.0 — 현지 교통 카드에는 × 를 두지 않고, 수정 팝업 우상단에서 지운다 */
-                          onDelete={
-                            row.source === 'extra' && section.kind !== 'transit'
-                              ? () => removeTransport(row.card.id)
-                              : undefined
-                          }
+                          /* v1.18.2 — 카드 겉면의 × 를 없애고 수정 팝업 우상단 휴지통에서 지운다 */
                         />
                       ))}
                     </ul>
@@ -3210,7 +3224,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                           dragProps={reorder.rowProps('stay', row.id, stayKeys)}
                           dragClass={reorder.rowClass(row.id)}
                           onEdit={() => openEditStay(row.stay, row.source, row.id)}
-                          onDelete={row.source === 'extra' ? () => removeStay(row.id) : undefined}
                         />
                       ))}
                     </ul>
@@ -3241,17 +3254,17 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           <section className="card list-card" aria-label="일비 내역">
             <div className="list-head">
               <h2>일비 내역 {extraFoods.length}건</h2>
-              <span className="view-badge">경비 연동</span>
             </div>
             {extraFoods.length === 0 ? (
               <div className="empty">
                 <div>아직 적어 둔 일비가 없어요.</div>
-                <div>아래 + 로 먹은 곳과 금액을 적으면 정산 탭에도 함께 잡혀요.</div>
+                <div>아래 + 로 쓴 내역과 금액을 적으면 정산 탭에도 함께 잡혀요.</div>
               </div>
             ) : (
               <div className="tx-group tp-food-rows" data-drag-list="food">
                 {foodRows.map((food) => {
-                  const meta = categoryMeta('식비');
+                  const foodCat = food.category ?? '식비';
+                  const meta = categoryMeta(foodCat);
                   return (
                     <div
                       className={`tx tp-edit-tap${reorder.rowClass(food.id) ? ` ${reorder.rowClass(food.id)}` : ''}`}
@@ -3272,11 +3285,18 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                         aria-hidden="true"
                         style={{ color: meta.color, background: `${meta.color}1f` }}
                       >
-                        <CategoryIcon name="식비" />
+                        <CategoryIcon name={foodCat} />
                       </span>
                       <div className="tx-main">
                         <div className="tx-top">
                           <span className="tx-cat">{food.date}</span>
+                          {/* v1.18.2 — 고른 카테고리 이름과 색을 카드에도 그대로 */}
+                          <span
+                            className="tp-food-cat"
+                            style={{ color: meta.color, background: `${meta.color}1f` }}
+                          >
+                            {foodCat}
+                          </span>
                           <span className={`badge ${personTone(food.person)}`}>{food.person}</span>
                         </div>
                         <div className="tx-memo">
@@ -3286,16 +3306,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                       </div>
                       <div className="tx-side">
                         <span className="tx-amt">{won(food.amount)}</span>
-                        <button
-                          className="tx-del"
-                          type="button"
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            removeFood(food.id);
-                          }}
-                        >
-                          삭제
-                        </button>
                       </div>
                     </div>
                   );
@@ -3595,11 +3605,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                       <div className="tx-top">
                         <span className="tx-cat">{entry.category === '식비' ? '일비' : entry.category}</span>
                         <span className={`badge ${personTone(entry.person)}`}>{entry.person}</span>
-                        {entry.source ? (
-                          <span className={`tp-link-badge is-${entry.source}`}>
-                            {entry.source === 'food' ? '일비 연동' : '경비 연동'}
-                          </span>
-                        ) : null}
                       </div>
                       <div className="tx-memo">
                         {entry.title}

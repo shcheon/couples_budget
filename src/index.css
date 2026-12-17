@@ -1781,6 +1781,14 @@ body.is-locked .fab {
   height: 15px;
 }
 
+/* v1.18.2 — 글자 없이 × 아이콘만 두는 닫기 단추: 40px 정사각 원으로 */
+.sheet-head .sheet-close.is-icon {
+  width: 40px;
+  min-width: 40px;
+  padding: 0;
+  gap: 0;
+}
+
 .sheet-head .sheet-close:active {
   background: var(--close-bg-on);
   transform: scale(0.95);
@@ -7109,17 +7117,30 @@ body.is-locked .tp-fab {
 }
 
 /* `+` 가 여는 여행 항목 추가 시트 — 가계부 추가 시트(.sheet-wrap · .sheet)를 그대로 쓰고 내용만 다르다 */
-.tp-sheet .tp-sheet-close {
+/* v1.18.2 — 글자 `닫기` 대신 × 아이콘 단추. 우상단 휴지통(.tp-sheet-del)과 같은 32px · 같은 테두리로
+   높이와 중심을 맞춘다(간격 6px · tp-sheet-acts). */
+.tp-sheet .tp-sheet-x {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: none;
-  padding: 7px 12px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border: 1px solid var(--line);
   border-radius: 999px;
   background: var(--card);
   color: var(--ink-2);
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 800;
   cursor: pointer;
+}
+
+.tp-sheet .tp-sheet-x svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tp-sheet .tp-sheet-x:active {
+  background: var(--paper-2);
 }
 
 .tp-sheet-note {
@@ -7205,6 +7226,37 @@ body.is-locked .tp-fab {
   border-color: var(--trip-line);
   background: var(--trip-soft);
   color: var(--trip-ink);
+}
+
+/* 카테고리 칩 — 정산 탭과 같은 카테고리 아이콘을 글자 앞에 (v1.18.2) */
+.tp-form-chip.has-ico {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tp-chip-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+.tp-chip-ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* 일비 카드의 카테고리 이름 — 사람 배지 옆에 작게 (v1.18.2) */
+.tp-food-cat {
+  flex: none;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .tp-field {
@@ -7477,18 +7529,31 @@ html[data-theme='dark'] .tp-link-badge.is-food {
 /* ── 함께 보는 사람 — 가계부 머리(.sub-row · .who · .head-icon)와 같은 줄 (v1.17.2) ── */
 .tp-mate-row {
   margin: 0 0 10px;
+  gap: 6px;
 }
 
 .tp-mate-who {
-  flex: 1 1 auto;
+  flex: none;
   gap: 5px;
   min-width: 0;
+}
+
+/* v1.18.2 — `초대` 단추는 참여자 아바타 바로 옆. 아바타 높새(24px)에 맞춰 조금 작게 */
+.tp-mate-invite {
+  width: 26px;
+  height: 26px;
+  box-shadow: 0 1px 3px rgba(25, 31, 40, 0.06);
+}
+
+.tp-mate-invite svg {
+  width: 15px;
+  height: 15px;
 }
 
 .tp-mate-names {
   flex: 1 1 auto;
   min-width: 0;
-  margin-left: 5px;
+  margin-left: 2px;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: -0.02em;

@@ -36,9 +36,8 @@ export default function EditSheet({ entry, people, entries, onClose, onSave, onD
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="editTitle">내역 수정</h3>
-          <button className="icon-btn sheet-close" type="button" aria-label="닫기" onClick={onClose}>
+          <button className="icon-btn sheet-close is-icon" type="button" aria-label="닫기" title="닫기" onClick={onClose}>
             <IconClose />
-            <span>닫기</span>
           </button>
         </div>
         <div className="sheet-body">

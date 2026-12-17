@@ -35,9 +35,8 @@ export default function AddSheet({ initial, people, entries, onClose, onSave }: 
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="addTitle">내역 추가</h3>
-          <button className="icon-btn sheet-close" type="button" aria-label="닫기" onClick={onClose}>
+          <button className="icon-btn sheet-close is-icon" type="button" aria-label="닫기" title="닫기" onClick={onClose}>
             <IconClose />
-            <span>닫기</span>
           </button>
         </div>
         <div className="sheet-body">
