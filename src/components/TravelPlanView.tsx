@@ -2616,7 +2616,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           <span>{labelNode}</span>
           <p className="tp-day-fixed">
             <b>{dayNo}일차</b>
-            {info ? ` · ${info.dateText} · ${dayTitleOf(dayNo)}` : null}
+            {info ? ` · ${info.dateText}` : null}
           </p>
         </div>
       );
