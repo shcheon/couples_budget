@@ -6,7 +6,7 @@
  * 실제 DB·가계부 연동은 아직 없고, 여기 값은 모두 미리보기용이다.
  */
 
-export type TripTag = '이동' | '관광' | '식사' | '쇼핑';
+export type TripTag = '이동' | '관광' | '식사' | '쇼핑' | '기타';
 export type TripState = '예약완료' | '예약필요' | '미정';
 
 export interface TripScheduleItem {
@@ -90,6 +90,8 @@ export interface TripCostItem {
 }
 
 export const TRIP_ITALY = {
+  /** 여행마다 따로 저장할 때 쓰는 키 — 함께 보는 사람은 `rb_trip_mates_<id>` 로 남긴다 */
+  id: 'italy-2025',
   emoji: '🇮🇹',
   name: '이탈리아 여행 (12박 13일)',
   /** YYYY-MM-DD */

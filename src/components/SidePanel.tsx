@@ -20,6 +20,17 @@ interface SidePanelProps {
 
 type Inline = 'newBook' | null;
 
+/** `2세 계획 준비` 메뉴를 열어 둘지 — 기기에 남긴다(기본은 숨김). */
+const K_BABY_MENU = 'rb_baby_menu';
+
+function readBabyMenu(): boolean {
+  try {
+    return window.localStorage.getItem(K_BABY_MENU) === '1';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * 왼쪽에서 미끄러지는 서랍 — 두 묶음으로 나눈다.
  * ① 가계부: '가계부' 제목 아래 가계부 고르기 · 새 가계부 (번호 배지 없음)
@@ -39,6 +50,10 @@ export default function SidePanel({
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
   const [inline, setInline] = useState<Inline>(null);
+  /** 리치봉봉 아이콘을 세 번 누르면 켜지는 `2세 계획 준비` 메뉴 (기본은 숨김) */
+  const [babyMenu, setBabyMenu] = useState<boolean>(readBabyMenu);
+  /** 연속으로 누른 횟수 — 마지막 누름에서 0.8초가 지나면 처음부터 센다. */
+  const tapsRef = useRef({ count: 0, last: 0 });
   const [bookName, setBookName] = useState('');
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -79,6 +94,28 @@ export default function SidePanel({
     setBookName('');
     setError(null);
     setNote(null);
+  };
+
+  /**
+   * 서랍 머리의 리치봉봉 아이콘을 짧은 사이에 세 번 누르면 `2세 계획 준비` 메뉴를 켜고 끈다.
+   * 한 번 열면 이 기기에 기억해 두어, 다음에 들어와도 그대로 보인다.
+   */
+  const tapBrand = () => {
+    const now = Date.now();
+    const prev = tapsRef.current;
+    const count = now - prev.last <= 800 ? prev.count + 1 : 1;
+    tapsRef.current = { count, last: now };
+    if (count < 3) return;
+    tapsRef.current = { count: 0, last: 0 };
+    const next = !babyMenu;
+    setBabyMenu(next);
+    try {
+      window.localStorage.setItem(K_BABY_MENU, next ? '1' : '0');
+    } catch {
+      /* 기억하지 못해도 이번 서랍에서는 그대로 보인다 */
+    }
+    setError(null);
+    setNote(next ? '2세 계획 준비 메뉴를 열었어요.' : '2세 계획 준비 메뉴를 숨겼어요.');
   };
 
   const submitBook = async (event: FormEvent<HTMLFormElement>) => {
@@ -132,7 +169,7 @@ export default function SidePanel({
         }}
       >
         <div className="drawer-head">
-          <h2 id="drawerTitle">
+          <h2 id="drawerTitle" className="dr-title" onClick={tapBrand}>
             <span className="dr-brand" aria-hidden="true">
               <PiggyBank className="dr-brand-svg" />
             </span>
@@ -241,19 +278,22 @@ export default function SidePanel({
             </span>
           </button>
 
-          <button
-            className={view === 'baby' ? 'dr-quick is-on' : 'dr-quick'}
-            type="button"
-            aria-current={view === 'baby' ? 'page' : undefined}
-            onClick={() => goView('baby')}
-          >
-            <span>
-              <b className="dr-quick-title">🍼 2세 계획 준비</b>
-            </span>
-            <span className="chev" aria-hidden="true">
-              <IconChevron />
-            </span>
-          </button>
+          {/* 🍼 2세 계획 준비 — 서랍 머리 아이콘을 세 번 누를 때만 나타난다 (지금 그 화면이면 늘 보인다) */}
+          {babyMenu || view === 'baby' ? (
+            <button
+              className={view === 'baby' ? 'dr-quick is-on' : 'dr-quick'}
+              type="button"
+              aria-current={view === 'baby' ? 'page' : undefined}
+              onClick={() => goView('baby')}
+            >
+              <span>
+                <b className="dr-quick-title">🍼 2세 계획 준비</b>
+              </span>
+              <span className="chev" aria-hidden="true">
+                <IconChevron />
+              </span>
+            </button>
+          ) : null}
 
           <button
             className={view === 'trip' ? 'dr-quick is-on' : 'dr-quick'}

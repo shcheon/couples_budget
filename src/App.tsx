@@ -188,6 +188,10 @@ export default function App() {
   const [currentLedgerId, setCurrentLedgerId] = useState<string>(readLedgerId);
   /** 가계부 목록을 다 불러왔는지 — 그 전에는 로딩 화면만 보여 준다. */
   const [workspaceReady, setWorkspaceReady] = useState(false);
+  /** effect 안에서 '이미 그렸는지'를 보려고 두는 같은 값 (의존성에 넣지 않는다) */
+  const workspaceReadyRef = useRef(false);
+  /** 지난번에 가계부 목록을 그린 계정 — 세션 객체만 새로 와도 화면을 다시 그리지 않는다. */
+  const workspaceOwnerRef = useRef('');
 
   const [entries, setEntries] = useState<BudgetEntry[]>([]);
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
@@ -251,6 +255,10 @@ export default function App() {
   const entriesRef = useRef<BudgetEntry[]>([]);
   const gcalTokenRef = useRef<string | null>(gcalToken);
   const mirroredRef = useRef<string>('');
+
+  useEffect(() => {
+    workspaceReadyRef.current = workspaceReady;
+  }, [workspaceReady]);
 
   useEffect(() => {
     entriesRef.current = entries;
@@ -367,15 +375,23 @@ export default function App() {
 
   useEffect(() => {
     if (shareToken) return;
-    if (session === undefined || session === null) {
-      if (session === null) {
-        setLedgers([]);
-        setMembers([]);
-        setEntries([]);
-        setCurrentLedgerId('');
-        setSync('loading');
-        setWorkspaceReady(false);
-      }
+    if (session === undefined) return;
+    if (session === null) {
+      workspaceOwnerRef.current = '';
+      setLedgers([]);
+      setMembers([]);
+      setEntries([]);
+      setCurrentLedgerId('');
+      setSync('loading');
+      setWorkspaceReady(false);
+      return;
+    }
+    // 같은 계정의 세션 객체만 새로 온 경우(토큰 갱신·화면 복귀) — 이미 그린 화면을 그대로 두고
+    // 가계부 목록만 조용히 맞춘다. 여기서 workspaceReady 를 내리면 '로딩중'이 매번 다시 뜬다.
+    const sameAccount = workspaceReadyRef.current && workspaceOwnerRef.current === email;
+    workspaceOwnerRef.current = email;
+    if (sameAccount) {
+      void loadWorkspace(email, ledgerIdRef.current);
       return;
     }
     setWorkspaceReady(false);
@@ -567,6 +583,17 @@ export default function App() {
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [refresh, loadCalendar, currentLedgerId, schedulePeriod]);
+
+  // 뒤로가기·탭 복귀로 화면이 되살아나면(bfcache) 화면은 그대로 두고 값만 조용히 맞춘다.
+  useEffect(() => {
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      void refresh(true);
+      if (currentLedgerId) void loadCalendar(currentLedgerId, schedulePeriod);
+    };
+    window.addEventListener('pageshow', onPageShow);
+    return () => window.removeEventListener('pageshow', onPageShow);
   }, [refresh, loadCalendar, currentLedgerId, schedulePeriod]);
 
   useEffect(() => {
@@ -1092,7 +1119,10 @@ export default function App() {
 
   /* ---------------------------------------------------------------- 그리기 */
 
-  const loading = session === undefined || (session !== null && !workspaceReady && !shareToken);
+  // 이미 그려 둔 가계부가 있으면(토큰 갱신·화면 복귀) 로딩 화면을 다시 띄우지 않는다.
+  const loading =
+    session === undefined ||
+    (session !== null && !workspaceReady && !shareToken && ledgers.length === 0);
 
   useEffect(() => {
     if (shareToken) return;
@@ -1155,8 +1185,11 @@ export default function App() {
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
   else if (view === 'settings') subtitle = '내 계정과 알림';
   else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
-  else if (view === 'trip') subtitle = '노션 스타일 일정 · 경비';
+  // 여행계획은 부제를 두지 않는다 (예전 '노션 스타일 일정 · 경비' — v1.17.0 에서 제거)
+  else if (view === 'trip') subtitle = '';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
+  /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
+  const bareSubRow = view === 'budget' || !subtitle;
 
   const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
   const rangeTo = `${shiftMonth(schedulePeriod, 2)}-28`;
@@ -1266,9 +1299,9 @@ export default function App() {
                   </button>
                 ) : null}
               </div>
-              <div className={view === 'budget' ? 'sub-row is-bare' : 'sub-row'}>
+              <div className={bareSubRow ? 'sub-row is-bare' : 'sub-row'}>
                 {/* 가계부 화면에서는 '함께 쓰는 경비 기록' 부제 없이 초대·나가기 단추만 */}
-                {view === 'budget' ? null : <p>{subtitle}</p>}
+                {bareSubRow ? null : <p>{subtitle}</p>}
                 {!noLedger && view === 'budget' ? (
                   <div className="head-actions">
                     <button

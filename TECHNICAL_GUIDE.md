@@ -91,8 +91,10 @@ App
   └ 그 밖                           → app (view: budget | calendar | settings)
 ```
 
-- **view 전환**: 사이드 서랍 다섯 칸(① 가계부 · ② 일정관리 · ③ 2세 계획 준비 · ④ 여행계획 · ⑤ 설정 — 설정만 상위 제목 없이 구분선 아래 한 줄)에서 고릅니다. `sessionStorage.cb_view`에 기억.
-- **로딩 게이트**: `session===undefined` 또는 로그인 후 `workspaceReady===false`인 동안 `LoadingScreen`만 보여 주고, 준비가 끝나면 240ms 흐려진 뒤 화면을 바꿉니다(`.view-fade` = `viewIn` 애니메이션).
+- **view 전환**: 사이드 서랍 화면 이동 칸(① 일정관리 · (🍼 2세 계획 준비) · ② 여행계획 · ③ 설정 — 설정만 상위 제목 없이 구분선 아래 한 줄)에서 고릅니다. `sessionStorage.cb_view`에 기억.
+- **🍼 2세 계획 준비 메뉴(기본 숨김)**: 서랍 머리의 리치봉봉 아이콘(`.dr-title`)을 **0.8초 안에 세 번** 누르면 메뉴가 나타나고 다시 세 번이면 숨습니다(`SidePanel.tapBrand()`). 상태는 `localStorage.rb_baby_menu`(`'1'` | `'0'`, 기본 숨김)에 남고, 이미 그 화면(`view==='baby'`)이면 늘 보입니다.
+- **로딩 게이트**: `session===undefined` 또는 로그인 후 `workspaceReady===false`인 동안 `LoadingScreen`만 보여 주고, 준비가 끝나면 260ms 흐려진 뒤 화면을 바꿉니다(`.view-fade` = `viewIn` 애니메이션). 조건에는 `ledgers.length === 0`이 함께 붙어, **이미 그려 둔 장부가 있으면 로딩 화면을 다시 띄우지 않습니다**.
+- **세션 갱신과 복귀**: `supabase-js`는 `autoRefreshToken`으로 화면이 다시 보일 때 토큰을 새로 받고 `TOKEN_REFRESHED`를 새 세션 객체로 알립니다. `App`의 세션 effect는 `workspaceOwnerRef`로 계정이 같은지 보고, 같으면 `setWorkspaceReady(false)` 없이 `loadWorkspace()`만 조용히 다시 돌립니다(예전에는 여기서 부트가 다시 떠 `로딩중`이 반복됐습니다). `visibilitychange`·`pageshow(persisted)`에서는 `refresh(true)`·`loadCalendar()`로 값만 맞춥니다.
 - **역할**: `myRoleIn(members, owner_email, email)` → `owner` / `editor` / `viewer` / `null`. `canWrite = role !== 'viewer'`, `isOwner = role === 'owner'`.
 - **실시간**: `subscribeLedger()`가 `budget_entries`·`ledger_members`·`ledgers` 변경을 구독하고 250ms 묶어 다시 읽습니다.
 

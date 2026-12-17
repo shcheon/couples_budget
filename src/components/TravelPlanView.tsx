@@ -49,13 +49,44 @@ const TAG_CLASS: Record<TripTag, string> = {
   관광: 'sight',
   식사: 'food',
   쇼핑: 'shop',
+  기타: 'etc',
 };
+
+/** 일정 태그 — v1.17.0 부터 콤보박스 대신 눌러서 고르는 칩이고, `기타` 가 붙었다. */
+const TRIP_TAGS: TripTag[] = ['이동', '관광', '식사', '쇼핑', '기타'];
+
+function tagClassOf(tag: string): string {
+  return TAG_CLASS[tag as TripTag] ?? 'etc';
+}
+
+/**
+ * 시간 칸 — 숫자만 받아 최대 네 자리, 세 번째 숫자부터 콜론을 넣는다.
+ * `0930` → `09:30`, `1405` → `14:05` (이미 `09:30` 이면 그대로 둔다).
+ */
+function formatClock(raw: string): string {
+  const text = String(raw ?? '');
+  const parts = text.split(':');
+  if (parts.length === 2) {
+    const hour = parts[0].replace(/\D/g, '').slice(0, 2);
+    const minute = parts[1].replace(/\D/g, '').slice(0, 2);
+    return minute ? `${hour}:${minute}` : hour;
+  }
+  const digits = text.replace(/\D/g, '').slice(0, 4);
+  if (digits.length <= 2) return digits;
+  return `${digits.slice(0, 2)}:${digits.slice(2)}`;
+}
+
+/** 저장할 때 쓰는 시간값 — 빈 칸은 `없음`(undefined) */
+function clockValue(raw: string): string | undefined {
+  const text = formatClock(raw).trim();
+  return text || undefined;
+}
 
 function won(value: number): string {
   return `${value.toLocaleString('ko-KR')}원`;
 }
 
-/** 일정 한 줄 — ① `12:20 - 18:30` `[이동]` 일정내용 ② 메모(있을 때만).
+/** 일정 한 줄 — 세 줄 템플릿: ① `12:20 - 18:30`(비면 생략) ② `[이동]` 일정내용 ③ 메모(있을 때만).
     누르면 일정 수정 팝업이 열린다(샘플·직접 추가한 일정 모두). */
 function TripTimelineRow({
   item,
@@ -64,6 +95,7 @@ function TripTimelineRow({
   item: { time?: string; endTime?: string; tag: TripTag; title: string; memo?: string };
   onEdit: () => void;
 }) {
+  const time = item.time ? `${item.time}${item.endTime ? ` - ${item.endTime}` : ''}` : '';
   return (
     <li className="tp-tl-row">
       <span className="tp-tl-rail" aria-hidden="true">
@@ -75,11 +107,9 @@ function TripTimelineRow({
         aria-label={`${item.title} 일정 수정`}
         onClick={onEdit}
       >
+        {time ? <span className="tp-tl-time">{time}</span> : null}
         <span className="tp-tl-line">
-          {item.time ? (
-            <span className="tp-tl-time">{item.endTime ? `${item.time} - ${item.endTime}` : item.time}</span>
-          ) : null}
-          <span className={`tp-tl-tag is-${TAG_CLASS[item.tag]}`}>[{item.tag}]</span>
+          <span className={`tp-tl-tag is-${tagClassOf(item.tag)}`}>[{item.tag}]</span>
           <span className="tp-tl-title">{item.title}</span>
         </span>
         {item.memo ? <span className="tp-tl-note">{item.memo}</span> : null}
@@ -88,7 +118,71 @@ function TripTimelineRow({
   );
 }
 
-/** 교통 · 예약 카드 — 예시 카드와 같은 제목 · 상태 · 라벨/줄 묶음. 직접 추가한 카드는 ✕ 로 지운다. */
+/** 교통 카드 한 개 — 예약 탭 `숙소 리스트`와 같은 모양을 쓰려고 줄만 펴 둔다. */
+interface TripMoveCard {
+  key: string;
+  emoji: string;
+  title: string;
+  state: string;
+  /** `+` 로 추가한 카드만 금액을 갖는다 (샘플은 줄 안에 금액이 적혀 있다) */
+  amount?: number;
+  rows: { label: string; lines: string[] }[];
+}
+
+/** `라벨 · 값` 을 한 줄씩 펴서 — 앞 두 줄을 핵심 정보로 보이고 나머지는 `더 보기` 로 연다 */
+function moveLines(card: TripMoveCard): string[] {
+  const out: string[] = [];
+  card.rows.forEach((row) => {
+    // 금액은 오른쪽에 따로 서므로 줄에서 뺀다.
+    if (card.amount && row.label === '금액') return;
+    row.lines.forEach((line, index) => {
+      const text = (index === 0 && row.label ? `${row.label} · ${line}` : line).trim();
+      if (text) out.push(text);
+    });
+  });
+  return out;
+}
+
+/**
+ * 교통 내역 한 줄 — 예약 탭 `숙소 리스트`(.tp-stay-item)와 같은 카드 리스트 양식.
+ * 제목 + 핵심 정보 1~2줄 + 상태 배지/금액 + 삭제(직접 추가한 카드만).
+ */
+function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const lines = moveLines(card);
+  const shown = open ? lines : lines.slice(0, 2);
+  const rest = lines.length - 2;
+  return (
+    <li className="tp-stay-item tp-move-item">
+      <div className="tp-stay-top">
+        <b>
+          <span aria-hidden="true">{card.emoji}</span> {card.title}
+        </b>
+        <span className="tp-move-side">
+          <span className={`tp-book-state${card.state === '예약필요' ? ' is-need' : ' is-on'}`}>{card.state}</span>
+          {card.amount ? <span className="tp-stay-price">{won(card.amount)}</span> : null}
+          {onDelete ? (
+            <button className="tp-card-del" type="button" aria-label={`${card.title} 삭제`} onClick={onDelete}>
+              ✕
+            </button>
+          ) : null}
+        </span>
+      </div>
+      {shown.map((line, index) => (
+        <p className={index === 0 ? 'tp-stay-meta' : 'tp-stay-note'} key={`${card.key}-${index}`}>
+          {line}
+        </p>
+      ))}
+      {rest > 0 ? (
+        <button className="tp-move-more" type="button" aria-expanded={open} onClick={() => setOpen((cur) => !cur)}>
+          {open ? '접기' : `+${rest}줄 더`}
+        </button>
+      ) : null}
+    </li>
+  );
+}
+
+/** 교통·예약 카드 — 예시 카드와 같은 제목 · 상태 · 라벨/줄 묶음. 직접 추가한 카드는 ✕ 로 지운다. */
 function TripBookCardView({
   card,
   onDelete,
@@ -298,6 +392,14 @@ interface AddField {
   label: string;
   placeholder?: string;
   options?: { value: string; label: string }[];
+  /** 같은 id 를 가진 칸끼리 한 줄 2열(.tp-field-row)로 묶는다 */
+  row?: string;
+  /** 시간 칸 — 숫자만 받아 네 자리에서 `09:30` 으로 바꾼다 */
+  clock?: boolean;
+  /** 고를 것이 없는 자리(일차) — 입력 대신 읽기 전용 배지로 보여 준다 */
+  fixed?: boolean;
+  /** 태그 칩 묶음 */
+  tags?: boolean;
 }
 
 /** 탭마다 고를 수 있는 종류 — 예시 카드(항공편·렌트카·숙소·투어)와 같은 갈래 */
@@ -314,70 +416,63 @@ const ADD_KINDS: Record<AddTabKey, { key: AddKind; label: string; emoji: string 
   ],
 };
 
-/** 종류별 입력값 — 예시 카드에 보이는 값을 그대로 받는다 */
+/** 종류별 입력값 — 예시 카드에 보이는 값을 그대로 받는다.
+    v1.17.0 부터 일정처럼 교통도 `날짜 · 시간` 을 한 줄 2열로 받고, 메모의 `(선택)` 꼬리표는 띄지 않는다. */
 const ADD_FIELDS: Record<AddKind, AddField[]> = {
   schedule: [
-    {
-      key: 'day',
-      label: '일차',
-      options: TRIP_ITALY_DAYS.map((d) => ({ value: String(d.day), label: `${d.day}일차 · ${d.label}` })),
-    },
+    /* 일차는 그 일차 화면에서 + 를 누르므로 고르지 않고 보여 주기만 한다 */
+    { key: 'day', label: '일차', fixed: true },
     { key: 'dayTitle', label: '일차 제목', placeholder: '예: 로마 도착' },
-    { key: 'time', label: '시작 시간', placeholder: '12:20' },
-    { key: 'endTime', label: '종료 시간', placeholder: '18:30' },
-    {
-      key: 'tag',
-      label: '태그',
-      options: [
-        { value: '이동', label: '이동' },
-        { value: '관광', label: '관광' },
-        { value: '식사', label: '식사' },
-        { value: '쇼핑', label: '쇼핑' },
-      ],
-    },
     { key: 'title', label: '일정 내용', placeholder: '예: 인천(ICN) 출발 → 로마 도착' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 수하물 먼저 찾기' },
+    { key: 'time', label: '시작 시간', placeholder: '12:20', clock: true, row: 'time' },
+    { key: 'endTime', label: '종료 시간', placeholder: '18:30', clock: true, row: 'time' },
+    { key: 'tag', label: '태그', tags: true },
+    { key: 'memo', label: '메모', placeholder: '예: 수하물 먼저 찾기' },
   ],
   flight: [
     { key: 'route', label: '구간', placeholder: 'ICN → FCO' },
     { key: 'carrier', label: '항공사', placeholder: '아시아나항공' },
-    { key: 'departAt', label: '출발 일시', placeholder: '06.05(목) 12:20' },
-    { key: 'arriveAt', label: '도착 일시', placeholder: '06.05(목) 18:30' },
-    { key: 'amount', label: '금액', placeholder: '1,909,200원' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 수화물 포함' },
+    { key: 'departDate', label: '출발 날짜', placeholder: '예: 06.05(목)', row: 'depart' },
+    { key: 'departTime', label: '출발 시간', placeholder: '12:20', clock: true, row: 'depart' },
+    { key: 'arriveDate', label: '도착 날짜', placeholder: '예: 06.05(목)', row: 'arrive' },
+    { key: 'arriveTime', label: '도착 시간', placeholder: '18:30', clock: true, row: 'arrive' },
+    { key: 'amount', label: '금액', placeholder: '예: 1,909,200원' },
+    { key: 'memo', label: '메모', placeholder: '예: 수하물 포함' },
   ],
   car: [
     { key: 'company', label: '업체', placeholder: 'Sicily by Car' },
     { key: 'model', label: '차종', placeholder: '쿠프라 또는 동급 SUV' },
-    { key: 'pickupAt', label: '픽업 일시', placeholder: '6/8(일) 10:00' },
+    { key: 'pickupDate', label: '픽업 날짜', placeholder: '예: 6/8(일)', row: 'pickup' },
+    { key: 'pickupTime', label: '픽업 시간', placeholder: '10:00', clock: true, row: 'pickup' },
     { key: 'pickupPlace', label: '픽업 장소', placeholder: '로마 테르미니역' },
-    { key: 'returnAt', label: '반납 일시', placeholder: '6/17(화) 10:00' },
+    { key: 'returnDate', label: '반납 날짜', placeholder: '예: 6/17(화)', row: 'giveBack' },
+    { key: 'returnTime', label: '반납 시간', placeholder: '10:00', clock: true, row: 'giveBack' },
     { key: 'returnPlace', label: '반납 장소', placeholder: '베네치아 마르코폴로 공항' },
-    { key: 'amount', label: '금액', placeholder: '867,600원' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 국제운전면허증 지참' },
+    { key: 'amount', label: '금액', placeholder: '예: 867,600원' },
+    { key: 'memo', label: '메모', placeholder: '예: 국제운전면허증 지참' },
   ],
   transit: [
     { key: 'mode', label: '수단', placeholder: '공항 택시' },
     { key: 'line', label: '노선', placeholder: 'FCO → 테르미니역' },
     { key: 'fare', label: '요금', placeholder: '50~55유로' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 수하물 포함' },
+    { key: 'memo', label: '메모', placeholder: '예: 수하물 포함' },
   ],
   stay: [
     { key: 'name', label: '숙소명', placeholder: '예: 로마 · Pigneto' },
     { key: 'nights', label: '박수', placeholder: '3박' },
     { key: 'dates', label: '체크인 ~ 아웃', placeholder: '6/5(목) ~ 6/8(일)' },
-    { key: 'checkIn', label: '체크인 시간', placeholder: '15:00' },
-    { key: 'checkOut', label: '체크아웃 시간', placeholder: '11:00' },
-    { key: 'price', label: '금액', placeholder: '692,088원' },
+    { key: 'checkIn', label: '체크인 시간', placeholder: '15:00', clock: true, row: 'stayTime' },
+    { key: 'checkOut', label: '체크아웃 시간', placeholder: '11:00', clock: true, row: 'stayTime' },
+    { key: 'price', label: '금액', placeholder: '예: 692,088원' },
     { key: 'area', label: '위치', placeholder: 'Piazzale Prenestino 23' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 노상 무료 주차' },
+    { key: 'memo', label: '메모', placeholder: '예: 노상 무료 주차' },
   ],
   tour: [
     { key: 'title', label: '이름', placeholder: '예: 콜로세움 가이드 투어' },
     { key: 'when', label: '일시', placeholder: '6/7(토) 08:30' },
     { key: 'place', label: '장소 · 집결지', placeholder: '콜로세움 입구' },
     { key: 'amount', label: '금액', placeholder: '1인 50,000원' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 예약 확정' },
+    { key: 'memo', label: '메모', placeholder: '예: 예약 확정' },
   ],
   food: [
     { key: 'date', label: '날짜', placeholder: '예: 06.07(토)' },
@@ -392,7 +487,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
       ],
     },
     { key: 'amount', label: '금액', placeholder: '예: 8000' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 2인 · 피스타치오' },
+    { key: 'memo', label: '메모', placeholder: '예: 2인 · 피스타치오' },
   ],
   cost: [
     { key: 'amount', label: '금액', placeholder: '예: 38000' },
@@ -412,7 +507,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
       ],
     },
     { key: 'date', label: '날짜', placeholder: '예: 06.07' },
-    { key: 'memo', label: '메모 (선택)', placeholder: '예: 2인 기준' },
+    { key: 'memo', label: '메모', placeholder: '예: 2인 기준' },
   ],
 };
 
@@ -446,11 +541,16 @@ const EXTRA_KEYS = {
   schedule: 'rb_trip_sched_add',
   cost: 'rb_trip_cost_add',
   food: 'rb_trip_food_add',
-  mates: 'rb_trip_mates',
 } as const;
 
-/** 여행 함께 보는 사람이 남는 자리 — 웹·미니앱 같은 키 */
-const MATES_KEY = 'rb_trip_mates';
+/** 함께 보는 사람은 여행마다 따로 — `rb_trip_mates_<여행 id>` */
+const MATES_KEY_PREFIX = 'rb_trip_mates_';
+/** v1.16.x 까지 여행 목록 전체가 같이 쓰던 키 — 처음 한 번만 옮겨 온다 */
+const MATES_KEY_LEGACY = 'rb_trip_mates';
+
+function matesKeyOf(tripId: string): string {
+  return `${MATES_KEY_PREFIX}${tripId}`;
+}
 
 /** 경비 탭에 쓰는 한 줄 — 가계부 내역(.tx)과 같은 모양 */
 interface TripCostEntry {
@@ -535,15 +635,13 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
   return values;
 }
 
-/** 팝업의 칸을 줄 단위로 — 일정 팝업은 시작·종료 시간을 한 줄 2열에 묶는다 */
+/** 팝업의 칸을 줄 단위로 — 같은 `row` 를 가진 칸(시작/종료 시간, 날짜/시간 등)은 한 줄 2열에 묶는다 */
 function addFieldRows(kind: AddKind): AddField[][] {
-  const fields = ADD_FIELDS[kind];
   const rows: AddField[][] = [];
-  fields.forEach((field) => {
-    if (kind === 'schedule' && field.key === 'endTime') return;
-    if (kind === 'schedule' && field.key === 'time') {
-      const endField = fields.find((item) => item.key === 'endTime');
-      rows.push(endField ? [field, endField] : [field]);
+  ADD_FIELDS[kind].forEach((field) => {
+    const last = rows[rows.length - 1];
+    if (field.row && last && last[0].row === field.row) {
+      last.push(field);
       return;
     }
     rows.push([field]);
@@ -565,11 +663,13 @@ function saveList(key: string, value: unknown): void {
   }
 }
 
-/** 교통 팝업 입력 → 예시 카드와 같은 모양 */
+/** 교통 팝업 입력 → 예시 카드와 같은 모양 (날짜 · 시간은 한 칸씩 받아 `06.05(목) 12:20` 로 합친다) */
 function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<string, string>, id: string): TripExtraCard {
   if (kind === 'car') {
-    const pickup = [pick(values, 'pickupAt'), pick(values, 'pickupPlace')].filter(Boolean).join(' · ');
-    const back = [pick(values, 'returnAt'), pick(values, 'returnPlace')].filter(Boolean).join(' · ');
+    const pickupAt = [pick(values, 'pickupDate'), pick(values, 'pickupTime')].filter(Boolean).join(' ');
+    const returnAt = [pick(values, 'returnDate'), pick(values, 'returnTime')].filter(Boolean).join(' ');
+    const pickup = [pickupAt, pick(values, 'pickupPlace')].filter(Boolean).join(' · ');
+    const back = [returnAt, pick(values, 'returnPlace')].filter(Boolean).join(' · ');
     return {
       id,
       key: id,
@@ -579,7 +679,7 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       amount: numberFrom(pick(values, 'amount')),
       costCategory: '교통·차량',
       person: '공용',
-      when: pick(values, 'pickupAt') || undefined,
+      when: pickupAt || undefined,
       rows: rowsOf([
         ['차종', pick(values, 'model')],
         ['픽업', pickup],
@@ -607,6 +707,8 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       ]),
     };
   }
+  const departAt = [pick(values, 'departDate'), pick(values, 'departTime')].filter(Boolean).join(' ');
+  const arriveAt = [pick(values, 'arriveDate'), pick(values, 'arriveTime')].filter(Boolean).join(' ');
   return {
     id,
     key: id,
@@ -616,11 +718,11 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
     amount: numberFrom(pick(values, 'amount')),
     costCategory: '항공·이동',
     person: '공용',
-    when: pick(values, 'departAt') || undefined,
+    when: departAt || undefined,
     rows: rowsOf([
       ['항공사', pick(values, 'carrier')],
-      ['출발', pick(values, 'departAt')],
-      ['도착', pick(values, 'arriveAt')],
+      ['출발', departAt],
+      ['도착', arriveAt],
       ['금액', pick(values, 'amount')],
       ['메모', pick(values, 'memo')],
     ]),
@@ -730,10 +832,13 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const [editError, setEditError] = useState(false);
   const [extraCosts, setExtraCosts] = useState<TripCostEntry[]>(() => readList(EXTRA_KEYS.cost));
   const [extraFoods, setExtraFoods] = useState<TripExtraFood[]>(() => readList(EXTRA_KEYS.food));
-  /** 함께 보는 사람 — 가계부처럼 이름만 로컬에 (rb_trip_mates) */
+  /** 함께 보는 사람 — 여행마다 따로, 이름만 로컬에 (`rb_trip_mates_<tripId>`) */
   const [mates, setMates] = useState<string[]>(() => {
-    const saved = readList<string>(MATES_KEY);
-    return saved.length > 0 ? saved : ['승현', '세린'];
+    const saved = readList<string>(matesKeyOf(TRIP_ITALY.id));
+    if (saved.length > 0) return saved;
+    // v1.16.x 의 목록 공용 키가 있으면 이 여행의 값으로 옮겨 온다.
+    const legacy = readList<string>(MATES_KEY_LEGACY);
+    return legacy.length > 0 ? legacy : ['승현', '세린'];
   });
   const [inviteOpen, setInviteOpen] = useState(false);
   const [inviteEmail, setInviteEmail] = useState('');
@@ -741,6 +846,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   /** 추가 팝업 — null 이면 닫힘 */
   const [addForm, setAddForm] = useState<{ kind: AddKind; values: Record<string, string> } | null>(null);
   const [addError, setAddError] = useState(false);
+  /** 추가 팝업의 스크롤 영역 — 종류를 바꿀 때마다 맨 위로 돌린다 */
+  const sheetBodyRef = useRef<HTMLDivElement>(null);
 
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(TRIP_ITALY_CHECK_ITEMS.map((item) => [item.id, item.done])),
@@ -796,7 +903,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   useEffect(() => saveList(EXTRA_KEYS.schedule, extraDays), [extraDays]);
   useEffect(() => saveList(EXTRA_KEYS.cost, extraCosts), [extraCosts]);
   useEffect(() => saveList(EXTRA_KEYS.food, extraFoods), [extraFoods]);
-  useEffect(() => saveList(MATES_KEY, mates), [mates]);
+  useEffect(() => saveList(matesKeyOf(TRIP_ITALY.id), mates), [mates]);
   useEffect(() => saveList(SCHED_EDIT_KEY, schedEdits), [schedEdits]);
   useEffect(() => saveList(SCHED_HIDE_KEY, hiddenSched), [hiddenSched]);
   useEffect(() => saveList(DAY_TITLE_KEY, dayTitles), [dayTitles]);
@@ -956,17 +1063,27 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     notify(`「${label}」 항목을 추가했어요 ✅`);
   };
 
+  /** 시트 안 스크롤을 맨 위로 — 종류를 바꿔도 칩과 프레임이 덜컹이지 않게 */
+  const resetSheetScroll = () => {
+    window.requestAnimationFrame(() => {
+      const body = sheetBodyRef.current;
+      if (body) body.scrollTop = 0;
+    });
+  };
+
   /** 항목 추가 팝업 열기 — 탭에 맞는 첫 종류로 */
   const openAdd = (kind: AddKind) => {
     setCheckForm(null);
     setAddError(false);
     setAddForm({ kind, values: defaultValues(kind, day, dayTitleOf(day)) });
+    resetSheetScroll();
   };
 
   /** 팝업의 종류 바꾸기 — 그 종류의 기본값으로 다시 */
   const changeAddKind = (kind: AddKind) => {
     setAddError(false);
     setAddForm({ kind, values: defaultValues(kind, day, dayTitleOf(day)) });
+    resetSheetScroll();
   };
 
   const setAddValue = (key: string, value: string) => {
@@ -1013,8 +1130,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       const item: TripExtraDay = {
         id,
         day: dayNo,
-        time: pick(values, 'time') || undefined,
-        endTime: pick(values, 'endTime') || undefined,
+        time: clockValue(pick(values, 'time')),
+        endTime: clockValue(pick(values, 'endTime')),
         tag: (pick(values, 'tag') || '관광') as TripTag,
         title: pick(values, 'title'),
         memo: pick(values, 'memo') || undefined,
@@ -1069,8 +1186,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     }
     const next: TripScheduleValues = {
       day: Number(values.day) || 1,
-      time: values.time.trim() || undefined,
-      endTime: values.endTime.trim() || undefined,
+      time: clockValue(values.time),
+      endTime: clockValue(values.endTime),
       tag: values.tag || '관광',
       title,
       memo: values.memo.trim() || undefined,
@@ -1213,8 +1330,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         </div>
         <div className="sheet-body">
           <p className="tp-sheet-note">
-            함께 보는 사람을 더하면 이 여행의 일정 · 교통 · 예약 · 경비를 같이 볼 수 있어요. 지금은 이 기기에만
-            저장되고, 여러 기기에서 함께 보려면 다음 버전에서 계정 연결로 넓힐 수 있어요.
+            함께 보는 사람을 더하면 이 여행의 일정 · 교통 · 예약 · 식비 · 경비를 같이 볼 수 있어요. 여행마다 따로
+            저장되고, 지금은 이 기기에만 남아요.
           </p>
           <ul className="tp-mate-list">
             {mates.map((name, index) => (
@@ -1323,20 +1440,48 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     </button>
   );
 
-  /* 추가 팝업의 한 칸 — 라벨 + 입력/선택. 일차를 바꾸면 그 일차의 제목을 다시 채운다 */
+  /* 추가 팝업의 한 칸 — 라벨 + 입력/선택/칩. 일차는 읽기 전용 배지, 태그는 칩, 시간은 숫자 네 자리 */
   const addFieldNode = (field: AddField) => {
     const value = addForm?.values[field.key] ?? '';
-    const onChange = (next: string) => {
-      if (addForm?.kind === 'schedule' && field.key === 'day') {
-        const nextDay = Number(next) || 1;
-        setAddForm((cur) =>
-          cur ? { kind: cur.kind, values: { ...cur.values, day: next, dayTitle: dayTitleOf(nextDay) } } : cur,
-        );
-        if (addError) setAddError(false);
-        return;
-      }
-      setAddValue(field.key, next);
-    };
+    if (field.fixed) {
+      /* 이 일차 화면에서 + 를 눌렀으니 어느 일차인지만 보여 준다 */
+      const dayNo = Number(addForm?.values.day) || 1;
+      const info = TRIP_ITALY_DAYS[dayNo - 1];
+      return (
+        <div className="tp-field" key={field.key}>
+          <span>{field.label}</span>
+          <p className="tp-day-fixed">
+            <b>{dayNo}일차</b>
+            {info ? ` · ${info.dateText} · ${dayTitleOf(dayNo)}` : null}
+          </p>
+        </div>
+      );
+    }
+    if (field.tags) {
+      return (
+        <div className="tp-field" key={field.key}>
+          <span>{field.label}</span>
+          <div className="tp-form-group is-tight" role="group" aria-label="태그 선택">
+            {TRIP_TAGS.map((tag) => {
+              const on = (addForm?.values.tag ?? '') === tag;
+              return (
+                <button
+                  key={tag}
+                  className={`tp-form-chip${on ? ' is-on' : ''}`}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => setAddValue('tag', tag)}
+                >
+                  <i className={`tp-tagdot is-${TAG_CLASS[tag]}`} aria-hidden="true" />
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
+    const onChange = (next: string) => setAddValue(field.key, field.clock ? formatClock(next) : next);
     return (
       <label className="tp-field" key={field.key}>
         <span>{field.label}</span>
@@ -1352,8 +1497,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           <input
             className="tp-input"
             type="text"
+            inputMode={field.clock ? 'numeric' : undefined}
             value={value}
-            maxLength={field.key === 'dayTitle' ? 40 : 60}
+            maxLength={field.clock ? 5 : field.key === 'dayTitle' ? 40 : 60}
             placeholder={field.placeholder}
             onChange={(event) => onChange(event.target.value)}
           />
@@ -1374,7 +1520,13 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           setAddError(false);
         }}
       />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripAddTitle">
+      {/* 종류(항공편·렌트카·현지 교통, 숙소·투어)를 바꾸는 팝업만 틀을 고정해 칩이 덜컹이지 않게 한다 */}
+      <div
+        className={`sheet tp-sheet${addKindTabs(addForm.kind).length > 1 ? ' tp-sheet-fixed' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="tripAddTitle"
+      >
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="tripAddTitle">{ADD_HEADING[addForm.kind]}</h3>
@@ -1389,7 +1541,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             닫기
           </button>
         </div>
-        <div className="sheet-body">
+        <div className="sheet-body" ref={sheetBodyRef}>
           <p className="tp-sheet-note">
             {addForm.kind === 'schedule'
               ? '고른 일차의 상세 일정 맨 아래에 붙어요.'
@@ -1587,43 +1739,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               onChange={(event) => setEditValue('dayTitle', event.target.value)}
             />
           </label>
-          <div className="tp-field-row">
-            <label className="tp-field">
-              <span>시작 시간</span>
-              <input
-                className="tp-input"
-                type="text"
-                value={editForm.values.time}
-                maxLength={20}
-                placeholder="12:20"
-                onChange={(event) => setEditValue('time', event.target.value)}
-              />
-            </label>
-            <label className="tp-field">
-              <span>종료 시간</span>
-              <input
-                className="tp-input"
-                type="text"
-                value={editForm.values.endTime}
-                maxLength={20}
-                placeholder="18:30"
-                onChange={(event) => setEditValue('endTime', event.target.value)}
-              />
-            </label>
-          </div>
-          <label className="tp-field">
-            <span>태그</span>
-            <select
-              className="tp-input"
-              value={editForm.values.tag}
-              onChange={(event) => setEditValue('tag', event.target.value)}
-            >
-              <option value="이동">이동</option>
-              <option value="관광">관광</option>
-              <option value="식사">식사</option>
-              <option value="쇼핑">쇼핑</option>
-            </select>
-          </label>
           <label className="tp-field">
             <span>일정 내용</span>
             <input
@@ -1635,8 +1750,54 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               onChange={(event) => setEditValue('title', event.target.value)}
             />
           </label>
+          <div className="tp-field-row">
+            <label className="tp-field">
+              <span>시작 시간</span>
+              <input
+                className="tp-input"
+                type="text"
+                inputMode="numeric"
+                value={editForm.values.time}
+                maxLength={5}
+                placeholder="12:20"
+                onChange={(event) => setEditValue('time', formatClock(event.target.value))}
+              />
+            </label>
+            <label className="tp-field">
+              <span>종료 시간</span>
+              <input
+                className="tp-input"
+                type="text"
+                inputMode="numeric"
+                value={editForm.values.endTime}
+                maxLength={5}
+                placeholder="18:30"
+                onChange={(event) => setEditValue('endTime', formatClock(event.target.value))}
+              />
+            </label>
+          </div>
+          <div className="tp-field">
+            <span>태그</span>
+            <div className="tp-form-group is-tight" role="group" aria-label="태그 선택">
+              {TRIP_TAGS.map((tag) => {
+                const on = editForm.values.tag === tag;
+                return (
+                  <button
+                    key={tag}
+                    className={`tp-form-chip${on ? ' is-on' : ''}`}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setEditValue('tag', tag)}
+                  >
+                    <i className={`tp-tagdot is-${TAG_CLASS[tag]}`} aria-hidden="true" />
+                    {tag}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
           <label className="tp-field">
-            <span>메모 (선택)</span>
+            <span>메모</span>
             <input
               className="tp-input"
               type="text"
@@ -1666,7 +1827,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   if (!tripOpen) {
     return (
       <div className="tp">
-        {matesNode}
         <section className="tp-list-sec" aria-label="지난 여행">
           <div className="tp-sec-head">
             <h2>지난 여행</h2>
@@ -1854,14 +2014,23 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
 
       {tab === 'transport' ? (
         <div className="tp-panel" role="tabpanel" aria-label="교통">
-          {TRIP_ITALY_TRANSPORT.map((card) => (
-            <TripBookCardView key={card.key} card={card} />
-          ))}
-          {extraTransport.map((card) => (
-            <TripBookCardView key={card.id} card={card} onDelete={() => removeTransport(card.id)} />
-          ))}
+          {/* 교통은 예약 탭 `숙소 리스트`와 같은 카드 리스트로 — 제목 · 핵심 1~2줄 · 배지/금액 · 삭제 */}
+          <section className="card tp-card" aria-label="교통 내역">
+            <div className="tp-card-head">
+              <h3>🚌 교통 내역</h3>
+              <span className="tp-count">{TRIP_ITALY_TRANSPORT.length + extraTransport.length}개</span>
+            </div>
+            <ul className="tp-stay-list tp-move-list">
+              {TRIP_ITALY_TRANSPORT.map((card) => (
+                <TripMoveItem key={card.key} card={card} />
+              ))}
+              {extraTransport.map((card) => (
+                <TripMoveItem key={card.id} card={card} onDelete={() => removeTransport(card.id)} />
+              ))}
+            </ul>
+          </section>
           <p className="tp-shell-note tp-center">
-            이동 정보는 노션 「항공편 · 교통편」 기록을 옮긴 샘플이에요. `+` 로 내 항공편 · 렌트카 · 현지 교통을 더할 수 있어요.
+            이동 정보는 「항공편 · 교통편」 기록을 옮긴 샘플이에요. `+` 로 내 항공편 · 렌트카 · 현지 교통을 더할 수 있어요.
           </p>
         </div>
       ) : null}

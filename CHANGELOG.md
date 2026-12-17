@@ -19,6 +19,27 @@
 
 ---
 
+## v1.17.0 (2026-12-17) — 여행계획 다듬기 — 일정 3줄 타임라인 · 교통 카드 리스트 · 로딩중 점검 · 2세 메뉴 숨김
+
+- [Feat] SidePanel — 서랍 머리 `#drawerTitle` 의 리치봉봉 아이콘(`.dr-brand`)을 0.8초 안에 세 번 누르면 `2세 계획 준비` 메뉴(`.dr-quick`)가 나타나고, 다시 세 번 누르면 숨는다. 상태는 `localStorage('rb_baby_menu')` 에 남아 다음에 열어도 그대로이고(기본 숨김), 그 화면에 들어와 있으면(`view === 'baby'`) 늘 보인다(`tapBrand()` · `readBabyMenu()`)
+- [Fix] App.tsx — 화면을 나갔다 다시 들어올 때 `로딩중`(`LoadingScreen`)이 다시 뜨던 원인은 `supabase.auth.onAuthStateChange` 가 토큰 갱신(`TOKEN_REFRESHED`, `autoRefreshToken`)으로 **새 세션 객체**를 주는 것이었다. 세션 effect 가 `setWorkspaceReady(false)` 로 전체 부트를 다시 돌렸던 것을 `workspaceOwnerRef` 로 갈라, 같은 계정의 세션 갱신은 가계부 목록만 조용히 다시 받고(`loadWorkspace(email, ledgerIdRef.current)`) 화면은 그대로 둔다
+- [Fix] App.tsx — `loading` 식에 `ledgers.length === 0` 을 더해, 이미 그린 장부가 있으면 로딩 화면을 띄우지 않는다. 실제 진행률을 그리는 부트가 아니라 네트워크를 기다리는 표시였으므로, 다시 들어온 화면에서는 값만 조용히 맞추는 편이 맞다
+- [Fix] App.tsx — `window.pageshow`(persisted) 로 되살아난 화면도 `refresh(true)` · `loadCalendar()` 로 값만 새로 받는다
+- [Feat] TravelPlanView — 함께 보는 사람을 여행 목록 공용(`rb_trip_mates`)에서 **여행별**(`matesKeyOf()` → `rb_trip_mates_<tripId>`, 이탈리아 `italy-2025`)로 옮기고, 목록 화면의 초대 UI(`.tp-mates`)를 없애 상세에서만 초대·관리한다. 예전 공용 키는 처음 한 번만 옮겨 온다
+- [UI] App.tsx — 여행계획 머리 부제 `노션 스타일 일정 · 경비` 를 없앴다(`view === 'trip'` 이면 `subtitle = ''`, `sub-row is-bare`)
+- [UI] TravelPlanView — `일정 추가` 팝업의 `일차` 를 `<select>` 에서 읽기 전용 배지(`.tp-day-fixed`, `N일차 · 날짜 · 일차 제목`)로 바꾸고, 칸 순서를 일차 → 일차 제목 → 일정 내용 → 시작/종료 시간 → 태그 → 메모로 정리했다
+- [Feat] TravelPlanView — 시작·종료 시간을 선택 입력으로 두고 `inputMode="numeric"` + `formatClock()`(숫자 최대 네 자리, `0930` → `09:30`)으로 자동 콜론을 넣는다. `일정 수정` 팝업도 같은 규칙이고, 비워 두면 타임라인에서 시간 줄이 빠진다
+- [Feat] TravelPlanView — 일정 태그를 `<select>` 에서 눌러 고르는 칩 그룹(`.tp-form-chip` · `TRIP_TAGS`)으로 바꾸고 `기타` 를 더했다(타임라인 배지 `.tp-tl-tag.is-etc` 포함)
+- [UI] TravelPlanView — 타임라인 한 줄을 3줄 템플릿으로 바꿨다: ① 시간(`12:20 - 18:30`, 비면 생략) ② `[태그] 일정 내용` ③ 메모(`.tp-tl-time` · `.tp-tl-line` · `.tp-tl-note`)
+- [UI] TravelPlanView — `메모 (선택)` → `메모` (일정 추가·수정 팝업, `ADD_FIELDS` 의 memo 라벨)
+- [UI] TravelPlanView — 교통 탭을 예약 `숙소 리스트`(`.tp-stay-item`)와 같은 카드 리스트로 통일했다: 제목 + 핵심 1~2줄 + 상태 배지/금액 + ✕(직접 추가만), 남은 줄은 `+N줄 더`(`TripMoveItem` · `moveLines()`)
+- [UI] TravelPlanView — 항목 추가 시트 틀을 고정했다(`.tp-sheet-fixed`, `height: min(88svh, 760px)` + `.sheet-body` 내부 스크롤). 항공편/렌트카/현지 교통 칩을 바꿔도 팝업 높이와 칩 위치가 흔들리지 않고, 종류를 바꾸면 `resetSheetScroll()` 로 스크롤이 맨 위로 돌아간다
+- [Feat] TravelPlanView — 교통 입력을 일정 팝업과 같은 양식으로 맞췄다: `출발·도착`, `픽업·반납` 을 `날짜`+`시간` 칸으로 나눠 `.tp-field-row` 2열에 놓고(시간은 `formatClock`), 메모 라벨의 `(선택)` 을 없애고, 숙소의 체크인·아웃도 같은 시간 규칙을 쓴다
+- [Style] index.css — `.tp-sheet-fixed` · `.tp-day-fixed` · `.tp-tagdot` · `.tp-tl-tag.is-etc` · `.tp-move-item` · `.tp-move-side` · `.tp-move-more` · `.dr-title` 추가
+- [UI] 피클 미니앱 — 같은 변화를 `drawerBrand` 세 번 누르기(`tapBrand()` · `rb_baby_menu`) · `renderMeta()` 의 여행 부제 제거 · `tripMatesKey()`(`rb_trip_mates_<id>`) · `tripTlRowHTML()` 3줄 · `renderTripAddDialog()` 일차 배지/태그 칩/시간 · `.trip-dialog.is-fixed` · `tripMoveItemHTML()` 로 맞췄다
+- [Fix] 피클 미니앱 — 다시 열 때마다 `#boot` 의 `로딩중` 이 뜨던 것을 줄였다. 마지막 상태(가계부·멤버·내역 최대 500건·일정)를 `localStorage('rb_boot_cache')` 에 남겨 `readBootCache()` · `restoreBootCache()` 로 **먼저 그리고**, `api/state` · `api/entries` 로 조용히 맞춘다(7일이 지난 캐시는 쓰지 않음). 로그아웃·세션 만료 시 캐시를 지우고, 처음 불러오기에 실패하면 화면이 다시 보이거나 `online` 일 때 한 번 더 시도한다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · `APP_VERSION` 을 v1.17.0 으로 동기화
+
 ## v1.16.2 (2026-12-17) — 여행계획 일정 팝업 · 시작/종료 시간 2열 · 일차 제목 입력
 
 - [UI] TravelPlanView — `일정 추가`(`ADD_FIELDS.schedule`) · `일정 수정` 팝업의 시작 시간(`time`) · 종료 시간(`endTime`) 칸을 `.tp-field-row`(grid · `minmax(0, 1fr) minmax(0, 1fr)` · gap 8px)로 묶어 한 줄 2열 배치 — 390px 에서도 넘침 없이 나란히 선다(`addFieldRows()` 로 팝업 칸을 줄 단위로 묶음)

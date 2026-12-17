@@ -9233,3 +9233,133 @@ html[data-theme='dark'] .tp-tl-tag.is-shop {
   width: 12px;
   height: 12px;
 }
+
+/* ==========================================================================
+   v1.17.0 — 여행계획 다듬기
+   · 서랍 머리 리치봉봉 아이콘 세 번 누르기 → 2세 계획 준비 메뉴
+   · 일정 타임라인 3줄(시간 / [태그] 일정 / 메모) + 태그 `기타`
+   · 일정·교통 추가 팝업: 일차 배지 · 태그 칩 · 시간 네 자리 · 틀 고정
+   · 교통 목록을 예약 `숙소 리스트`와 같은 카드 리스트로
+   ========================================================================== */
+
+/* 서랍 머리 — 리치봉봉 아이콘을 세 번 누르는 자리 (누를 때 글자가 잡히지 않게) */
+.drawer-head h2.dr-title {
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 태그 `기타` — 이동·관광·식사·쇼핑과 같은 무게의 회색 톤 */
+.tp-tl-tag.is-etc {
+  background: #eef1f4;
+  color: #56616d;
+}
+
+html[data-theme='dark'] .tp-tl-tag.is-etc {
+  background: rgba(140, 150, 165, 0.22);
+  color: #c6ced8;
+}
+
+/* 태그 칩 앞의 작은 색 점 */
+.tp-tagdot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  vertical-align: 1px;
+}
+
+.tp-tagdot.is-move {
+  background: #2f62b5;
+}
+
+.tp-tagdot.is-sight {
+  background: #6446b8;
+}
+
+.tp-tagdot.is-food {
+  background: #b15a1e;
+}
+
+.tp-tagdot.is-shop {
+  background: #23795a;
+}
+
+.tp-tagdot.is-etc {
+  background: #56616d;
+}
+
+/* 일정 추가 팝업 — 일차는 고르지 않고 지금 일차를 보여 주기만 한다 */
+.tp-day-fixed {
+  margin: 0;
+  padding: 11px 12px;
+  border: 1px dashed var(--trip-line);
+  border-radius: 12px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.tp-day-fixed b {
+  font-weight: 800;
+}
+
+/* 칸 안의 칩 묶음은 여백 없이 */
+.tp-form-group.is-tight {
+  margin: 0;
+}
+
+/* 항목 추가 시트 — 종류(항공편/렌트카/현지 교통)를 바꿔도 높이가 고정되고 안에서만 스크롤된다 */
+.tp-sheet.tp-sheet-fixed {
+  display: flex;
+  flex-direction: column;
+  height: min(88vh, 760px);
+  height: min(88svh, 760px);
+  max-height: 88vh;
+  max-height: 88svh;
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.tp-sheet.tp-sheet-fixed .sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-bottom: calc(18px + env(safe-area-inset-bottom));
+}
+
+/* 교통 내역 — 예약 `숙소 리스트`(.tp-stay-item)와 같은 카드 리스트 */
+.tp-move-item .tp-stay-top {
+  align-items: center;
+}
+
+.tp-move-item .tp-stay-top b {
+  flex: 1;
+  min-width: 0;
+}
+
+.tp-move-side {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.tp-move-more {
+  margin-top: 5px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--trip-ink);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+}
