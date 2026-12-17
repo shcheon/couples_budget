@@ -3224,8 +3224,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ...(italyTrip ? [italyTrip] : []),
       ...[...userTrips].sort((a, b) => a.start.localeCompare(b.start)),
     ];
-    const upcoming = allTrips.filter((item) => item.end >= todayIso);
-    const past = allTrips.filter((item) => item.end < todayIso);
     const tripCard = (item: UserTrip) => (
       <button
         key={item.id}
@@ -3253,30 +3251,18 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     );
     return (
       <div className="tp">
-        <section className="tp-list-sec" aria-label="예정된 여행">
-          <div className="tp-sec-head">
-            <h2>예정된 여행</h2>
-            <span className="tp-count">{upcoming.length}개</span>
-          </div>
-          {upcoming.length > 0 ? (
-            upcoming.map(tripCard)
+        <section className="tp-list-sec" aria-label="여행 목록">
+          {allTrips.length > 0 ? (
+            allTrips.map(tripCard)
           ) : (
             <div className="card tp-empty-card">
               <span className="tp-empty-ico" aria-hidden="true">
                 <CategoryIcon name="항공·이동" />
               </span>
-              <b>예정된 여행이 없어요</b>
+              <b>여행이 없어요</b>
               <p>아래 + 버튼으로 새 여행을 추가해 보세요.</p>
             </div>
           )}
-        </section>
-
-        <section className="tp-list-sec" aria-label="지난 여행">
-          <div className="tp-sec-head">
-            <h2>지난 여행</h2>
-            <span className="tp-count">{past.length}개</span>
-          </div>
-          {past.map(tripCard)}
         </section>
 
         {fabNode}

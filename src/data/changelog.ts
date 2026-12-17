@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.40",
+      date: "2026-12-18",
+      title: "여행 목록 섹션 정리",
+      items: [
+      "[UI] 여행 계획 목록에서 예정된 여행 섹션과 지난 여행 텍스트 레이블을 없애고 여행 카드만 한 목록으로 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.40 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.39",
       date: "2026-12-18",
       title: "정산 공용·경비 지출 표시",
