@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.27",
+      date: "2026-12-18",
+      title: "일정 대시보드 날짜 주황색",
+      items: [
+      "[UI] 일정 대시보드에 나타나는 날짜(전체 기간·일차별 날짜)를 주황색으로 표기한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.27 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.26",
       date: "2026-12-18",
       title: "전체일정 수정 화면 정리",

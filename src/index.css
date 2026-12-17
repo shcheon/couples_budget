@@ -10579,3 +10579,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
   padding: 2px 9px; border-radius: 999px; background: var(--terra-soft);
   color: var(--terra-ink); font-size: 12px; font-weight: 800;
 }
+
+
+/* 일정 대시보드 날짜 주황색 (v1.18.27) */
+.tp-hero-meta { color: #e8843c; font-weight: 800; }
+.tp-course-lines i { color: #e8843c; }
