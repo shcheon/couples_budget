@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.32",
+      date: "2026-12-18",
+      title: "입력 오류 안내 상단 표시",
+      items: [
+      "[UI] 추가·수정 화면에서 입력이 누락되거나 잘못되면 화면 상단에 무엇이 잘못됐는지 알려 준다",
+      "[UI] 고친 내용을 바로 저장한다는 안내 문구를 뺀다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.32 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.31",
       date: "2026-12-18",
       title: "입력 확대 방지·일차 제목 정리",

@@ -2417,6 +2417,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           </button>
         </div>
         <div className="sheet-body">
+          {inviteNote ? (
+            <p className="tp-form-err" role="alert">
+              {inviteNote}
+            </p>
+          ) : null}
           <p className="tp-sheet-note">
             함께 보는 사람을 더하면 이 여행의 일정 · 경비 · 일비 · 체크 · 정산을 같이 볼 수 있어요. 여행마다 따로
             저장되고, 지금은 이 기기에만 남아요.
@@ -2456,11 +2461,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               }}
             />
           </label>
-          {inviteNote ? (
-            <p className="tp-form-err" role="alert">
-              {inviteNote}
-            </p>
-          ) : null}
           <button className="tp-form-save" type="button" onClick={addMate}>
             초대하기
           </button>
@@ -2796,15 +2796,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           </div>
         </div>
         <div className="sheet-body" ref={sheetBodyRef}>
-          <p className="tp-sheet-note">
-            {addForm.edit
-              ? '고친 내용을 저장하면 목록에 바로 반영돼요.'
-              : addForm.kind === 'schedule'
-                ? '고른 일차의 상세 일정 맨 아래에 붙어요.'
-                : addForm.kind === 'cost'
-                  ? '가계부 내역과 같은 형식으로 여행 정산에 남아요.'
-                  : '예시 카드와 같은 모양으로 목록에 붙어요.'}
-          </p>
+          {addError ? (
+            <p className="tp-form-err" role="alert">
+              {addErrorMsg ??
+                `${(addForm ? missingRequiredLabel(addForm.kind, addForm.values) : null) ?? '필수 항목'}을(를) 적어 주세요.`}
+            </p>
+          ) : null}
           {!addForm.edit && addKindTabs(addForm.kind).length > 1 ? (
             <div className="tp-form-group" role="group" aria-label="종류 선택">
               {addKindTabs(addForm.kind).map((kind) => (
@@ -2832,12 +2829,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               </div>
             ),
           )}
-          {addError ? (
-            <p className="tp-form-err" role="alert">
-              {addErrorMsg ??
-                `${(addForm ? missingRequiredLabel(addForm.kind, addForm.values) : null) ?? '필수 항목'}을(를) 적어 주세요.`}
-            </p>
-          ) : null}
           <button className="tp-form-save" type="button" onClick={saveAdd}>
             {addForm.edit ? '수정하기' : '추가하기'}
           </button>
@@ -2875,7 +2866,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           </button>
         </div>
         <div className="sheet-body">
-          <p className="tp-sheet-note">분류를 고르고 항목을 적으면 바로 목록과 준비율에 반영돼요.</p>
+          {checkError ? (
+            <p className="tp-form-err" role="alert">
+              {checkForm.group === NEW_GROUP && !checkForm.newGroup.trim()
+                ? '새 분류 이름을 적어 주세요.'
+                : '항목 이름을 적어 주세요.'}
+            </p>
+          ) : null}
           <div className="tp-form-group" role="group" aria-label="분류 선택">
             {[...checkGroups, ...extraGroups].map((group) => (
               <button
@@ -2954,13 +2951,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               }}
             />
           </label>
-          {checkError ? (
-            <p className="tp-form-err" role="alert">
-              {checkForm.group === NEW_GROUP && !checkForm.newGroup.trim()
-                ? '새 분류 이름을 적어 주세요.'
-                : '항목 이름을 적어 주세요.'}
-            </p>
-          ) : null}
           <button className="tp-form-save" type="button" onClick={saveExtraCheck}>
             추가하기
           </button>
@@ -3011,11 +3001,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           </div>
         </div>
         <div className="sheet-body">
-          <p className="tp-sheet-note">
-            {editForm.kind === 'default'
-              ? '샘플 일정도 고칠 수 있어요. 숨긴 일정은 일정 목록 아래에서 되살릴 수 있어요.'
-              : '직접 추가한 일정을 고치거나 지울 수 있어요.'}
-          </p>
+          {editError ? (
+            <p className="tp-form-err" role="alert">
+              일정 내용을 적어 주세요.
+            </p>
+          ) : null}
           <label className="tp-field">
             <span>일차</span>
             <select
@@ -3123,11 +3113,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               {editForm.values.memo.length}/{MEMO_MAX}
             </span>
           </label>
-          {editError ? (
-            <p className="tp-form-err" role="alert">
-              일정 내용을 적어 주세요.
-            </p>
-          ) : null}
           <button className="tp-form-save" type="button" onClick={saveEdit}>
             저장하기
           </button>
@@ -3150,9 +3135,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           </div>
         </div>
         <div className="sheet-body">
-          <p className="tp-sheet-note">
-            {tripForm.editing ? '고친 내용을 저장하면 목록에 바로 반영돼요.' : '날짜만큼 일차가 자동으로 만들어져요.'}
-          </p>
+          {tripFormError ? (
+            <p className="tp-form-err" role="alert">{tripFormError}</p>
+          ) : null}
           <label className="tp-field">
             <span>
               여행 제목<b className="tp-req" aria-hidden="true">*</b>
@@ -3191,9 +3176,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               />
             </div>
           </div>
-          {tripFormError ? (
-            <p className="tp-form-err" role="alert">{tripFormError}</p>
-          ) : null}
           <button
             className="tp-form-save"
             type="button"
@@ -3402,7 +3384,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   </div>
                 </div>
                 <div className="sheet-body">
-                  <p className="tp-sheet-note">고친 내용을 저장하면 목록에 바로 반영돼요.</p>
                   <label className="tp-field">
                     <span>{dayTitleEdit.day}일차 제목</span>
                     <input
