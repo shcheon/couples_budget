@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.29",
+      date: "2026-12-18",
+      title: "코스안내 제목 중복 제거",
+      items: [
+      "[UI] 일정 대시보드 코스안내에서 아래 일차 카드와 겹치는 날짜 표기를 빼고 일차와 제목만 한 번씩 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.29 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.28",
       date: "2026-12-18",
       title: "일차 제목 수정 팝업",
