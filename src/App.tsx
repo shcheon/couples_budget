@@ -1362,7 +1362,6 @@ export default function App() {
                         </span>
                       ))}
                     </button>
-                    <b className="tp-mate-names">{memberNames}</b>
                   </>
                 ) : null}
                 {!noLedger && view === 'budget' ? (

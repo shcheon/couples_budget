@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.16",
+      date: "2026-12-18",
+      title: "여행계획 제목 아래 이름 중복 제거",
+      items: [
+      "[UI] App — 여행계획 제목 아래 함께 쓰는 사람 아바타(승 · 세) 옆에 이름(승현, 세린)이 또 나오던 것을 지우고 아바타만 남긴다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.16 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.15",
       date: "2026-12-18",
       title: "타이틀 · 사이드 패널 아이콘을 선 아이콘 형태로",
