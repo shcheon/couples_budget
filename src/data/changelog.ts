@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.38",
+      date: "2026-12-18",
+      title: "정산 하단 경비·일비 탭",
+      items: [
+      "[UI] 정산 화면 하단에 경비 지출 내역과 일비 지출 내역을 볼 수 있는 두 탭을 만든다. 일비 내역은 일비 탭에서 작성한 항목만 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.38 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.37",
       date: "2026-12-18",
       title: "정산 경비 내역 범위 정리",

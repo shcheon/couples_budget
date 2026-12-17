@@ -1667,6 +1667,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const [tab, setTab] = useState<TripTabKey>('plan');
   /** 정산 달력에서 고른 날(MM.DD) — 아래 내역이 그날 일비로 바뀐다 (v1.18.11) */
   const [settleDay, setSettleDay] = useState<string | null>(null);
+  const [settleListTab, setSettleListTab] = useState<'expense' | 'food'>('expense');
   /** 일차 제목을 그 자리에서 고치는 중 — 일차 번호와 입력값 (v1.18.18) */
   const [dayTitleEdit, setDayTitleEdit] = useState<{ day: number; value: string } | null>(null);
   const [day, setDay] = useState(0);
@@ -1991,11 +1992,14 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   }, new Map<string, number>()).entries()]
     .map(([name, amount]) => ({ name, amount }))
     .sort((a, b) => b.amount - a.amount);
-  const settleDayEntries = settleDay
-    ? costEntries.filter(
-        (entry) => (entry.extra || entry.source === 'food') && entry.date === settleDay,
-      )
-    : expenseEntries;
+  /* 일비 지출 내역은 일비 탭에서 작성한 항목만 */
+  const foodEntries = costEntries.filter((entry) => entry.source === 'food');
+  const settleDayEntries =
+    settleListTab === 'food'
+      ? settleDay
+        ? foodEntries.filter((entry) => entry.date === settleDay)
+        : foodEntries
+      : expenseEntries;
 
   const toggleCheckGroupFold = (key: string) =>
     setFoldedGroups((cur) => (cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]));
@@ -3895,7 +3899,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                           className={`ec-day${inTrip ? ' is-trip' : ' is-off'}${isOn ? ' is-on' : ''}${amount ? ' has-spend' : ''}`}
                           aria-label={inTrip ? `${month}월 ${dayNum}일 일비${amount ? ` ${formatAmount(amount)}원` : ''}` : undefined}
                           aria-pressed={isOn}
-                          onClick={() => setSettleDay(isOn ? null : dayKey)}
+                          onClick={() => { setSettleDay(isOn ? null : dayKey); setSettleListTab('food'); }}
                         >
                           <span className="ec-num">{dayNum}</span>
                           {amount ? <span className="ec-amt">{compactWon(amount)}</span> : null}
@@ -3909,26 +3913,48 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
           </section>
 
-          <section className="card list-card" aria-label={settleDay ? '일비 지출 내역' : '경비 지출 내역'}>
+          <section className="card list-card" aria-label={settleListTab === 'food' ? '일비 지출 내역' : '경비 지출 내역'}>
+            <div className="tp-settle-tabs" role="tablist" aria-label="지출 내역 종류">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={settleListTab === 'expense'}
+                className={settleListTab === 'expense' ? 'is-on' : ''}
+                onClick={() => setSettleListTab('expense')}
+              >
+                경비 지출 내역
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={settleListTab === 'food'}
+                className={settleListTab === 'food' ? 'is-on' : ''}
+                onClick={() => setSettleListTab('food')}
+              >
+                일비 지출 내역
+              </button>
+            </div>
             <div className="list-head">
               <h2>
-                {settleDay
+                {settleListTab === 'food' && settleDay
                   ? `${Number(settleDay.slice(0, 2))}월 ${Number(settleDay.slice(3))}일 일비 지출 내역`
-                  : '경비 지출 내역'}{' '}
+                  : settleListTab === 'food'
+                    ? '일비 지출 내역'
+                    : '경비 지출 내역'}{' '}
                 {settleDayEntries.length}건
               </h2>
-              {settleDay ? (
+              {settleListTab === 'food' && settleDay ? (
                 <button className="ec-clear" type="button" onClick={() => setSettleDay(null)}>
-                  경비 내역 보기
+                  전체 일비 보기
                 </button>
               ) : null}
             </div>
             <div className="tx-group">
               <div className="tx-day">
-                <span className="tx-day-main">{settleDay ? settleDay : '2025.06.05 ~ 06.17'}</span>
+                <span className="tx-day-main">{settleListTab === 'food' && settleDay ? settleDay : `${trip.start.replace(/-/g, '.')} ~ ${trip.end.replace(/-/g, '.')}`}</span>
               </div>
               {settleDayEntries.length === 0 ? (
-                <p className="tp-sheet-note">이 날 일비 내역이 없어요.</p>
+                <p className="tp-sheet-note">{settleListTab === 'food' ? '일비 내역이 없어요.' : '경비 내역이 없어요.'}</p>
               ) : null}
               {settleDayEntries.map((entry) => {
                 const meta = categoryMeta(entry.category);
