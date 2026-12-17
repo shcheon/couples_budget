@@ -7794,7 +7794,8 @@ html[data-theme='dark'] .trip-back-pill {
 .tp-stepper {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 2px;
+  /* v1.17.5 — 칸 사이 여백 없이 다섯 칸이 정확히 5등분되게 한다(선택 채움이 칸 경계에 딱 붙는다) */
+  gap: 0;
   list-style: none;
   margin: 2px 0 10px;
   padding: 4px;
@@ -7804,23 +7805,42 @@ html[data-theme='dark'] .trip-back-pill {
 }
 
 .tp-step-unit {
+  position: relative;
+  display: flex;
   min-width: 0;
 }
 
-/* v1.17.2 — 탭 사이 세로 경계선 (마지막 칸은 없음) */
-.tp-step-unit + .tp-step-unit {
-  border-left: 1px solid var(--line);
+/* v1.17.2 — 탭 사이 세로 경계선 (마지막 칸은 없음)
+   v1.17.5 — 흐름에서 빼낸 짧은 틱으로 그린다. 칸 너비에서 1px 을 깎아 먹지 않아
+   선택 채움(버튼)의 폭·위치가 칸마다 똑같고, 선택된 칸 양옆에는 선을 그리지 않는다. */
+.tp-step-unit + .tp-step-unit::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 1px;
+  height: 16px;
+  margin-top: -8px;
+  background: var(--line);
+  pointer-events: none;
+}
+
+.tp-step-unit.is-now::before,
+.tp-step-unit.is-now + .tp-step-unit::before {
+  display: none;
 }
 
 .tp-step-btn {
   width: 100%;
   min-width: 0;
+  align-self: stretch;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 2px;
   padding: 7px 0;
   border: 0;
+  /* 채움 반경 10px = 카드 반경 14px − 안여백 4px — 첫·끝 칸을 골랐을 때 모서리가 카드 곡률과 겹친다 */
   border-radius: 10px;
   background: transparent;
   color: var(--ink-3);

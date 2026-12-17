@@ -19,6 +19,11 @@
 
 ---
 
+## v1.17.5 (2026-12-17) — 여행계획 — 상단 5칸 탭 선택 채움 · 경계선 정렬
+
+- [Style] index.css — 여행계획 상단 5칸 탭(`.tp-stepper`)에서 고른 칸의 살구색 채움이 칸 경계·모서리와 살짝 어긋나던 것을 맞췄다. 칸 사이 `gap: 2px` 를 없애 다섯 칸이 안여백을 정확히 5등분하고, 경계선을 칸 테두리(`border-left`, 칸 너비에서 1px 을 깎아 버튼을 1px씩 밀던) 대신 `.tp-step-unit + .tp-step-unit::before` 의 1px · 높이 16px 세로 틱으로 그려 모든 칸의 버튼 폭·위치가 같다(390px 기준 70.4px · 버튼과 칸 좌표 차이 0). 선택된 칸(`.is-now`)과 그 오른쪽 칸에는 틱을 그리지 않아 선이 채움의 둥근 모서리를 가로지르지 않고, 채움 반경 10px 은 카드 반경 14px − 안여백 4px 과 같아 첫·끝 칸을 골라도 카드 곡률에 딱 맞는다. 라이트·다크 공통(`.tp` 변수만 달라짐), 320~430px 에서 가로 넘침 없음
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.17.5 로 동기화
+
 ## v1.17.4 (2026-12-17) — 여행계획 — 입력 칸 왼쪽 정렬 · 경비 카드 머리 통일 · 일시 2열 · 금액 자동 콤마
 
 - [UI] index.css · TravelPlanView — 여행계획 추가·수정 팝업(`.tp-sheet`)의 입력 칸이 모두 왼쪽에서 시작한다. `.tp-input` · `.tp-input.tp-datetime` 에 `text-align: left` 를 넣고 `.tp-sheet .tp-field input` · `select` · `textarea` 에도 같은 값을 주며, iOS Safari/WebKit 이 `date` · `datetime-local` 내부 값을 가운데로 붙이던 기본 동작은 `.tp-input::-webkit-date-and-time-value`(`text-align: left`)와 `::-webkit-datetime-edit`(`text-align: left; justify-content: flex-start`)로 막았다. 다른 화면(D-day · 2세 계획)의 날짜 칸은 건드리지 않도록 `.tp-sheet` 안으로만 한정했다
