@@ -12,7 +12,6 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import CategoryBar from './CategoryBar';
 import ConfirmDialog from './ConfirmDialog';
 import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
@@ -1583,6 +1582,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   /** App 이 `목록으로` 단추를 머리로 가져가지 않았을 때(단독 미리보기 등)를 위한 자체 단추 */
   const ownBackButton = onDetailOpenChange === undefined;
   const [tab, setTab] = useState<TripTabKey>('plan');
+  /** 정산 달력에서 고른 날(MM.DD) — 아래 내역이 그날 일비로 바뀐다 (v1.18.11) */
+  const [settleDay, setSettleDay] = useState<string | null>(null);
   const [day, setDay] = useState(0);
   /** 목록별 항목 순서 — `경비` · `일비` · `체크` 에서 꾸 눌러 끌어 바꾼 순서 (v1.18.0) */
   const [orderMap, setOrderMap] = useState<Record<string, string[]>>(() => readMap<string[]>(ORDER_KEY));
@@ -1875,14 +1876,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   costEntries.forEach((entry) => {
     costByPerson[entry.person] = (costByPerson[entry.person] ?? 0) + entry.amount;
   });
-  const costCategoryMap = new Map<string, number>();
-  costEntries.forEach((entry) => {
-    costCategoryMap.set(entry.category, (costCategoryMap.get(entry.category) ?? 0) + entry.amount);
-  });
-  const costByCategory = [...costCategoryMap.entries()]
-    /* 카테고리 이름은 가계부 분류 그대로 쓰되, 화면에는 `식비` 를 `일비` 로 (v1.17.2) */
-    .map(([name, amount]) => ({ name: name === '식비' ? '일비' : name, amount }))
-    .sort((a, b) => b.amount - a.amount);
   const costPerPerson = Math.round(costTotal / Math.max(1, costPeople.filter((name) => name !== '공용').length));
 
   /* 정산 달력 일자별 지출 — 경비(항공편·렌트카·현지 교통·숙소 연동)와 날짜 없는 샘플 경비는 빼고,
@@ -1904,6 +1897,16 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       settleMonths.push({ year: y, month: m, lead: new Date(y, m - 1, 1).getDay(), last: new Date(y, m, 0).getDate() });
     }
   }
+
+  /* 정산 아래 내역 — 기본은 경비 지출 내역, 달력 날짜를 고르면 그날 일비 내역 (v1.18.11) */
+  const expenseEntries = costEntries.filter(
+    (entry) => entry.source === 'transport' || entry.source === 'booking' || (!entry.extra && entry.source !== 'food'),
+  );
+  const settleDayEntries = settleDay
+    ? costEntries.filter(
+        (entry) => (entry.extra || entry.source === 'food') && entry.date === settleDay,
+      )
+    : expenseEntries;
 
   const toggleCheckGroupFold = (key: string) =>
     setFoldedGroups((cur) => (cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]));
@@ -3635,10 +3638,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
             </div>
 
             {/* 일자별 지출 달력 — 여행 일자만 활성화, 금액은 경비 제외 (v1.18.9) */}
-            <div className="tp-settle-cal" aria-label="일자별 지출 달력">
+            <div className="tp-settle-cal" aria-label="일비 지출내역 달력">
               <div className="mine-head">
-                <span>일자별 지출</span>
-                <em>경비 제외</em>
+                <span>일비 지출내역</span>
               </div>
               {settleMonths.map(({ year, month, lead, last }) => (
                 <div key={`${year}-${month}`}>
@@ -3648,24 +3650,29 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                       <span key={name}>{name}</span>
                     ))}
                   </div>
-                  <div className="ec-grid" role="grid" aria-label={`${year}년 ${month}월 일자별 지출`}>
+                  <div className="ec-grid" role="grid" aria-label={`${year}년 ${month}월 일비 지출내역`}>
                     {Array.from({ length: Math.ceil((lead + last) / 7) * 7 }, (_, i) => {
                       const dayNum = i - lead + 1;
                       if (dayNum < 1 || dayNum > last) return <span key={i} className="ec-day is-out" aria-hidden="true" />;
                       const iso = `${year}-${String(month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
                       const inTrip = iso >= TRIP_ITALY.start && iso <= TRIP_ITALY.end;
-                      const amount = inTrip ? (costByDay[`${String(month).padStart(2, '0')}.${String(dayNum).padStart(2, '0')}`] ?? 0) : 0;
+                      const dayKey = `${String(month).padStart(2, '0')}.${String(dayNum).padStart(2, '0')}`;
+                      const amount = inTrip ? (costByDay[dayKey] ?? 0) : 0;
+                      const isOn = settleDay === dayKey;
                       return (
-                        <span
+                        <button
                           key={iso}
+                          type="button"
                           role="gridcell"
-                          className={`ec-day${inTrip ? ' is-trip' : ' is-off'}${amount ? ' has-spend' : ''}`}
-                          aria-label={inTrip ? `${month}월 ${dayNum}일${amount ? ` 지출 ${formatAmount(amount)}원` : ''}` : undefined}
-                          aria-disabled={!inTrip}
+                          disabled={!inTrip}
+                          className={`ec-day${inTrip ? ' is-trip' : ' is-off'}${isOn ? ' is-on' : ''}${amount ? ' has-spend' : ''}`}
+                          aria-label={inTrip ? `${month}월 ${dayNum}일 일비${amount ? ` ${formatAmount(amount)}원` : ''}` : undefined}
+                          aria-pressed={isOn}
+                          onClick={() => setSettleDay(isOn ? null : dayKey)}
                         >
                           <span className="ec-num">{dayNum}</span>
                           {amount ? <span className="ec-amt">{compactWon(amount)}</span> : null}
-                        </span>
+                        </button>
                       );
                     })}
                   </div>
@@ -3673,20 +3680,30 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               ))}
             </div>
 
-            <div className="cat-sec">
-              <CategoryBar items={costByCategory} total={costTotal} />
-            </div>
           </section>
 
-          <section className="card list-card" aria-label="여행 경비 내역">
+          <section className="card list-card" aria-label={settleDay ? '일비 지출 내역' : '경비 지출 내역'}>
             <div className="list-head">
-              <h2>내역 {costEntries.length}건</h2>
+              <h2>
+                {settleDay
+                  ? `${Number(settleDay.slice(0, 2))}월 ${Number(settleDay.slice(3))}일 일비 지출 내역`
+                  : '경비 지출 내역'}{' '}
+                {settleDayEntries.length}건
+              </h2>
+              {settleDay ? (
+                <button className="ec-clear" type="button" onClick={() => setSettleDay(null)}>
+                  경비 내역 보기
+                </button>
+              ) : null}
             </div>
             <div className="tx-group">
               <div className="tx-day">
-                <span className="tx-day-main">2025.06.05 ~ 06.17</span>
+                <span className="tx-day-main">{settleDay ? settleDay : '2025.06.05 ~ 06.17'}</span>
               </div>
-              {costEntries.map((entry) => {
+              {settleDayEntries.length === 0 ? (
+                <p className="tp-sheet-note">이 날 일비 내역이 없어요.</p>
+              ) : null}
+              {settleDayEntries.map((entry) => {
                 const meta = categoryMeta(entry.category);
                 return (
                   <div className="tx" key={entry.id}>
@@ -3741,7 +3758,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
         </div>
       ) : null}
 
-      {fabNode}
+      {tab === 'settle' ? null : fabNode}
       {checkFormNode}
       {addFormNode}
       {editFormNode}

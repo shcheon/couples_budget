@@ -7579,6 +7579,9 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   cursor: default;
 }
 .tp-settle-cal .ec-day.is-trip {
+  cursor: pointer;
+}
+.tp-settle-cal .ec-day.is-trip {
   background: var(--paper-2);
 }
 .tp-settle-cal .ec-day.is-off {

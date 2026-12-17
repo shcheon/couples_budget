@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.11",
+      date: "2026-12-18",
+      title: "정산 — 일비 지출내역 달력 · 경비 지출 내역 · 추가 버튼 숨김",
+      items: [
+      "[UI] TravelPlanView — 정산 달력 제목을 일자별 지출에서 일비 지출내역으로 바꾸고 경비 제외 태그를 없앤다. 날짜를 누르면 아래 내역이 그날 일비 사용 내역으로 바뀌고, 다시 누르면 경비 내역으로 돌아온다",
+      "[UI] TravelPlanView — 카테고리별 지출을 빼고, 아래 내역은 기본으로 경비 지출 내역을 보여 준다",
+      "[UI] TravelPlanView — 정산 화면에서는 항목을 추가할 수 없게 + 플로팅 버튼을 가린다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.11 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.10",
       date: "2026-12-17",
       title: "여행계획 입력 글자 크기 균형 조정",
