@@ -727,7 +727,9 @@ export default function App() {
           /* 다음에 누가 썼는지만 기억하는 값이라 실패해도 괜찮다 */
         }
         if (base) {
+          /* v1.18.0 — 수정은 어느 화면이든 `수정 완료` 한 줄만 */
           setEditing(null);
+          showToast('수정 완료');
         } else {
           // 저장한 달이 화면에 보이도록 기간을 맞추고, 추가 시트는 닫는다.
           setPeriod(monthOf(saved.tx_date));
@@ -831,7 +833,7 @@ export default function App() {
           gcalId && calendarId !== PRIMARY_CALENDAR
             ? `「${source?.summary ?? calendarShortName(calendarId)}」 캘린더에 `
             : '';
-        showToast(base ? '일정을 고쳤어요.' : `${where}일정을 저장했어요.`);
+        showToast(base ? '수정 완료' : `${where}일정을 저장했어요.`);
         return null;
       } catch {
         return '일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';

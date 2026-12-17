@@ -52,6 +52,23 @@ export function cleanPerson(value: unknown): string {
   return asString(value).replace(/\s+/g, ' ').trim().slice(0, 20);
 }
 
+/** 메모 최대 글자 수 — 줄바꿈을 살려 이만큼까지 (v1.18.0) */
+export const MAX_MEMO_LENGTH = 500;
+
+/**
+ * 메모 — 줄바꿈(\n)은 그대로 두고 줄 끝 공백만 지운다. 앞뒤 공백을 정리한 뒤 500자까지.
+ * 예전에는 공백을 모두 한 칸으로 접어 여러 줄 메모가 한 줄이 됐다 (v1.18.0 에서 바뀜).
+ */
+export function cleanMemo(value: unknown): string {
+  return asString(value)
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) => line.replace(/[ \t]+$/g, ''))
+    .join('\n')
+    .trim()
+    .slice(0, MAX_MEMO_LENGTH);
+}
+
 /**
  * Supabase 가 돌려준 행 하나를 BudgetEntry 로. 값이 깨졌으면 null.
  * (다른 사람이 넣은 값도 화면을 깨뜨리지 않도록 여기서 한 번 거른다)
@@ -77,7 +94,7 @@ export function normalizeRow(input: unknown): BudgetEntry | null {
     asString(row.category).replace(/\s+/g, ' ').trim().slice(0, 20) ||
     (txType === 'income' ? '급여' : '기타');
 
-  const memo = asString(row.memo).replace(/\s+/g, ' ').trim().slice(0, 80);
+  const memo = cleanMemo(row.memo);
 
   return {
     id,
@@ -134,7 +151,7 @@ export function buildEntry(draft: EntryDraft, ledgerId: string, base?: BudgetEnt
     tx_date: draft.tx_date,
     person: cleanPerson(draft.person) || '작성자',
     category: categoryMeta(draft.category).name.replace(/\s+/g, ' ').trim().slice(0, 20) || fallbackCategory,
-    memo: draft.memo.replace(/\s+/g, ' ').trim().slice(0, 80),
+    memo: cleanMemo(draft.memo),
     created_at: base ? base.created_at : new Date().toISOString(),
   };
 }

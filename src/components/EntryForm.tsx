@@ -2,7 +2,7 @@ import { useId, useMemo, useRef, useState, type CSSProperties, type FormEvent } 
 import DatePicker from './DatePicker';
 import { CategoryIcon } from './Icons';
 import { categoryMeta } from '../lib/categories';
-import { categoryOptions, digitsOnly, memoSuggestions, validateDraft } from '../lib/entries';
+import { categoryOptions, digitsOnly, MAX_MEMO_LENGTH, memoSuggestions, validateDraft } from '../lib/entries';
 import { formatAmount, oneLine } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry, EntryDraft, TxType } from '../types';
@@ -29,7 +29,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
   const [busy, setBusy] = useState(false);
   const [memoOpen, setMemoOpen] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
-  const memoRef = useRef<HTMLInputElement>(null);
+  const memoRef = useRef<HTMLTextAreaElement>(null);
   const memoId = useId();
   const dateId = useId();
 
@@ -172,11 +172,12 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
         <label className="g-label" htmlFor={memoId}>
           메모
         </label>
-        <input
+        <textarea
           id={memoId}
           ref={memoRef}
-          className="text-input"
-          type="text"
+          className="text-input memo-input"
+          rows={3}
+          maxLength={MAX_MEMO_LENGTH}
           autoComplete="off"
           placeholder="예: 저녁 장보기"
           value={draft.memo}
@@ -188,6 +189,9 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           onFocus={() => setMemoOpen(true)}
           onBlur={() => window.setTimeout(() => setMemoOpen(false), 180)}
         />
+        <span className="memo-count">
+          {draft.memo.length}/{MAX_MEMO_LENGTH}
+        </span>
         {showSuggest ? (
           <div className="suggest">
             {suggestions.map((memo) => (

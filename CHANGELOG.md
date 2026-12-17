@@ -19,6 +19,28 @@
 
 ---
 
+## v1.18.0 (2026-12-17) — 여행계획 18건 — 카드 다듬기 · 메모 500자 · 커스텀 달력 · 꾹 눌러 순서 바꾸기 · 다크 시인성
+
+- [UI] TravelPlanView · index.css — 여행계획 `경비` 탭 카드의 예약 플랫폼 태그(`.tp-platform-tag`)를 카드 머리 오른쪽(금액 옆)에서 카드 오른쪽 아래(`.tp-card-foot`)로 옮겼다. 항공편 · 렌트카 · 현지 교통 · 숙소 네 카드 모두 같은 자리(오른쪽 정렬, 위 6px)에 작은 알약으로 붙고, 머리에는 금액만 남는다
+- [Feat] TravelPlanView · EntryForm · lib/entries — 메모를 여러 줄로 적는다. 여행계획 추가·수정 팝업의 메모 칸(`memo` · `outMemo` · `inMemo`)과 가계부 내역 폼(`EntryForm`)이 `<textarea rows=3>`(`.tp-textarea` · `.memo-input`)이 되어 Enter 로 줄바꿈이 들어가고, `maxLength=500` · 칸 아래 `N/500` 글자수(`.tp-charcount` · `.memo-count`)가 붙는다. 저장은 `cleanMemo()` 가 줄바꿈은 살리고 줄 끝 공백만 지운 뒤 500자까지 — 예전처럼 공백을 한 칸으로 접어 여러 줄을 뭉개지 않는다(가계부 80자 제한 → 500자)
+- [UI] TravelPlanView · App — 항목을 수정하면 토스트는 `수정 완료` 한 줄만 띄운다. 여행계획 경비(항공편·렌트카·현지 교통·숙소) · 일비 · 일정 수정(`saveAdd` · `saveEdit`)과 가계부 내역 수정(`handleSave` 의 `base` 분기) · 일정관리 수정(`EventDialog` 저장)이 모두 같은 문구를 쓰고, 예전의 `「…」을(를) 수정했어요 ✏️` · `일정을 고쳤어요.` 는 없앴다
+- [UI] TravelPlanView — 숙소 일자를 `06.05(목) ~ 06.08(일)` 형식으로 적는다. 새로 넣는 숙소는 `stayRange()` 가 시작일 + 숙박일로 요일까지 계산해 저장하고, 샘플·예전에 저장된 `06.05~06.08` 값은 `stayDatesText()` 가 같은 모양으로 바꿔 그린다
+- [UI] TravelPlanView — 숙소 목록 아래 `숙소 N곳 합계 …` 안내 줄을 없앴다(금액은 카드마다 그대로 보인다)
+- [UI] TravelPlanView — 렌트카 카드의 픽업 · 반납 지점을 한 줄에 함께 적는다. `픽업 로마 테르미니역 6/8(일) 10:00 → 반납 베네치아 마르코폴로 공항 6/17(화) 10:00` 처럼 두 지점을 화살표(`.tp-move-arrow`)로 잇고, 주소 메모는 그 아래 작은 한 줄로 모은다
+- [UI] TravelPlanView — 일비 화면 맨 아래 `합계 … · 정산 탭에 「일비 연동」으로 …` 안내 줄을 없앴다
+- [UI] TravelPlanView — 일비 금액을 `-8,500원` 이 아니라 `8,500원` 으로, 경비 화면 금액과 같은 모양으로 보여 준다(정산 탭의 연동 줄은 가계부 내역과 같은 `-` 표기를 그대로 둔다)
+- [Feat] TravelPlanView · TripDatePicker — 날짜를 고를 때 여행 기간(2025-06-05 ~ 2025-06-17, 항공 도착은 다음 날까지) 밖 날짜는 달력에서 흐리게 보이고 눌리지 않는다(`is-off` · `disabled`). 저장할 때도 날짜 부분만 비교해 기간 밖 값은 `여행 기간 내 날짜만 입력할 수 있어요` 로 막는다(`saveAdd` 의 `outOfRange`)
+- [Feat] TripDatePicker (새 컴포넌트) — 브라우저/iOS 기본 `input type=date` · `datetime-local` 데이트픽커를 걷어내고, 가계부 달력(`DatePicker` 의 `.cal` · `.cal-day`)과 같은 모양의 달력을 팝업 안에서 펼쳐 고른다. 여행계획의 숙박 시작일 · 일비 날짜 · 정산 날짜 · 항공편 출발/도착 일시 · 렌트카 픽업/반납 일시가 모두 이 칸을 쓰고, 일시 칸은 달력 아래 `시각`(HH:MM) 칸을 함께 두어 `YYYY-MM-DDTHH:MM` 으로 저장한다. 달력 아래 `여행 기간 06.05(목) ~ 06.17(화)` 안내와 `닫기` 가 붙는다
+- [UI] TravelPlanView — 여행 상세에 들어가면 `일정` 탭이 `전체`(1일차~13일차 이어 보기)로 열린다. 탭 기본값과 `openTrip()` 의 일차를 0(전체)으로 바꿨다
+- [Feat] TravelPlanView · index.css — 현지 교통 카드를 숙소 카드와 같은 모양으로 바꿨다. 노선 입력을 없애고 수단을 `택시` · `기차` · `지하철` 태그 칩으로 고르며(`ADD_FIELDS.transit` · `TRANSIT_MODES`), 카드는 왼쪽에 수단 태그(`.tp-transit-tag` — 택시 노랑 · 기차 파랑 · 지하철 초록, 다크 모드 색 따로), 오른쪽에 금액, 아래에 메모, 오른쪽 아래에 예약 플랫폼 태그로 그린다(`buildTransportCard` · `transportFormValues`). 예전에 저장한 현지 교통 항목(노선 줄)은 다음 수정 때 새 모양으로 바뀐다
+- [Feat] TravelPlanView — 체크 탭에서 내가 만든 분류(`+ 새 분류`)는 분류 머리를 길게 누르면(0.6초) `분류 삭제` 확인 창이 열려 그 분류와 안의 항목을 함께 지운다(`startGroupPress` · `confirmGroupDelete` · `ConfirmDialog`). 기본 제공 분류(예약·티켓 · 환전·통신 · 준비물 · 출발 전 마무리 · 쇼핑)는 길게 눌러도 아무 일도 없고 지울 수 없다
+- [UI] TravelPlanView · index.css — `경비` · `일비` · `일정` 항목을 눌러 연 수정 팝업의 오른쪽 위에 휴지통 단추(`.tp-sheet-del` — `닫기` 옆)를 두고, 아래에 있던 `이 항목 삭제하기`/`이 샘플 항목 숨기기` 줄을 없앴다(`deleteFromAdd` · `deleteEdit`)
+- [Feat] TravelPlanView — `체크` 메뉴의 모든 항목(기본 제공 · 직접 추가 · 쇼핑 항목) 오른쪽 끝에 휴지통 단추(`.tp-check-del`, 아이콘 `IconTrash`)를 붙였다. 누르면 그 항목이 목록과 준비율에서 빠지고, 기본 제공 항목은 키만 숨겨 아래 `지운 체크 항목 N개 되살리기` 로 되돌린다(`hideCheckItem` · `hideShopItem` · `rb_trip_check_hide` · `rb_trip_shop_hide`)
+- [Feat] TravelPlanView · useReorder (새 훅) · index.css — `경비`(항공편 · 렌트카 · 현지 교통 · 숙소) · `일비` · `체크` 목록의 항목을 꾹 눌러(0.4초) 끌어 순서를 바꾼다. Pointer 이벤트라 터치·마우스 모두 되고, 누른 채 8px 넘게 움직이면 롱프레스가 취소되어 스크롤과 겹치지 않으며, 드래그가 시작되면 `body.is-dnd` 로 화면 스크롤을 잠그고 `touchmove` 를 막는다. 끌리는 줄은 `.is-dragging`(떠오른 그림자), 놓을 자리는 `.is-over`(주황 윗선)로 보여 주고, 놓으면 새 순서를 `rb_trip_order`(목록별 키 배열 — `flight` · `car` · `transit` · `stay` · `food` · `check-<분류>` · `check-shop`)에 저장해 다시 열어도 그대로다(여행계획은 지금까지처럼 기기 저장 — Supabase 테이블이 없는 화면이다). 카드의 ✕·휴지통처럼 끌면 안 되는 단추는 `data-no-drag` 로 롱프레스를 막고, 분류 머리의 길게 눌러 삭제(13번)와 대상이 겹치지 않는다
+- [Style] index.css — 다크 모드에서 흐린 회색 글자가 배경에 묻히지 않게 밝혔다. `html[data-theme='dark']` 의 `--ink-3` `#7d8792` → `#aab3bf`, `--ink-2` `#b9c0c9` → `#c9d1da` 로 올려 보조 문구(날짜 · 메모 · 라벨 · 안내)의 대비를 카드(`#1f2027`) 기준 4.4:1 → 7.6:1 로 높였다. 가계부·일정관리·여행계획·2세 계획이 같은 값을 쓰므로 화면 전체에 함께 적용된다
+- [UI] TravelPlanView — `경비` 탭 현지 교통 카드 겉면의 `✕` 삭제 단추를 없앴다. 숙소 카드처럼 깔끔하게 두고, 지우는 일은 항목을 눌러 연 수정 팝업 오른쪽 위 휴지통(14번)에서 한다(다른 카드는 그대로)
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.18.0 으로 동기화
+
 ## v1.17.6 (2026-12-17) — 여행계획 — 항공편 카드 항공사 이름을 구간 옆으로
 
 - [UI] TravelPlanView · index.css — 여행계획 `경비` 탭 항공편 카드의 편별 블록(`.tp-leg`)에서 항공사 이름이 오른쪽 끝(금액 쪽)이 아니라 구간(`ICN → FCO`) 바로 옆에 5px 간격으로 나란히 붙는다. 이름 줄 `.tp-leg-name` 안에서 `가는 편` 배지 · 구간(`.tp-leg-route`) · 항공사(`.tp-leg-carrier`)를 flex-wrap 으로 배치해 폭이 모자라면 항공사만 다음 줄로 내려가고, 구간이 아주 길면 말줄이기(ellipsis)로 카드 밖으로 넘치지 않는다. 320 · 360 · 390 · 414 · 430px 라이트·다크에서 가로 넘침 0, 금액·`(가는편 요금 포함)` 자리는 그대로

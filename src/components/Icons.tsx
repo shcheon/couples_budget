@@ -109,6 +109,16 @@ export function IconEyeOff({ className }: IconProps) {
   );
 }
 
+export function IconTrash({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M4.6 6.8h14.8M9.4 6.8V4.9c0-.7.5-1.2 1.2-1.2h2.8c.7 0 1.2.5 1.2 1.2v1.9" />
+      <path d="M6.6 6.8l.8 12c.05.9.8 1.6 1.7 1.6h5.8c.9 0 1.65-.7 1.7-1.6l.8-12" />
+      <path d="M10.2 10.4v6.2M13.8 10.4v6.2" />
+    </Svg>
+  );
+}
+
 export function IconMenu({ className }: IconProps) {
   return (
     <Svg className={className}>

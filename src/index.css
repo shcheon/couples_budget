@@ -130,8 +130,9 @@ html[data-theme='dark'] {
   --line: #2a2b33;
   --line-2: #34363f;
   --ink: #f2f4f6;
-  --ink-2: #b9c0c9;
-  --ink-3: #7d8792;
+  /* v1.18.0 — 다크에서 흐린 회색 글자가 배경에 묻히지 않게 한 단씩 밝게 */
+  --ink-2: #c9d1da;
+  --ink-3: #aab3bf;
   --terra: #4593fc;
   --terra-ink: #8dbdff;
   --terra-soft: rgba(49, 130, 246, 0.18);
@@ -9664,4 +9665,284 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
   font-size: 12px;
   font-weight: 800;
   letter-spacing: -0.01em;
+}
+
+/* ============================================================
+   v1.18.0 — 여행계획 16건
+   카드 아래 예약 플랫폼 태그 · 렌트카 픽업→반납 한 줄 · 현지 교통 태그
+   · 메모 여러 줄/글자수 · 커스텀 달력 · 팝업 우상단 삭제 · 꾹 눌러 순서 바꾸기
+   ============================================================ */
+
+/* 카드 오른쪽 아래 — 예약 플랫폼 태그 자리 (v1.18.0) */
+.tp-card-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+/* 렌트카 픽업 → 반납을 한 줄에 */
+.tp-move-arrow {
+  margin: 0 5px;
+  color: var(--ink-3);
+  font-weight: 800;
+}
+
+.tp-move-stop {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+/* 현지 교통 수단 태그 색 — 택시 · 기차 · 지하철 (v1.18.0) */
+.tp-transit-tag.is-taxi {
+  border-color: #ffd98a;
+  background: #fff4d6;
+  color: #8a5a00;
+}
+
+.tp-transit-tag.is-train {
+  border-color: #bcd6ff;
+  background: #e8f1ff;
+  color: #1b64da;
+}
+
+.tp-transit-tag.is-metro {
+  border-color: #b7e6cd;
+  background: #e6f7ef;
+  color: #0b7a4b;
+}
+
+html[data-theme='dark'] .tp-transit-tag.is-taxi {
+  border-color: rgba(245, 166, 35, 0.45);
+  background: rgba(245, 166, 35, 0.2);
+  color: #ffd18a;
+}
+
+html[data-theme='dark'] .tp-transit-tag.is-train {
+  border-color: rgba(110, 168, 255, 0.45);
+  background: rgba(110, 168, 255, 0.2);
+  color: #a9c8ff;
+}
+
+html[data-theme='dark'] .tp-transit-tag.is-metro {
+  border-color: rgba(52, 199, 123, 0.45);
+  background: rgba(52, 199, 123, 0.2);
+  color: #8ee7b9;
+}
+
+/* 메모 — 여러 줄로 적고 500자까지, 글자수는 칸 아래 오른쪽 (v1.18.0) */
+.tp-input.tp-textarea {
+  height: auto;
+  min-height: 84px;
+  padding: 10px 12px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  resize: vertical;
+}
+
+.tp-charcount {
+  align-self: flex-end;
+  margin-top: 1px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* 저장된 메모의 줄바꿈을 화면에서도 그대로 (v1.18.0) */
+.tp-stay-note,
+.tp-leg-memo,
+.tp-tl-note,
+.tx-memo {
+  white-space: pre-line;
+}
+
+/* 수정 팝업 우상단 삭제 버튼 (v1.18.0) */
+.tp-sheet-acts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+
+.tp-sheet-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.tp-sheet-del svg {
+  width: 17px;
+  height: 17px;
+}
+
+.tp-sheet-del:active {
+  border-color: var(--red);
+  background: var(--red-soft);
+  color: var(--red);
+}
+
+/* 체크 항목 오른쪽 휴지통 (v1.18.0) */
+.tp-check-del {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.tp-check-del svg {
+  width: 15px;
+  height: 15px;
+}
+
+/* 여행계획 날짜 칸 — 가계부 달력(.cal)을 팝업 안에서 쓰도록 (v1.18.0) */
+.tp-date-field {
+  min-width: 0;
+}
+
+.tp-sheet .tp-date-btn {
+  height: 38px;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--card);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.tp-date-btn .date-text.is-empty {
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.tp-date-btn.is-invalid {
+  border-color: var(--red);
+  background: var(--red-soft, #fff1f2);
+}
+
+.tp-date-btn .date-ico {
+  width: 15px;
+  height: 15px;
+}
+
+.tp-date-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+}
+
+.tp-date-time > span {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+
+.tp-date-time .tp-input {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  font-size: 11.5px;
+}
+
+.tp-cal {
+  margin-top: 6px;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper-2);
+  box-shadow: none;
+}
+
+.cal-day.is-off {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.cal-day.is-off:active {
+  background: transparent;
+}
+
+.tp-cal-range {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+}
+
+/* ---------- 꾹 눌러 끌어 순서 바꾸기 (v1.18.0) ---------- */
+body.is-dnd {
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tp-stay-item,
+.tx.tp-edit-tap,
+.tp-check-row {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.tp-stay-item.is-dragging,
+.tx.is-dragging,
+.tp-check-row.is-dragging {
+  position: relative;
+  z-index: 3;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 12px 26px -12px rgba(15, 23, 32, 0.45);
+  transform: scale(1.01);
+}
+
+.tp-stay-item.is-over {
+  box-shadow: inset 0 2px 0 var(--trip);
+}
+
+.tp-check-row.is-over .tp-check-item {
+  border-radius: 10px;
+  box-shadow: inset 0 2px 0 var(--trip);
+}
+
+.tp-check-head.is-deletable {
+  cursor: pointer;
+}
+
+html[data-theme='dark'] .tp-stay-item.is-dragging,
+html[data-theme='dark'] .tx.is-dragging,
+html[data-theme='dark'] .tp-check-row.is-dragging {
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.8);
+  background: var(--paper-2);
+}
+
+/* 가계부 내역 메모 — 여러 줄 · 글자수 (v1.18.0) */
+.memo-input {
+  min-height: 84px;
+  padding: 11px 12px;
+  font-family: inherit;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+.memo-count {
+  display: block;
+  margin-top: 4px;
+  text-align: right;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
 }
