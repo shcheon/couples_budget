@@ -8194,16 +8194,6 @@ html[data-theme='dark'] .trip-back-pill {
   color: var(--ink);
 }
 
-.tp-book-state {
-  flex: none;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--paper-2);
-  color: var(--ink-3);
-  font-size: 11px;
-  font-weight: 800;
-}
-
 .tp-book-rows {
   margin: 12px 0 0;
   display: flex;
@@ -8547,16 +8537,21 @@ html[data-theme='dark'] .trip-back-pill {
 }
 
 /* ---------- ✈️ 예약 — 상세 요약 카드 + 숙소 리스트 ---------- */
-.tp-book-state.is-on {
-  border: 1px solid var(--trip-line);
-  background: var(--trip-soft);
-  color: var(--trip-ink);
+.tp-book-head h3 {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.tp-book-state.is-need {
-  border: 1px solid var(--line-2);
-  background: var(--warn-soft);
-  color: var(--warn);
+/* 예약 카드 머리 오른쪽 금액 — v1.17.1 부터 상태 배지 대신 금액만 */
+.tp-book-price {
+  flex: none;
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.tp-book-head .tp-card-del {
+  margin-left: 0;
 }
 
 .tp-book-rows.is-stack .tp-book-row {
@@ -9325,6 +9320,11 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
   padding-bottom: 0;
 }
 
+.tp-sheet.tp-sheet-fixed > .grip,
+.tp-sheet.tp-sheet-fixed > .sheet-head {
+  flex: none;
+}
+
 .tp-sheet.tp-sheet-fixed .sheet-body {
   flex: 1 1 auto;
   min-height: 0;
@@ -9334,14 +9334,43 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
   padding-bottom: calc(18px + env(safe-area-inset-bottom));
 }
 
-/* 교통 내역 — 예약 `숙소 리스트`(.tp-stay-item)와 같은 카드 리스트 */
+/* 교통 내역 — 예약 `숙소 리스트`(.tp-stay-item)와 같은 카드 리스트.
+   v1.17.1 — 상태 배지 없이 오른쪽에 금액만, 접기 없이 모든 줄을 펴고, 항공편/렌트카 구분 배지를 단다 */
 .tp-move-item .tp-stay-top {
-  align-items: center;
+  align-items: flex-start;
+  gap: 10px;
 }
 
-.tp-move-item .tp-stay-top b {
+.tp-move-main {
   flex: 1;
   min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+}
+
+.tp-move-main b {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+
+.tp-move-kind {
+  flex: none;
+  padding: 2px 7px;
+  border: 1px solid var(--trip-line);
+  border-radius: 999px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
 .tp-move-side {
@@ -9349,17 +9378,39 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
   align-items: center;
   gap: 6px;
   flex: none;
+  margin-left: auto;
 }
 
-.tp-move-more {
-  margin-top: 5px;
-  padding: 0;
-  border: 0;
-  background: transparent;
+.tp-move-side .tp-stay-price {
+  flex: none;
+  text-align: right;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+
+/* 항공편 가는 편 / 오는 편 줄 머리의 배지 */
+.tp-move-dir {
+  display: inline-block;
+  margin-right: 5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--trip-soft);
   color: var(--trip-ink);
-  font-family: inherit;
-  font-size: 11px;
+  font-size: 10px;
   font-weight: 800;
   letter-spacing: -0.01em;
-  cursor: pointer;
+  vertical-align: 1px;
+  white-space: nowrap;
+}
+
+/* 항공편 추가 팝업 — 가는 편 / 오는 편 블록 제목 */
+.tp-flight-sec {
+  margin: 2px 0 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }

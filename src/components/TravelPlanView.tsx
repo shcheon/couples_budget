@@ -118,48 +118,75 @@ function TripTimelineRow({
   );
 }
 
+/** 항공편 구분 — 왕복(가는 편 + 오는 편) / 편도(한 블록) (v1.17.1) */
+type TripFlightType = 'round' | 'oneway';
+/** 렌트카 반납 방식 — 같은 곳 반납 / 다른 곳 반납 (v1.17.1) */
+type TripCarReturnMode = 'same' | 'diff';
+
 /** 교통 카드 한 개 — 예약 탭 `숙소 리스트`와 같은 모양을 쓰려고 줄만 펴 둔다. */
 interface TripMoveCard {
   key: string;
   emoji: string;
   title: string;
-  state: string;
+  /** 카드에는 상태 글자(`예약완료` · `현장 결제` · `예약 필요` · `직접 추가`)를 띄우지 않는다 (v1.17.1) */
+  state?: string;
   /** `+` 로 추가한 카드만 금액을 갖는다 (샘플은 줄 안에 금액이 적혀 있다) */
   amount?: number;
+  /** 항공편 구분 — 제목 옆 `왕복` / `편도` 배지 */
+  flightType?: TripFlightType;
+  /** 렌트카 반납 방식 — 제목 옆 `같은 곳 반납` / `다른 곳 반납` 배지 */
+  returnMode?: TripCarReturnMode;
   rows: { label: string; lines: string[] }[];
 }
 
-/** `라벨 · 값` 을 한 줄씩 펴서 — 앞 두 줄을 핵심 정보로 보이고 나머지는 `더 보기` 로 연다 */
-function moveLines(card: TripMoveCard): string[] {
-  const out: string[] = [];
+/** 교통 카드에 펼쳐 보일 한 줄 — `dir` 이 있으면 앞에 `가는 편` / `오는 편` 배지가 붙는다 */
+interface MoveLine {
+  text: string;
+  dir?: string;
+}
+
+/** `라벨 · 값` 을 한 줄씩 모두 펴서 — v1.17.1 부터 접기 없이 카드에 전부 보여 준다 */
+function moveLines(card: TripMoveCard): MoveLine[] {
+  const out: MoveLine[] = [];
   card.rows.forEach((row) => {
     // 금액은 오른쪽에 따로 서므로 줄에서 뺀다.
     if (card.amount && row.label === '금액') return;
+    const dir = row.label === '가는 편' || row.label === '오는 편' ? row.label : undefined;
     row.lines.forEach((line, index) => {
-      const text = (index === 0 && row.label ? `${row.label} · ${line}` : line).trim();
-      if (text) out.push(text);
+      const text = (index === 0 && row.label && !dir ? `${row.label} · ${line}` : line).trim();
+      if (text) out.push(index === 0 && dir ? { text, dir } : { text });
     });
   });
   return out;
 }
 
+/** 제목 옆에 붙는 구분 배지 — 항공편 왕복/편도, 렌트카 반납 방식 */
+function moveKindLabel(card: TripMoveCard): string | null {
+  if (card.flightType === 'round') return '왕복';
+  if (card.flightType === 'oneway') return '편도';
+  if (card.returnMode === 'same') return '같은 곳 반납';
+  if (card.returnMode === 'diff') return '다른 곳 반납';
+  return null;
+}
+
 /**
  * 교통 내역 한 줄 — 예약 탭 `숙소 리스트`(.tp-stay-item)와 같은 카드 리스트 양식.
- * 제목 + 핵심 정보 1~2줄 + 상태 배지/금액 + 삭제(직접 추가한 카드만).
+ * 제목(+구분 배지) 왼쪽 · 금액은 오른쪽(.tp-move-side) · 모든 줄을 접기 없이 그대로 보여 준다.
+ * 상태 배지(`예약완료` · `현장 결제` · `직접 추가` 등)는 v1.17.1 부터 표시하지 않는다.
  */
 function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () => void }) {
-  const [open, setOpen] = useState(false);
   const lines = moveLines(card);
-  const shown = open ? lines : lines.slice(0, 2);
-  const rest = lines.length - 2;
+  const kind = moveKindLabel(card);
   return (
     <li className="tp-stay-item tp-move-item">
-      <div className="tp-stay-top">
-        <b>
-          <span aria-hidden="true">{card.emoji}</span> {card.title}
-        </b>
+      <div className="tp-stay-top tp-move-top">
+        <div className="tp-move-main">
+          <b>
+            <span aria-hidden="true">{card.emoji}</span> {card.title}
+          </b>
+          {kind ? <span className="tp-move-kind">{kind}</span> : null}
+        </div>
         <span className="tp-move-side">
-          <span className={`tp-book-state${card.state === '예약필요' ? ' is-need' : ' is-on'}`}>{card.state}</span>
           {card.amount ? <span className="tp-stay-price">{won(card.amount)}</span> : null}
           {onDelete ? (
             <button className="tp-card-del" type="button" aria-label={`${card.title} 삭제`} onClick={onDelete}>
@@ -168,28 +195,31 @@ function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () =>
           ) : null}
         </span>
       </div>
-      {shown.map((line, index) => (
-        <p className={index === 0 ? 'tp-stay-meta' : 'tp-stay-note'} key={`${card.key}-${index}`}>
-          {line}
+      {lines.map((line, index) => (
+        <p
+          className={index === 0 || line.dir ? 'tp-stay-meta' : 'tp-stay-note'}
+          key={`${card.key}-${index}`}
+        >
+          {line.dir ? <span className="tp-move-dir">{line.dir}</span> : null}
+          {line.text}
         </p>
       ))}
-      {rest > 0 ? (
-        <button className="tp-move-more" type="button" aria-expanded={open} onClick={() => setOpen((cur) => !cur)}>
-          {open ? '접기' : `+${rest}줄 더`}
-        </button>
-      ) : null}
     </li>
   );
 }
 
-/** 교통·예약 카드 — 예시 카드와 같은 제목 · 상태 · 라벨/줄 묶음. 직접 추가한 카드는 ✕ 로 지운다. */
+/**
+ * 예약 카드 — 예시 카드와 같은 제목 · 라벨/줄 묶음. 직접 추가한 카드는 ✕ 로 지운다.
+ * 상태 배지(`예약완료` · `예약 필요`)는 v1.17.1 부터 없앴고, 금액이 있으면 오른쪽에 보여 준다.
+ */
 function TripBookCardView({
   card,
   onDelete,
 }: {
-  card: { emoji: string; title: string; state: string; rows: { label: string; lines: string[] }[] };
+  card: { emoji: string; title: string; amount?: number; rows: { label: string; lines: string[] }[] };
   onDelete?: () => void;
 }) {
+  const rows = card.amount ? card.rows.filter((row) => row.label !== '금액') : card.rows;
   return (
     <section className="card tp-book-card" aria-label={card.title}>
       <div className="tp-book-head">
@@ -197,7 +227,7 @@ function TripBookCardView({
           {card.emoji}
         </span>
         <h3>{card.title}</h3>
-        <span className={`tp-book-state${card.state === '예약필요' ? ' is-need' : ' is-on'}`}>{card.state}</span>
+        {card.amount ? <span className="tp-book-price tp-stay-price">{won(card.amount)}</span> : null}
         {onDelete ? (
           <button className="tp-card-del" type="button" aria-label={`${card.title} 삭제`} onClick={onDelete}>
             ✕
@@ -205,7 +235,7 @@ function TripBookCardView({
         ) : null}
       </div>
       <dl className="tp-book-rows is-stack">
-        {card.rows.map((row) => (
+        {rows.map((row) => (
           <div className="tp-book-row" key={row.label}>
             <dt>{row.label}</dt>
             <dd>
@@ -311,6 +341,10 @@ interface TripExtraCard {
   costCategory?: string;
   person?: string;
   when?: string;
+  /** 항공편 구분 — 왕복(가는 편 + 오는 편) / 편도 (v1.17.1) */
+  flightType?: TripFlightType;
+  /** 렌트카 반납 방식 — 같은 곳 반납 / 다른 곳 반납 (v1.17.1) */
+  returnMode?: TripCarReturnMode;
 }
 
 /** 식비 탭에서 `+` 로 적은 한 끼 — 경비 탭에 `식비 연동` 으로 함께 남는다. */
@@ -400,6 +434,10 @@ interface AddField {
   fixed?: boolean;
   /** 태그 칩 묶음 */
   tags?: boolean;
+  /** 칩으로 고르는 값 — 고르면 아래 칸들이 바뀐다 (항공편 왕복/편도, 렌트카 반납 방식) */
+  choices?: { value: string; label: string }[];
+  /** 입력 칸이 아닌 블록 제목 — `가는 편` · `오는 편` (.tp-flight-sec) */
+  section?: boolean;
 }
 
 /** 탭마다 고를 수 있는 종류 — 예시 카드(항공편·렌트카·숙소·투어)와 같은 갈래 */
@@ -429,28 +467,8 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
     { key: 'tag', label: '태그', tags: true },
     { key: 'memo', label: '메모', placeholder: '예: 수하물 먼저 찾기' },
   ],
-  flight: [
-    { key: 'route', label: '구간', placeholder: 'ICN → FCO' },
-    { key: 'carrier', label: '항공사', placeholder: '아시아나항공' },
-    { key: 'departDate', label: '출발 날짜', placeholder: '예: 06.05(목)', row: 'depart' },
-    { key: 'departTime', label: '출발 시간', placeholder: '12:20', clock: true, row: 'depart' },
-    { key: 'arriveDate', label: '도착 날짜', placeholder: '예: 06.05(목)', row: 'arrive' },
-    { key: 'arriveTime', label: '도착 시간', placeholder: '18:30', clock: true, row: 'arrive' },
-    { key: 'amount', label: '금액', placeholder: '예: 1,909,200원' },
-    { key: 'memo', label: '메모', placeholder: '예: 수하물 포함' },
-  ],
-  car: [
-    { key: 'company', label: '업체', placeholder: 'Sicily by Car' },
-    { key: 'model', label: '차종', placeholder: '쿠프라 또는 동급 SUV' },
-    { key: 'pickupDate', label: '픽업 날짜', placeholder: '예: 6/8(일)', row: 'pickup' },
-    { key: 'pickupTime', label: '픽업 시간', placeholder: '10:00', clock: true, row: 'pickup' },
-    { key: 'pickupPlace', label: '픽업 장소', placeholder: '로마 테르미니역' },
-    { key: 'returnDate', label: '반납 날짜', placeholder: '예: 6/17(화)', row: 'giveBack' },
-    { key: 'returnTime', label: '반납 시간', placeholder: '10:00', clock: true, row: 'giveBack' },
-    { key: 'returnPlace', label: '반납 장소', placeholder: '베네치아 마르코폴로 공항' },
-    { key: 'amount', label: '금액', placeholder: '예: 867,600원' },
-    { key: 'memo', label: '메모', placeholder: '예: 국제운전면허증 지참' },
-  ],
+  flight: [],
+  car: [],
   transit: [
     { key: 'mode', label: '수단', placeholder: '공항 택시' },
     { key: 'line', label: '노선', placeholder: 'FCO → 테르미니역' },
@@ -511,10 +529,96 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
   ],
 };
 
+/** 항공편 한 블록(가는 편 · 오는 편 · 편도)의 칸 — prefix 로 값 키를 가른다 */
+function flightLegFields(prefix: 'out' | 'in', routePh: string, carrierPh: string): AddField[] {
+  return [
+    { key: `${prefix}Route`, label: '구간', placeholder: routePh },
+    { key: `${prefix}Carrier`, label: '항공사', placeholder: carrierPh },
+    { key: `${prefix}DepartDate`, label: '출발 날짜', placeholder: '예: 06.05(목)', row: `${prefix}Depart` },
+    { key: `${prefix}DepartTime`, label: '출발 시간', placeholder: '12:20', clock: true, row: `${prefix}Depart` },
+    { key: `${prefix}ArriveDate`, label: '도착 날짜', placeholder: '예: 06.05(목)', row: `${prefix}Arrive` },
+    { key: `${prefix}ArriveTime`, label: '도착 시간', placeholder: '18:30', clock: true, row: `${prefix}Arrive` },
+    { key: `${prefix}Amount`, label: '금액', placeholder: '예: 1,909,200원' },
+    { key: `${prefix}Memo`, label: '메모', placeholder: '예: 수하물 포함' },
+  ];
+}
+
+/** 항공편 칸 — `왕복` 은 가는 편/오는 편 두 블록, `편도` 는 한 블록 (v1.17.1) */
+function flightFields(values: Record<string, string>): AddField[] {
+  const round = (values.flightType ?? 'round') === 'round';
+  const head: AddField = {
+    key: 'flightType',
+    label: '구분',
+    choices: [
+      { value: 'round', label: '왕복' },
+      { value: 'oneway', label: '편도' },
+    ],
+  };
+  if (!round) return [head, ...flightLegFields('out', 'ICN → FCO', '아시아나항공')];
+  return [
+    head,
+    { key: 'outHead', label: '가는 편', section: true },
+    ...flightLegFields('out', 'ICN → FCO', '아시아나항공'),
+    { key: 'inHead', label: '오는 편', section: true },
+    ...flightLegFields('in', 'FCO → ICN', '루프트한자'),
+  ];
+}
+
+/** 렌트카 칸 — `같은 곳 반납` 은 지점 1칸, `다른 곳 반납` 은 픽업/반납 지점 2칸 (v1.17.1) */
+function carFields(values: Record<string, string>): AddField[] {
+  const same = (values.returnMode ?? 'same') === 'same';
+  const placeFields: AddField[] = same
+    ? [{ key: 'pickupPlace', label: '픽업 · 반납 지점', placeholder: '예: 로마 테르미니역' }]
+    : [
+        { key: 'pickupPlace', label: '픽업 지점', placeholder: '로마 테르미니역', row: 'carPlace' },
+        { key: 'returnPlace', label: '반납 지점', placeholder: '베네치아 마르코폴로 공항', row: 'carPlace' },
+      ];
+  return [
+    { key: 'company', label: '업체', placeholder: 'Sicily by Car' },
+    { key: 'model', label: '차종', placeholder: '쿠프라 또는 동급 SUV' },
+    { key: 'pickupDate', label: '픽업 날짜', placeholder: '예: 6/8(일)', row: 'pickup' },
+    { key: 'pickupTime', label: '픽업 시간', placeholder: '10:00', clock: true, row: 'pickup' },
+    { key: 'returnDate', label: '반납 날짜', placeholder: '예: 6/17(화)', row: 'giveBack' },
+    { key: 'returnTime', label: '반납 시간', placeholder: '10:00', clock: true, row: 'giveBack' },
+    {
+      key: 'returnMode',
+      label: '반납 방식',
+      choices: [
+        { value: 'same', label: '같은 곳 반납' },
+        { value: 'diff', label: '다른 곳 반납' },
+      ],
+    },
+    ...placeFields,
+    { key: 'amount', label: '금액', placeholder: '예: 867,600원' },
+    { key: 'memo', label: '메모', placeholder: '예: 국제운전면허증 지참' },
+  ];
+}
+
+/** 종류별 칸 — 항공편·렌트카는 고른 칩(왕복/편도, 반납 방식)에 따라 칸이 바뀐다 */
+function addFieldsFor(kind: AddKind, values: Record<string, string>): AddField[] {
+  if (kind === 'flight') return flightFields(values);
+  if (kind === 'car') return carFields(values);
+  return ADD_FIELDS[kind];
+}
+
+/** 저장에 꼭 필요한 칸이 비어 있으면 그 라벨을 돌려준다 (v1.17.1 — 항공편 왕복은 오는 편 구간도) */
+function missingRequiredLabel(kind: AddKind, values: Record<string, string>): string | null {
+  if (kind === 'flight') {
+    const round = (values.flightType ?? 'round') === 'round';
+    if (!pick(values, 'outRoute')) return round ? '가는 편 구간' : '구간';
+    if (round && !pick(values, 'inRoute')) return '오는 편 구간';
+    return null;
+  }
+  const required = ADD_REQUIRED[kind];
+  if (!required) return null;
+  if (pick(values, required)) return null;
+  return addFieldsFor(kind, values).find((field) => field.key === required)?.label ?? '필수 항목';
+}
+
 /** 저장에 꼭 필요한 칸 */
 const ADD_REQUIRED: Record<AddKind, string> = {
   schedule: 'title',
-  flight: 'route',
+  flight: 'outRoute',
   car: 'company',
   transit: 'mode',
   stay: 'name',
@@ -624,8 +728,9 @@ function numberFrom(text: string): number {
 
 function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string, string> {
   const values: Record<string, string> = {};
-  ADD_FIELDS[kind].forEach((field) => {
+  addFieldsFor(kind, {}).forEach((field) => {
     if (field.options && field.options.length > 0) values[field.key] = field.options[0].value;
+    if (field.choices && field.choices.length > 0) values[field.key] = field.choices[0].value;
   });
   if (kind === 'schedule') {
     values.day = String(day);
@@ -636,9 +741,13 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
 }
 
 /** 팝업의 칸을 줄 단위로 — 같은 `row` 를 가진 칸(시작/종료 시간, 날짜/시간 등)은 한 줄 2열에 묶는다 */
-function addFieldRows(kind: AddKind): AddField[][] {
+function addFieldRows(kind: AddKind, values: Record<string, string>): AddField[][] {
   const rows: AddField[][] = [];
-  ADD_FIELDS[kind].forEach((field) => {
+  addFieldsFor(kind, values).forEach((field) => {
+    if (field.section || field.choices) {
+      rows.push([field]);
+      return;
+    }
     const last = rows[rows.length - 1];
     if (field.row && last && last[0].row === field.row) {
       last.push(field);
@@ -663,13 +772,33 @@ function saveList(key: string, value: unknown): void {
   }
 }
 
+function joinAt(date: string, time: string): string {
+  return [date, time].filter(Boolean).join(' ');
+}
+
+/** 항공편 한 블록 → 카드 줄 (항공사 · 구간 / 출발 → 도착 / 금액 · 메모) */
+function flightLegLines(values: Record<string, string>, prefix: 'out' | 'in'): string[] {
+  const head = [pick(values, `${prefix}Carrier`), pick(values, `${prefix}Route`)].filter(Boolean).join(' · ');
+  const departAt = joinAt(pick(values, `${prefix}DepartDate`), pick(values, `${prefix}DepartTime`));
+  const arriveAt = joinAt(pick(values, `${prefix}ArriveDate`), pick(values, `${prefix}ArriveTime`));
+  const times = [departAt ? `출발 ${departAt}` : '', arriveAt ? `도착 ${arriveAt}` : '']
+    .filter(Boolean)
+    .join(' → ');
+  const tail = [pick(values, `${prefix}Amount`), pick(values, `${prefix}Memo`)].filter(Boolean).join(' · ');
+  return [head, times, tail].filter(Boolean);
+}
+
 /** 교통 팝업 입력 → 예시 카드와 같은 모양 (날짜 · 시간은 한 칸씩 받아 `06.05(목) 12:20` 로 합친다) */
 function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<string, string>, id: string): TripExtraCard {
   if (kind === 'car') {
-    const pickupAt = [pick(values, 'pickupDate'), pick(values, 'pickupTime')].filter(Boolean).join(' ');
-    const returnAt = [pick(values, 'returnDate'), pick(values, 'returnTime')].filter(Boolean).join(' ');
-    const pickup = [pickupAt, pick(values, 'pickupPlace')].filter(Boolean).join(' · ');
-    const back = [returnAt, pick(values, 'returnPlace')].filter(Boolean).join(' · ');
+    /* v1.17.1 — 반납 방식(returnMode): 같은 곳이면 픽업 지점을 반납 지점으로도 쓴다 */
+    const same = (values.returnMode ?? 'same') === 'same';
+    const pickupAt = joinAt(pick(values, 'pickupDate'), pick(values, 'pickupTime'));
+    const returnAt = joinAt(pick(values, 'returnDate'), pick(values, 'returnTime'));
+    const pickupPlace = pick(values, 'pickupPlace');
+    const returnPlace = same ? pickupPlace : pick(values, 'returnPlace');
+    const pickup = [pickupAt, pickupPlace].filter(Boolean).join(' · ');
+    const back = [returnAt, returnPlace].filter(Boolean).join(' · ');
     return {
       id,
       key: id,
@@ -680,6 +809,7 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       costCategory: '교통·차량',
       person: '공용',
       when: pickupAt || undefined,
+      returnMode: same ? 'same' : 'diff',
       rows: rowsOf([
         ['차종', pick(values, 'model')],
         ['픽업', pickup],
@@ -707,25 +837,37 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       ]),
     };
   }
-  const departAt = [pick(values, 'departDate'), pick(values, 'departTime')].filter(Boolean).join(' ');
-  const arriveAt = [pick(values, 'arriveDate'), pick(values, 'arriveTime')].filter(Boolean).join(' ');
+  /* v1.17.1 — 항공편 구분(flightType): 왕복은 가는 편 + 오는 편 두 블록, 편도는 한 블록 */
+  const round = (values.flightType ?? 'round') === 'round';
+  const outAmount = numberFrom(pick(values, 'outAmount'));
+  const inAmount = round ? numberFrom(pick(values, 'inAmount')) : 0;
+  const outLines = flightLegLines(values, 'out');
+  const inLines = round ? flightLegLines(values, 'in') : [];
+  const outDepartAt = joinAt(pick(values, 'outDepartDate'), pick(values, 'outDepartTime'));
+  const rows: { label: string; lines: string[] }[] = round
+    ? [
+        ...(outLines.length ? [{ label: '가는 편', lines: outLines }] : []),
+        ...(inLines.length ? [{ label: '오는 편', lines: inLines }] : []),
+      ]
+    : rowsOf([
+        ['항공사', pick(values, 'outCarrier')],
+        ['출발', outDepartAt],
+        ['도착', joinAt(pick(values, 'outArriveDate'), pick(values, 'outArriveTime'))],
+        ['금액', pick(values, 'outAmount')],
+        ['메모', pick(values, 'outMemo')],
+      ]);
   return {
     id,
     key: id,
     emoji: '✈️',
-    title: pick(values, 'route'),
+    title: pick(values, 'outRoute'),
     state: '직접 추가',
-    amount: numberFrom(pick(values, 'amount')),
+    amount: outAmount + inAmount,
     costCategory: '항공·이동',
     person: '공용',
-    when: departAt || undefined,
-    rows: rowsOf([
-      ['항공사', pick(values, 'carrier')],
-      ['출발', departAt],
-      ['도착', arriveAt],
-      ['금액', pick(values, 'amount')],
-      ['메모', pick(values, 'memo')],
-    ]),
+    when: outDepartAt || undefined,
+    flightType: round ? 'round' : 'oneway',
+    rows,
   };
 }
 
@@ -1095,7 +1237,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const saveAdd = () => {
     if (!addForm) return;
     const { kind, values } = addForm;
-    if (!pick(values, ADD_REQUIRED[kind])) {
+    if (missingRequiredLabel(kind, values)) {
       setAddError(true);
       return;
     }
@@ -1443,6 +1585,40 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   /* 추가 팝업의 한 칸 — 라벨 + 입력/선택/칩. 일차는 읽기 전용 배지, 태그는 칩, 시간은 숫자 네 자리 */
   const addFieldNode = (field: AddField) => {
     const value = addForm?.values[field.key] ?? '';
+    if (field.section) {
+      return (
+        <h4 className="tp-flight-sec" key={field.key}>
+          {field.label}
+        </h4>
+      );
+    }
+    if (field.choices) {
+      const ariaLabel = field.key === 'flightType' ? '항공편 구분 선택' : field.key === 'returnMode' ? '반납 방식 선택' : `${field.label} 선택`;
+      return (
+        <div className="tp-field" key={field.key}>
+          <span>{field.label}</span>
+          <div className="tp-form-group is-tight" role="group" aria-label={ariaLabel}>
+            {field.choices.map((option) => {
+              const on = value === option.value;
+              return (
+                <button
+                  key={option.value}
+                  className={`tp-form-chip${on ? ' is-on' : ''}`}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() => {
+                    setAddValue(field.key, option.value);
+                    resetSheetScroll();
+                  }}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      );
+    }
     if (field.fixed) {
       /* 이 일차 화면에서 + 를 눌렀으니 어느 일차인지만 보여 준다 */
       const dayNo = Number(addForm?.values.day) || 1;
@@ -1564,7 +1740,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               ))}
             </div>
           ) : null}
-          {addFieldRows(addForm.kind).map((row) =>
+          {addFieldRows(addForm.kind, addForm.values).map((row) =>
             row.length === 1 ? (
               addFieldNode(row[0])
             ) : (
@@ -1575,8 +1751,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           )}
           {addError ? (
             <p className="tp-form-err" role="alert">
-              {ADD_FIELDS[addForm.kind].find((field) => field.key === ADD_REQUIRED[addForm.kind])?.label ?? '필수 항목'}
-              을(를) 적어 주세요.
+              {(addForm ? missingRequiredLabel(addForm.kind, addForm.values) : null) ?? '필수 항목'}을(를) 적어 주세요.
             </p>
           ) : null}
           <button className="tp-form-save" type="button" onClick={saveAdd}>

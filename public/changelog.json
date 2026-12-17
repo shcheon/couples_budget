@@ -3,6 +3,21 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.17.1",
+      "date": "2026-12-17",
+      "title": "여행계획 — 항공편 왕복·편도 입력 · 렌트카 반납 방식 · 교통 카드 우측 가격",
+      "items": [
+        "[Feat] TravelPlanView — 항공편 추가 팝업에 `구분` 칩(`왕복` · `편도`, `ADD_FIELDS.flight` → `flightFields()`)을 더했다. `왕복` 은 `가는 편` · `오는 편` 블록(`.tp-flight-sec`)을 각각 구간 · 항공사 · 출발/도착 날짜·시간 · 금액 · 메모로 받고, `편도` 는 한 블록만 받는다. 카드 금액(`amount`)은 두 편 금액의 합계이고 각 편 금액은 줄 안에 남는다",
+        "[Feat] TravelPlanView — 항공편 카드에 `flightType`(`round`/`oneway`)을 저장하고 제목 옆 `.tp-move-kind` 배지(`왕복`/`편도`), 줄 첫머리 `.tp-move-dir` 배지(`가는 편`/`오는 편`)로 구분을 보여 준다",
+        "[Feat] TravelPlanView — 렌트카 추가 팝업에 `반납 방식` 칩(`같은 곳 반납` · `다른 곳 반납`, `ADD_FIELDS.car` → `carFields()`)을 더했다. `같은 곳 반납` 은 `픽업 · 반납 지점` 1칸, `다른 곳 반납` 은 `픽업 지점` · `반납 지점` 을 `.tp-field-row` 2열로 받고, 카드에는 `returnMode` 배지와 픽업 · 반납 지점 줄이 남는다",
+        "[UI] TravelPlanView — 교통 카드(`TripMoveItem`) · 예약 카드(`TripBookCardView`)에서 상태 배지(`.tp-book-state`: `예약완료` · `현장 결제` · `예약 필요` · `직접 추가`)를 없앴다. 오른쪽 `.tp-move-side` · `.tp-book-price` 에는 금액(`.tp-stay-price`, `white-space: nowrap`)과 직접 추가 항목의 ✕ 만 둔다",
+        "[UI] TravelPlanView — 교통 카드의 `+N줄 더` / `접기` 토글(`.tp-move-more`)을 없애고 `moveLines()` 의 모든 줄을 처음부터 펼쳐 보여 준다(`TripMoveItem` 의 `open` 상태 제거)",
+        "[Style] index.css — `.tp-move-main` · `.tp-move-kind` · `.tp-move-dir` · `.tp-flight-sec` · `.tp-book-price` 추가, `.tp-move-more` · `.tp-book-state` 제거, `.tp-move-item .tp-stay-top` 위쪽 정렬 · 금액 `white-space: nowrap`",
+        "[UI] 피클 미니앱 — 같은 변화를 `tripFieldsFor()`(항공편 `flightType` · 렌트카 `returnMode`), `.tp-flight-sec`, `tripMissingRequired()`, `tripMoveLines()` · `tripMoveKind()` · `tripMoveItemHTML()`(`details.tp-move-rest` 제거 · 우측 금액), `tripBookCardHTML()`(상태 배지 제거 · 우측 금액)로 맞췄다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · `APP_VERSION` 을 v1.17.1 로 동기화"
+      ]
+    },
+    {
       "version": "v1.17.0",
       "date": "2026-12-17",
       "title": "여행계획 다듬기 — 일정 3줄 타임라인 · 교통 카드 리스트 · 로딩중 점검 · 2세 메뉴 숨김",
