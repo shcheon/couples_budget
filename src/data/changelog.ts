@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.28",
+      date: "2026-12-18",
+      title: "일차 제목 수정 팝업",
+      items: [
+      "[UI] 일정 일차별 항목 우측 상단 수정 버튼을 없애고, 1일차·2일차 타이틀을 누르면 일정 제목 수정 팝업이 열린다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.28 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.27",
       date: "2026-12-18",
       title: "일정 대시보드 날짜 주황색",

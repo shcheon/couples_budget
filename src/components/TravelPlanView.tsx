@@ -3388,60 +3388,68 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </div>
           </section>
           {tripFormNode}
-
-          {dayViews.map((view) => (
-            <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
-              <div className="tp-card-head">
-                <h3>
-                  <SectionIcon category="항공·이동" /> {view.day}일차{' '}
-                  <em>{view.dateText}</em>
-                </h3>
-                {dayTitleEdit?.day === view.day ? (
-                  <span className="tp-daytitle-edit">
+          {dayTitleEdit ? (
+            <div className="sheet-wrap">
+              <button className="backdrop" type="button" aria-label="닫기" onClick={() => setDayTitleEdit(null)} />
+              <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label="일정 제목 수정">
+                <div className="grip" />
+                <div className="sheet-head">
+                  <h3>일정 제목 수정</h3>
+                  <div className="tp-sheet-acts">
+                    <button className="tp-sheet-x" type="button" aria-label="닫기" title="닫기" onClick={() => setDayTitleEdit(null)}>
+                      <IconClose />
+                    </button>
+                  </div>
+                </div>
+                <div className="sheet-body">
+                  <p className="tp-sheet-note">고친 내용을 저장하면 목록에 바로 반영돼요.</p>
+                  <label className="tp-field">
+                    <span>{dayTitleEdit.day}일차 제목</span>
                     <input
                       className="tp-input"
                       value={dayTitleEdit.value}
                       maxLength={10}
                       autoFocus
-                      aria-label={`${view.day}일차 제목`}
-                      placeholder="일차 제목"
-                      onChange={(event) => setDayTitleEdit({ day: view.day, value: event.target.value })}
+                      placeholder="예: 로마 도착"
+                      onChange={(event) => setDayTitleEdit({ day: dayTitleEdit.day, value: event.target.value })}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
-                          saveDayTitle(view.day, dayTitleEdit?.value ?? '');
+                          saveDayTitle(dayTitleEdit.day, dayTitleEdit.value);
                           setDayTitleEdit(null);
                         }
-                        if (event.key === 'Escape') setDayTitleEdit(null);
                       }}
                     />
-                    <button
-                      type="button"
-                      className="tp-daytitle-save"
-                      onClick={() => {
-                        saveDayTitle(view.day, dayTitleEdit?.value ?? '');
-                        setDayTitleEdit(null);
-                      }}
-                    >
-                      저장
-                    </button>
-                    <button type="button" className="tp-daytitle-cancel" onClick={() => setDayTitleEdit(null)}>
-                      취소
-                    </button>
-                  </span>
-                ) : (
+                  </label>
+                  <button
+                    className="tp-form-save"
+                    type="button"
+                    onClick={() => {
+                      saveDayTitle(dayTitleEdit.day, dayTitleEdit.value);
+                      setDayTitleEdit(null);
+                    }}
+                  >
+                    수정하기
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
+
+          {dayViews.map((view) => (
+            <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
+              <div className="tp-card-head">
+                <h3>
                   <button
                     type="button"
-                    className="tp-daytitle"
-                    aria-label={`${view.day}일차 제목 수정`}
-                    title="일차 제목 수정"
+                    className="tp-day-head-btn"
+                    aria-label={`${view.day}일차 일정 제목 수정`}
+                    title="일정 제목 수정"
                     onClick={() => setDayTitleEdit({ day: view.day, value: view.title })}
                   >
-                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                      <path d="M4 16h3.2l7.3-7.3-3.2-3.2L4 12.8V16Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-                      <path d="m12.4 5.9 1.7-1.7 3.2 3.2-1.7 1.7-3.2-3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
-                    </svg>
+                    <SectionIcon category="항공·이동" /> {view.day}일차{' '}
+                    <em>{view.dateText}</em>
                   </button>
-                )}
+                </h3>
               </div>
               <ol className="tp-timeline">
                 {view.entries.map((entry) => (

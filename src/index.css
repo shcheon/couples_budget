@@ -10584,3 +10584,12 @@ html[data-theme='dark'] .brand-icon.is-settings {
 /* 일정 대시보드 날짜 주황색 (v1.18.27) */
 .tp-hero-meta { color: #e8843c; font-weight: 800; }
 .tp-course-lines i { color: #e8843c; }
+
+
+/* 일차 타이틀 버튼 (v1.18.28) */
+.tp-day-head-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  border: 0; background: transparent; padding: 0; cursor: pointer;
+  font: inherit; color: inherit;
+}
+.tp-day-head-btn em { font-style: normal; }
