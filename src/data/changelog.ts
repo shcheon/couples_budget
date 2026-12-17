@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.7",
+      date: "2026-12-17",
+      title: "여행계획 — 렌트카 카드 픽업·반납 분리 표시",
+      items: [
+      "[UI] TravelPlanView — 렌트카 카드의 픽업 · 반납을 한 줄에서 각각 한 블록으로 나눠, 픽업 태그 + 픽업 지점 아래에 날짜·시간, 반납 태그 + 반납 지점 아래에 날짜·시간 순으로 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.7 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.6",
       date: "2026-12-17",
       title: "여행계획 — 항공편 카드 상단 구간 제목 제거",

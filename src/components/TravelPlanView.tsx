@@ -661,11 +661,6 @@ function TripMoveItem({
   const bareTitle = card.emoji === '✈️' || card.emoji === '🚘' || Boolean(transitMode);
   /* 렌트카는 업체 · 차종을 한 제목으로 (v1.17.4) */
   const title = carParts && carParts.model ? `${card.title} · ${carParts.model}` : card.title;
-  /* 렌트카 픽업 · 반납 지점을 한 줄에 — `로마 테르미니역 6/8(일) 10:00 → 베네치아 마르코폴로 공항 6/17(화) 10:00` (v1.18.0) */
-  const carStopText = carParts
-    ? carParts.stops.map((stop) => [stop.place, stop.at].filter(Boolean).join(' ')).filter(Boolean)
-    : [];
-  const carStopMemo = carParts ? carParts.stops.map((stop) => stop.memo).filter(Boolean).join(' · ') : '';
   return (
     <li
       className={`tp-stay-item tp-move-item${onEdit ? ' tp-edit-tap' : ''}${dragClass ? ` ${dragClass}` : ''}`}
@@ -735,20 +730,21 @@ function TripMoveItem({
           </div>
         );
       })}
-      {carParts ? (
-        <div className="tp-leg">
-          <p className="tp-leg-when tp-move-stop">
-            <span className="tp-move-dir">픽업</span>
-            {carStopText[0] || '지점 미정'}
-            <span className="tp-move-arrow" aria-hidden="true">
-              →
-            </span>
-            <span className="tp-move-dir">반납</span>
-            {carStopText[1] || '지점 미정'}
-          </p>
-          {carStopMemo ? <p className="tp-leg-memo">{carStopMemo}</p> : null}
-        </div>
-      ) : null}
+      {/* 렌트카 픽업 · 반납은 각각 한 블록씩 — 태그 + 지점 / 날짜·시간 (v1.18.7) */}
+      {carParts
+        ? carParts.stops.map((stop) => (
+            <div className="tp-leg" key={`${card.key}-${stop.label}`}>
+              <div className="tp-leg-top">
+                <b className="tp-leg-name">
+                  <span className="tp-move-dir">{stop.label}</span>
+                  <span className="tp-leg-route">{stop.place || '지점 미정'}</span>
+                </b>
+              </div>
+              {stop.at ? <p className="tp-leg-when">{stop.at}</p> : null}
+              {stop.memo ? <p className="tp-leg-memo">{stop.memo}</p> : null}
+            </div>
+          ))
+        : null}
       {carParts && carParts.memo ? <p className="tp-leg-memo tp-move-extra">{carParts.memo}</p> : null}
       {lines.map((line, index) => (
         <p
