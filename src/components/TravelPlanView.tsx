@@ -3598,7 +3598,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           <section className="card list-card" aria-label="여행 경비 내역">
             <div className="list-head">
               <h2>내역 {costEntries.length}건</h2>
-              <span className="view-badge">여행 경비</span>
             </div>
             <div className="tx-group">
               <div className="tx-day">

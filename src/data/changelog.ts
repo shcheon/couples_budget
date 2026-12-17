@@ -29,6 +29,7 @@ export const CHANGELOG: ChangelogEntry[] = [
       "[Feat] TravelPlanView — 일비에 고른 카테고리가 저장되고(`TripExtraFood.category`) 목록 카드의 아이콘 · 색 · 카테고리 알약(`.tp-food-cat`)에 그대로 나오며, `정산` 탭 연동 줄도 그 분류로 잡힌다(예: `카페·간식`). 카테고리가 없는 예전에 적은 일비는 `식비` 로 보이고 고칠 때 칩이 `식비` 에 맞춰 열린다",
       "[UI] TravelPlanView · index.css — 숙소 카드의 `체크인` · `체크아웃` 표기를 `IN` · `OUT` 으로 바꾸고 숙소 날짜 바로 옆에 나란히 두었다. 둘째 줄이 `06.05(목) ~ 06.08(일)  IN 14:00  OUT 11:00` 한 줄(`.tp-stay-when` · `.tp-stay-dates` · `.tp-stay-inout`)이고, 폭이 모자라면 시각 묶음이 통째로 다음 줄로 내려간다(390px · 320px 가로 넘침 없음). 입력 팝업의 라벨(`체크인 시간` · `체크아웃 시간`)은 그대로",
       "[UI] TravelPlanView — `정산` 내역 금액의 앞 `-` 기호를 없애고 `경비` · `일비` 화면처럼 금액만 적는다. 지출 표시는 총 지출 · 결제자별 · 카테고리 막대가 그대로 보여 준다",
+      "[UI] TravelPlanView — `정산` 내역 머리 오른쪽의 `여행 경비` 배지(`.view-badge`)를 없앴다. 제목(`내역 N건`)만 남는다",
       "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · `APP_VERSION` 을 v1.18.2 로 동기화",
       ],
     },
