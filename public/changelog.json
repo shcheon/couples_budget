@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.14",
+      "date": "2026-12-18",
+      "title": "정산 — 경비 지출 내역 요약 추가",
+      "items": [
+        "[UI] TravelPlanView — 정산 화면 일비 지출내역 달력 위에 경비 지출 내역을 추가해 항목(카테고리)별 합계와 경비 전체 합계를 보여 준다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.14 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.13",
       "date": "2026-12-18",
       "title": "첫 화면 숫자 글꼴 교체 깜빡임 개선",

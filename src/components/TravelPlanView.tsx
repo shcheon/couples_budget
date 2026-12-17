@@ -1929,6 +1929,14 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const expenseEntries = costEntries.filter(
     (entry) => entry.source === 'transport' || entry.source === 'booking' || (!entry.extra && entry.source !== 'food'),
   );
+  /* 경비 항목별 합계 + 경비 전체 합계 — 일비 지출내역 달력 위에 보여 준다 (v1.18.14) */
+  const expenseTotal = expenseEntries.reduce((sum, entry) => sum + entry.amount, 0);
+  const expenseByCategory = [...expenseEntries.reduce((map, entry) => {
+    map.set(entry.category, (map.get(entry.category) ?? 0) + entry.amount);
+    return map;
+  }, new Map<string, number>()).entries()]
+    .map(([name, amount]) => ({ name, amount }))
+    .sort((a, b) => b.amount - a.amount);
   const settleDayEntries = settleDay
     ? costEntries.filter(
         (entry) => (entry.extra || entry.source === 'food') && entry.date === settleDay,
@@ -3665,6 +3673,26 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                   </div>
                 ))}
               </div>
+            </div>
+
+            {/* 경비 지출 내역 요약 — 항목별 합계와 경비 전체 합계 (v1.18.14) */}
+            <div className="tp-expense-sum" aria-label="경비 지출 내역">
+              <div className="mine-head">
+                <span>경비 지출 내역</span>
+              </div>
+              <ul className="tp-expense-rows">
+                {expenseByCategory.map((item) => (
+                  <li key={item.name}>
+                    <SectionIcon category={item.name} />
+                    <span>{item.name}</span>
+                    <b>{won(item.amount)}</b>
+                  </li>
+                ))}
+                <li className="is-total">
+                  <span>경비 전체 합계</span>
+                  <b>{won(expenseTotal)}</b>
+                </li>
+              </ul>
             </div>
 
             {/* 일자별 지출 달력 — 여행 일자만 활성화, 금액은 경비 제외 (v1.18.9) */}
