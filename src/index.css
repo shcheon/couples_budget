@@ -10613,3 +10613,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
   .tp-sheet .tp-input { font-size: 12px; }
   .tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11px; }
 }
+
+
+/* 정산 달력 선택 날짜 글자 보임 (v1.18.36) */
+.tp-settle-cal .ec-day.is-on { background: var(--pink); border-color: var(--pink); }
+.tp-settle-cal .ec-day.is-on .ec-num,
+.tp-settle-cal .ec-day.is-on .ec-amt { color: #ffffff; }
