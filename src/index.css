@@ -10600,3 +10600,16 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-trip-dday svg { width: 14px; height: 14px; }
 .tp-sheet-link { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .tp-link-ico { width: 16px; height: 16px; }
+
+
+/* 입력 텍스트 크기 축소 (v1.18.35) */
+.tp-input { font-size: 12px; font-weight: 600; }
+.tp-sheet .tp-input, .tp-sheet input, .tp-sheet select, .tp-sheet textarea { font-size: 12px; }
+.tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11px; }
+@supports (-webkit-touch-callout: none) {
+  .tp-sheet .tp-field input:not([type='checkbox']):not([type='radio']),
+  .tp-sheet .tp-field select,
+  .tp-sheet .tp-field textarea,
+  .tp-sheet .tp-input { font-size: 12px; }
+  .tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11px; }
+}

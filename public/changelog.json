@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.35",
+      "date": "2026-12-18",
+      "title": "입력 텍스트 크기 축소",
+      "items": [
+        "[UI] 입력 칸 텍스트를 레이블과 균형 맞게 조금 작게 줄인다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.35 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.34",
       "date": "2026-12-18",
       "title": "일정 수정 일차 표시 정리",
