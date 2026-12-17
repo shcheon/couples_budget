@@ -655,6 +655,8 @@ function TripMoveItem({
   const lines = legs.length > 0 || carParts || transitMode ? [] : moveLines(card);
   const kind = moveKindLabel(card);
   const showHeaderPrice = legs.length === 0 && Boolean(card.amount);
+  /* 항공편은 카드 맨 위 출발·도착 구간 제목을 띄우지 않는다 — 구간은 편별 줄에만 (v1.18.6) */
+  const showHeader = kindOf !== 'flight' || showHeaderPrice;
   /* 항공편·렌트카·현지 교통 카드는 제목 앞 이모지 없이 — 구간·업체 이름만 왼쪽부터 (v1.17.4 · v1.18.0) */
   const bareTitle = card.emoji === '✈️' || card.emoji === '🚘' || Boolean(transitMode);
   /* 렌트카는 업체 · 차종을 한 제목으로 (v1.17.4) */
@@ -682,6 +684,7 @@ function TripMoveItem({
           : undefined
       }
     >
+      {showHeader ? (
       <div className="tp-stay-top tp-move-top">
         <div className="tp-move-main">
           {transitMode ? (
@@ -693,7 +696,7 @@ function TripMoveItem({
           ) : kind ? (
             <span className="tp-move-kind">{kind}</span>
           ) : null}
-          {transitMode ? null : (
+          {transitMode || kindOf === 'flight' ? null : (
             <b>
               {bareTitle ? null : (
                 <>
@@ -708,6 +711,7 @@ function TripMoveItem({
           {showHeaderPrice ? <span className="tp-stay-price">{won(card.amount as number)}</span> : null}
         </span>
       </div>
+      ) : null}
       {legs.map((leg, index) => {
         const when = legWhenText(leg);
         /* 편마다 자기 구간을 — 오는 편 구간이 비었으면 가는 편을 뒤집어 쓴다 (v1.17.4) */

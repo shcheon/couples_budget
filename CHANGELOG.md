@@ -19,6 +19,11 @@
 
 ---
 
+## v1.18.6 (2026-12-17) — 여행계획 — 항공편 카드 상단 구간 제목 제거
+
+- [UI] TravelPlanView — 항공편 카드 맨 위에 뜨던 출발·도착 구간 제목을 빼고, 구간은 가는 편 · 오는 편 편별 줄에만 보여 준다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.6 으로 동기화
+
 ## v1.18.5 (2026-12-17) — 여행계획 — 항공편 카드 왕복·편도 태그 제거
 
 - [UI] TravelPlanView — 항공편 카드 제목 옆 왕복 · 편도 태그를 띄우지 않는다(moveKindLabel 에서 항공편 구분 제거). 가는 편 · 오는 편 편 배지와 렌트카 반납 방식 태그는 그대로다

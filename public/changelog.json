@@ -3,6 +3,15 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.18.6",
+      "date": "2026-12-17",
+      "title": "여행계획 — 항공편 카드 상단 구간 제목 제거",
+      "items": [
+        "[UI] TravelPlanView — 항공편 카드 맨 위에 뜨던 출발·도착 구간 제목을 빼고, 구간은 가는 편 · 오는 편 편별 줄에만 보여 준다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.6 으로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.5",
       "date": "2026-12-17",
       "title": "여행계획 — 항공편 카드 왕복·편도 태그 제거",
