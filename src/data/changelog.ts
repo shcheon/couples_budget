@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.37",
+      date: "2026-12-18",
+      title: "정산 경비 내역 범위 정리",
+      items: [
+      "[UI] 정산 화면 경비 지출 내역 요약과 목록은 경비 탭에서 입력한 항목만 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.37 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.36",
       date: "2026-12-18",
       title: "정산 달력 선택 날짜 표시",

@@ -1979,8 +1979,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   }
 
   /* 정산 아래 내역 — 기본은 경비 지출 내역, 달력 날짜를 고르면 그날 일비 내역 (v1.18.11) */
+  /* 경비 탭에서 입력한 항목(항공편·렌트카·현지 교통·숙소)만 — 샘플 기본 경비는 빼고 보여 준다 */
   const expenseEntries = costEntries.filter(
-    (entry) => entry.source === 'transport' || entry.source === 'booking' || (!entry.extra && entry.source !== 'food'),
+    (entry) => entry.source === 'transport' || entry.source === 'booking',
   );
   /* 경비 항목별 합계 + 경비 전체 합계 — 일비 지출내역 달력 위에 보여 준다 (v1.18.14) */
   const expenseTotal = expenseEntries.reduce((sum, entry) => sum + entry.amount, 0);
