@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.23",
+      date: "2026-12-18",
+      title: "여행계획 나가기 버튼",
+      items: [
+      "[UI] App · TravelPlanView — 여행계획 상세에도 가계부처럼 제목 아래 줄 오른쪽에 나가기 버튼을 추가한다. 누르면 확인 후 그 여행이 목록에서 사라진다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.23 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.22",
       date: "2026-12-18",
       title: "일차 제목 10자 · 코스 태그 ㄹ 배치 · 여행 일정 수정",

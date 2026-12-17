@@ -204,6 +204,7 @@ export default function App() {
   const [tripDetailOpen, setTripDetailOpen] = useState(false);
   /** 머리 `여행계획` 제목 옆 초대 아이콘 → TravelPlanView 초대 창 열기 신호 (v1.18.8) */
   const [tripInviteSignal, setTripInviteSignal] = useState(0);
+  const [tripLeaveSignal, setTripLeaveSignal] = useState(0);
   useEffect(() => {
     if (view !== 'trip') setTripDetailOpen(false);
   }, [view]);
@@ -1365,14 +1366,14 @@ export default function App() {
                     </button>
                   </>
                 ) : null}
-                {!noLedger && view === 'budget' ? (
+                {!noLedger && (view === 'budget' || (view === 'trip' && tripDetailOpen)) ? (
                   <div className="head-actions">
                                         <button
                       className="head-icon"
                       type="button"
-                      aria-label="가계부에서 나가기"
+                      aria-label={view === 'trip' ? '여행에서 나가기' : '가계부에서 나가기'}
                       title="나가기"
-                      onClick={() => setAskLeave(true)}
+                      onClick={() => (view === 'trip' ? setTripLeaveSignal((cur) => cur + 1) : setAskLeave(true))}
                     >
                       <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
                         <path
@@ -1394,7 +1395,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} />
+            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} />
           ) : view === 'baby' ? (
             <BabyPlanView />
           ) : noLedger ? (

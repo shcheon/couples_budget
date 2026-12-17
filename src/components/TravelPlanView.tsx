@@ -893,13 +893,15 @@ interface TravelPlanViewProps {
   onDetailOpenChange?: (open: boolean) => void;
   /** App 머리 `여행계획` 제목 옆 초대 아이콘을 누를 때마다 값이 커진다 — 초대 창을 연다 (v1.18.8) */
   inviteSignal?: number;
+  leaveSignal?: number;
   /** 지금 보고 있는 여행 (v1.18.20) */
   trip: UserTrip;
   userTrips: UserTrip[];
   onSelectTrip: (trip: UserTrip) => void;
   onAddTrip: (trip: UserTrip) => void;
   onUpdateTrip: (trip: UserTrip) => void;
-  italyTrip: UserTrip;
+  italyTrip: UserTrip | null;
+  onLeaveTrip: (trip: UserTrip) => void;
 }
 
 /* ───────────── `+` 팝업으로 직접 추가하는 항목 ─────────────
@@ -1633,7 +1635,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip }: TravelPlanViewProps) {
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip, onLeaveTrip }: TravelPlanViewProps) {
   const isItaly = trip.id === trip.id;
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
   const k = (base: string) => (isItaly ? base : `${base}_${trip.id}`);
@@ -1731,6 +1733,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
   useEffect(() => {
     if (inviteSignal) setInviteOpen(true);
   }, [inviteSignal]);
+  const [askLeaveTrip, setAskLeaveTrip] = useState(false);
+  useEffect(() => {
+    if (leaveSignal) setAskLeaveTrip(true);
+  }, [leaveSignal]);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteNote, setInviteNote] = useState<string | null>(null);
   /** 추가 팝업 — null 이면 닫힘. edit 가 있으면 수정 팝업(기존 입력 칸에 지금 값을 채워 연다, v1.17.3) */
@@ -3225,7 +3231,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
   if (!tripOpen) {
     const todayIso = new Date().toISOString().slice(0, 10);
     const allTrips: UserTrip[] = [
-      italyTrip,
+      ...(italyTrip ? [italyTrip] : []),
       ...[...userTrips].sort((a, b) => a.start.localeCompare(b.start)),
     ];
     const upcoming = allTrips.filter((item) => item.end >= todayIso);
@@ -4019,18 +4025,32 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
           onConfirm={confirmGroupDelete}
         />
       ) : null}
+      {askLeaveTrip ? (
+        <ConfirmDialog
+          title="여행에서 나갈까요?"
+          text={`「${trip.name}」 여행이 목록에서 사라져요.`}
+          confirmLabel="나가기"
+          onCancel={() => setAskLeaveTrip(false)}
+          onConfirm={() => {
+            setAskLeaveTrip(false);
+            onLeaveTrip(trip);
+            setTripOpen(false);
+          }}
+        />
+      ) : null}
       {toastNode}
     </div>
   );
 }
 
 /** 여행 목록·선택을 들고 있는 바깥 껍데기 — 여행을 바꾸면 안쪽 화면을 새로 연다 (v1.18.20) */
-export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'italyTrip'> = {}) {
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'italyTrip' | 'onLeaveTrip'> = {}) {
   const [userTrips, setUserTrips] = useState<UserTrip[]>(() => readList<UserTrip>(TRIPS_KEY));
   const [italyTrip, setItalyTrip] = useState<UserTrip>(() => {
     const saved = readList<UserTrip>('rb_trip_italy_override')[0];
     return saved ? { ...TRIP_ITALY, ...saved, id: TRIP_ITALY.id } : { ...TRIP_ITALY };
   });
+  const [italyHidden, setItalyHidden] = useState<boolean>(() => readList<string>('rb_trip_italy_hidden').includes('1'));
   const [activeTrip, setActiveTrip] = useState<UserTrip>(italyTrip);
   useEffect(() => saveList(TRIPS_KEY, userTrips), [userTrips]);
   return (
@@ -4040,10 +4060,19 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       trip={activeTrip}
       userTrips={userTrips}
       onSelectTrip={setActiveTrip}
-      italyTrip={italyTrip}
+      italyTrip={italyHidden ? null : italyTrip}
       onAddTrip={(created) => {
         setUserTrips((cur) => [...cur, created]);
         setActiveTrip(created);
+      }}
+      onLeaveTrip={(leaving) => {
+        if (leaving.id === TRIP_ITALY.id) {
+          setItalyHidden(true);
+          saveList('rb_trip_italy_hidden', ['1']);
+        } else {
+          setUserTrips((cur) => cur.filter((item) => item.id !== leaving.id));
+        }
+        setActiveTrip(italyTrip);
       }}
       onUpdateTrip={(updated) => {
         setActiveTrip(updated);
