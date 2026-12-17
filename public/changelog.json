@@ -14,8 +14,8 @@
         "[Feat] TravelPlanView — 숙소 추가·수정 팝업에 `예약 플랫폼` 칸을 넣고(`ADD_FIELDS.stay` · `buildStay()` · `stayFormValues()`), 숙소 카드 오른쪽에 `.tp-platform-tag` 로 보여 준다. 항공편 · 렌트카 · 현지 교통 · 숙소 네 카드 모두 같은 `.tp-move-side` 안 같은 자리 · 같은 크기로 태그가 붙는다. 숙소 본문은 `숙박 일정` → `체크인/체크아웃` → `주소` → `메모` 순서다",
         "[UI] TravelPlanView — 항공편 `출발 일시` · `도착 일시`(왕복 가는 편·오는 편, 편도)와 렌트카 `픽업 일시` · `반납 일시`를 한 줄 2열로 나란히 놓았다(`AddField.row` = `legTime` · `carStop` → `.tp-field-row`). 390px 에서 값이 잘리지 않도록 `.tp-field-row .tp-input.tp-datetime` 은 글자 11.5px · 안여백 `0 8px` · 달력 아이콘 14px 로 줄였다",
         "[Feat] TravelPlanView — 여행계획의 모든 금액 칸(항공편·렌트카·현지 교통·숙소·일비·정산)이 입력하는 동안 바로 천 단위 콤마를 찍는다(`AddField.money` · `moneyInput()`). 수정 팝업을 열 때도 `1,240,000` 처럼 콤마가 붙은 상태로 보이고, 저장은 `numberFrom()` 이 콤마를 걷어 낸 숫자로 한다",
-        "[UI] 피클 미니앱 — 같은 변화를 `tripMoveItemHTML()` · `tripStayItemHTML()` · `tripMoveKind()` · `tripCarStopParts()` · `tripReverseRoute()` · `tripLegWhen()` · `tripBuildStay()` · `tripStayFormValues()` · `tripFormatAmount()` 로 맞췄다. 카드 머리의 배지 위치 · 이모지 제거 · 편별 구간 · 렌트카 픽업/반납 줄 · 숙소 `N박` 배지와 예약 플랫폼 태그 · 숙소 본문 순서 · 일시 2열(`.trip-field-row` 글자 12px) · 금액 콤마가 웹과 같다",
-        "[Style] 피클 미니앱 CSS — `.trip-input` · `.trip-input.trip-datetime` 왼쪽 정렬, `.trip-dialog .dr-input` 포함 왼쪽 정렬, `.trip-dialog` 안으로 한정한 `::-webkit-date-and-time-value` · `::-webkit-datetime-edit` 규칙, 2열 일시 칸 글자·안여백 축소",
+        "[UI] 피클 미니앱 — 같은 변화를 `tripMoveItemHTML()` · `tripStayItemHTML()` · `tripMoveKind()` · `tripCarStopParts()` · `tripReverseRoute()` · `tripLegWhen()` · `tripBuildStay()` · `tripStayFormValues()` · `tripFormatAmount()` 로 맞췄다. 카드 머리의 배지 위치 · 이모지 제거 · 편별 구간 · 렌트카 픽업/반납 줄 · 숙소 `N박` 배지와 예약 플랫폼 태그 · 숙소 본문 순서 · 일시 2열(`.trip-field-row` 글자 10px · 달력 아이콘 숨김) · 금액 콤마가 웹과 같다",
+        "[Style] 피클 미니앱 CSS — `.trip-input` · `.trip-input.trip-datetime` 왼쪽 정렬, `.trip-dialog .dr-input` 포함 왼쪽 정렬, `.trip-dialog` 안으로 한정한 `::-webkit-date-and-time-value` · `::-webkit-datetime-edit` 규칙, 2열 일시 칸 글자 10px · 안여백 6px · 달력 아이콘 숨김, `.tp-stay-time` 한 줄 정렬",
         "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · `APP_VERSION` 을 v1.17.4 로 동기화"
       ]
     },
