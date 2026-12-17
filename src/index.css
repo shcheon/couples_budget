@@ -10538,3 +10538,23 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-hero-name { margin-top: 0; }
 .tp-hero-meta { color: var(--ink-2); opacity: 1; }
 .tp-hero-route { color: var(--ink-3); opacity: 1; }
+
+
+/* 일정 상단 — 일차 태그 ㄹ 배치 + 카드 눌러 수정 (v1.18.22) */
+.tp-hero.is-editable { cursor: pointer; }
+.tp-course-tags { margin-top: 10px; display: flex; flex-direction: column; gap: 14px; }
+.tp-course-row { position: relative; display: flex; align-items: center; }
+.tp-course-row.is-rev { flex-direction: row-reverse; }
+.tp-course-cell { display: inline-flex; align-items: center; min-width: 0; }
+.tp-course-row.is-rev .tp-course-cell { flex-direction: row-reverse; }
+.tp-course-tag {
+  flex: none; max-width: 30vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 5px 10px; border-radius: 999px; background: var(--terra-soft); color: var(--terra-ink);
+  font-size: 12px; font-weight: 800;
+}
+.tp-course-line { flex: none; width: 16px; height: 2px; background: var(--line); border-radius: 2px; }
+.tp-course-down {
+  position: absolute; bottom: -14px; width: 2px; height: 14px; background: var(--line); border-radius: 2px;
+}
+.tp-course-row:not(.is-rev) .tp-course-down { right: 18px; }
+.tp-course-row.is-rev .tp-course-down { left: 18px; }

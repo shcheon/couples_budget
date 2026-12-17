@@ -898,6 +898,8 @@ interface TravelPlanViewProps {
   userTrips: UserTrip[];
   onSelectTrip: (trip: UserTrip) => void;
   onAddTrip: (trip: UserTrip) => void;
+  onUpdateTrip: (trip: UserTrip) => void;
+  italyTrip: UserTrip;
 }
 
 /* ───────────── `+` 팝업으로 직접 추가하는 항목 ─────────────
@@ -1631,7 +1633,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, userTrips, onSelectTrip, onAddTrip }: TravelPlanViewProps) {
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip }: TravelPlanViewProps) {
   const isItaly = trip.id === trip.id;
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
   const k = (base: string) => (isItaly ? base : `${base}_${trip.id}`);
@@ -1651,7 +1653,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
         { key: 'last', emoji: '🏁', title: '출발 전 마무리' },
         { key: 'shop', emoji: '🛍️', title: '쇼핑' },
       ];
-  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string } | null>(null);
+  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; editing?: boolean } | null>(null);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);
@@ -1818,7 +1820,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
 
   /** 일차 제목 저장 — 비우거나 샘플 제목 그대로면 직접 고친 값을 지워 샘플 제목을 쓴다 */
   const saveDayTitle = (dayNo: number, title: string) => {
-    const text = title.trim();
+    const text = title.trim().slice(0, 10);
     const sample = tripDays[dayNo - 1]?.title ?? '';
     setDayTitles((cur) => {
       const next = { ...cur };
@@ -2728,7 +2730,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
             type="text"
             inputMode={field.clock ? 'numeric' : undefined}
             value={value}
-            maxLength={field.clock ? 5 : field.key === 'dayTitle' ? 40 : 60}
+            maxLength={field.clock ? 5 : field.key === 'dayTitle' ? 10 : 60}
             onChange={(event) => onChange(event.target.value)}
           />
         )}
@@ -3040,7 +3042,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
               className="tp-input"
               type="text"
               value={editForm.values.dayTitle}
-              maxLength={40}
+              maxLength={10}
               onChange={(event) => setEditValue('dayTitle', event.target.value)}
             />
           </label>
@@ -3132,9 +3134,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
   const tripFormNode = tripForm ? (
     <div className="sheet-wrap">
       <button className="backdrop" type="button" aria-label="닫기" onClick={() => setTripForm(null)} />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label="새 여행 추가">
+      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '여행 일정 수정' : '새 여행 추가'}>
         <div className="tp-sheet-head">
-          <h2>새 여행 추가</h2>
+          <h2>{tripForm.editing ? '여행 일정 수정' : '새 여행 추가'}</h2>
           <button className="icon-btn" type="button" aria-label="닫기" onClick={() => setTripForm(null)}>
             <IconClose />
           </button>
@@ -3193,19 +3195,26 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
                 setTripFormError('여행 날짜를 확인해 주세요.');
                 return;
               }
-              const created: UserTrip = {
-                id: `trip-${Date.now().toString(36)}`,
+              const saved: UserTrip = {
+                ...trip,
+                id: tripForm.editing ? trip.id : `trip-${Date.now().toString(36)}`,
                 name,
                 start: tripForm.start,
                 end: tripForm.end,
                 route: tripForm.route.trim(),
+                dateText: undefined,
               };
               setTripForm(null);
-              onAddTrip(created);
-              openTrip();
+              if (tripForm.editing) {
+                onUpdateTrip(saved);
+                notify('여행 일정을 수정했어요');
+              } else {
+                onAddTrip(saved);
+                openTrip();
+              }
             }}
           >
-            여행 추가하기
+            {tripForm.editing ? '저장하기' : '여행 추가하기'}
           </button>
         </div>
       </div>
@@ -3216,7 +3225,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
   if (!tripOpen) {
     const todayIso = new Date().toISOString().slice(0, 10);
     const allTrips: UserTrip[] = [
-      { ...TRIP_ITALY },
+      italyTrip,
       ...[...userTrips].sort((a, b) => a.start.localeCompare(b.start)),
     ];
     const upcoming = allTrips.filter((item) => item.end >= todayIso);
@@ -3322,14 +3331,49 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
 
       {tab === 'plan' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일정">
-          <section className="tp-hero" aria-label="전체 여행일정">
+          <section
+            className="tp-hero is-editable"
+            aria-label="전체 여행일정"
+            role="button"
+            tabIndex={0}
+            title="여행 일정 수정"
+            onClick={() => {
+              setTripFormError('');
+              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, editing: true });
+            }}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                setTripFormError('');
+                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, editing: true });
+              }
+            }}
+          >
             <h2 className="tp-hero-name">{trip.name}</h2>
             <p className="tp-hero-meta">{trip.dateText ?? tripDateText(trip)}</p>
-            {/* 루트 줄은 일차 제목을 순서대로 나열한다 (v1.18.21) */}
-            <p className="tp-hero-route">
-              {tripDays.map((d) => dayTitleOf(d.day)).filter(Boolean).join(' → ') || trip.route}
-            </p>
+            {/* 일차별 태그를 ㄹ 모양으로 배치하고 선으로 잇는다 (v1.18.22) */}
+            {(() => {
+              const titles = tripDays.map((d) => dayTitleOf(d.day)).filter(Boolean);
+              if (titles.length === 0) return trip.route ? <p className="tp-hero-route">{trip.route}</p> : null;
+              const rows: string[][] = [];
+              for (let i = 0; i < titles.length; i += 3) rows.push(titles.slice(i, i + 3));
+              return (
+                <div className="tp-course-tags" aria-label="일차별 코스">
+                  {rows.map((row, rowIndex) => (
+                    <div key={rowIndex} className={`tp-course-row${rowIndex % 2 ? ' is-rev' : ''}`}>
+                      {row.map((title, i) => (
+                        <span key={`${rowIndex}-${i}`} className="tp-course-cell">
+                          {i > 0 ? <i className="tp-course-line" aria-hidden="true" /> : null}
+                          <span className="tp-course-tag">{title}</span>
+                        </span>
+                      ))}
+                      {rowIndex < rows.length - 1 ? <i className="tp-course-down" aria-hidden="true" /> : null}
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </section>
+          {tripFormNode}
 
           <div className="tp-dayrow" role="group" aria-label="일차 선택">
             {/* v1.17.2 — `전체` 를 고르면 1일차부터 마지막 날까지 타임라인을 이어서 보여 준다 */}
@@ -3367,7 +3411,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
                     <input
                       className="tp-input"
                       value={dayTitleEdit.value}
-                      maxLength={40}
+                      maxLength={10}
                       autoFocus
                       aria-label={`${view.day}일차 제목`}
                       placeholder="일차 제목"
@@ -3981,9 +4025,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, u
 }
 
 /** 여행 목록·선택을 들고 있는 바깥 껍데기 — 여행을 바꾸면 안쪽 화면을 새로 연다 (v1.18.20) */
-export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip'> = {}) {
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'italyTrip'> = {}) {
   const [userTrips, setUserTrips] = useState<UserTrip[]>(() => readList<UserTrip>(TRIPS_KEY));
-  const [activeTrip, setActiveTrip] = useState<UserTrip>({ ...TRIP_ITALY });
+  const [italyTrip, setItalyTrip] = useState<UserTrip>(() => {
+    const saved = readList<UserTrip>('rb_trip_italy_override')[0];
+    return saved ? { ...TRIP_ITALY, ...saved, id: TRIP_ITALY.id } : { ...TRIP_ITALY };
+  });
+  const [activeTrip, setActiveTrip] = useState<UserTrip>(italyTrip);
   useEffect(() => saveList(TRIPS_KEY, userTrips), [userTrips]);
   return (
     <TravelPlanInner
@@ -3992,9 +4040,19 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       trip={activeTrip}
       userTrips={userTrips}
       onSelectTrip={setActiveTrip}
+      italyTrip={italyTrip}
       onAddTrip={(created) => {
         setUserTrips((cur) => [...cur, created]);
         setActiveTrip(created);
+      }}
+      onUpdateTrip={(updated) => {
+        setActiveTrip(updated);
+        if (updated.id === TRIP_ITALY.id) {
+          setItalyTrip(updated);
+          saveList('rb_trip_italy_override', [updated]);
+        } else {
+          setUserTrips((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
+        }
       }}
     />
   );

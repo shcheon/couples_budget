@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.22",
+      date: "2026-12-18",
+      title: "일차 제목 10자 · 코스 태그 ㄹ 배치 · 여행 일정 수정",
+      items: [
+      "[UI] 일차별 제목 입력은 최대 10글자까지만 받는다",
+      "[UI] 일정 상단 코스안내는 일차별 태그를 ㄹ 모양으로 배치하고 선으로 이어 보여 준다",
+      "[기능] 일정 상단 대시보드 카드를 누르면 여행 제목·시작일·종료일·루트를 수정할 수 있다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.22 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.21",
       date: "2026-12-18",
       title: "일정 상단 코스안내 목록 제거",
