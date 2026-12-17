@@ -43,6 +43,8 @@ const CATEGORY_ALIAS: Record<string, string> = {
   '경조·선물': '경조사·선물',
   '이월': '잔액이월',
   '잔액 이월': '잔액이월',
+  /* 여행계획은 `식비` 를 `일비` 로 부른다 — 색·아이콘은 같은 분류를 쓴다 (v1.17.2) */
+  '일비': '식비',
 };
 
 const BY_NAME = new Map<string, CategoryMeta>();

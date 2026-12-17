@@ -354,6 +354,8 @@ html[data-theme='dark'] .brand-icon.is-cal {
   align-items: center;
   gap: 5px;
   flex: none;
+  /* v1.17.2 — 초대·나가기 단추는 줄의 제일 오른쪽 끝으로 */
+  margin-left: auto;
 }
 
 .head-pill {
@@ -7254,6 +7256,28 @@ body.is-locked .tp-fab {
   border-color: var(--trip);
 }
 
+/* 필수 칸 표시 `*` — 라벨 끝에 빨간 별 (v1.17.2) */
+.tp-req {
+  margin-left: 2px;
+  color: var(--red);
+  font-weight: 800;
+}
+
+/* `＋ 새 분류` 칩 — 다른 분류 칩과 살짝 구분 (v1.17.2) */
+.tp-form-chip-new {
+  border-style: dashed;
+}
+
+/* 저장을 눌렀을 때 비어 있던 필수 칸 — 빨간 테두리 (v1.17.2) */
+.tp-input.is-invalid {
+  border-color: var(--red);
+  background: var(--red-soft, #fff1f2);
+}
+
+.tp-input.is-invalid:focus {
+  border-color: var(--red);
+}
+
 .tp-form-err {
   margin: -2px 0 8px;
   font-size: 11.5px;
@@ -7433,59 +7457,39 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   color: var(--ink-3);
 }
 
-/* ── 함께 보는 사람 — 가계부 머리의 참여자 배지와 같은 톤 ── */
-.tp-mates {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+/* ── 함께 보는 사람 — 가계부 머리(.sub-row · .who · .head-icon)와 같은 줄 (v1.17.2) ── */
+.tp-mate-row {
   margin: 0 0 10px;
-  padding: 7px 10px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
-  background: var(--card);
 }
 
-.tp-mates-label {
-  flex: none;
-  font-size: 11.5px;
-  font-weight: 800;
-  color: var(--ink-2);
-  letter-spacing: -0.02em;
-}
-
-.tp-mates-avs {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+.tp-mate-who {
+  flex: 1 1 auto;
+  gap: 5px;
   min-width: 0;
 }
 
-.tp-mates-count {
-  font-size: 11px;
-  font-weight: 800;
-  color: var(--ink-3);
-}
-
-.tp-mates-invite {
-  flex: none;
-  margin-left: auto;
-  padding: 5px 10px;
-  border: 1px solid var(--trip-line);
-  border-radius: 999px;
-  background: var(--trip-soft);
-  color: var(--trip-ink);
-  font-family: inherit;
-  font-size: 11px;
+.tp-mate-names {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 5px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  cursor: pointer;
+  color: var(--ink-2);
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.tp-mates-invite:active {
-  background: var(--trip);
-  border-color: var(--trip);
-  color: #ffffff;
+/* 날짜·시간을 한 번에 고르는 칸 — 390px 에서도 넘치지 않게 (v1.17.2) */
+.tp-input.tp-datetime {
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  box-sizing: border-box;
+  -webkit-appearance: none;
+  appearance: none;
 }
 
 .tp-mate-list {
@@ -7722,7 +7726,7 @@ html[data-theme='dark'] .trip-back-pill {
    지금 보고 있는 칸만 살구 바탕 + 주황 번호로 띄운다. (가로 스크롤 없음) */
 .tp-stepper {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 2px;
   list-style: none;
   margin: 2px 0 10px;
@@ -7734,6 +7738,11 @@ html[data-theme='dark'] .trip-back-pill {
 
 .tp-step-unit {
   min-width: 0;
+}
+
+/* v1.17.2 — 탭 사이 세로 경계선 (마지막 칸은 없음) */
+.tp-step-unit + .tp-step-unit {
+  border-left: 1px solid var(--line);
 }
 
 .tp-step-btn {
@@ -7757,20 +7766,6 @@ html[data-theme='dark'] .trip-back-pill {
   transition: background 0.15s ease, color 0.15s ease;
 }
 
-.tp-step-num {
-  flex: none;
-  display: inline-grid;
-  place-items: center;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--paper-2);
-  color: var(--ink-3);
-  font-size: 8.5px;
-  font-weight: 800;
-  letter-spacing: 0;
-}
-
 .tp-step-lb {
   min-width: 0;
   overflow: hidden;
@@ -7780,11 +7775,6 @@ html[data-theme='dark'] .trip-back-pill {
 .tp-step-unit.is-now .tp-step-btn {
   background: var(--trip-soft);
   color: var(--trip-ink);
-}
-
-.tp-step-unit.is-now .tp-step-num {
-  background: var(--trip);
-  color: #ffffff;
 }
 
 /* 일정 탭이 아닐 때 — 뒤로가기 단추는 머리(.trip-back-pill)로 올렸으므로 스텝퍼 바로 아래에 내용이 온다 */
@@ -8465,6 +8455,41 @@ html[data-theme='dark'] .trip-back-pill {
   padding: 0;
 }
 
+.tp-check-list[hidden] {
+  display: none;
+}
+
+/* 분류 헤더 오른쪽 접기/펼치기 — 숫자 배지 바로 옆 (v1.17.2) */
+.tp-acc-fold {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 50%;
+  background: var(--card);
+  color: var(--ink-3);
+  cursor: pointer;
+}
+
+.tp-acc-fold .tp-fold-chev {
+  width: 14px;
+  height: 14px;
+  transform: rotate(90deg);
+  transition: transform 0.16s ease;
+}
+
+.tp-acc-fold.is-folded .tp-fold-chev {
+  transform: rotate(0deg);
+}
+
+.tp-acc-fold:active {
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+}
+
 .tp-check-list li + li {
   border-top: 1px solid var(--line);
 }
@@ -8620,6 +8645,24 @@ html[data-theme='dark'] .trip-back-pill {
   font-weight: 600;
   color: var(--ink-3);
   line-height: 1.45;
+}
+
+/* 숙소 둘째 줄 — `체크인: 14:00` `체크아웃: 11:00` 두 칸 (v1.17.2) */
+.tp-stay-time {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+/* 숙소 넷째 줄 — 주소는 조금 더 흐리게 */
+.tp-stay-addr {
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+
+/* 숙소 1줄 — `06.05~06.08 (3박) 숙소명` 이 길면 줄을 바꾼다 */
+.tp-stay-item .tp-stay-top b {
+  overflow-wrap: anywhere;
 }
 
 /* ---------- 🍽️ 맛집·쇼핑 ---------- */
@@ -9401,6 +9444,91 @@ html[data-theme='dark'] .tp-tl-tag.is-etc {
   letter-spacing: -0.01em;
   vertical-align: 1px;
   white-space: nowrap;
+}
+
+/* 예약 플랫폼(사이트) — 카드 제일 오른쪽 작은 태그 (v1.17.2) */
+.tp-platform-tag {
+  flex: none;
+  max-width: 96px;
+  padding: 2px 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink-2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 항공편 편별 블록 — ① `가는 편 · 항공사` / 오른쪽 금액 ② 구간 + 일시 ③ 메모 (v1.17.2) */
+.tp-leg {
+  margin-top: 7px;
+}
+
+.tp-leg + .tp-leg {
+  padding-top: 7px;
+  border-top: 1px dashed var(--line);
+}
+
+.tp-leg-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tp-leg-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tp-leg-side {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tp-leg-side .tp-stay-price {
+  flex: none;
+  white-space: nowrap;
+}
+
+.tp-leg-note {
+  flex: none;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.tp-leg-when {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+.tp-leg-memo {
+  margin: 1px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
 }
 
 /* 항공편 추가 팝업 — 가는 편 / 오는 편 블록 제목 */

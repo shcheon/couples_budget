@@ -23,8 +23,6 @@ import {
   TRIP_ITALY_CHECK_ITEMS,
   TRIP_ITALY_COST_ITEMS,
   TRIP_ITALY_DAYS,
-  TRIP_ITALY_FOODS,
-  TRIP_ITALY_RESERVATIONS,
   TRIP_ITALY_SHOPS,
   TRIP_ITALY_STATS,
   TRIP_ITALY_STAYS,
@@ -32,16 +30,16 @@ import {
   type TripTag,
 } from '../data/tripItaly';
 
-type TripTabKey = 'plan' | 'transport' | 'book' | 'food' | 'check' | 'cost';
+type TripTabKey = 'plan' | 'budget' | 'food' | 'check' | 'settle';
 
 /** 위쪽 한 줄 스텝퍼의 다섯 카테고리 — key 는 탭, label 은 스텝퍼 글씨 */
+/** 상단 5칸 탭 — v1.17.2 부터 `경비`(항공편·렌트카·현지 교통·숙소)와 `정산`(가계부 양식)으로 나뉜다 */
 const TABS: { key: TripTabKey; label: string; emoji: string }[] = [
   { key: 'plan', label: '일정', emoji: '📅' },
-  { key: 'transport', label: '교통', emoji: '🚌' },
-  { key: 'book', label: '예약', emoji: '🎟️' },
-  { key: 'food', label: '식비', emoji: '🍽️' },
+  { key: 'budget', label: '경비', emoji: '🧾' },
+  { key: 'food', label: '일비', emoji: '🍽️' },
   { key: 'check', label: '체크', emoji: '✅' },
-  { key: 'cost', label: '경비', emoji: '💰' },
+  { key: 'settle', label: '정산', emoji: '💰' },
 ];
 
 const TAG_CLASS: Record<TripTag, string> = {
@@ -80,6 +78,43 @@ function formatClock(raw: string): string {
 function clockValue(raw: string): string | undefined {
   const text = formatClock(raw).trim();
   return text || undefined;
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/**
+ * `<input type="datetime-local">` 값(`2025-06-05T12:20`)을 카드에 쓸 `06.05(목) 12:20` 으로.
+ * 이미 글자로 적힌 값(`6/5(목) 12:20`)은 그대로 돌려준다. (v1.17.2)
+ */
+function formatWhen(raw: string): string {
+  const text = String(raw ?? '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(text);
+  if (!match) return text;
+  const [, year, month, day, hour, minute] = match;
+  const weekday = WEEKDAYS[new Date(Number(year), Number(month) - 1, Number(day)).getDay()];
+  return `${month}.${day}(${weekday}) ${hour}:${minute}`;
+}
+
+/** `<input type="date">` 값(`2025-06-07`)을 `06.07` 로 — 일비 날짜 표시 (v1.17.2) */
+function formatDay(raw: string): string {
+  const text = String(raw ?? '').trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(text);
+  if (!match) return text;
+  return `${match[2]}.${match[3]}`;
+}
+
+/** `숙박 시작일` + `숙박일` → `06.05~06.08` (시작일만 있으면 `06.05`) */
+function stayRange(start: string, nights: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(start ?? '').trim());
+  const count = Number(String(nights ?? '').replace(/\D/g, ''));
+  if (!match) return '';
+  const [, year, month, day] = match;
+  const from = new Date(Number(year), Number(month) - 1, Number(day));
+  const head = `${month}.${day}`;
+  if (!count) return head;
+  const to = new Date(from.getFullYear(), from.getMonth(), from.getDate() + count);
+  const tail = `${String(to.getMonth() + 1).padStart(2, '0')}.${String(to.getDate()).padStart(2, '0')}`;
+  return `${head}~${tail}`;
 }
 
 function won(value: number): string {
@@ -123,11 +158,34 @@ type TripFlightType = 'round' | 'oneway';
 /** 렌트카 반납 방식 — 같은 곳 반납 / 다른 곳 반납 (v1.17.1) */
 type TripCarReturnMode = 'same' | 'diff';
 
+/**
+ * 항공편 한 편 — v1.17.2 부터 카드에서 ①`가는 편 · 항공사` / 오른쪽 금액 ②`구간 + 일시` ③메모 세 줄로 그린다.
+ * 왕복이면 가는 편 · 오는 편 두 블록이고, 오는 편 오른쪽에는 `(가는편 요금 포함)` 이 붙는다.
+ */
+interface TripFlightLeg {
+  /** `가는 편` · `오는 편` · `편도` — 편도는 그 한 편에 금액이 붙는다 */
+  dir?: string;
+  carrier: string;
+  /** `ICN → FCO` — 화면에서는 출발/도착 구간으로 나눠 일시 앞에 붙인다 */
+  route?: string;
+  departAt?: string;
+  arriveAt?: string;
+  memo?: string;
+  /** 금액 — 왕복은 가는 편 줄에만 총액 한 번 */
+  amount?: number;
+  /** 오는 편 오른쪽 글자 — `(가는편 요금 포함)` */
+  amountNote?: string;
+}
+
 /** 교통 카드 한 개 — 예약 탭 `숙소 리스트`와 같은 모양을 쓰려고 줄만 펴 둔다. */
 interface TripMoveCard {
   key: string;
   emoji: string;
   title: string;
+  /** 예약 플랫폼(사이트) — 카드 제일 오른쪽 작은 태그(.tp-platform-tag) (v1.17.2) */
+  platform?: string;
+  /** 항공편은 편별 블록(legs)으로 그린다 (v1.17.2) */
+  legs?: TripFlightLeg[];
   /** 카드에는 상태 글자(`예약완료` · `현장 결제` · `예약 필요` · `직접 추가`)를 띄우지 않는다 (v1.17.1) */
   state?: string;
   /** `+` 로 추가한 카드만 금액을 갖는다 (샘플은 줄 안에 금액이 적혀 있다) */
@@ -160,6 +218,38 @@ function moveLines(card: TripMoveCard): MoveLine[] {
   return out;
 }
 
+/** `ICN → FCO` 를 출발·도착 구간으로 — 화살표가 없으면 빈 값 */
+function routeEnds(route?: string): [string, string] {
+  const match = /^(.*?)(?:→|->|~)(.*)$/.exec(String(route ?? '').trim());
+  if (!match) return ['', ''];
+  return [match[1].trim(), match[2].trim()];
+}
+
+/** 항공편 한 편의 둘째 줄 — `ICN 06.05(목) 12:20 → FCO 06.05(목) 18:30` */
+function legWhenText(leg: TripFlightLeg): string {
+  const [from, to] = routeEnds(leg.route);
+  const depart = leg.departAt ? `${from ? `${from} ` : ''}${leg.departAt}` : '';
+  const arrive = leg.arriveAt ? `${to ? `${to} ` : ''}${leg.arriveAt}` : '';
+  return [depart, arrive].filter(Boolean).join(' → ');
+}
+
+/** 교통 카드의 갈래 — v1.17.2 부터 교통 탭을 이 셋으로 나눠 보여 준다 */
+type TransportKind = 'flight' | 'car' | 'transit';
+
+/** 카드가 어느 영역인지 — 아이콘(emoji)으로 가른다(샘플·직접 추가 모두) */
+function transportKindOf(card: { emoji?: string }): TransportKind {
+  if (card.emoji === '🚘') return 'car';
+  if (card.emoji === '🚆') return 'transit';
+  return 'flight';
+}
+
+/** 교통 탭의 세 영역 — 항공편 · 렌트카 · 현지 교통 */
+const TRANSPORT_SECTIONS: { kind: TransportKind; emoji: string; title: string; empty: string }[] = [
+  { kind: 'flight', emoji: '✈️', title: '항공편', empty: '아직 등록한 항공편이 없어요.' },
+  { kind: 'car', emoji: '🚘', title: '렌트카', empty: '아직 등록한 렌트카가 없어요.' },
+  { kind: 'transit', emoji: '🚆', title: '현지 교통', empty: '아직 등록한 현지 교통이 없어요.' },
+];
+
 /** 제목 옆에 붙는 구분 배지 — 항공편 왕복/편도, 렌트카 반납 방식 */
 function moveKindLabel(card: TripMoveCard): string | null {
   if (card.flightType === 'round') return '왕복';
@@ -169,14 +259,60 @@ function moveKindLabel(card: TripMoveCard): string | null {
   return null;
 }
 
+/** 숙소 데이터 — 샘플(TripStay)과 직접 추가(TripExtraStay)가 같은 모양으로 그려진다 */
+interface TripStayView {
+  id?: string;
+  name: string;
+  area: string;
+  nights: string;
+  dates: string;
+  checkIn?: string;
+  checkOut?: string;
+  memo?: string;
+  price: number;
+}
+
+/**
+ * 숙소 한 줄 — v1.17.2 템플릿 4줄.
+ * ① `06.05~06.08 (3박) 숙소명` / 오른쪽 금액 ② `체크인: 14:00 · 체크아웃: 11:00`(값이 있는 것만) ③ 메모 ④ 주소
+ */
+function TripStayItem({ stay, onDelete }: { stay: TripStayView; onDelete?: () => void }) {
+  const head = [stay.dates, stay.nights ? `(${stay.nights})` : '', stay.name].filter(Boolean).join(' ').trim();
+  const hasTime = Boolean(stay.checkIn || stay.checkOut);
+  return (
+    <li className={`tp-stay-item${onDelete ? ' tp-stay-extra' : ''}`}>
+      <div className="tp-stay-top">
+        <b>{head}</b>
+        {onDelete ? (
+          <button className="tp-card-del" type="button" aria-label={`${stay.name} 삭제`} onClick={onDelete}>
+            ✕
+          </button>
+        ) : null}
+        <span className="tp-stay-price">{stay.price ? won(stay.price) : '금액 미정'}</span>
+      </div>
+      {hasTime ? (
+        <p className="tp-stay-meta tp-stay-time">
+          {stay.checkIn ? <span>체크인: {stay.checkIn}</span> : null}
+          {stay.checkOut ? <span>체크아웃: {stay.checkOut}</span> : null}
+        </p>
+      ) : null}
+      {stay.memo ? <p className="tp-stay-note">{stay.memo}</p> : null}
+      {stay.area ? <p className="tp-stay-note tp-stay-addr">{stay.area}</p> : null}
+    </li>
+  );
+}
+
 /**
  * 교통 내역 한 줄 — 예약 탭 `숙소 리스트`(.tp-stay-item)와 같은 카드 리스트 양식.
- * 제목(+구분 배지) 왼쪽 · 금액은 오른쪽(.tp-move-side) · 모든 줄을 접기 없이 그대로 보여 준다.
+ * 제목(+구분 배지) 왼쪽 · 금액은 오른쪽, 예약 플랫폼은 제일 오른쪽 작은 태그(.tp-platform-tag).
+ * 항공편은 편별 블록(.tp-leg: `가는 편 · 항공사` / 구간 + 일시 / 메모)으로 그린다 (v1.17.2).
  * 상태 배지(`예약완료` · `현장 결제` · `직접 추가` 등)는 v1.17.1 부터 표시하지 않는다.
  */
 function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () => void }) {
-  const lines = moveLines(card);
+  const legs = card.legs ?? [];
+  const lines = legs.length > 0 ? [] : moveLines(card);
   const kind = moveKindLabel(card);
+  const showHeaderPrice = legs.length === 0 && Boolean(card.amount);
   return (
     <li className="tp-stay-item tp-move-item">
       <div className="tp-stay-top tp-move-top">
@@ -187,7 +323,8 @@ function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () =>
           {kind ? <span className="tp-move-kind">{kind}</span> : null}
         </div>
         <span className="tp-move-side">
-          {card.amount ? <span className="tp-stay-price">{won(card.amount)}</span> : null}
+          {showHeaderPrice ? <span className="tp-stay-price">{won(card.amount as number)}</span> : null}
+          {card.platform ? <span className="tp-platform-tag">{card.platform}</span> : null}
           {onDelete ? (
             <button className="tp-card-del" type="button" aria-label={`${card.title} 삭제`} onClick={onDelete}>
               ✕
@@ -195,6 +332,25 @@ function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () =>
           ) : null}
         </span>
       </div>
+      {legs.map((leg, index) => {
+        const when = legWhenText(leg);
+        return (
+          <div className="tp-leg" key={`${card.key}-leg-${index}`}>
+            <div className="tp-leg-top">
+              <b className="tp-leg-name">
+                {leg.dir ? <span className="tp-move-dir">{leg.dir}</span> : null}
+                {leg.carrier}
+              </b>
+              <span className="tp-leg-side">
+                {leg.amount ? <span className="tp-stay-price">{won(leg.amount)}</span> : null}
+                {leg.amountNote ? <span className="tp-leg-note">{leg.amountNote}</span> : null}
+              </span>
+            </div>
+            {when ? <p className="tp-leg-when">{when}</p> : null}
+            {leg.memo ? <p className="tp-leg-memo">{leg.memo}</p> : null}
+          </div>
+        );
+      })}
       {lines.map((line, index) => (
         <p
           className={index === 0 || line.dir ? 'tp-stay-meta' : 'tp-stay-note'}
@@ -205,48 +361,6 @@ function TripMoveItem({ card, onDelete }: { card: TripMoveCard; onDelete?: () =>
         </p>
       ))}
     </li>
-  );
-}
-
-/**
- * 예약 카드 — 예시 카드와 같은 제목 · 라벨/줄 묶음. 직접 추가한 카드는 ✕ 로 지운다.
- * 상태 배지(`예약완료` · `예약 필요`)는 v1.17.1 부터 없앴고, 금액이 있으면 오른쪽에 보여 준다.
- */
-function TripBookCardView({
-  card,
-  onDelete,
-}: {
-  card: { emoji: string; title: string; amount?: number; rows: { label: string; lines: string[] }[] };
-  onDelete?: () => void;
-}) {
-  const rows = card.amount ? card.rows.filter((row) => row.label !== '금액') : card.rows;
-  return (
-    <section className="card tp-book-card" aria-label={card.title}>
-      <div className="tp-book-head">
-        <span className="tp-book-ico" aria-hidden="true">
-          {card.emoji}
-        </span>
-        <h3>{card.title}</h3>
-        {card.amount ? <span className="tp-book-price tp-stay-price">{won(card.amount)}</span> : null}
-        {onDelete ? (
-          <button className="tp-card-del" type="button" aria-label={`${card.title} 삭제`} onClick={onDelete}>
-            ✕
-          </button>
-        ) : null}
-      </div>
-      <dl className="tp-book-rows is-stack">
-        {rows.map((row) => (
-          <div className="tp-book-row" key={row.label}>
-            <dt>{row.label}</dt>
-            <dd>
-              {row.lines.map((line, index) => (
-                <span key={`${row.label}-${index}`}>{line}</span>
-              ))}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </section>
   );
 }
 
@@ -261,9 +375,14 @@ interface TripExtraCheck {
 }
 
 const EXTRA_CHECK_KEY = 'rb_trip_check_add';
+/** `+ 새 분류` 로 만든 체크 분류 — `rb_trip_check_groups` (v1.17.2) */
+const EXTRA_GROUP_KEY = 'rb_trip_check_groups';
+/** `+ 새 분류` 칩의 값 */
+const NEW_GROUP = '__new__';
+type TripCheckGroup = { key: string; emoji: string; title: string };
 
 /** 체크 탭의 분류 — 노션 TodoList 네 묶음 + 쇼핑 리스트 */
-const CHECK_GROUPS: { key: string; emoji: string; title: string }[] = [
+const CHECK_GROUPS: TripCheckGroup[] = [
   ...TRIP_ITALY_CHECKS.map((group) => ({ key: group.key, emoji: group.emoji, title: group.title })),
   { key: 'shop', emoji: '🛍️', title: '쇼핑' },
 ];
@@ -345,9 +464,13 @@ interface TripExtraCard {
   flightType?: TripFlightType;
   /** 렌트카 반납 방식 — 같은 곳 반납 / 다른 곳 반납 (v1.17.1) */
   returnMode?: TripCarReturnMode;
+  /** 예약 플랫폼(사이트) — 카드 제일 오른쪽 태그 (v1.17.2) */
+  platform?: string;
+  /** 항공편 편별 블록 — 카드에서 `가는 편 · 항공사` / 구간+일시 / 메모 (v1.17.2) */
+  legs?: TripFlightLeg[];
 }
 
-/** 식비 탭에서 `+` 로 적은 한 끼 — 경비 탭에 `식비 연동` 으로 함께 남는다. */
+/** 일비 탭에서 `+` 로 적은 한 끼 — 정산 탭에 `일비 연동` 으로 함께 남는다. */
 interface TripExtraFood {
   id: string;
   date: string;
@@ -360,11 +483,16 @@ interface TripExtraFood {
 interface TripExtraStay {
   id: string;
   name: string;
+  /** 주소 */
   area: string;
+  /** `3박` */
   nights: string;
+  /** 숙박일정 — `06.05~06.08` */
   dates: string;
+  checkIn?: string;
+  checkOut?: string;
+  memo?: string;
   price: number;
-  note: string;
 }
 
 interface TripExtraDay {
@@ -418,18 +546,32 @@ const SCHED_HIDE_KEY = 'rb_trip_sched_hide';
 /** 일차 제목을 직접 고친 값 — 키 `${일차}` → 제목, 비우면 샘플 제목으로 돌아간다 */
 const DAY_TITLE_KEY = 'rb_trip_day_titles';
 
-type AddKind = 'schedule' | 'flight' | 'car' | 'transit' | 'stay' | 'tour' | 'food' | 'cost';
-type AddTabKey = 'plan' | 'transport' | 'book';
+type AddKind = 'schedule' | 'flight' | 'car' | 'transit' | 'stay' | 'food' | 'cost';
+
+/** 여행 기간 — 일시 칸(datetime-local)의 min · max (v1.17.2) */
+const TRIP_DATETIME_MIN = `${TRIP_ITALY.start}T00:00`;
+const TRIP_DATETIME_MAX = `${TRIP_ITALY.end}T23:59`;
+type AddTabKey = 'plan' | 'budget';
 
 interface AddField {
   key: string;
   label: string;
-  placeholder?: string;
   options?: { value: string; label: string }[];
   /** 같은 id 를 가진 칸끼리 한 줄 2열(.tp-field-row)로 묶는다 */
   row?: string;
   /** 시간 칸 — 숫자만 받아 네 자리에서 `09:30` 으로 바꾼다 */
   clock?: boolean;
+  /** 날짜·시간을 한 번에 고르는 칸 — `<input type="datetime-local">` (v1.17.2) */
+  datetime?: boolean;
+  /** 날짜만 고르는 칸 — `<input type="date">` (숙박 시작일) */
+  date?: boolean;
+  /** 날짜 범위 — 여행 기간 밖은 저장하지 못한다 (일비 날짜, v1.17.2) */
+  min?: string;
+  max?: string;
+  /** 숫자만 받는 칸(숙박일) — `inputMode="numeric"` */
+  numeric?: boolean;
+  /** 저장에 꼭 필요한 칸 — 라벨 옆에 `*` 를 붙인다 (v1.17.2) */
+  required?: boolean;
   /** 고를 것이 없는 자리(일차) — 입력 대신 읽기 전용 배지로 보여 준다 */
   fixed?: boolean;
   /** 태그 칩 묶음 */
@@ -440,17 +582,14 @@ interface AddField {
   section?: boolean;
 }
 
-/** 탭마다 고를 수 있는 종류 — 예시 카드(항공편·렌트카·숙소·투어)와 같은 갈래 */
+/** 탭마다 고를 수 있는 종류 — v1.17.2 부터 `경비` 탭 하나에서 항공편 · 렌트카 · 현지 교통 · 숙소를 모두 추가한다 */
 const ADD_KINDS: Record<AddTabKey, { key: AddKind; label: string; emoji: string }[]> = {
   plan: [{ key: 'schedule', label: '일정', emoji: '📅' }],
-  transport: [
+  budget: [
     { key: 'flight', label: '항공편', emoji: '✈️' },
     { key: 'car', label: '렌트카', emoji: '🚘' },
     { key: 'transit', label: '현지 교통', emoji: '🚆' },
-  ],
-  book: [
     { key: 'stay', label: '숙소', emoji: '🏝️' },
-    { key: 'tour', label: '투어·입장권', emoji: '🎫' },
   ],
 };
 
@@ -460,41 +599,44 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
   schedule: [
     /* 일차는 그 일차 화면에서 + 를 누르므로 고르지 않고 보여 주기만 한다 */
     { key: 'day', label: '일차', fixed: true },
-    { key: 'dayTitle', label: '일차 제목', placeholder: '예: 로마 도착' },
-    { key: 'title', label: '일정 내용', placeholder: '예: 인천(ICN) 출발 → 로마 도착' },
-    { key: 'time', label: '시작 시간', placeholder: '12:20', clock: true, row: 'time' },
-    { key: 'endTime', label: '종료 시간', placeholder: '18:30', clock: true, row: 'time' },
+    { key: 'dayTitle', label: '일차 제목' },
+    { key: 'title', label: '일정 내용' },
+    { key: 'time', label: '시작 시간', clock: true, row: 'time' },
+    { key: 'endTime', label: '종료 시간', clock: true, row: 'time' },
     { key: 'tag', label: '태그', tags: true },
-    { key: 'memo', label: '메모', placeholder: '예: 수하물 먼저 찾기' },
+    { key: 'memo', label: '메모' },
   ],
   flight: [],
   car: [],
   transit: [
-    { key: 'mode', label: '수단', placeholder: '공항 택시' },
-    { key: 'line', label: '노선', placeholder: 'FCO → 테르미니역' },
-    { key: 'fare', label: '요금', placeholder: '50~55유로' },
-    { key: 'memo', label: '메모', placeholder: '예: 수하물 포함' },
+    { key: 'mode', label: '수단' },
+    { key: 'line', label: '노선' },
+    { key: 'fare', label: '요금' },
+    { key: 'platform', label: '예약 플랫폼' },
+    { key: 'memo', label: '메모' },
   ],
   stay: [
-    { key: 'name', label: '숙소명', placeholder: '예: 로마 · Pigneto' },
-    { key: 'nights', label: '박수', placeholder: '3박' },
-    { key: 'dates', label: '체크인 ~ 아웃', placeholder: '6/5(목) ~ 6/8(일)' },
-    { key: 'checkIn', label: '체크인 시간', placeholder: '15:00', clock: true, row: 'stayTime' },
-    { key: 'checkOut', label: '체크아웃 시간', placeholder: '11:00', clock: true, row: 'stayTime' },
-    { key: 'price', label: '금액', placeholder: '예: 692,088원' },
-    { key: 'area', label: '위치', placeholder: 'Piazzale Prenestino 23' },
-    { key: 'memo', label: '메모', placeholder: '예: 노상 무료 주차' },
-  ],
-  tour: [
-    { key: 'title', label: '이름', placeholder: '예: 콜로세움 가이드 투어' },
-    { key: 'when', label: '일시', placeholder: '6/7(토) 08:30' },
-    { key: 'place', label: '장소 · 집결지', placeholder: '콜로세움 입구' },
-    { key: 'amount', label: '금액', placeholder: '1인 50,000원' },
-    { key: 'memo', label: '메모', placeholder: '예: 예약 확정' },
+    { key: 'name', label: '숙소명' },
+    /* v1.17.2 — `숙박 시작일` + `숙박일`, `체크인 시간` + `체크아웃 시간` 을 각각 한 줄 2열로 */
+    {
+      key: 'startDate',
+      label: '숙박 시작일',
+      date: true,
+      row: 'stayDate',
+      min: TRIP_ITALY.start,
+      max: TRIP_ITALY.end,
+    },
+    { key: 'nights', label: '숙박일', numeric: true, row: 'stayDate' },
+    { key: 'checkIn', label: '체크인 시간', clock: true, row: 'stayTime' },
+    { key: 'checkOut', label: '체크아웃 시간', clock: true, row: 'stayTime' },
+    { key: 'price', label: '금액' },
+    { key: 'area', label: '주소' },
+    { key: 'memo', label: '메모' },
   ],
   food: [
-    { key: 'date', label: '날짜', placeholder: '예: 06.07(토)' },
-    { key: 'name', label: '식당 · 항목', placeholder: '예: 지올리띠 젤라또' },
+    /* v1.17.2 — 날짜는 여행 기간(TRIP_ITALY.start ~ end) 안에서만 고른다 */
+    { key: 'date', label: '날짜', date: true, min: TRIP_ITALY.start, max: TRIP_ITALY.end },
+    { key: 'name', label: '식당 · 항목' },
     {
       key: 'person',
       label: '결제자',
@@ -504,12 +646,12 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
         { value: '공용', label: '공용' },
       ],
     },
-    { key: 'amount', label: '금액', placeholder: '예: 8000' },
-    { key: 'memo', label: '메모', placeholder: '예: 2인 · 피스타치오' },
+    { key: 'amount', label: '금액' },
+    { key: 'memo', label: '메모' },
   ],
   cost: [
-    { key: 'amount', label: '금액', placeholder: '예: 38000' },
-    { key: 'title', label: '항목', placeholder: '예: 콜로세움 입장권' },
+    { key: 'amount', label: '금액' },
+    { key: 'title', label: '항목' },
     {
       key: 'category',
       label: '카테고리',
@@ -524,26 +666,41 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
         { value: '공용', label: '공용' },
       ],
     },
-    { key: 'date', label: '날짜', placeholder: '예: 06.07' },
-    { key: 'memo', label: '메모', placeholder: '예: 2인 기준' },
+    { key: 'date', label: '날짜' },
+    { key: 'memo', label: '메모' },
   ],
 };
 
-/** 항공편 한 블록(가는 편 · 오는 편 · 편도)의 칸 — prefix 로 값 키를 가른다 */
-function flightLegFields(prefix: 'out' | 'in', routePh: string, carrierPh: string): AddField[] {
+/**
+ * 항공편 한 블록(가는 편 · 오는 편 · 편도)의 칸 — prefix 로 값 키를 가른다.
+ * 출발·도착은 v1.17.2 부터 `날짜` + `시간` 두 칸 대신 `datetime-local` 한 칸(`*DepartAt` · `*ArriveAt`)이다.
+ */
+function flightLegFields(prefix: 'out' | 'in'): AddField[] {
   return [
-    { key: `${prefix}Route`, label: '구간', placeholder: routePh },
-    { key: `${prefix}Carrier`, label: '항공사', placeholder: carrierPh },
-    { key: `${prefix}DepartDate`, label: '출발 날짜', placeholder: '예: 06.05(목)', row: `${prefix}Depart` },
-    { key: `${prefix}DepartTime`, label: '출발 시간', placeholder: '12:20', clock: true, row: `${prefix}Depart` },
-    { key: `${prefix}ArriveDate`, label: '도착 날짜', placeholder: '예: 06.05(목)', row: `${prefix}Arrive` },
-    { key: `${prefix}ArriveTime`, label: '도착 시간', placeholder: '18:30', clock: true, row: `${prefix}Arrive` },
-    { key: `${prefix}Amount`, label: '금액', placeholder: '예: 1,909,200원' },
-    { key: `${prefix}Memo`, label: '메모', placeholder: '예: 수하물 포함' },
+    { key: `${prefix}Carrier`, label: '항공사' },
+    { key: `${prefix}Route`, label: '출발 · 도착 구간' },
+    {
+      key: `${prefix}DepartAt`,
+      label: '출발 일시',
+      datetime: true,
+      min: TRIP_DATETIME_MIN,
+      max: TRIP_DATETIME_MAX,
+    },
+    {
+      key: `${prefix}ArriveAt`,
+      label: '도착 일시',
+      datetime: true,
+      min: TRIP_DATETIME_MIN,
+      max: TRIP_DATETIME_MAX,
+    },
+    { key: `${prefix}Memo`, label: '메모' },
   ];
 }
 
-/** 항공편 칸 — `왕복` 은 가는 편/오는 편 두 블록, `편도` 는 한 블록 (v1.17.1) */
+/**
+ * 항공편 칸 — `왕복` 은 가는 편/오는 편 두 블록, `편도` 는 한 블록.
+ * 금액은 v1.17.2 부터 편마다 두지 않고 맨 아래 `금액` 한 칸(왕복이면 총액)만 받는다.
+ */
 function flightFields(values: Record<string, string>): AddField[] {
   const round = (values.flightType ?? 'round') === 'round';
   const head: AddField = {
@@ -554,32 +711,47 @@ function flightFields(values: Record<string, string>): AddField[] {
       { value: 'oneway', label: '편도' },
     ],
   };
-  if (!round) return [head, ...flightLegFields('out', 'ICN → FCO', '아시아나항공')];
+  const platform: AddField = { key: 'platform', label: '예약 플랫폼' };
+  const amount: AddField = { key: 'amount', label: '금액' };
+  if (!round) {
+    /* 편도 — 한 편만: 항공사 · 구간 · 출발/도착 일시 · 예약 플랫폼 · 금액 · 메모 */
+    return [
+      head,
+      { key: 'outCarrier', label: '항공사' },
+      { key: 'outRoute', label: '출발 · 도착 구간' },
+      { key: 'outDepartAt', label: '출발 일시', datetime: true },
+      { key: 'outArriveAt', label: '도착 일시', datetime: true },
+      platform,
+      amount,
+      { key: 'outMemo', label: '메모' },
+    ];
+  }
   return [
     head,
     { key: 'outHead', label: '가는 편', section: true },
-    ...flightLegFields('out', 'ICN → FCO', '아시아나항공'),
+    ...flightLegFields('out'),
     { key: 'inHead', label: '오는 편', section: true },
-    ...flightLegFields('in', 'FCO → ICN', '루프트한자'),
+    ...flightLegFields('in'),
+    platform,
+    amount,
   ];
 }
 
-/** 렌트카 칸 — `같은 곳 반납` 은 지점 1칸, `다른 곳 반납` 은 픽업/반납 지점 2칸 (v1.17.1) */
+/** 렌트카 칸 — `같은 곳 반납` 은 지점 1칸, `다른 곳 반납` 은 픽업/반납 지점 2칸.
+    픽업 · 반납 시각은 v1.17.2 부터 `datetime-local` 한 칸(`pickupAt` · `returnAt`)이다. */
 function carFields(values: Record<string, string>): AddField[] {
   const same = (values.returnMode ?? 'same') === 'same';
   const placeFields: AddField[] = same
-    ? [{ key: 'pickupPlace', label: '픽업 · 반납 지점', placeholder: '예: 로마 테르미니역' }]
+    ? [{ key: 'pickupPlace', label: '픽업 · 반납 지점' }]
     : [
-        { key: 'pickupPlace', label: '픽업 지점', placeholder: '로마 테르미니역', row: 'carPlace' },
-        { key: 'returnPlace', label: '반납 지점', placeholder: '베네치아 마르코폴로 공항', row: 'carPlace' },
+        { key: 'pickupPlace', label: '픽업 지점', row: 'carPlace' },
+        { key: 'returnPlace', label: '반납 지점', row: 'carPlace' },
       ];
   return [
-    { key: 'company', label: '업체', placeholder: 'Sicily by Car' },
-    { key: 'model', label: '차종', placeholder: '쿠프라 또는 동급 SUV' },
-    { key: 'pickupDate', label: '픽업 날짜', placeholder: '예: 6/8(일)', row: 'pickup' },
-    { key: 'pickupTime', label: '픽업 시간', placeholder: '10:00', clock: true, row: 'pickup' },
-    { key: 'returnDate', label: '반납 날짜', placeholder: '예: 6/17(화)', row: 'giveBack' },
-    { key: 'returnTime', label: '반납 시간', placeholder: '10:00', clock: true, row: 'giveBack' },
+    { key: 'company', label: '업체' },
+    { key: 'model', label: '차종' },
+    { key: 'pickupAt', label: '픽업 일시', datetime: true, min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
+    { key: 'returnAt', label: '반납 일시', datetime: true, min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
     {
       key: 'returnMode',
       label: '반납 방식',
@@ -589,8 +761,9 @@ function carFields(values: Record<string, string>): AddField[] {
       ],
     },
     ...placeFields,
-    { key: 'amount', label: '금액', placeholder: '예: 867,600원' },
-    { key: 'memo', label: '메모', placeholder: '예: 국제운전면허증 지참' },
+    { key: 'amount', label: '금액' },
+    { key: 'platform', label: '예약 플랫폼' },
+    { key: 'memo', label: '메모' },
   ];
 }
 
@@ -601,18 +774,28 @@ function addFieldsFor(kind: AddKind, values: Record<string, string>): AddField[]
   return ADD_FIELDS[kind];
 }
 
-/** 저장에 꼭 필요한 칸이 비어 있으면 그 라벨을 돌려준다 (v1.17.1 — 항공편 왕복은 오는 편 구간도) */
-function missingRequiredLabel(kind: AddKind, values: Record<string, string>): string | null {
+/** 저장에 꼭 필요한 칸들 — 항공편 왕복은 가는 편 · 오는 편 구간 둘 다 (v1.17.2) */
+function requiredKeys(kind: AddKind, values: Record<string, string>): string[] {
   if (kind === 'flight') {
     const round = (values.flightType ?? 'round') === 'round';
-    if (!pick(values, 'outRoute')) return round ? '가는 편 구간' : '구간';
-    if (round && !pick(values, 'inRoute')) return '오는 편 구간';
-    return null;
+    return round ? ['outRoute', 'inRoute'] : ['outRoute'];
   }
   const required = ADD_REQUIRED[kind];
-  if (!required) return null;
-  if (pick(values, required)) return null;
-  return addFieldsFor(kind, values).find((field) => field.key === required)?.label ?? '필수 항목';
+  return required ? [required] : [];
+}
+
+/** 비어 있는 필수 칸들의 라벨 — 없으면 빈 배열 */
+function missingRequiredLabels(kind: AddKind, values: Record<string, string>): string[] {
+  const fields = addFieldsFor(kind, values);
+  return requiredKeys(kind, values)
+    .filter((key) => !pick(values, key))
+    .map((key) => fields.find((field) => field.key === key)?.label ?? '필수 항목');
+}
+
+/** 저장에 꼭 필요한 칸이 비어 있으면 그 라벨을 돌려준다 (v1.17.2 — 누락된 것 모두) */
+function missingRequiredLabel(kind: AddKind, values: Record<string, string>): string | null {
+  const labels = missingRequiredLabels(kind, values);
+  return labels.length > 0 ? labels.join(' · ') : null;
 }
 
 /** 저장에 꼭 필요한 칸 */
@@ -622,7 +805,6 @@ const ADD_REQUIRED: Record<AddKind, string> = {
   car: 'company',
   transit: 'mode',
   stay: 'name',
-  tour: 'title',
   food: 'name',
   cost: 'amount',
 };
@@ -633,14 +815,12 @@ const ADD_HEADING: Record<AddKind, string> = {
   car: '렌트카 추가',
   transit: '현지 교통 추가',
   stay: '숙소 추가',
-  tour: '투어·입장권 추가',
-  food: '식비 추가',
+  food: '일비 추가',
   cost: '경비 추가',
 };
 
 const EXTRA_KEYS = {
   transport: 'rb_trip_transport_add',
-  tour: 'rb_trip_tour_add',
   stay: 'rb_trip_stay_add',
   schedule: 'rb_trip_sched_add',
   cost: 'rb_trip_cost_add',
@@ -669,7 +849,7 @@ interface TripCostEntry {
   date: string;
   /** `+` 로 직접 적은 경비만 지울 수 있다 */
   extra?: boolean;
-  /** 교통 · 예약 · 식비에서 자동으로 넘어온 줄 — 원래 탭에서만 지운다 */
+  /** 경비 · 일비에서 자동으로 넘어온 줄 — 원래 탭에서만 지운다 */
   source?: 'transport' | 'booking' | 'food';
   sourceId?: string;
 }
@@ -737,6 +917,8 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
     values.dayTitle = dayTitle;
     values.tag = '관광';
   }
+  /* 일비 날짜 기본값 — 여행 첫날 (v1.17.2) */
+  if (kind === 'food') values.date = TRIP_ITALY.start;
   return values;
 }
 
@@ -772,29 +954,13 @@ function saveList(key: string, value: unknown): void {
   }
 }
 
-function joinAt(date: string, time: string): string {
-  return [date, time].filter(Boolean).join(' ');
-}
-
-/** 항공편 한 블록 → 카드 줄 (항공사 · 구간 / 출발 → 도착 / 금액 · 메모) */
-function flightLegLines(values: Record<string, string>, prefix: 'out' | 'in'): string[] {
-  const head = [pick(values, `${prefix}Carrier`), pick(values, `${prefix}Route`)].filter(Boolean).join(' · ');
-  const departAt = joinAt(pick(values, `${prefix}DepartDate`), pick(values, `${prefix}DepartTime`));
-  const arriveAt = joinAt(pick(values, `${prefix}ArriveDate`), pick(values, `${prefix}ArriveTime`));
-  const times = [departAt ? `출발 ${departAt}` : '', arriveAt ? `도착 ${arriveAt}` : '']
-    .filter(Boolean)
-    .join(' → ');
-  const tail = [pick(values, `${prefix}Amount`), pick(values, `${prefix}Memo`)].filter(Boolean).join(' · ');
-  return [head, times, tail].filter(Boolean);
-}
-
 /** 교통 팝업 입력 → 예시 카드와 같은 모양 (날짜 · 시간은 한 칸씩 받아 `06.05(목) 12:20` 로 합친다) */
 function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<string, string>, id: string): TripExtraCard {
   if (kind === 'car') {
     /* v1.17.1 — 반납 방식(returnMode): 같은 곳이면 픽업 지점을 반납 지점으로도 쓴다 */
     const same = (values.returnMode ?? 'same') === 'same';
-    const pickupAt = joinAt(pick(values, 'pickupDate'), pick(values, 'pickupTime'));
-    const returnAt = joinAt(pick(values, 'returnDate'), pick(values, 'returnTime'));
+    const pickupAt = formatWhen(pick(values, 'pickupAt'));
+    const returnAt = formatWhen(pick(values, 'returnAt'));
     const pickupPlace = pick(values, 'pickupPlace');
     const returnPlace = same ? pickupPlace : pick(values, 'returnPlace');
     const pickup = [pickupAt, pickupPlace].filter(Boolean).join(' · ');
@@ -810,11 +976,11 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       person: '공용',
       when: pickupAt || undefined,
       returnMode: same ? 'same' : 'diff',
+      platform: pick(values, 'platform') || undefined,
       rows: rowsOf([
         ['차종', pick(values, 'model')],
         ['픽업', pickup],
         ['반납', back],
-        ['금액', pick(values, 'amount')],
         ['메모', pick(values, 'memo')],
       ]),
     };
@@ -830,6 +996,7 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       costCategory: '교통·차량',
       person: '공용',
       when: undefined,
+      platform: pick(values, 'platform') || undefined,
       rows: rowsOf([
         ['노선', pick(values, 'line')],
         ['요금', pick(values, 'fare')],
@@ -837,86 +1004,74 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       ]),
     };
   }
-  /* v1.17.1 — 항공편 구분(flightType): 왕복은 가는 편 + 오는 편 두 블록, 편도는 한 블록 */
+  /* v1.17.1 — 항공편 구분(flightType): 왕복은 가는 편 + 오는 편 두 블록, 편도는 한 블록.
+     금액은 v1.17.2 부터 팝업의 `금액` 한 칸(왕복은 총액)을 그대로 쓰고, 카드에는 편별 블록(legs)으로 그린다. */
   const round = (values.flightType ?? 'round') === 'round';
-  const outAmount = numberFrom(pick(values, 'outAmount'));
-  const inAmount = round ? numberFrom(pick(values, 'inAmount')) : 0;
-  const outLines = flightLegLines(values, 'out');
-  const inLines = round ? flightLegLines(values, 'in') : [];
-  const outDepartAt = joinAt(pick(values, 'outDepartDate'), pick(values, 'outDepartTime'));
-  const rows: { label: string; lines: string[] }[] = round
+  const amount = numberFrom(pick(values, 'amount'));
+  const platform = pick(values, 'platform') || undefined;
+  const outDepartAt = formatWhen(pick(values, 'outDepartAt'));
+  const outLeg: TripFlightLeg = {
+    dir: round ? '가는 편' : '편도',
+    carrier: pick(values, 'outCarrier'),
+    route: pick(values, 'outRoute'),
+    departAt: outDepartAt,
+    arriveAt: formatWhen(pick(values, 'outArriveAt')),
+    memo: pick(values, 'outMemo'),
+    amount: amount || undefined,
+  };
+  const legs: TripFlightLeg[] = round
     ? [
-        ...(outLines.length ? [{ label: '가는 편', lines: outLines }] : []),
-        ...(inLines.length ? [{ label: '오는 편', lines: inLines }] : []),
+        outLeg,
+        {
+          dir: '오는 편',
+          carrier: pick(values, 'inCarrier'),
+          route: pick(values, 'inRoute'),
+          departAt: formatWhen(pick(values, 'inDepartAt')),
+          arriveAt: formatWhen(pick(values, 'inArriveAt')),
+          memo: pick(values, 'inMemo'),
+          amountNote: '(가는편 요금 포함)',
+        },
       ]
-    : rowsOf([
-        ['항공사', pick(values, 'outCarrier')],
-        ['출발', outDepartAt],
-        ['도착', joinAt(pick(values, 'outArriveDate'), pick(values, 'outArriveTime'))],
-        ['금액', pick(values, 'outAmount')],
-        ['메모', pick(values, 'outMemo')],
-      ]);
+    : [outLeg];
   return {
     id,
     key: id,
     emoji: '✈️',
     title: pick(values, 'outRoute'),
     state: '직접 추가',
-    amount: outAmount + inAmount,
+    amount,
     costCategory: '항공·이동',
     person: '공용',
     when: outDepartAt || undefined,
     flightType: round ? 'round' : 'oneway',
-    rows,
-  };
-}
-
-/** 예약(투어·입장권) 팝업 입력 → 예시 카드와 같은 모양 */
-function buildTourCard(values: Record<string, string>, id: string): TripExtraCard {
-  return {
-    id,
-    key: id,
-    emoji: '🎫',
-    title: pick(values, 'title'),
-    state: '직접 추가',
-    amount: numberFrom(pick(values, 'amount')),
-    costCategory: '투어·입장권',
-    person: '공용',
-    when: pick(values, 'when') || undefined,
-    rows: rowsOf([
-      ['일시', pick(values, 'when')],
-      ['장소', pick(values, 'place')],
-      ['금액', pick(values, 'amount')],
-      ['메모', pick(values, 'memo')],
-    ]),
+    platform,
+    legs,
+    rows: [],
   };
 }
 
 /** 숙소 팝업 입력 → 숙소 리스트 한 줄 */
+/** 숙소 팝업 입력 → 숙소 한 줄 (v1.17.2 — 숙박일정 · 체크인/아웃 시간 · 주소) */
 function buildStay(values: Record<string, string>, id: string): TripExtraStay {
-  const note = [
-    pick(values, 'checkIn') ? `체크인 ${pick(values, 'checkIn')}` : '',
-    pick(values, 'checkOut') ? `아웃 ${pick(values, 'checkOut')}` : '',
-    pick(values, 'memo'),
-  ]
-    .filter(Boolean)
-    .join(' · ');
+  const nights = pick(values, 'nights').replace(/\D/g, '');
   return {
     id,
     name: pick(values, 'name'),
-    area: pick(values, 'area') || '위치 미정',
-    nights: pick(values, 'nights') || '박수 미정',
-    dates: pick(values, 'dates') || '날짜 미정',
+    area: pick(values, 'area'),
+    nights: nights ? `${nights}박` : '',
+    dates: stayRange(pick(values, 'startDate'), nights),
+    checkIn: clockValue(pick(values, 'checkIn')),
+    checkOut: clockValue(pick(values, 'checkOut')),
+    memo: pick(values, 'memo') || undefined,
     price: numberFrom(pick(values, 'price')),
-    note: note || '체크인 · 아웃 미정',
   };
 }
 
-/** 식비 팝업 입력 → 식비 내역 한 줄 (경비에도 `식비 연동` 으로 남는다) */
+/** 일비 팝업 입력 → 일비 내역 한 줄 (정산에 `일비 연동` 으로 남는다) */
 function buildFood(values: Record<string, string>, id: string): TripExtraFood {
   return {
     id,
-    date: pick(values, 'date') || '날짜 미정',
+    date: formatDay(pick(values, 'date')) || '날짜 미정',
     name: pick(values, 'name'),
     person: pick(values, 'person') || '공용',
     amount: numberFrom(pick(values, 'amount')),
@@ -955,13 +1110,18 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const [day, setDay] = useState(1);
   /** `+` 플로팅 버튼이 여는 추가 메뉴 시트 */
   /** 체크 항목 추가 팝업 — null 이면 닫힘 */
-  const [checkForm, setCheckForm] = useState<{ group: string; label: string; note: string } | null>(null);
+  const [checkForm, setCheckForm] = useState<{ group: string; label: string; note: string; newGroup: string } | null>(
+    null,
+  );
   const [checkError, setCheckError] = useState(false);
   /** `+` 로 직접 추가한 체크 항목 (localStorage 저장) */
   const [extraChecks, setExtraChecks] = useState<TripExtraCheck[]>(readExtraChecks);
+  /** `+ 새 분류` 로 만든 체크 분류 (localStorage 저장) */
+  const [extraGroups, setExtraGroups] = useState<TripCheckGroup[]>(() => readList(EXTRA_GROUP_KEY));
+  /** 접어 둔 체크 분류 — 헤더 오른쪽 화살표 단추로 접고 편다 (v1.17.2) */
+  const [foldedGroups, setFoldedGroups] = useState<string[]>([]);
   /** `+` 팝업으로 추가한 교통 · 투어 · 숙소 · 일정 · 경비 (모두 localStorage 저장) */
   const [extraTransport, setExtraTransport] = useState<TripExtraCard[]>(() => readList(EXTRA_KEYS.transport));
-  const [extraTours, setExtraTours] = useState<TripExtraCard[]>(() => readList(EXTRA_KEYS.tour));
   const [extraStays, setExtraStays] = useState<TripExtraStay[]>(() => readList(EXTRA_KEYS.stay));
   const [extraDays, setExtraDays] = useState<TripExtraDay[]>(() => readList(EXTRA_KEYS.schedule));
   /** 샘플 일정을 고친 값(rb_trip_sched_edit)과 숨긴 샘플 일정(rb_trip_sched_hide) */
@@ -988,6 +1148,10 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   /** 추가 팝업 — null 이면 닫힘 */
   const [addForm, setAddForm] = useState<{ kind: AddKind; values: Record<string, string> } | null>(null);
   const [addError, setAddError] = useState(false);
+  /** 저장을 눌렀을 때 비어 있던 필수 칸 — 빨간 테두리(.is-invalid) (v1.17.2) */
+  const [invalidKeys, setInvalidKeys] = useState<string[]>([]);
+  /** 필수 누락이 아닌 오류 문구(여행 기간 밖 날짜 등) — 없으면 기본 문구 */
+  const [addErrorMsg, setAddErrorMsg] = useState<string | null>(null);
   /** 추가 팝업의 스크롤 영역 — 종류를 바꿀 때마다 맨 위로 돌린다 */
   const sheetBodyRef = useRef<HTMLDivElement>(null);
 
@@ -1039,8 +1203,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   }, [extraChecks]);
 
   /* `+` 로 추가한 교통 · 투어 · 숙소 · 일정 · 경비도 기기에 남긴다 */
+  useEffect(() => saveList(EXTRA_GROUP_KEY, extraGroups), [extraGroups]);
   useEffect(() => saveList(EXTRA_KEYS.transport, extraTransport), [extraTransport]);
-  useEffect(() => saveList(EXTRA_KEYS.tour, extraTours), [extraTours]);
   useEffect(() => saveList(EXTRA_KEYS.stay, extraStays), [extraStays]);
   useEffect(() => saveList(EXTRA_KEYS.schedule, extraDays), [extraDays]);
   useEffect(() => saveList(EXTRA_KEYS.cost, extraCosts), [extraCosts]);
@@ -1066,34 +1230,50 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     });
   };
 
-  const dayInfo = TRIP_ITALY_DAYS[day - 1] ?? TRIP_ITALY_DAYS[0];
+  /** `0` 은 `전체` — 1일차부터 마지막 일차까지 이어서 보여 준다 (v1.17.2) */
+  const dayInfo = TRIP_ITALY_DAYS[(day || 1) - 1] ?? TRIP_ITALY_DAYS[0];
+  /** 일정 추가 팝업의 기본 일차 — 전체 보기에서는 1일차 */
+  const activeDay = day === 0 ? 1 : dayInfo.day;
 
-  /* 지금 고른 일차의 타임라인 — 샘플 일정(고친 값·숨김 반영) + 직접 추가한 일정 */
-  const timelineEntries: TripTimelineEntry[] = [];
-  TRIP_ITALY_DAYS.forEach((d) => {
-    d.items.forEach((orig, index) => {
-      const key = `${d.day}-${index}`;
-      if (hiddenSched.includes(key)) return;
-      const edited = schedEdits[key];
-      const item: TripScheduleValues = edited ?? {
-        day: d.day,
-        time: orig.time,
-        endTime: orig.endTime,
-        tag: orig.tag,
-        title: orig.title,
-        memo: orig.memo,
-      };
-      if ((item.day || d.day) !== dayInfo.day) return;
-      timelineEntries.push({ kind: 'default', key, item });
+  /* 그 일차의 타임라인 — 샘플 일정(고친 값·숨김 반영) + 직접 추가한 일정 */
+  const timelineEntriesOf = (dayNo: number): TripTimelineEntry[] => {
+    const out: TripTimelineEntry[] = [];
+    TRIP_ITALY_DAYS.forEach((d) => {
+      d.items.forEach((orig, index) => {
+        const key = `${d.day}-${index}`;
+        if (hiddenSched.includes(key)) return;
+        const edited = schedEdits[key];
+        const item: TripScheduleValues = edited ?? {
+          day: d.day,
+          time: orig.time,
+          endTime: orig.endTime,
+          tag: orig.tag,
+          title: orig.title,
+          memo: orig.memo,
+        };
+        if ((item.day || d.day) !== dayNo) return;
+        out.push({ kind: 'default', key, item });
+      });
     });
-  });
-  extraDays.forEach((extra) => {
-    if (extra.day !== dayInfo.day) return;
-    timelineEntries.push({ kind: 'extra', key: extra.id, item: extra });
-  });
-  const hiddenInDay = (TRIP_ITALY_DAYS[dayInfo.day - 1]?.items ?? []).filter((_, index) =>
-    hiddenSched.includes(`${dayInfo.day}-${index}`),
-  ).length;
+    extraDays.forEach((extra) => {
+      if (extra.day !== dayNo) return;
+      out.push({ kind: 'extra', key: extra.id, item: extra });
+    });
+    return out;
+  };
+
+  const hiddenCountOf = (dayNo: number) =>
+    (TRIP_ITALY_DAYS[dayNo - 1]?.items ?? []).filter((_, index) => hiddenSched.includes(`${dayNo}-${index}`)).length;
+
+  /** 화면에 그릴 일차들 — `전체` 면 모든 일차 */
+  const dayViews = (day === 0 ? TRIP_ITALY_DAYS : [dayInfo]).map((d) => ({
+    day: d.day,
+    dateText: d.dateText,
+    title: dayTitleOf(d.day),
+    entries: timelineEntriesOf(d.day),
+    hidden: hiddenCountOf(d.day),
+  }));
+
   const scheduleCount =
     TRIP_ITALY_DAYS.reduce((sum, d) => sum + d.items.length, 0) - hiddenSched.length + extraDays.length;
 
@@ -1108,8 +1288,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     extraShop.filter((item) => item.done).length;
   const shopTotal = TRIP_ITALY_SHOPS.length + extraShop.length;
 
-  /* 교통 · 예약 · 식비에서 금액을 적어 추가한 줄은 경비에 자동으로 따라온다.
-     저장해 두지 않고 매번 만들어 내므로, 원래 탭에서 지우면 경비에서도 함께 사라진다. */
+  /* 경비(항공편·렌트카·현지 교통·숙소) · 일비에서 금액을 적어 추가한 줄은 정산에 자동으로 따라온다.
+     저장해 두지 않고 매번 만들어 내므로, 원래 탭에서 지우면 정산에서도 함께 사라진다. */
   const linkedCosts: TripCostEntry[] = [
     ...extraTransport.map((card) => ({
       id: `t-${card.id}`,
@@ -1120,17 +1300,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       person: card.person ?? '공용',
       date: card.when ?? '날짜 미정',
       source: 'transport' as const,
-      sourceId: card.id,
-    })),
-    ...extraTours.map((card) => ({
-      id: `b-${card.id}`,
-      title: card.title,
-      memo: card.when,
-      amount: card.amount ?? 0,
-      category: card.costCategory ?? '투어·입장권',
-      person: card.person ?? '공용',
-      date: card.when ?? '날짜 미정',
-      source: 'booking' as const,
       sourceId: card.id,
     })),
     ...extraStays.map((stay) => ({
@@ -1159,7 +1328,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
 
   const foodTotal = extraFoods.reduce((sum, food) => sum + food.amount, 0);
 
-  /* 경비 탭 — 가계부 메인과 같은 합계·비율·내역 */
+  /* 정산 탭 — 가계부 메인과 같은 합계·비율·내역 */
   const costEntries = [...TRIP_COST_BASE, ...extraCosts, ...linkedCosts];
   const costTotal = costEntries.reduce((sum, entry) => sum + entry.amount, 0);
   const costPeople = [...new Set(costEntries.map((entry) => entry.person))];
@@ -1172,10 +1341,30 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     costCategoryMap.set(entry.category, (costCategoryMap.get(entry.category) ?? 0) + entry.amount);
   });
   const costByCategory = [...costCategoryMap.entries()]
-    .map(([name, amount]) => ({ name, amount }))
+    /* 카테고리 이름은 가계부 분류 그대로 쓰되, 화면에는 `식비` 를 `일비` 로 (v1.17.2) */
+    .map(([name, amount]) => ({ name: name === '식비' ? '일비' : name, amount }))
     .sort((a, b) => b.amount - a.amount);
   const costPerDay = Math.round(costTotal / TRIP_ITALY_STATS.days);
   const costPerPerson = Math.round(costTotal / Math.max(1, costPeople.filter((name) => name !== '공용').length));
+
+  const toggleCheckGroupFold = (key: string) =>
+    setFoldedGroups((cur) => (cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]));
+
+  /** 분류 헤더 오른쪽 접기/펼치기 단추 — 숫자 바로 옆 (v1.17.2) */
+  const foldButtonNode = (key: string, title: string) => {
+    const folded = foldedGroups.includes(key);
+    return (
+      <button
+        className={`tp-acc-fold${folded ? ' is-folded' : ''}`}
+        type="button"
+        aria-expanded={!folded}
+        aria-label={`${title} ${folded ? '펼치기' : '접기'}`}
+        onClick={() => toggleCheckGroupFold(key)}
+      >
+        <IconChevron className="tp-fold-chev" />
+      </button>
+    );
+  };
 
   const toggleCheck = (id: string) => setChecked((cur) => ({ ...cur, [id]: !cur[id] }));
   const toggleShop = (id: string) => setShopsDone((cur) => ({ ...cur, [id]: !cur[id] }));
@@ -1191,18 +1380,27 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   const saveExtraCheck = () => {
     if (!checkForm) return;
     const label = checkForm.label.trim();
-    if (!label) {
+    const makingGroup = checkForm.group === NEW_GROUP;
+    const groupName = checkForm.newGroup.trim();
+    if (!label || (makingGroup && !groupName)) {
       setCheckError(true);
       return;
     }
     const id = `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    /* `+ 새 분류` — 그 이름의 분류를 먼저 만들고 그 안에 항목을 넣는다 (v1.17.2) */
+    let groupKey = checkForm.group;
+    if (makingGroup) {
+      const found = [...CHECK_GROUPS, ...extraGroups].find((group) => group.title === groupName);
+      groupKey = found ? found.key : `g-${Date.now().toString(36)}`;
+      if (!found) setExtraGroups((cur) => [...cur, { key: groupKey, emoji: '📌', title: groupName }]);
+    }
     setExtraChecks((cur) => [
       ...cur,
-      { id, group: checkForm.group, label, note: checkForm.note.trim() || undefined, done: false },
+      { id, group: groupKey, label, note: checkForm.note.trim() || undefined, done: false },
     ]);
     setCheckForm(null);
     setCheckError(false);
-    notify(`「${label}」 항목을 추가했어요 ✅`);
+    notify(makingGroup ? `「${groupName}」 분류에 「${label}」을(를) 추가했어요 ✅` : `「${label}」 항목을 추가했어요 ✅`);
   };
 
   /** 시트 안 스크롤을 맨 위로 — 종류를 바꿔도 칩과 프레임이 덜컹이지 않게 */
@@ -1215,57 +1413,76 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
 
   /** 항목 추가 팝업 열기 — 탭에 맞는 첫 종류로 */
   const openAdd = (kind: AddKind) => {
+    setInvalidKeys([]);
     setCheckForm(null);
     setAddError(false);
-    setAddForm({ kind, values: defaultValues(kind, day, dayTitleOf(day)) });
+    setAddForm({ kind, values: defaultValues(kind, activeDay, dayTitleOf(activeDay)) });
     resetSheetScroll();
   };
 
   /** 팝업의 종류 바꾸기 — 그 종류의 기본값으로 다시 */
   const changeAddKind = (kind: AddKind) => {
     setAddError(false);
-    setAddForm({ kind, values: defaultValues(kind, day, dayTitleOf(day)) });
+    setInvalidKeys([]);
+    setAddForm({ kind, values: defaultValues(kind, activeDay, dayTitleOf(activeDay)) });
     resetSheetScroll();
   };
 
   const setAddValue = (key: string, value: string) => {
-    setAddForm((cur) => (cur ? { kind: cur.kind, values: { ...cur.values, [key]: value } } : cur));
-    if (addError) setAddError(false);
+    if (!addForm) return;
+    const values = { ...addForm.values, [key]: value };
+    setAddForm({ kind: addForm.kind, values });
+    /* 값을 넣은 칸의 빨간 테두리만 풀고, 필수 칸이 다 차면 오류 문구도 지운다 */
+    const missing = requiredKeys(addForm.kind, values).filter((item) => !pick(values, item));
+    setInvalidKeys(missing);
+    setAddErrorMsg(null);
+    if (missing.length === 0 && addError) setAddError(false);
   };
 
   /** 항목 추가 팝업에서 `추가하기` — 종류에 맞는 자리에 넣고 그 탭으로 이동 */
   const saveAdd = () => {
     if (!addForm) return;
     const { kind, values } = addForm;
-    if (missingRequiredLabel(kind, values)) {
+    /* 날짜 칸(min/max)이 여행 기간 밖이면 막는다 — 일비 날짜 · 숙박 시작일 (v1.17.2) */
+    const outOfRange = addFieldsFor(kind, values).find((field) => {
+      const text = pick(values, field.key);
+      if (!text || (!field.min && !field.max)) return false;
+      return Boolean((field.min && text < field.min) || (field.max && text > field.max));
+    });
+    if (outOfRange) {
+      setInvalidKeys([outOfRange.key]);
+      setAddErrorMsg('여행 기간 내 날짜만 입력할 수 있어요');
       setAddError(true);
       return;
     }
+    const missing = requiredKeys(kind, values).filter((item) => !pick(values, item));
+    if (missing.length > 0) {
+      setInvalidKeys(missing);
+      setAddErrorMsg(null);
+      setAddError(true);
+      return;
+    }
+    setAddErrorMsg(null);
     const id = `x-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
     if (kind === 'flight' || kind === 'car' || kind === 'transit') {
       const card = buildTransportCard(kind, values, id);
       setExtraTransport((cur) => [...cur, card]);
-      setTab('transport');
+      setTab('budget');
       notify(`「${card.title}」을(를) 교통에 추가했어요 🚌`);
-    } else if (kind === 'tour') {
-      const card = buildTourCard(values, id);
-      setExtraTours((cur) => [...cur, card]);
-      setTab('book');
-      notify(`「${card.title}」을(를) 예약에 추가했어요 🎟️`);
     } else if (kind === 'stay') {
       const stay = buildStay(values, id);
       setExtraStays((cur) => [...cur, stay]);
-      setTab('book');
+      setTab('budget');
       notify(`「${stay.name}」 숙소를 추가했어요 🏨`);
     } else if (kind === 'food') {
       const food = buildFood(values, id);
       setExtraFoods((cur) => [...cur, food]);
       setTab('food');
-      notify(`「${food.name}」 식비를 추가했어요 🍽️ · 경비에도 함께 남아요`);
+      notify(`「${food.name}」 일비를 추가했어요 🍽️ · 정산에도 함께 잡혀요`);
     } else if (kind === 'cost') {
       const entry = buildCost(values, id);
       setExtraCosts((cur) => [...cur, entry]);
-      setTab('cost');
+      setTab('settle');
       notify(`「${entry.title}」 경비를 추가했어요 💰`);
     } else {
       const dayNo = Number(pick(values, 'day')) || 1;
@@ -1289,7 +1506,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   };
 
   const removeTransport = (id: string) => setExtraTransport((cur) => cur.filter((item) => item.id !== id));
-  const removeTour = (id: string) => setExtraTours((cur) => cur.filter((item) => item.id !== id));
   const removeStay = (id: string) => setExtraStays((cur) => cur.filter((item) => item.id !== id));
   const removeCost = (id: string) => setExtraCosts((cur) => cur.filter((item) => item.id !== id));
   const removeFood = (id: string) => setExtraFoods((cur) => cur.filter((item) => item.id !== id));
@@ -1362,9 +1578,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   };
 
   /** 그 일차에 숨긴 샘플 일정 되살리기 */
-  const restoreHiddenDay = () => {
-    setHiddenSched((cur) => cur.filter((key) => !key.startsWith(`${dayInfo.day}-`)));
-    notify(`${dayInfo.day}일차 샘플 일정을 되살렸어요`);
+  const restoreHiddenDay = (dayNo: number = dayInfo.day) => {
+    setHiddenSched((cur) => cur.filter((key) => !key.startsWith(`${dayNo}-`)));
+    notify(`${dayNo}일차 샘플 일정을 되살렸어요`);
   };
 
   /** 함께 보는 사람 추가 — 이메일을 그대로 이름 삼아 로컬에 남긴다 */
@@ -1426,21 +1642,45 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     </span>
   );
 
-  /* 함께 보는 사람 — 가계부 머리의 참여자 배지와 같은 톤 */
+  /* 함께 보는 사람 — 가계부 머리(.sub-row · .who 아바타 · .head-icon 초대)와 같은 마크업·스타일 (v1.17.2) */
+  const mateNames = mates.join(', ');
   const matesNode = (
-    <div className="tp-mates" aria-label="함께 보는 사람">
-      <span className="tp-mates-label">👥 함께</span>
-      <span className="tp-mates-avs">
-        {mates.slice(0, 4).map((name) => (
+    <div className="sub-row is-bare tp-mate-row" aria-label="함께 보는 사람">
+      <button
+        className="who who-btn tp-mate-who"
+        type="button"
+        title={mateNames ? `함께 보는 사람 · ${mateNames}` : '함께 보는 사람'}
+        aria-label="함께 보는 사람 보기"
+        onClick={() => setInviteOpen(true)}
+      >
+        {mates.slice(0, 2).map((name) => (
           <span key={name} className={`av av-${personTone(name)}`} title={name} aria-hidden="true">
             {initialOf(name)}
           </span>
         ))}
-      </span>
-      <b className="tp-mates-count">{mates.length}명</b>
-      <button className="tp-mates-invite" type="button" onClick={() => setInviteOpen(true)}>
-        + 초대
+        <b className="tp-mate-names">{mateNames || '나'}</b>
       </button>
+      <div className="head-actions">
+        <button
+          className="head-icon"
+          type="button"
+          aria-label="함께 볼 사람 초대"
+          title="초대"
+          onClick={() => setInviteOpen(true)}
+        >
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+            <path
+              d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.7"
+              strokeLinecap="round"
+            />
+            <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+          </svg>
+        </button>
+      </div>
     </div>
   );
 
@@ -1472,7 +1712,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         </div>
         <div className="sheet-body">
           <p className="tp-sheet-note">
-            함께 보는 사람을 더하면 이 여행의 일정 · 교통 · 예약 · 식비 · 경비를 같이 볼 수 있어요. 여행마다 따로
+            함께 보는 사람을 더하면 이 여행의 일정 · 경비 · 일비 · 체크 · 정산을 같이 볼 수 있어요. 여행마다 따로
             저장되고, 지금은 이 기기에만 남아요.
           </p>
           <ul className="tp-mate-list">
@@ -1504,7 +1744,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               type="email"
               inputMode="email"
               value={inviteEmail}
-              placeholder="예: jserin0608@gmail.com"
               onChange={(event) => {
                 setInviteEmail(event.target.value);
                 if (inviteNote) setInviteNote(null);
@@ -1537,15 +1776,13 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           ? '새 여행 추가'
           : tab === 'check'
             ? '체크 항목 추가'
-            : tab === 'transport'
-              ? '교통 추가'
-              : tab === 'book'
-                ? '예약 추가'
-                : tab === 'food'
-                  ? '식비 추가'
-                  : tab === 'cost'
-                    ? '경비 추가'
-                    : '일정 추가'
+            : tab === 'budget'
+              ? '경비 항목 추가'
+              : tab === 'food'
+                ? '일비 추가'
+                : tab === 'settle'
+                  ? '정산 항목 추가'
+                  : '일정 추가'
       }
       aria-haspopup={tripOpen ? 'dialog' : undefined}
       aria-expanded={tripOpen ? Boolean(addForm) || Boolean(checkForm) : undefined}
@@ -1556,22 +1793,18 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         }
         if (tab === 'check') {
           setCheckError(false);
-          setCheckForm({ group: 'book', label: '', note: '' });
+          setCheckForm({ group: 'book', label: '', note: '', newGroup: '' });
           return;
         }
-        if (tab === 'transport') {
+        if (tab === 'budget') {
           openAdd('flight');
-          return;
-        }
-        if (tab === 'book') {
-          openAdd('stay');
           return;
         }
         if (tab === 'food') {
           openAdd('food');
           return;
         }
-        if (tab === 'cost') {
+        if (tab === 'settle') {
           openAdd('cost');
           return;
         }
@@ -1585,6 +1818,19 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
   /* 추가 팝업의 한 칸 — 라벨 + 입력/선택/칩. 일차는 읽기 전용 배지, 태그는 칩, 시간은 숫자 네 자리 */
   const addFieldNode = (field: AddField) => {
     const value = addForm?.values[field.key] ?? '';
+    const required = Boolean(addForm) && requiredKeys(addForm?.kind ?? 'schedule', addForm?.values ?? {}).includes(field.key);
+    const invalid = addError && invalidKeys.includes(field.key);
+    /** 라벨 — 필수 칸은 빨간 `*` 를 붙인다 (v1.17.2) */
+    const labelNode = (
+      <>
+        {field.label}
+        {required ? (
+          <b className="tp-req" aria-hidden="true">
+            *
+          </b>
+        ) : null}
+      </>
+    );
     if (field.section) {
       return (
         <h4 className="tp-flight-sec" key={field.key}>
@@ -1596,7 +1842,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       const ariaLabel = field.key === 'flightType' ? '항공편 구분 선택' : field.key === 'returnMode' ? '반납 방식 선택' : `${field.label} 선택`;
       return (
         <div className="tp-field" key={field.key}>
-          <span>{field.label}</span>
+          <span>{labelNode}</span>
           <div className="tp-form-group is-tight" role="group" aria-label={ariaLabel}>
             {field.choices.map((option) => {
               const on = value === option.value;
@@ -1625,7 +1871,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       const info = TRIP_ITALY_DAYS[dayNo - 1];
       return (
         <div className="tp-field" key={field.key}>
-          <span>{field.label}</span>
+          <span>{labelNode}</span>
           <p className="tp-day-fixed">
             <b>{dayNo}일차</b>
             {info ? ` · ${info.dateText} · ${dayTitleOf(dayNo)}` : null}
@@ -1636,7 +1882,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
     if (field.tags) {
       return (
         <div className="tp-field" key={field.key}>
-          <span>{field.label}</span>
+          <span>{labelNode}</span>
           <div className="tp-form-group is-tight" role="group" aria-label="태그 선택">
             {TRIP_TAGS.map((tag) => {
               const on = (addForm?.values.tag ?? '') === tag;
@@ -1657,12 +1903,64 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         </div>
       );
     }
+    /* 날짜·시간은 한 칸(`datetime-local`)에서 한 번에 고른다 — 390px 에서 넘치지 않게 .tp-datetime */
+    if (field.datetime) {
+      return (
+        <label className="tp-field" key={field.key}>
+          <span>{labelNode}</span>
+          <input
+            className={`tp-input tp-datetime${invalid ? ' is-invalid' : ''}`}
+            type="datetime-local"
+            min={field.min}
+            max={field.max}
+            value={value}
+            onChange={(event) => setAddValue(field.key, event.target.value)}
+          />
+        </label>
+      );
+    }
+    /* 숙박 시작일 — 날짜만 고르는 한 칸 */
+    if (field.date) {
+      return (
+        <label className="tp-field" key={field.key}>
+          <span>{labelNode}</span>
+          <input
+            className={`tp-input tp-datetime${invalid ? ' is-invalid' : ''}`}
+            type="date"
+            min={field.min}
+            max={field.max}
+            value={value}
+            onChange={(event) => setAddValue(field.key, event.target.value)}
+          />
+        </label>
+      );
+    }
+    /* 숙박일 — 숫자만 받는 한 칸 */
+    if (field.numeric) {
+      return (
+        <label className="tp-field" key={field.key}>
+          <span>{labelNode}</span>
+          <input
+            className={`tp-input${invalid ? ' is-invalid' : ''}`}
+            type="text"
+            inputMode="numeric"
+            value={value}
+            maxLength={3}
+            onChange={(event) => setAddValue(field.key, event.target.value.replace(/\D/g, ''))}
+          />
+        </label>
+      );
+    }
     const onChange = (next: string) => setAddValue(field.key, field.clock ? formatClock(next) : next);
     return (
       <label className="tp-field" key={field.key}>
-        <span>{field.label}</span>
+        <span>{labelNode}</span>
         {field.options ? (
-          <select className="tp-input" value={value} onChange={(event) => onChange(event.target.value)}>
+          <select
+            className={`tp-input${invalid ? ' is-invalid' : ''}`}
+            value={value}
+            onChange={(event) => onChange(event.target.value)}
+          >
             {field.options.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
@@ -1671,12 +1969,11 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           </select>
         ) : (
           <input
-            className="tp-input"
+            className={`tp-input${invalid ? ' is-invalid' : ''}`}
             type="text"
             inputMode={field.clock ? 'numeric' : undefined}
             value={value}
             maxLength={field.clock ? 5 : field.key === 'dayTitle' ? 40 : 60}
-            placeholder={field.placeholder}
             onChange={(event) => onChange(event.target.value)}
           />
         )}
@@ -1694,6 +1991,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         onClick={() => {
           setAddForm(null);
           setAddError(false);
+          setInvalidKeys([]);
         }}
       />
       {/* 종류(항공편·렌트카·현지 교통, 숙소·투어)를 바꾸는 팝업만 틀을 고정해 칩이 덜컹이지 않게 한다 */}
@@ -1722,7 +2020,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             {addForm.kind === 'schedule'
               ? '고른 일차의 상세 일정 맨 아래에 붙어요.'
               : addForm.kind === 'cost'
-                ? '가계부 내역과 같은 형식으로 여행 경비에 남아요.'
+                ? '가계부 내역과 같은 형식으로 여행 정산에 남아요.'
                 : '예시 카드와 같은 모양으로 목록에 붙어요.'}
           </p>
           {addKindTabs(addForm.kind).length > 1 ? (
@@ -1751,7 +2049,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           )}
           {addError ? (
             <p className="tp-form-err" role="alert">
-              {(addForm ? missingRequiredLabel(addForm.kind, addForm.values) : null) ?? '필수 항목'}을(를) 적어 주세요.
+              {addErrorMsg ??
+                `${(addForm ? missingRequiredLabel(addForm.kind, addForm.values) : null) ?? '필수 항목'}을(를) 적어 주세요.`}
             </p>
           ) : null}
           <button className="tp-form-save" type="button" onClick={saveAdd}>
@@ -1791,7 +2090,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         <div className="sheet-body">
           <p className="tp-sheet-note">분류를 고르고 항목을 적으면 바로 목록과 준비율에 반영돼요.</p>
           <div className="tp-form-group" role="group" aria-label="분류 선택">
-            {CHECK_GROUPS.map((group) => (
+            {[...CHECK_GROUPS, ...extraGroups].map((group) => (
               <button
                 key={group.key}
                 className={`tp-form-chip${checkForm.group === group.key ? ' is-on' : ''}`}
@@ -1802,15 +2101,49 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                 <span aria-hidden="true">{group.emoji}</span> {group.title}
               </button>
             ))}
+            {/* v1.17.2 — 사용자가 새 분류를 만들 수 있다 */}
+            <button
+              className={`tp-form-chip tp-form-chip-new${checkForm.group === NEW_GROUP ? ' is-on' : ''}`}
+              type="button"
+              aria-pressed={checkForm.group === NEW_GROUP}
+              onClick={() => setCheckForm((cur) => (cur ? { ...cur, group: NEW_GROUP } : cur))}
+            >
+              <span aria-hidden="true">＋</span> 새 분류
+            </button>
           </div>
+          {checkForm.group === NEW_GROUP ? (
+            <label className="tp-field">
+              <span>
+                새 분류 이름
+                <b className="tp-req" aria-hidden="true">
+                  *
+                </b>
+              </span>
+              <input
+                className={`tp-input${checkError && !checkForm.newGroup.trim() ? ' is-invalid' : ''}`}
+                type="text"
+                value={checkForm.newGroup}
+                maxLength={20}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setCheckForm((cur) => (cur ? { ...cur, newGroup: value } : cur));
+                  if (checkError && value.trim()) setCheckError(false);
+                }}
+              />
+            </label>
+          ) : null}
           <label className="tp-field">
-            <span>항목</span>
+            <span>
+              항목
+              <b className="tp-req" aria-hidden="true">
+                *
+              </b>
+            </span>
             <input
-              className="tp-input"
+              className={`tp-input${checkError && !checkForm.label.trim() ? ' is-invalid' : ''}`}
               type="text"
               value={checkForm.label}
               maxLength={60}
-              placeholder="예: 유심 챙기기"
               onChange={(event) => {
                 const value = event.target.value;
                 setCheckForm((cur) => (cur ? { ...cur, label: value } : cur));
@@ -1825,7 +2158,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               type="text"
               value={checkForm.note}
               maxLength={80}
-              placeholder="예: 출발 하루 전에"
               onChange={(event) => {
                 const value = event.target.value;
                 setCheckForm((cur) => (cur ? { ...cur, note: value } : cur));
@@ -1834,7 +2166,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           </label>
           {checkError ? (
             <p className="tp-form-err" role="alert">
-              항목 이름을 적어 주세요.
+              {checkForm.group === NEW_GROUP && !checkForm.newGroup.trim()
+                ? '새 분류 이름을 적어 주세요.'
+                : '항목 이름을 적어 주세요.'}
             </p>
           ) : null}
           <button className="tp-form-save" type="button" onClick={saveExtraCheck}>
@@ -1910,18 +2244,21 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               type="text"
               value={editForm.values.dayTitle}
               maxLength={40}
-              placeholder="예: 로마 도착"
               onChange={(event) => setEditValue('dayTitle', event.target.value)}
             />
           </label>
           <label className="tp-field">
-            <span>일정 내용</span>
+            <span>
+              일정 내용
+              <b className="tp-req" aria-hidden="true">
+                *
+              </b>
+            </span>
             <input
-              className="tp-input"
+              className={`tp-input${editError && !editForm.values.title.trim() ? ' is-invalid' : ''}`}
               type="text"
               value={editForm.values.title}
               maxLength={80}
-              placeholder="예: 트레비 분수"
               onChange={(event) => setEditValue('title', event.target.value)}
             />
           </label>
@@ -1934,7 +2271,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                 inputMode="numeric"
                 value={editForm.values.time}
                 maxLength={5}
-                placeholder="12:20"
                 onChange={(event) => setEditValue('time', formatClock(event.target.value))}
               />
             </label>
@@ -1946,7 +2282,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                 inputMode="numeric"
                 value={editForm.values.endTime}
                 maxLength={5}
-                placeholder="18:30"
                 onChange={(event) => setEditValue('endTime', formatClock(event.target.value))}
               />
             </label>
@@ -1978,7 +2313,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               type="text"
               value={editForm.values.memo}
               maxLength={120}
-              placeholder="예: 사람이 많으니 이른 시간에"
               onChange={(event) => setEditValue('memo', event.target.value)}
             />
           </label>
@@ -2079,10 +2413,11 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
       ) : null}
 
       <ol className="tp-stepper" role="tablist" aria-label="여행 카테고리">
-        {TABS.map((item, index) => {
+        {TABS.map((item) => {
           const on = tab === item.key;
           return (
             <li key={item.key} className={`tp-step-unit${on ? ' is-now' : ''}`}>
+              {/* v1.17.2 — 탭마다 붙던 숫자 배지(1~6)를 없애고 라벨만, 칸 사이는 경계선으로 나눈다 */}
               <button
                 className="tp-step-btn"
                 role="tab"
@@ -2091,9 +2426,6 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                 aria-current={on ? 'step' : undefined}
                 onClick={() => setTab(item.key)}
               >
-                <span className="tp-step-num" aria-hidden="true">
-                  {index + 1}
-                </span>
                 <span className="tp-step-lb">{item.label}</span>
               </button>
             </li>
@@ -2130,10 +2462,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                 <i>일정</i>
               </div>
               <div className="tp-sum-cell">
-                <b>
-                  예약 {TRIP_ITALY_STATS.reservations}건 · 숙소 {TRIP_ITALY_STATS.stays}곳
-                </b>
-                <i>예약</i>
+                {/* v1.17.2 — 예약 탭이 숙소만이라 대시보드 요약도 숙소만 */}
+                <b>숙소 {TRIP_ITALY_STATS.stays}곳</b>
+                <i>숙소</i>
               </div>
               <div className="tp-sum-cell">
                 <b>
@@ -2149,6 +2480,16 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
           </section>
 
           <div className="tp-dayrow" role="group" aria-label="일차 선택">
+            {/* v1.17.2 — `전체` 를 고르면 1일차부터 마지막 날까지 타임라인을 이어서 보여 준다 */}
+            <button
+              className={`tp-daychip is-all${day === 0 ? ' is-on' : ''}`}
+              type="button"
+              aria-pressed={day === 0}
+              onClick={() => setDay(0)}
+            >
+              <b>전체</b>
+              <i>{TRIP_ITALY_DAYS.length}일</i>
+            </button>
             {TRIP_ITALY_DAYS.map((d) => (
               <button
                 key={d.day}
@@ -2162,102 +2503,71 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               </button>
             ))}
           </div>
-          <section className="card tp-card" aria-label={`${dayInfo.day}일차 일정`}>
-            <div className="tp-card-head">
-              <h3>
-                📅 {dayInfo.day}일차 <em>{dayInfo.dateText} · {dayTitleOf(dayInfo.day)}</em>
-              </h3>
-              <span className="tp-count">{timelineEntries.length}개</span>
-            </div>
-            <ol className="tp-timeline">
-              {timelineEntries.map((entry) => (
-                <TripTimelineRow
-                  key={entry.key}
-                  item={entry.item}
-                  onEdit={() => openEditRow(entry)}
-                />
-              ))}
-            </ol>
-            {hiddenInDay > 0 ? (
-              <button className="tp-tl-restore" type="button" onClick={restoreHiddenDay}>
-                숨긴 샘플 일정 {hiddenInDay}개 되살리기
-              </button>
-            ) : null}
-          </section>
+          {dayViews.map((view) => (
+            <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
+              <div className="tp-card-head">
+                <h3>
+                  📅 {view.day}일차{' '}
+                  <em>
+                    {view.dateText} · {view.title}
+                  </em>
+                </h3>
+                <span className="tp-count">{view.entries.length}개</span>
+              </div>
+              <ol className="tp-timeline">
+                {view.entries.map((entry) => (
+                  <TripTimelineRow key={entry.key} item={entry.item} onEdit={() => openEditRow(entry)} />
+                ))}
+              </ol>
+              {view.hidden > 0 ? (
+                <button className="tp-tl-restore" type="button" onClick={() => restoreHiddenDay(view.day)}>
+                  숨긴 샘플 일정 {view.hidden}개 되살리기
+                </button>
+              ) : null}
+            </section>
+          ))}
         </div>
       ) : null}
 
-      {tab === 'transport' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="교통">
-          {/* 교통은 예약 탭 `숙소 리스트`와 같은 카드 리스트로 — 제목 · 핵심 1~2줄 · 배지/금액 · 삭제 */}
-          <section className="card tp-card" aria-label="교통 내역">
-            <div className="tp-card-head">
-              <h3>🚌 교통 내역</h3>
-              <span className="tp-count">{TRIP_ITALY_TRANSPORT.length + extraTransport.length}개</span>
-            </div>
-            <ul className="tp-stay-list tp-move-list">
-              {TRIP_ITALY_TRANSPORT.map((card) => (
-                <TripMoveItem key={card.key} card={card} />
-              ))}
-              {extraTransport.map((card) => (
-                <TripMoveItem key={card.id} card={card} onDelete={() => removeTransport(card.id)} />
-              ))}
-            </ul>
-          </section>
-          <p className="tp-shell-note tp-center">
-            이동 정보는 「항공편 · 교통편」 기록을 옮긴 샘플이에요. `+` 로 내 항공편 · 렌트카 · 현지 교통을 더할 수 있어요.
-          </p>
-        </div>
-      ) : null}
+      {tab === 'budget' ? (
+        <div className="tp-panel" role="tabpanel" aria-label="경비">
+          {/* v1.17.2 — 경비 탭 = 항공편 · 렌트카 · 현지 교통 · 숙소 네 영역. `+` 로 네 가지 모두 추가한다 */}
+          {TRANSPORT_SECTIONS.map((section) => {
+            const samples = TRIP_ITALY_TRANSPORT.filter((card) => transportKindOf(card) === section.kind);
+            const extras = extraTransport.filter((card) => transportKindOf(card) === section.kind);
+            return (
+              <section className="card tp-card" key={section.kind} aria-label={section.title}>
+                <div className="tp-card-head">
+                  <h3>
+                    <span aria-hidden="true">{section.emoji}</span> {section.title}
+                  </h3>
+                </div>
+                {samples.length + extras.length === 0 ? (
+                  <p className="tp-shell-note">{section.empty} 아래 + 로 추가해 보세요.</p>
+                ) : (
+                  <ul className="tp-stay-list tp-move-list">
+                    {samples.map((card) => (
+                      <TripMoveItem key={card.key} card={card} />
+                    ))}
+                    {extras.map((card) => (
+                      <TripMoveItem key={card.id} card={card} onDelete={() => removeTransport(card.id)} />
+                    ))}
+                  </ul>
+                )}
+              </section>
+            );
+          })}
 
-      {tab === 'book' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="예약">
-          {TRIP_ITALY_RESERVATIONS.map((card) => (
-            <TripBookCardView key={card.key} card={card} />
-          ))}
-          {extraTours.map((card) => (
-            <TripBookCardView key={card.id} card={card} onDelete={() => removeTour(card.id)} />
-          ))}
-
-          <section className="card tp-card" aria-label="숙소 리스트">
+          <section className="card tp-card" aria-label="숙소">
             <div className="tp-card-head">
-              <h3>🏨 숙소 리스트</h3>
-              <span className="tp-count">
-                {TRIP_ITALY_STAYS.length + extraStays.length}곳 · 12박
-              </span>
+              <h3>🏨 숙소</h3>
             </div>
             <ul className="tp-stay-list">
               {TRIP_ITALY_STAYS.map((stay) => (
-                <li className="tp-stay-item" key={stay.name}>
-                  <div className="tp-stay-top">
-                    <b>{stay.name}</b>
-                    <span className="tp-stay-price">{won(stay.price)}</span>
-                  </div>
-                  <p className="tp-stay-meta">
-                    {stay.dates} · {stay.nights} · {stay.area}
-                  </p>
-                  <p className="tp-stay-note">{stay.note}</p>
-                </li>
+                <TripStayItem key={stay.name} stay={stay} />
               ))}
               {extraStays.map((stay) => (
-                <li className="tp-stay-item tp-stay-extra" key={stay.id}>
-                  <div className="tp-stay-top">
-                    <b>{stay.name}</b>
-                    <button
-                      className="tp-card-del"
-                      type="button"
-                      aria-label={`${stay.name} 삭제`}
-                      onClick={() => removeStay(stay.id)}
-                    >
-                      ✕
-                    </button>
-                    <span className="tp-stay-price">{stay.price ? won(stay.price) : '금액 미정'}</span>
-                  </div>
-                  <p className="tp-stay-meta">
-                    {stay.dates} · {stay.nights} · {stay.area}
-                  </p>
-                  <p className="tp-stay-note">{stay.note}</p>
-                </li>
+                <TripStayItem key={stay.id} stay={stay} onDelete={() => removeStay(stay.id)} />
               ))}
             </ul>
             <p className="tp-shell-note">
@@ -2265,40 +2575,25 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               {won([...TRIP_ITALY_STAYS, ...extraStays].reduce((sum, stay) => sum + stay.price, 0))}
             </p>
           </section>
+
+          <p className="tp-shell-note tp-center">
+            이동 정보는 「항공편 · 교통편」 기록을 옮긴 샘플이에요. `+` 로 내 항공편 · 렌트카 · 현지 교통 · 숙소를 더하면
+            `정산` 탭에 그 금액이 함께 잡혀요.
+          </p>
         </div>
       ) : null}
 
       {tab === 'food' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="식비">
-          <section className="card tp-card" aria-label="맛집·카페">
-            <div className="tp-card-head">
-              <h3>🍽️ 맛집·카페</h3>
-              <span className="tp-count">{TRIP_ITALY_FOODS.length}곳</span>
-            </div>
-            <ul className="tp-food-list">
-              {TRIP_ITALY_FOODS.map((food) => (
-                <li className="tp-food-item" key={food.name}>
-                  <span className="tp-food-dot" aria-hidden="true">
-                    🍽️
-                  </span>
-                  <span className="tp-food-txt">
-                    <b>{food.name}</b>
-                    <i>{food.meta}</i>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="card list-card" aria-label="식비 내역">
+        <div className="tp-panel" role="tabpanel" aria-label="일비">
+          <section className="card list-card" aria-label="일비 내역">
             <div className="list-head">
-              <h2>식비 내역 {extraFoods.length}건</h2>
+              <h2>일비 내역 {extraFoods.length}건</h2>
               <span className="view-badge">경비 연동</span>
             </div>
             {extraFoods.length === 0 ? (
               <div className="empty">
-                <div>아직 적어 둔 식비가 없어요.</div>
-                <div>아래 + 로 먹은 곳과 금액을 적으면 경비 탭에도 함께 남아요.</div>
+                <div>아직 적어 둔 일비가 없어요.</div>
+                <div>아래 + 로 먹은 곳과 금액을 적으면 정산 탭에도 함께 잡혀요.</div>
               </div>
             ) : (
               <div className="tx-group">
@@ -2335,7 +2630,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               </div>
             )}
             {extraFoods.length > 0 ? (
-              <p className="tp-shell-note">합계 {won(foodTotal)} · 경비 탭에 「식비 연동」으로 함께 잡혀요.</p>
+              <p className="tp-shell-note">합계 {won(foodTotal)} · 정산 탭에 「일비 연동」으로 함께 잡혀요.</p>
             ) : null}
           </section>
         </div>
@@ -2371,8 +2666,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                     <span className="tp-acc-count">
                       {groupDone}/{groupTotal}
                     </span>
+                    {foldButtonNode(group.key, group.title)}
                   </div>
-                  <ul className="tp-check-list">
+                  <ul className="tp-check-list" hidden={foldedGroups.includes(group.key)}>
                     {group.items.map((item) => {
                       const on = Boolean(checked[item.id]);
                       return (
@@ -2424,6 +2720,53 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                 </section>
               );
             })}
+            {/* v1.17.2 — 사용자가 만든 분류도 같은 모양으로 */}
+            {extraGroups.map((group) => {
+              const items = extraChecks.filter((item) => item.group === group.key);
+              const groupDone = items.filter((item) => item.done).length;
+              return (
+                <section className="card tp-check-card" key={group.key} aria-label={group.title}>
+                  <div className="tp-check-head">
+                    <span className="tp-acc-ico" aria-hidden="true">
+                      {group.emoji}
+                    </span>
+                    <b>{group.title}</b>
+                    <span className="tp-acc-count">
+                      {groupDone}/{items.length}
+                    </span>
+                    {foldButtonNode(group.key, group.title)}
+                  </div>
+                  <ul className="tp-check-list" hidden={foldedGroups.includes(group.key)}>
+                    {items.map((item) => (
+                      <li key={item.id} className="tp-check-row">
+                        <button
+                          className={`tp-check-item${item.done ? ' is-done' : ''}`}
+                          type="button"
+                          aria-pressed={item.done}
+                          onClick={() => toggleExtra(item.id)}
+                        >
+                          <span className="tp-check-box" aria-hidden="true">
+                            {item.done ? '✓' : ''}
+                          </span>
+                          <span className="tp-check-txt">
+                            <b>{item.label}</b>
+                            <i>{item.note ? `직접 추가 · ${item.note}` : '직접 추가'}</i>
+                          </span>
+                        </button>
+                        <button
+                          className="tp-check-del"
+                          type="button"
+                          aria-label={`${item.label} 삭제`}
+                          onClick={() => removeExtra(item.id)}
+                        >
+                          ✕
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
           </div>
 
           <section className="card tp-card" aria-label="쇼핑 리스트">
@@ -2432,8 +2775,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
               <span className="tp-count">
                 {shopDoneCount}/{shopTotal}
               </span>
+              {foldButtonNode('shop', '쇼핑 리스트')}
             </div>
-            <ul className="tp-check-list">
+            <ul className="tp-check-list" hidden={foldedGroups.includes('shop')}>
               {TRIP_ITALY_SHOPS.map((item) => {
                 const on = Boolean(shopsDone[item.id]);
                 return (
@@ -2485,8 +2829,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
         </div>
       ) : null}
 
-      {tab === 'cost' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="경비">
+      {tab === 'settle' ? (
+        <div className="tp-panel" role="tabpanel" aria-label="정산">
           <section className="card dash" aria-label="여행 경비 현황">
             <div className="metrics">
               <div className="metric">
@@ -2556,11 +2900,11 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                     </span>
                     <div className="tx-main">
                       <div className="tx-top">
-                        <span className="tx-cat">{entry.category}</span>
+                        <span className="tx-cat">{entry.category === '식비' ? '일비' : entry.category}</span>
                         <span className={`badge ${personTone(entry.person)}`}>{entry.person}</span>
                         {entry.source ? (
                           <span className={`tp-link-badge is-${entry.source}`}>
-                            {entry.source === 'transport' ? '교통 연동' : entry.source === 'booking' ? '예약 연동' : '식비 연동'}
+                            {entry.source === 'food' ? '일비 연동' : '경비 연동'}
                           </span>
                         ) : null}
                       </div>
@@ -2581,9 +2925,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
                           type="button"
                           onClick={() =>
                             notify(
-                              `${
-                                entry.source === 'transport' ? '교통' : entry.source === 'booking' ? '예약' : '식비'
-                              } 탭에서 삭제해 주세요`,
+                              `${entry.source === 'food' ? '일비' : '경비'} 탭에서 삭제해 주세요`,
                             )
                           }
                         >

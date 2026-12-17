@@ -53,6 +53,19 @@ export interface TripBookCard {
   title: string;
   state: string;
   rows: { label: string; lines: string[] }[];
+  /** 예약 플랫폼(사이트) — 카드 제일 오른쪽 작은 태그 (v1.17.2) */
+  platform?: string;
+  /** 항공편은 편별 블록으로 그린다 — `가는 편 · 항공사` / 구간 + 일시 / 메모 (v1.17.2) */
+  legs?: {
+    dir?: string;
+    carrier: string;
+    route?: string;
+    departAt?: string;
+    arriveAt?: string;
+    memo?: string;
+    amount?: number;
+    amountNote?: string;
+  }[];
 }
 
 /** 🚌 교통 탭의 카드 — 예약 카드와 같은 모양(제목 · 상태 · 라벨/줄 묶음)을 쓴다. */
@@ -60,11 +73,16 @@ export type TripTransportGroup = TripBookCard;
 
 export interface TripStay {
   name: string;
+  /** 주소 (v1.17.2 — `위치` 에서 이름을 바꿈) */
   area: string;
+  /** 숙박일 — `3박` */
   nights: string;
+  /** 숙박일정 — `06.05~06.08` (v1.17.2) */
   dates: string;
+  checkIn?: string;
+  checkOut?: string;
+  memo?: string;
   price: number;
-  note: string;
 }
 
 export interface TripFood {
@@ -345,20 +363,35 @@ export const TRIP_ITALY_TRANSPORT: TripTransportGroup[] = [
   {
     key: 'flight',
     emoji: '✈️',
-    title: '항공편',
+    title: 'ICN → FCO',
     state: '예약완료',
-    rows: [
-      { label: '가는 편', lines: ['아시아나항공 · ICN 06.05(목) 12:20 → FCO 18:30', '2인 1,909,200원 · 수화물 포함'] },
+    /* v1.17.2 — 가는 편 / 오는 편 두 블록, 왕복 총액은 가는 편 줄에 한 번(오는 편은 `(가는편 요금 포함)`) */
+    legs: [
       {
-        label: '오는 편',
-        lines: ['루프트한자 · VCE 06.17(화) → ICN 06.18(수)', '경유 1시간 30분 · 약 13시간 30분', '1인 1,023,174원'],
+        dir: '가는 편',
+        carrier: '아시아나항공',
+        route: 'ICN → FCO',
+        departAt: '06.05(목) 12:20',
+        arriveAt: '06.05(목) 18:30',
+        memo: '2인 · 수화물 포함',
+        amount: 2932374,
+      },
+      {
+        dir: '오는 편',
+        carrier: '루프트한자',
+        route: 'VCE → ICN',
+        departAt: '06.17(화) 10:00',
+        arriveAt: '06.18(수) 08:30',
+        memo: '경유 1시간 30분 · 약 13시간 30분',
+        amountNote: '(가는편 요금 포함)',
       },
     ],
+    rows: [],
   },
   {
     key: 'car',
     emoji: '🚘',
-    title: '렌트카 · Sicily by Car',
+    title: 'Sicily by Car',
     state: '예약완료',
     rows: [
       { label: '차량', lines: ['쿠프라 포멘터 또는 동급 SUV · 9일'] },
@@ -366,29 +399,6 @@ export const TRIP_ITALY_TRANSPORT: TripTransportGroup[] = [
       { label: '반납', lines: ['6/17(화) 10:00 · 베네치아 마르코폴로 공항', 'P1 3층 · 반납 후 터미널까지 400m 도보'] },
       { label: '요금', lines: ['선결제 867,600원 + 현장 376,837원'] },
       { label: '준비물', lines: ['국제운전면허증 · 렌트카 바우처 인쇄본'] },
-    ],
-  },
-  {
-    key: 'airport',
-    emoji: '🚕',
-    title: '공항 · 시내 이동',
-    state: '현장 결제',
-    rows: [
-      { label: '로마 FCO → 숙소', lines: ['공식 택시 정액 50~55유로 · 수하물 포함', '1일차 도착 18:30 이후, 택시 승강장 이용'] },
-      { label: '공항 철도', lines: ['레오나르도 익스프레스 1인 14유로'] },
-      { label: '인천공항 주차', lines: ['13일 59,000원'] },
-      { label: '베네치아', lines: ['렌트 반납 후 터미널까지 400m 도보'] },
-    ],
-  },
-  {
-    key: 'tips',
-    emoji: '🧭',
-    title: '운전 팁',
-    state: '확인',
-    rows: [
-      { label: '내비', lines: ['Waze 앱 설치 · 오프라인 지도 미리 받아 두기'] },
-      { label: 'ZTL', lines: ['도심 제한구역 진입 금지 · 숙소 주차 위치 먼저 확인'] },
-      { label: '주차', lines: ['로마 숙소 노상 무료 · 피렌체 주변 공영 무료 · 돌로미티 동부 건물 내 무료'] },
     ],
   },
 ];
@@ -432,41 +442,51 @@ export const TRIP_ITALY_STAYS: TripStay[] = [
     name: '로마 · Pigneto',
     area: 'Piazzale Prenestino 23',
     nights: '3박',
-    dates: '6/5(목) ~ 6/8(일)',
+    dates: '06.05~06.08',
+    checkIn: '14:00',
+    checkOut: '11:00',
+    memo: '노상 무료 주차',
     price: 692088,
-    note: '체크인 14:00~22:00 / 아웃 11:00 · 노상 무료 주차',
   },
   {
     name: '토스카나 · 부온콘벤토',
     area: 'Podere Cunina di Sotto',
     nights: '1박',
-    dates: '6/8(일) ~ 6/9(월)',
+    dates: '06.08~06.09',
+    checkIn: '15:00',
+    checkOut: '10:00',
+    memo: '셀프 체크인',
     price: 246279,
-    note: '체크인 15:00~22:00 / 아웃 10:00 · 셀프 체크인',
   },
   {
     name: '피렌체 · Bagno A Ripoli',
     area: 'Via Roma 478',
     nights: '2박',
-    dates: '6/9(월) ~ 6/11(수)',
+    dates: '06.09~06.11',
+    checkIn: '15:00',
+    checkOut: '11:00',
+    memo: '주변 공영 주차 무료',
     price: 405214,
-    note: '체크인 15:00 / 아웃 11:00 · 주변 공영 주차 무료',
   },
   {
     name: '돌로미티 서부 · Rio di Pusteria',
     area: 'Via Montana 21',
     nights: '3박',
-    dates: '6/11(수) ~ 6/14(토)',
+    dates: '06.11~06.14',
+    checkIn: '14:00',
+    checkOut: '09:00',
+    memo: '관광세 현장결제 (2.1유로/인/박)',
     price: 572433,
-    note: '체크인 14:00 / 아웃 09:00 · 관광세 현장결제 (2.1유로/인/박)',
   },
   {
     name: '돌로미티 동부 · Tai di Cadore',
     area: 'Via XXIV Maggio 25',
     nights: '3박',
-    dates: '6/14(토) ~ 6/17(화)',
+    dates: '06.14~06.17',
+    checkIn: '15:00',
+    checkOut: '10:00',
+    memo: '건물 내 무료 주차',
     price: 725837,
-    note: '체크인 15:00 / 아웃 10:00 · 건물 내 무료 주차',
   },
 ];
 

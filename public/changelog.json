@@ -3,6 +3,35 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.17.2",
+      "date": "2026-12-17",
+      "title": "여행계획 — 초대 줄 · 교통 3영역/편별 3줄/예약 플랫폼 · 예약은 숙소만 · 식비 목록만 · 필수 표시·날짜 제한·체크 분류",
+      "items": [
+        "[UI] TravelPlanView — 여행 상세(`일정` 탭) 맨 위의 함께 보는 사람 줄을 가계부 머리와 같은 마크업·스타일로 바꿨다. `.sub-row.is-bare.tp-mate-row` 안에 `.who.who-btn`(아바타 2개 `.av` + 이름 `.tp-mate-names`)과 `.head-actions > .head-icon`(사람+ 아이콘 초대 단추)를 두고, 누르면 초대 팝업이 열린다. 예전 `👥 함께 · N명 · + 초대`(`.tp-mates`)는 없앴다",
+        "[UI] TravelPlanView — 여행 상세 위쪽 6칸 탭(`.tp-stepper`)에서 숫자 배지(`.tp-step-num`, 1~6)를 없애고 라벨만 남겼다. 칸 사이는 `.tp-step-unit + .tp-step-unit` 의 `border-left: 1px solid var(--line)` 세로 경계선으로 나눈다(라이트·다크 공통, 390px 한 줄 유지)",
+        "[Feat] TravelPlanView — 항공편 추가 팝업(`flightFields()`)에서 편별 `금액` 칸을 없애고 맨 아래 `금액` 한 칸(왕복은 두 편을 합친 총액)만 받는다. 카드 오른쪽 가격(`.tp-stay-price`)과 경비 탭 자동 연동(`linkedCosts`)은 그 금액을 그대로 쓴다",
+        "[Feat] TravelPlanView — 항공편 가는 편·오는 편의 출발/도착과 렌트카 픽업/반납을 `날짜` + `시간` 두 칸 대신 `<input type=\"datetime-local\">` 한 칸(`AddField.datetime` → `.tp-input.tp-datetime`)으로 받는다(`*DepartAt` · `*ArriveAt` · `pickupAt` · `returnAt`). 카드에는 `formatWhen()` 이 `2025-06-05T12:20` 을 `06.05(목) 12:20` 으로 바꿔 쓰고, 390px 에서 넘치지 않게 `min-width: 0; max-width: 100%`",
+        "[UI] TravelPlanView — 여행계획의 모든 입력 팝업(일정 추가·수정, 교통, 예약, 식비, 체크, 경비, 초대)에서 `placeholder` 힌트를 모두 없앴다. `AddField.placeholder` 자체를 지우고 빈 입력 칸만 남긴다",
+        "[Feat] TravelPlanView — 교통 추가 팝업의 항공편·렌트카·현지 교통에 `예약 플랫폼` 칸을 더하고, 교통 카드 제일 오른쪽에 작은 태그(`.tp-platform-tag`)로 보여 준다(`TripMoveCard.platform`)",
+        "[UI] TravelPlanView — `교통` 탭을 `✈️ 항공편` · `🚘 렌트카` · `🚆 현지 교통` 세 영역(`TRANSPORT_SECTIONS` · `transportKindOf()`)으로 나눠 보여 준다. `🚌 교통 내역 · N개` 머리말은 없애고, 항목이 없는 영역에는 `아직 등록한 … 없어요.` 안내를 둔다",
+        "[UI] TravelPlanView — 항공편 카드를 편별 3줄 블록(`TripMoveItem` 의 `.tp-leg`)으로 그린다. ① 왼쪽 `가는 편 · 아시아나항공` / 오른쪽 금액 ② `ICN 06.05(목) 12:20 → FCO 06.05(목) 18:30`(`routeEnds()` 로 구간 앞뒤에 일시를 붙임) ③ 메모. 왕복의 오는 편 오른쪽은 `(가는편 요금 포함)`(`.tp-leg-note`), 편도는 `편도 · 항공사` 한 블록 + 금액·플랫폼 태그",
+        "[UI] TravelPlanView — `예약` 탭을 숙소만 남겼다. 투어·입장권 카드(콜로세움·판테온·티본스테이크)와 투어 추가 종류(`AddKind.tour` · `buildTourCard()` · `TripBookCardView` · `extraTours`)를 없애고, 머리말은 `🏨 숙소` 하나로(`숙소 리스트` · `N곳 · 12박` 배지 제거). 일정 대시보드 요약도 `숙소 N곳`",
+        "[Feat] TravelPlanView — 숙소 추가 팝업(`ADD_FIELDS.stay`)을 `숙소명` · `숙박 시작일`(`<input type=\"date\">`) + `숙박일`(숫자) 2열 · `체크인 시간` + `체크아웃 시간`(숫자 네 자리 `00:00`, 선택) 2열 · `금액` · `주소` · `메모` 로 바꿨다. `buildStay()` 는 `stayRange()` 로 `06.05~06.08` 을 만들고, `숙박일` 숫자는 `3박` 으로 붙인다",
+        "[UI] TravelPlanView — 숙소 카드를 4줄 템플릿(`TripStayItem`)으로 통일했다. ① `06.05~06.08 (3박) 숙소명` / 오른쪽 금액 ② `체크인: 14:00` `체크아웃: 11:00`(`.tp-stay-time`, 값이 있는 것만) ③ 메모 ④ 주소(`.tp-stay-addr`). 샘플 숙소 5곳도 같은 구조로(`TripStay` 에 `checkIn` · `checkOut` · `memo`)",
+        "[UI] TravelPlanView — `식비` 탭의 `🍽️ 맛집·카페` 샘플 카드(7곳, `.tp-food-list`)를 없애고 식비 내역 목록 · 합계 · 직접 추가/삭제 · 경비 연동만 남겼다",
+        "[UI] TravelPlanView — 여행계획의 모든 추가·수정 팝업에서 필수 칸 라벨에 빨간 `*`(`.tp-req`)를 붙이고, 저장을 눌렀을 때 비어 있는 필수 칸에 빨간 테두리(`.tp-input.is-invalid`, `--red`)를 칠한다(`requiredKeys()` · `invalidKeys`). 항공편 왕복은 가는 편·오는 편 구간 둘 다이며, 값을 넣은 칸만 테두리가 풀린다. 일정 수정(`editError`)·체크 항목(`checkError`)도 같은 규칙",
+        "[Feat] TravelPlanView — 체크 항목 추가 팝업에 `＋ 새 분류`(`NEW_GROUP`)를 더해 분류 이름을 직접 적어 사용자 분류를 만들고 그 안에 항목을 넣는다. 만든 분류는 `localStorage('rb_trip_check_groups')` 에 남고 `체크` 화면에 같은 카드 모양으로 따로 보인다",
+        "[UI] TravelPlanView — 체크 탭의 분류마다 헤더 숫자 오른쪽에 접기/펼치기 화살표(`.tp-acc-fold` · `.tp-fold-chev`, 90° 회전)를 두어 목록을 접고 편다(`aria-expanded`, 쇼핑 리스트 포함)",
+        "[Feat] TravelPlanView — 날짜·일시 칸에 여행 기간을 건다. 식비 `날짜` · 숙소 `숙박 시작일` 은 `min=2025-06-05` · `max=2025-06-17`, 항공편·렌트카 일시는 `min=2025-06-05T00:00` · `max=2025-06-17T23:59`(`TRIP_DATETIME_MIN/MAX`). 범위 밖이면 빨간 테두리와 `여행 기간 내 날짜만 입력할 수 있어요` 로 저장을 막고, 식비 날짜 기본값은 여행 첫날",
+        "[Feat] data/tripItaly — 샘플 항공편을 `legs`(가는 편·오는 편) 구조로 바꾸고 왕복 총액 2,932,374원을 가는 편 줄에 한 번 둔다. `공항 · 시내 이동` · `운전 팁` 샘플 카드를 빼서 교통 탭에는 항공편·렌트카 두 건만 남는다",
+        "[Style] index.css — `.tp-mate-row` · `.tp-mate-who` · `.tp-mate-names` · `.tp-input.tp-datetime` · `.tp-platform-tag` · `.tp-leg*` · `.tp-stay-time` · `.tp-stay-addr` · `.tp-req` · `.tp-input.is-invalid` · `.tp-acc-fold` · `.tp-form-chip-new` 추가, `.tp-mates*` · `.tp-step-num` 규칙 제거",
+        "[UI] 피클 미니앱 — 같은 변화를 `tripMatesHTML()`(가계부 머리형 줄) · 상단 탭 숫자 제거·경계선 · `tripFieldsFor()`(금액 1칸 · 예약 플랫폼 · datetime · 숙소 날짜/숫자 칸) · `tripRequiredKeys()`/`is-invalid` · `tripFormatWhen()` · `tripStayRange()` · `tripMoveItemHTML()`(편별 `.tp-leg` · `.tp-platform-tag`) · `tripStayItemHTML()`(숙소 4줄) · `TRIP_TRANSPORT_SECTIONS` · `TRIP_STAYS` · 맛집·카페 제거 · 새 체크 분류(`TRIP_CHECK_GROUP_KEY`) · 분류 접기(`tripFoldGroups`) · 날짜 제한(`min`/`max`)으로 맞췄다",
+        "[UI] App · TravelPlanView — 가계부 머리와 여행계획 초대 줄의 `.head-actions`(초대·나가기)에 `margin-left: auto` 를 주어 줄의 제일 오른쪽 끝에 붙였다(`.sub-row` 왼쪽에는 가계부 이름·아바타). 미니앱 `.head-actions` 도 같다",
+        "[Feat] TravelPlanView — `일정` 탭의 일차 선택 칩 맨 앞에 `전체`(`.tp-daychip.is-all`)를 더했다. 고르면 1일차부터 마지막 일차(13일차)까지 일차 머리(`📅 N일차 · 날짜 · 제목`)와 타임라인이 위에서 아래로 이어지고, `dayViews` · `timelineEntriesOf()` · `hiddenCountOf()` 로 한 일차 보기와 같은 계산을 쓴다. 전체 보기에서 `+` 는 1일차로 열리고 항목을 눌러도 수정 팝업이 뜬다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · `APP_VERSION` 을 v1.17.2 로 동기화"
+      ]
+    },
+    {
       "version": "v1.17.1",
       "date": "2026-12-17",
       "title": "여행계획 — 항공편 왕복·편도 입력 · 렌트카 반납 방식 · 교통 카드 우측 가격",

@@ -320,6 +320,7 @@ function IconTag({ className }: IconProps) {
 
 const CATEGORY_ICONS: Record<string, (props: IconProps) => ReactElement> = {
   식비: IconRice,
+  일비: IconRice,
   '카페·간식': IconCup,
   '생활·마트': IconCart,
   '주거·공과금': IconHouse,
