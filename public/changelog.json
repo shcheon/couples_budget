@@ -3,6 +3,23 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.17.4",
+      "date": "2026-12-17",
+      "title": "여행계획 — 입력 칸 왼쪽 정렬 · 경비 카드 머리 통일 · 일시 2열 · 금액 자동 콤마",
+      "items": [
+        "[UI] index.css · TravelPlanView — 여행계획 추가·수정 팝업(`.tp-sheet`)의 입력 칸이 모두 왼쪽에서 시작한다. `.tp-input` · `.tp-input.tp-datetime` 에 `text-align: left` 를 넣고 `.tp-sheet .tp-field input` · `select` · `textarea` 에도 같은 값을 주며, iOS Safari/WebKit 이 `date` · `datetime-local` 내부 값을 가운데로 붙이던 기본 동작은 `.tp-input::-webkit-date-and-time-value`(`text-align: left`)와 `::-webkit-datetime-edit`(`text-align: left; justify-content: flex-start`)로 막았다. 다른 화면(D-day · 2세 계획)의 날짜 칸은 건드리지 않도록 `.tp-sheet` 안으로만 한정했다",
+        "[UI] TravelPlanView — `경비` 카드 머리를 한 가지 모양으로 통일했다. 항공편 · 렌트카 카드 제목 앞 이모지(`✈️` · `🚘`)를 없애고, `moveKindLabel()` 이 만드는 `왕복` · `편도` · `같은 곳 반납` · `다른 곳 반납` 배지를 제목보다 앞(맨 왼쪽)에 둔다. 숙소 카드(`TripStayItem`)는 `N박`(`stay.nights`)을 맨 왼쪽 배지로 두고 숙소 이름 · 오른쪽 예약 플랫폼 태그 · 금액 순서로 맞췄다",
+        "[Feat] TravelPlanView — 항공편 카드가 편마다 자기 구간을 보여 준다. 편 이름 줄을 `가는 편 ICN → FCO` · `오는 편 VCE → ICN` 으로 바꾸고 항공사는 오른쪽 작은 글씨(`.tp-leg-note`)로 옮겼으며, `legWhenText()` 는 `06.05(목) 12:20 → 06.05(목) 18:30` 처럼 시각만 남겼다. 오는 편 구간이 비어 있으면 `reverseRoute()` 가 가는 편 구간을 뒤집어 채운다(`buildTransportCard()` · `transportFormValues()` 도 같은 규칙)",
+        "[UI] TravelPlanView — 렌트카 카드 본문을 항공편과 같은 형식으로 정리했다. 머리는 `다른 곳 반납` 배지 + `업체 · 차종` 제목 + 오른쪽 예약 플랫폼 태그 · 금액이고, 본문은 `픽업 로마 테르미니역 · 6/8(일) 10:00` · `반납 베네치아 마르코폴로 공항 · 6/17(화) 10:00` 두 줄 뒤에 요금·준비물·메모를 한 줄로 붙인다(`carStopParts()` · `carStopLine()` — `6/8(일) 10:00 · 지점` 과 `06.08(일) 10:00 · 지점` 둘 다 지점 → 일시 순으로 읽는다)",
+        "[Feat] TravelPlanView — 숙소 추가·수정 팝업에 `예약 플랫폼` 칸을 넣고(`ADD_FIELDS.stay` · `buildStay()` · `stayFormValues()`), 숙소 카드 오른쪽에 `.tp-platform-tag` 로 보여 준다. 항공편 · 렌트카 · 현지 교통 · 숙소 네 카드 모두 같은 `.tp-move-side` 안 같은 자리 · 같은 크기로 태그가 붙는다. 숙소 본문은 `숙박 일정` → `체크인/체크아웃` → `주소` → `메모` 순서다",
+        "[UI] TravelPlanView — 항공편 `출발 일시` · `도착 일시`(왕복 가는 편·오는 편, 편도)와 렌트카 `픽업 일시` · `반납 일시`를 한 줄 2열로 나란히 놓았다(`AddField.row` = `legTime` · `carStop` → `.tp-field-row`). 390px 에서 값이 잘리지 않도록 `.tp-field-row .tp-input.tp-datetime` 은 글자 11.5px · 안여백 `0 8px` · 달력 아이콘 14px 로 줄였다",
+        "[Feat] TravelPlanView — 여행계획의 모든 금액 칸(항공편·렌트카·현지 교통·숙소·일비·정산)이 입력하는 동안 바로 천 단위 콤마를 찍는다(`AddField.money` · `moneyInput()`). 수정 팝업을 열 때도 `1,240,000` 처럼 콤마가 붙은 상태로 보이고, 저장은 `numberFrom()` 이 콤마를 걷어 낸 숫자로 한다",
+        "[UI] 피클 미니앱 — 같은 변화를 `tripMoveItemHTML()` · `tripStayItemHTML()` · `tripMoveKind()` · `tripCarStopParts()` · `tripReverseRoute()` · `tripLegWhen()` · `tripBuildStay()` · `tripStayFormValues()` · `tripFormatAmount()` 로 맞췄다. 카드 머리의 배지 위치 · 이모지 제거 · 편별 구간 · 렌트카 픽업/반납 줄 · 숙소 `N박` 배지와 예약 플랫폼 태그 · 숙소 본문 순서 · 일시 2열(`.trip-field-row` 글자 12px) · 금액 콤마가 웹과 같다",
+        "[Style] 피클 미니앱 CSS — `.trip-input` · `.trip-input.trip-datetime` 왼쪽 정렬, `.trip-dialog .dr-input` 포함 왼쪽 정렬, `.trip-dialog` 안으로 한정한 `::-webkit-date-and-time-value` · `::-webkit-datetime-edit` 규칙, 2열 일시 칸 글자·안여백 축소",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · 미니앱 변경이력 · `APP_VERSION` 을 v1.17.4 로 동기화"
+      ]
+    },
+    {
       "version": "v1.17.3",
       "date": "2026-12-17",
       "title": "여행계획 — 항공 도착 일시 +1일 · 입력 칸 높이 통일 · 빈 경비 영역 숨김 · 경비·일비 항목 수정 팝업",

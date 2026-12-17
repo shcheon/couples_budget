@@ -229,6 +229,7 @@ function stayFormValues(stay: TripStayView & { form?: Record<string, string> }):
     checkIn: stay.checkIn ?? '',
     checkOut: stay.checkOut ?? '',
     price: stay.price ? String(stay.price) : '',
+    platform: stay.platform ?? '',
     area: stay.area ?? '',
     memo: stay.memo ?? '',
   };
@@ -350,12 +351,17 @@ function routeEnds(route?: string): [string, string] {
   return [match[1].trim(), match[2].trim()];
 }
 
-/** 항공편 한 편의 둘째 줄 — `ICN 06.05(목) 12:20 → FCO 06.05(목) 18:30` */
+/** 항공편 한 편의 둘째 줄 — `06.05(목) 12:20 → 06.05(목) 18:30`
+    (출발·도착 구간은 편 이름 줄에 따로 보여 준다, v1.17.4) */
 function legWhenText(leg: TripFlightLeg): string {
-  const [from, to] = routeEnds(leg.route);
-  const depart = leg.departAt ? `${from ? `${from} ` : ''}${leg.departAt}` : '';
-  const arrive = leg.arriveAt ? `${to ? `${to} ` : ''}${leg.arriveAt}` : '';
-  return [depart, arrive].filter(Boolean).join(' → ');
+  return [leg.departAt, leg.arriveAt].filter(Boolean).join(' → ');
+}
+
+/** `ICN → FCO` 를 뒤집어 `FCO → ICN` — 오는 편 구간이 비었을 때 쓴다 (v1.17.4) */
+function reverseRoute(route?: string): string {
+  const raw = String(route ?? '').trim();
+  const [from, to] = routeEnds(raw);
+  return from && to ? `${to} → ${from}` : raw;
 }
 
 /** 교통 카드의 갈래 — v1.17.2 부터 교통 탭을 이 셋으로 나눠 보여 준다 */
@@ -381,7 +387,49 @@ function moveKindLabel(card: TripMoveCard): string | null {
   if (card.flightType === 'oneway') return '편도';
   if (card.returnMode === 'same') return '같은 곳 반납';
   if (card.returnMode === 'diff') return '다른 곳 반납';
+  /* 샘플·예전 추가분 — 편 수·픽업/반납 지점에서 거꾸로 가른다 (v1.17.4) */
+  if (transportKindOf(card) === 'flight' && (card.legs?.length ?? 0) > 0) {
+    return (card.legs?.length ?? 0) > 1 ? '왕복' : '편도';
+  }
+  if (transportKindOf(card) === 'car') {
+    const { stops } = carStopParts(card);
+    const [pickup, back] = stops;
+    if (pickup.place && back.place) return pickup.place === back.place ? '같은 곳 반납' : '다른 곳 반납';
+  }
   return null;
+}
+
+/** 렌트카 카드의 픽업·반납 — `6/8(일) 10:00 · 로마 테르미니역` · `06.08(일) 10:00 · 지점` 둘 다 지점 → 일시 순으로 (v1.17.4) */
+function carStopLine(text?: string): { place: string; at: string } {
+  const raw = String(text ?? '').trim();
+  if (!raw) return { place: '', at: '' };
+  const [iso, parsedPlace] = parseCarStop(raw);
+  if (iso && parsedPlace) return { place: parsedPlace, at: raw.split('·')[0].trim() };
+  const parts = raw.split('·').map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 1 && /\d{1,2}[:.]\d{2}/.test(parts[0])) {
+    return { place: parts.slice(1).join(' · '), at: parts[0] };
+  }
+  return { place: raw, at: '' };
+}
+
+/** 렌트카 카드 한 장 — 픽업·반납 두 줄 + 나머지(요금·준비물) 한 줄 (v1.17.4) */
+function carStopParts(card: TripMoveCard): {
+  model: string;
+  stops: { label: string; place: string; at: string; memo: string }[];
+  memo: string;
+} {
+  const linesOf = (label: string) => card.rows.find((row) => row.label === label)?.lines ?? [];
+  const returnLines = linesOf('반납');
+  const pickup = carStopLine(linesOf('픽업')[0]);
+  const back = carStopLine(returnLines[0]);
+  return {
+    model: linesOf('차량')[0] ?? '',
+    stops: [
+      { label: '픽업', place: pickup.place, at: pickup.at, memo: linesOf('픽업').slice(1).join(' · ') },
+      { label: '반납', place: back.place, at: back.at, memo: returnLines.slice(1).join(' · ') },
+    ],
+    memo: [...linesOf('요금'), ...linesOf('준비물'), ...linesOf('메모')].filter(Boolean).join(' · '),
+  };
 }
 
 /** 숙소 데이터 — 샘플(TripStay)과 직접 추가(TripExtraStay)가 같은 모양으로 그려진다 */
@@ -394,12 +442,15 @@ interface TripStayView {
   checkIn?: string;
   checkOut?: string;
   memo?: string;
+  /** 예약 플랫폼 — 항공편·렌트카 카드와 같은 자리(오른쪽 태그)에 보인다 (v1.17.4) */
+  platform?: string;
   price: number;
 }
 
 /**
  * 숙소 한 줄 — v1.17.2 템플릿 4줄.
- * ① `06.05~06.08 (3박) 숙소명` / 오른쪽 금액 ② `체크인: 14:00 · 체크아웃: 11:00`(값이 있는 것만) ③ 메모 ④ 주소
+ * ① `[3박] 숙소명` / 오른쪽 예약 플랫폼 태그 · 금액 (항공편·렌트카와 같은 머리, v1.17.4)
+ * ② `06.05~06.08` ③ `체크인: 14:00 · 체크아웃: 11:00`(값이 있는 것만) ④ 메모 · 주소
  */
 function TripStayItem({
   stay,
@@ -410,7 +461,6 @@ function TripStayItem({
   onDelete?: () => void;
   onEdit?: () => void;
 }) {
-  const head = [stay.dates, stay.nights ? `(${stay.nights})` : '', stay.name].filter(Boolean).join(' ').trim();
   const hasTime = Boolean(stay.checkIn || stay.checkOut);
   return (
     <li
@@ -429,31 +479,38 @@ function TripStayItem({
           : undefined
       }
     >
-      <div className="tp-stay-top">
-        <b>{head}</b>
-        {onDelete ? (
-          <button
-            className="tp-card-del"
-            type="button"
-            aria-label={`${stay.name} 삭제`}
-            onClick={(event) => {
-              event.stopPropagation();
-              onDelete();
-            }}
-          >
-            ✕
-          </button>
-        ) : null}
-        <span className="tp-stay-price">{stay.price ? won(stay.price) : '금액 미정'}</span>
+      <div className="tp-stay-top tp-move-top">
+        <div className="tp-move-main">
+          <span className="tp-move-kind">{stay.nights || '박수 미정'}</span>
+          <b>{stay.name}</b>
+        </div>
+        <span className="tp-move-side">
+          <span className="tp-stay-price">{stay.price ? won(stay.price) : '금액 미정'}</span>
+          {stay.platform ? <span className="tp-platform-tag">{stay.platform}</span> : null}
+          {onDelete ? (
+            <button
+              className="tp-card-del"
+              type="button"
+              aria-label={`${stay.name} 삭제`}
+              onClick={(event) => {
+                event.stopPropagation();
+                onDelete();
+              }}
+            >
+              ✕
+            </button>
+          ) : null}
+        </span>
       </div>
+      {stay.dates ? <p className="tp-stay-meta">{stay.dates}</p> : null}
       {hasTime ? (
         <p className="tp-stay-meta tp-stay-time">
           {stay.checkIn ? <span>체크인: {stay.checkIn}</span> : null}
           {stay.checkOut ? <span>체크아웃: {stay.checkOut}</span> : null}
         </p>
       ) : null}
-      {stay.memo ? <p className="tp-stay-note">{stay.memo}</p> : null}
       {stay.area ? <p className="tp-stay-note tp-stay-addr">{stay.area}</p> : null}
+      {stay.memo ? <p className="tp-stay-note">{stay.memo}</p> : null}
     </li>
   );
 }
@@ -474,9 +531,14 @@ function TripMoveItem({
   onEdit?: () => void;
 }) {
   const legs = card.legs ?? [];
-  const lines = legs.length > 0 ? [] : moveLines(card);
+  const carParts = transportKindOf(card) === 'car' ? carStopParts(card) : null;
+  const lines = legs.length > 0 || carParts ? [] : moveLines(card);
   const kind = moveKindLabel(card);
   const showHeaderPrice = legs.length === 0 && Boolean(card.amount);
+  /* 항공편·렌트카 카드는 제목 앞 이모지 없이 — 구간·업체 이름만 왼쪽부터 (v1.17.4) */
+  const bareTitle = card.emoji === '✈️' || card.emoji === '🚘';
+  /* 렌트카는 업체 · 차종을 한 제목으로 (v1.17.4) */
+  const title = carParts && carParts.model ? `${card.title} · ${carParts.model}` : card.title;
   return (
     <li
       className={`tp-stay-item tp-move-item${onEdit ? ' tp-edit-tap' : ''}`}
@@ -496,10 +558,15 @@ function TripMoveItem({
     >
       <div className="tp-stay-top tp-move-top">
         <div className="tp-move-main">
-          <b>
-            <span aria-hidden="true">{card.emoji}</span> {card.title}
-          </b>
           {kind ? <span className="tp-move-kind">{kind}</span> : null}
+          <b>
+            {bareTitle ? null : (
+              <>
+                <span aria-hidden="true">{card.emoji}</span>{' '}
+              </>
+            )}
+            {title}
+          </b>
         </div>
         <span className="tp-move-side">
           {showHeaderPrice ? <span className="tp-stay-price">{won(card.amount as number)}</span> : null}
@@ -521,14 +588,17 @@ function TripMoveItem({
       </div>
       {legs.map((leg, index) => {
         const when = legWhenText(leg);
+        /* 편마다 자기 구간을 — 오는 편 구간이 비었으면 가는 편을 뒤집어 쓴다 (v1.17.4) */
+        const route = leg.route || (leg.dir === '오는 편' ? reverseRoute(card.title) : card.title);
         return (
           <div className="tp-leg" key={`${card.key}-leg-${index}`}>
             <div className="tp-leg-top">
               <b className="tp-leg-name">
                 {leg.dir ? <span className="tp-move-dir">{leg.dir}</span> : null}
-                {leg.carrier}
+                {route || leg.carrier}
               </b>
               <span className="tp-leg-side">
+                {route && leg.carrier ? <span className="tp-leg-note">{leg.carrier}</span> : null}
                 {leg.amount ? <span className="tp-stay-price">{won(leg.amount)}</span> : null}
                 {leg.amountNote ? <span className="tp-leg-note">{leg.amountNote}</span> : null}
               </span>
@@ -538,6 +608,18 @@ function TripMoveItem({
           </div>
         );
       })}
+      {carParts
+        ? carParts.stops.map((stop) => (
+            <div className="tp-leg" key={`${card.key}-stop-${stop.label}`}>
+              <p className="tp-leg-when tp-move-stop">
+                <span className="tp-move-dir">{stop.label}</span>
+                {[stop.place, stop.at].filter(Boolean).join(' · ')}
+              </p>
+              {stop.memo ? <p className="tp-leg-memo">{stop.memo}</p> : null}
+            </div>
+          ))
+        : null}
+      {carParts && carParts.memo ? <p className="tp-leg-memo tp-move-extra">{carParts.memo}</p> : null}
       {lines.map((line, index) => (
         <p
           className={index === 0 || line.dir ? 'tp-stay-meta' : 'tp-stay-note'}
@@ -682,6 +764,8 @@ interface TripExtraStay {
   checkIn?: string;
   checkOut?: string;
   memo?: string;
+  /** 예약 플랫폼 (v1.17.4) */
+  platform?: string;
   price: number;
   form?: Record<string, string>;
 }
@@ -769,6 +853,8 @@ interface AddField {
   max?: string;
   /** 숫자만 받는 칸(숙박일) — `inputMode="numeric"` */
   numeric?: boolean;
+  /** 금액 칸 — 숫자만 남겨 천 단위 콤마를 자동으로 넣는다 (v1.17.4) */
+  money?: boolean;
   /** 저장에 꼭 필요한 칸 — 라벨 옆에 `*` 를 붙인다 (v1.17.2) */
   required?: boolean;
   /** 고를 것이 없는 자리(일차) — 입력 대신 읽기 전용 배지로 보여 준다 */
@@ -810,7 +896,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
   transit: [
     { key: 'mode', label: '수단' },
     { key: 'line', label: '노선' },
-    { key: 'fare', label: '요금' },
+    { key: 'fare', label: '요금', money: true },
     { key: 'platform', label: '예약 플랫폼' },
     { key: 'memo', label: '메모' },
   ],
@@ -828,7 +914,8 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
     { key: 'nights', label: '숙박일', numeric: true, row: 'stayDate' },
     { key: 'checkIn', label: '체크인 시간', clock: true, row: 'stayTime' },
     { key: 'checkOut', label: '체크아웃 시간', clock: true, row: 'stayTime' },
-    { key: 'price', label: '금액' },
+    { key: 'price', label: '금액', money: true },
+    { key: 'platform', label: '예약 플랫폼' },
     { key: 'area', label: '주소' },
     { key: 'memo', label: '메모' },
   ],
@@ -845,11 +932,11 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
         { value: '공용', label: '공용' },
       ],
     },
-    { key: 'amount', label: '금액' },
+    { key: 'amount', label: '금액', money: true },
     { key: 'memo', label: '메모' },
   ],
   cost: [
-    { key: 'amount', label: '금액' },
+    { key: 'amount', label: '금액', money: true },
     { key: 'title', label: '항목' },
     {
       key: 'category',
@@ -882,6 +969,7 @@ function flightLegFields(prefix: 'out' | 'in'): AddField[] {
       key: `${prefix}DepartAt`,
       label: '출발 일시',
       datetime: true,
+      row: 'legTime',
       min: TRIP_DATETIME_MIN,
       max: TRIP_DATETIME_MAX,
     },
@@ -889,6 +977,7 @@ function flightLegFields(prefix: 'out' | 'in'): AddField[] {
       key: `${prefix}ArriveAt`,
       label: '도착 일시',
       datetime: true,
+      row: 'legTime',
       min: TRIP_DATETIME_MIN,
       max: TRIP_ARRIVE_DATETIME_MAX,
     },
@@ -911,15 +1000,15 @@ function flightFields(values: Record<string, string>): AddField[] {
     ],
   };
   const platform: AddField = { key: 'platform', label: '예약 플랫폼' };
-  const amount: AddField = { key: 'amount', label: '금액' };
+  const amount: AddField = { key: 'amount', label: '금액', money: true };
   if (!round) {
     /* 편도 — 한 편만: 항공사 · 구간 · 출발/도착 일시 · 예약 플랫폼 · 금액 · 메모 */
     return [
       head,
       { key: 'outCarrier', label: '항공사' },
       { key: 'outRoute', label: '출발 · 도착 구간' },
-      { key: 'outDepartAt', label: '출발 일시', datetime: true, min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
-      { key: 'outArriveAt', label: '도착 일시', datetime: true, min: TRIP_DATETIME_MIN, max: TRIP_ARRIVE_DATETIME_MAX },
+      { key: 'outDepartAt', label: '출발 일시', datetime: true, row: 'legTime', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
+      { key: 'outArriveAt', label: '도착 일시', datetime: true, row: 'legTime', min: TRIP_DATETIME_MIN, max: TRIP_ARRIVE_DATETIME_MAX },
       platform,
       amount,
       { key: 'outMemo', label: '메모' },
@@ -949,8 +1038,8 @@ function carFields(values: Record<string, string>): AddField[] {
   return [
     { key: 'company', label: '업체' },
     { key: 'model', label: '차종' },
-    { key: 'pickupAt', label: '픽업 일시', datetime: true, min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
-    { key: 'returnAt', label: '반납 일시', datetime: true, min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
+    { key: 'pickupAt', label: '픽업 일시', datetime: true, row: 'carStop', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
+    { key: 'returnAt', label: '반납 일시', datetime: true, row: 'carStop', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
     {
       key: 'returnMode',
       label: '반납 방식',
@@ -960,7 +1049,7 @@ function carFields(values: Record<string, string>): AddField[] {
       ],
     },
     ...placeFields,
-    { key: 'amount', label: '금액' },
+    { key: 'amount', label: '금액', money: true },
     { key: 'platform', label: '예약 플랫폼' },
     { key: 'memo', label: '메모' },
   ];
@@ -1122,6 +1211,19 @@ function numberFrom(text: string): number {
   return digits ? Number(digits) : 0;
 }
 
+/** 금액 칸에 쓸 글자 — 숫자만 남겨 천 단위 콤마 (`1000000` · `1,000,000` → `1,000,000`) (v1.17.4) */
+function moneyInput(text: string): string {
+  const digits = String(text ?? '')
+    .replace(/\D/g, '')
+    .replace(/^0+(?=\d)/, '');
+  let out = '';
+  for (let i = 0; i < digits.length; i += 1) {
+    if (i > 0 && (digits.length - i) % 3 === 0) out += ',';
+    out += digits[i];
+  }
+  return out;
+}
+
 function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string, string> {
   const values: Record<string, string> = {};
   addFieldsFor(kind, {}).forEach((field) => {
@@ -1241,7 +1343,7 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
         {
           dir: '오는 편',
           carrier: pick(values, 'inCarrier'),
-          route: pick(values, 'inRoute'),
+          route: pick(values, 'inRoute') || reverseRoute(pick(values, 'outRoute')),
           departAt: formatWhen(pick(values, 'inDepartAt')),
           arriveAt: formatWhen(pick(values, 'inArriveAt')),
           memo: pick(values, 'inMemo'),
@@ -1280,6 +1382,7 @@ function buildStay(values: Record<string, string>, id: string): TripExtraStay {
     checkIn: clockValue(pick(values, 'checkIn')),
     checkOut: clockValue(pick(values, 'checkOut')),
     memo: pick(values, 'memo') || undefined,
+    platform: pick(values, 'platform') || undefined,
     price: numberFrom(pick(values, 'price')),
     form: { ...values },
   };
@@ -2243,6 +2346,22 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange }: Trave
             value={value}
             maxLength={3}
             onChange={(event) => setAddValue(field.key, event.target.value.replace(/\D/g, ''))}
+          />
+        </label>
+      );
+    }
+    /* 금액 — 숫자만 받아 천 단위 콤마를 새로 찍는다 (`1,234,000`) */
+    if (field.money) {
+      return (
+        <label className="tp-field" key={field.key}>
+          <span>{labelNode}</span>
+          <input
+            className={`tp-input${invalid ? ' is-invalid' : ''}`}
+            type="text"
+            inputMode="numeric"
+            value={moneyInput(value)}
+            maxLength={15}
+            onChange={(event) => setAddValue(field.key, moneyInput(event.target.value))}
           />
         </label>
       );

@@ -7249,6 +7249,7 @@ body.is-locked .tp-fab {
   line-height: normal;
   box-sizing: border-box;
   vertical-align: middle;
+  text-align: left;
 }
 
 .tp-input::placeholder {
@@ -7394,6 +7395,16 @@ body.is-locked .tp-fab {
   margin-left: auto;
 }
 
+/* 숙소 카드도 경비 카드와 같은 머리 — 배지 · 금액 · 예약 플랫폼 · 삭제 단추의 여백을 같게 (v1.17.4) */
+.tp-stay-extra .tp-stay-top.tp-move-top {
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.tp-stay-extra .tp-stay-top.tp-move-top .tp-card-del {
+  margin-left: 4px;
+}
+
 .tp-tl-del {
   margin-left: 5px;
   padding: 0;
@@ -7499,6 +7510,53 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   line-height: normal;
   -webkit-appearance: none;
   appearance: none;
+  text-align: left;
+}
+
+/* 여행계획 추가·수정 팝업의 모든 입력 칸은 왼쪽 정렬 (v1.17.4)
+   — 텍스트·숫자·금액·select·textarea 뿐 아니라 iOS Safari/WebKit 이
+   `date` · `datetime-local` 내부 값을 가운데로 붙이는 기본 동작까지 막는다.
+   다른 화면(D-day · 2세 계획)의 날짜 칸은 건드리지 않도록 .tp-sheet 안으로 한정한다. */
+.tp-sheet .tp-field input,
+.tp-sheet .tp-field select,
+.tp-sheet .tp-field textarea,
+.tp-sheet .tp-input,
+.tp-sheet .tp-input.tp-datetime {
+  text-align: left;
+}
+
+.tp-sheet .tp-input::-webkit-date-and-time-value,
+.tp-sheet input[type='date']::-webkit-date-and-time-value,
+.tp-sheet input[type='datetime-local']::-webkit-date-and-time-value {
+  text-align: left;
+}
+
+.tp-sheet .tp-input::-webkit-datetime-edit,
+.tp-sheet input[type='date']::-webkit-datetime-edit,
+.tp-sheet input[type='datetime-local']::-webkit-datetime-edit {
+  text-align: left;
+  justify-content: flex-start;
+}
+
+/* 한 줄 2열에 놓인 일시 칸 — 390px 에서 `2025. 6. 5. 오후 12:20` 같은 값이 잘리지 않도록
+   글자·안여백을 줄이고 달력 아이콘을 작게 (v1.17.4) */
+.tp-field-row .tp-input.tp-datetime {
+  padding: 0 8px;
+  font-size: 11.5px;
+  letter-spacing: -0.03em;
+}
+
+.tp-field-row .tp-input.tp-datetime::-webkit-datetime-edit {
+  min-width: 0;
+  padding: 0;
+}
+
+.tp-field-row .tp-input.tp-datetime::-webkit-calendar-picker-indicator {
+  width: 14px;
+  height: 14px;
+  margin: 0 0 0 2px;
+  padding: 0;
+  opacity: 0.6;
 }
 
 .tp-mate-list {
