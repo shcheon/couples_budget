@@ -889,6 +889,11 @@ interface TravelPlanViewProps {
   /** App 머리 `여행계획` 제목 옆 초대 아이콘을 누를 때마다 값이 커진다 — 초대 창을 연다 (v1.18.8) */
   inviteSignal?: number;
   leaveSignal?: number;
+  /** 로그인한 나 — 여행별 함께 보는 사람의 주인으로 남긴다 (가계부 멤버와 별개) */
+  myName?: string;
+  myEmail?: string;
+  /** 지금 여행의 함께 보는 사람 이름 — App 머리 아바타 표시용 */
+  onMatesChange?: (names: string[]) => void;
   /** 지금 보고 있는 여행 (v1.18.20) */
   trip: UserTrip;
   userTrips: UserTrip[];
@@ -1338,10 +1343,53 @@ const EXTRA_KEYS = {
 /** 함께 보는 사람은 여행마다 따로 — `rb_trip_mates_<여행 id>` */
 const MATES_KEY_PREFIX = 'rb_trip_mates_';
 /** v1.16.x 까지 여행 목록 전체가 같이 쓰던 키 — 처음 한 번만 옮겨 온다 */
-const MATES_KEY_LEGACY = 'rb_trip_mates';
 
 function matesKeyOf(tripId: string): string {
   return `${MATES_KEY_PREFIX}${tripId}`;
+}
+
+/** 여행별 함께 보는 사람 — 가계부 멤버(ledger_members)와 완전히 별개 구조 (v1.18.41) */
+export interface TripMate {
+  id: string;
+  tripId: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'editor' | 'viewer';
+  invitedBy?: string;
+  createdAt: string;
+}
+
+const MATES_V2_PREFIX = 'rb_trip_mates_v2_';
+
+function readTripMates(tripId: string, myName: string, myEmail: string): TripMate[] {
+  const owner: TripMate = {
+    id: `${tripId}:owner`,
+    tripId,
+    email: myEmail,
+    displayName: myName || '나',
+    role: 'owner',
+    createdAt: '',
+  };
+  const saved = readList<TripMate>(`${MATES_V2_PREFIX}${tripId}`).filter(
+    (mate) => mate && mate.tripId === tripId && mate.displayName,
+  );
+  if (saved.length > 0) {
+    return saved.some((mate) => mate.role === 'owner') ? saved : [owner, ...saved];
+  }
+  /* 예전 이름 목록에서 옮겨 오되, 기본값으로 박혀 있던 승현·세린 쌍은 연동으로 보지 않는다 */
+  const legacy = readList<string>(matesKeyOf(tripId));
+  const isLegacyDefault = legacy.length === 2 && legacy.includes('승현') && legacy.includes('세린');
+  const migrated = (isLegacyDefault ? [] : legacy)
+    .filter((name) => name && name !== owner.displayName && name !== myEmail)
+    .map((name) => ({
+      id: `${tripId}:${name}`,
+      tripId,
+      email: name.includes('@') ? name : '',
+      displayName: name,
+      role: 'editor' as const,
+      createdAt: '',
+    }));
+  return [owner, ...migrated];
 }
 
 /** 경비 탭에 쓰는 한 줄 — 가계부 내역(.tx)과 같은 모양 */
@@ -1630,8 +1678,8 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip, onLeaveTrip }: TravelPlanViewProps) {
-  const isItaly = trip.id === trip.id;
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip, onLeaveTrip }: TravelPlanViewProps) {
+  const isItaly = trip.id === TRIP_ITALY.id;
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
   const k = (base: string) => (isItaly ? base : `${base}_${trip.id}`);
   const tripDays = isItaly ? TRIP_ITALY_DAYS : buildTripDays(trip);
@@ -1716,14 +1764,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   );
   const [stayEdits, setStayEdits] = useState<Record<string, TripExtraStay>>(() => readMap<TripExtraStay>(k(EXTRA_KEYS.stayEdit)));
   const [hiddenStaySamples, setHiddenStaySamples] = useState<string[]>(() => readList<string>(EXTRA_KEYS.stayHide));
-  /** 함께 보는 사람 — 여행마다 따로, 이름만 로컬에 (`rb_trip_mates_<tripId>`) */
-  const [mates, setMates] = useState<string[]>(() => {
-    const saved = readList<string>(matesKeyOf(trip.id));
-    if (saved.length > 0) return saved;
-    // v1.16.x 의 목록 공용 키가 있으면 이 여행의 값으로 옮겨 온다.
-    const legacy = readList<string>(MATES_KEY_LEGACY);
-    return legacy.length > 0 ? legacy : ['승현', '세린'];
-  });
+  /** 함께 보는 사람 — 여행마다 따로, 가계부 멤버와 별개 (rb_trip_mates_v2_<tripId>) */
+  const [mates, setMates] = useState<TripMate[]>(() => readTripMates(trip.id, myName, myEmail));
   const [inviteOpen, setInviteOpen] = useState(false);
   /* 머리 제목 옆 초대 아이콘(App) → 초대 창 열기 (v1.18.8) */
   useEffect(() => {
@@ -1811,7 +1853,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   useEffect(() => saveList(k(EXTRA_KEYS.stayEdit), stayEdits), [stayEdits]);
   useEffect(() => saveList(k(EXTRA_KEYS.stayHide), hiddenStaySamples), [hiddenStaySamples]);
   useEffect(() => saveList(k(ORDER_KEY), orderMap), [orderMap]);
-  useEffect(() => saveList(matesKeyOf(trip.id), mates), [mates]);
+  useEffect(() => saveList(`${MATES_V2_PREFIX}${trip.id}`, mates), [mates, trip.id]);
+  useEffect(() => onMatesChange?.(mates.map((mate) => mate.displayName)), [mates, onMatesChange]);
   useEffect(() => saveList(k(SCHED_EDIT_KEY), schedEdits), [schedEdits]);
   useEffect(() => saveList(k(SCHED_HIDE_KEY), hiddenSched), [hiddenSched]);
   useEffect(() => saveList(k(DAY_TITLE_KEY), dayTitles), [dayTitles]);
@@ -2350,19 +2393,30 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       setInviteNote('이메일 주소를 다시 확인해 주세요.');
       return;
     }
-    if (mates.includes(value)) {
+    if (mates.some((mate) => mate.email.toLowerCase() === value.toLowerCase())) {
       setInviteNote('이미 함께 보는 사람이에요.');
       return;
     }
-    setMates((cur) => [...cur, value]);
+    setMates((cur) => [
+      ...cur,
+      {
+        id: `${trip.id}:${value.toLowerCase()}`,
+        tripId: trip.id,
+        email: value,
+        displayName: value,
+        role: 'editor',
+        invitedBy: myEmail || undefined,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
     setInviteEmail('');
     setInviteNote(null);
     notify(`${value} 님을 함께 보는 사람으로 더했어요`);
   };
 
-  const removeMate = (name: string) => {
-    setMates((cur) => cur.filter((item) => item !== name));
-    notify(`${name} 님을 함께 보는 사람에서 뺐어요`);
+  const removeMate = (mate: TripMate) => {
+    setMates((cur) => cur.filter((item) => item.id !== mate.id));
+    notify(`${mate.displayName} 님을 함께 보는 사람에서 뺐어요`);
   };
 
   const copyInvite = async () => {
@@ -2428,24 +2482,23 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </p>
           ) : null}
           <p className="tp-sheet-note">
-            함께 보는 사람을 더하면 이 여행의 일정 · 경비 · 일비 · 체크 · 정산을 같이 볼 수 있어요. 여행마다 따로
-            저장되고, 지금은 이 기기에만 남아요.
+            이 여행에만 따로 저장돼요. 가계부 함께 쓰는 사람과는 연동되지 않고, 다른 여행의 사람과도 섞이지 않아요.
           </p>
           <ul className="tp-mate-list">
-            {mates.map((name, index) => (
-              <li key={name}>
-                <span className={`av av-${personTone(name)}`} aria-hidden="true">
-                  {initialOf(name)}
+            {mates.map((mate) => (
+              <li key={mate.id}>
+                <span className={`av av-${personTone(mate.displayName)}`} aria-hidden="true">
+                  {initialOf(mate.displayName)}
                 </span>
-                <b>{name}</b>
-                {index === 0 ? (
+                <b>{mate.displayName}</b>
+                {mate.role === 'owner' ? (
                   <em>나</em>
                 ) : (
                   <button
                     className="tp-mate-del"
                     type="button"
-                    aria-label={`${name} 내보내기`}
-                    onClick={() => removeMate(name)}
+                    aria-label={`${mate.displayName} 내보내기`}
+                    onClick={() => removeMate(mate)}
                   >
                     ✕
                   </button>

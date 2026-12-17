@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.41",
+      date: "2026-12-18",
+      title: "여행별 초대 구조 분리",
+      items: [
+      "[Data] 여행 함께 보는 사람을 여행별 구조(TripMate·trip_members)로 분리해 가계부 멤버와 연동되지 않게 하고, 머리 아바타도 여행은 그 여행 사람만 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.41 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.40",
       date: "2026-12-18",
       title: "여행 목록 섹션 정리",

@@ -205,6 +205,7 @@ export default function App() {
   /** 머리 `여행계획` 제목 옆 초대 아이콘 → TravelPlanView 초대 창 열기 신호 (v1.18.8) */
   const [tripInviteSignal, setTripInviteSignal] = useState(0);
   const [tripLeaveSignal, setTripLeaveSignal] = useState(0);
+  const [tripMateNames, setTripMateNames] = useState<string[]>([]);
   useEffect(() => {
     if (view !== 'trip') setTripDetailOpen(false);
   }, [view]);
@@ -1349,22 +1350,35 @@ export default function App() {
                 {/* 가계부 화면에서는 '함께 쓰는 경비 기록' 부제 없이 초대·나가기 단추만 */}
                 {bareSubRow ? null : <p>{subtitle}</p>}
                 {/* 가계부·일정관리·여행계획 — 함께 쓰는 사람은 맨 위 제목 아래에 (v1.18.17) */}
-                {!noLedger && (view === 'budget' || view === 'calendar' || view === 'trip') ? (
-                  <>
-                    <button
-                      className="who who-btn"
-                      type="button"
-                      title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
-                      aria-label="함께 쓰는 사람과 권한 보기"
-                      onClick={() => setInviting(true)}
-                    >
-                      {heads.map((member) => (
-                        <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
-                          {initialOf(member.display_name)}
-                        </span>
-                      ))}
-                    </button>
-                  </>
+                {!noLedger && (view === 'budget' || view === 'calendar') ? (
+                  <button
+                    className="who who-btn"
+                    type="button"
+                    title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
+                    aria-label="함께 쓰는 사람과 권한 보기"
+                    onClick={() => setInviting(true)}
+                  >
+                    {heads.map((member) => (
+                      <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
+                        {initialOf(member.display_name)}
+                      </span>
+                    ))}
+                  </button>
+                ) : null}
+                {view === 'trip' && tripDetailOpen ? (
+                  <button
+                    className="who who-btn"
+                    type="button"
+                    title={tripMateNames.length ? `이 여행 함께 보는 사람 · ${tripMateNames.join(', ')}` : '이 여행 함께 보는 사람'}
+                    aria-label="이 여행 함께 보는 사람 보기"
+                    onClick={() => setTripInviteSignal((cur) => cur + 1)}
+                  >
+                    {tripMateNames.slice(0, 3).map((name) => (
+                      <span key={name} className={`av av-${personTone(name)}`} aria-hidden="true">
+                        {initialOf(name)}
+                      </span>
+                    ))}
+                  </button>
                 ) : null}
                 {!noLedger && (view === 'budget' || (view === 'trip' && tripDetailOpen)) ? (
                   <div className="head-actions">
@@ -1395,7 +1409,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} />
+            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} />
           ) : view === 'baby' ? (
             <BabyPlanView />
           ) : noLedger ? (
