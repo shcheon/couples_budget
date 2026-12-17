@@ -3365,6 +3365,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   onClick={(event) => { event.stopPropagation(); setDay(d.day); }}
                 >
                   <b>{d.day}일차</b>
+                  <span>{dayTitleOf(d.day)}</span>
                 </button>
               ))}
             </div>
