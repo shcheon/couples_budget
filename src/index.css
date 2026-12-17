@@ -10526,3 +10526,15 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-course b { flex: none; color: var(--terra-ink); font-weight: 800; }
 .tp-course i { flex: none; font-style: normal; color: var(--ink-3); font-weight: 700; }
 .tp-course span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+
+/* 일정 상단 카드 — 특별한 색 없이 일반 카드와 같은 바탕 (v1.18.19) */
+.tp-hero {
+  background: var(--card);
+  color: var(--ink);
+  box-shadow: 0 0 0 1px rgba(23, 37, 63, 0.035), var(--shadow);
+}
+.tp-hero::after { content: none; }
+.tp-hero-name { margin-top: 0; }
+.tp-hero-meta { color: var(--ink-2); opacity: 1; }
+.tp-hero-route { color: var(--ink-3); opacity: 1; }
