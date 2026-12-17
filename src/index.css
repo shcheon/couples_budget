@@ -7296,9 +7296,9 @@ body.is-locked .tp-fab {
   background: var(--card);
   color: var(--ink);
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: -0.01em;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
   line-height: normal;
   box-sizing: border-box;
   vertical-align: middle;
@@ -10269,6 +10269,23 @@ html[data-theme='dark'] .tp-check-row.is-dragging {
   select,
   textarea {
     font-size: 16px;
+  }
+}
+
+/* 여행계획 추가·수정 팝업 입력 글자 — iOS 강제 16px 이 라벨(11.5px)·칩·저장 단추(14px)와
+   균형이 안 맞아 커 보였다. 팝업 안에서는 14px · 보통 굵기로 맞춘다 (v1.18.10).
+   한 줄 2열 일시 칸은 값이 잘리지 않게 12.5px. */
+@supports (-webkit-touch-callout: none) {
+  .tp-sheet .tp-field input:not([type='checkbox']):not([type='radio']),
+  .tp-sheet .tp-field select,
+  .tp-sheet .tp-field textarea,
+  .tp-sheet .tp-input {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+  }
+  .tp-sheet .tp-field-row .tp-input.tp-datetime {
+    font-size: 12.5px;
   }
 }
 
