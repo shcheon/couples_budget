@@ -3,6 +3,15 @@
   "updated": "2026-12-17",
   "versions": [
     {
+      "version": "v1.18.5",
+      "date": "2026-12-17",
+      "title": "여행계획 — 항공편 카드 왕복·편도 태그 제거",
+      "items": [
+        "[UI] TravelPlanView — 항공편 카드 제목 옆 왕복 · 편도 태그를 띄우지 않는다(moveKindLabel 에서 항공편 구분 제거). 가는 편 · 오는 편 편 배지와 렌트카 반납 방식 태그는 그대로다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.5 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.4",
       "date": "2026-12-17",
       "title": "여행계획 — 항공편 편도 가는 편·오는 편 선택",

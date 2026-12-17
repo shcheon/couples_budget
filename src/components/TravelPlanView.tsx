@@ -417,7 +417,7 @@ interface TripMoveCard {
   state?: string;
   /** `+` 로 추가한 카드만 금액을 갖는다 (샘플은 줄 안에 금액이 적혀 있다) */
   amount?: number;
-  /** 항공편 구분 — 제목 옆 `왕복` / `편도` 배지 */
+  /** 항공편 구분 — 왕복/편도 (카드 태그로는 띄우지 않는다, v1.18.5) */
   flightType?: TripFlightType;
   /** 렌트카 반납 방식 — 제목 옆 `같은 곳 반납` / `다른 곳 반납` 배지 */
   returnMode?: TripCarReturnMode;
@@ -493,16 +493,11 @@ function transitTone(mode: string): string {
   return 'etc';
 }
 
-/** 제목 옆에 붙는 구분 배지 — 항공편 왕복/편도, 렌트카 반납 방식 */
+/** 제목 옆에 붙는 구분 배지 — 렌트카 반납 방식 (항공편 왕복/편도 태그는 v1.18.5 부터 띄우지 않는다) */
 function moveKindLabel(card: TripMoveCard): string | null {
-  if (card.flightType === 'round') return '왕복';
-  if (card.flightType === 'oneway') return '편도';
   if (card.returnMode === 'same') return '같은 곳 반납';
   if (card.returnMode === 'diff') return '다른 곳 반납';
-  /* 샘플·예전 추가분 — 편 수·픽업/반납 지점에서 거꾸로 가른다 (v1.17.4) */
-  if (transportKindOf(card) === 'flight' && (card.legs?.length ?? 0) > 0) {
-    return (card.legs?.length ?? 0) > 1 ? '왕복' : '편도';
-  }
+  /* 샘플·예전 추가분 — 픽업/반납 지점에서 거꾸로 가른다 (v1.17.4) */
   if (transportKindOf(card) === 'car') {
     const { stops } = carStopParts(card);
     const [pickup, back] = stops;
