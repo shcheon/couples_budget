@@ -1212,7 +1212,7 @@ export default function App() {
   else if (view === 'trip') subtitle = '';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
   /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
-  const bareSubRow = view === 'budget' || !subtitle;
+  const bareSubRow = view === 'budget' || view === 'calendar' || !subtitle;
 
   const rangeFrom = `${shiftMonth(schedulePeriod, -2)}-01`;
   const rangeTo = `${shiftMonth(schedulePeriod, 2)}-28`;
@@ -1271,17 +1271,18 @@ export default function App() {
               )}
             </span>
             <div className="brand-txt">
-              {/* 가계부 화면은 가계부 이름만 — '리치봉봉' 브랜드 줄은 다른 화면에만 둔다 */}
-              {view === 'budget' ? null : <p className="brand-kicker">리치봉봉</p>}
+              <p className="brand-kicker">리치봉봉</p>
               <div className="title-row">
                 <h1 title={title}>{title}</h1>
-                {view === 'trip' && tripDetailOpen ? (
+                {!noLedger && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen)) ? (
                   <button
                     className="head-icon"
                     type="button"
                     aria-label="함께 볼 사람 초대"
                     title="초대"
-                    onClick={() => setTripInviteSignal((cur) => cur + 1)}
+                    onClick={() =>
+                      view === 'trip' ? setTripInviteSignal((cur) => cur + 1) : setInviting(true)
+                    }
                   >
                     <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
                       <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
@@ -1316,8 +1317,8 @@ export default function App() {
                     </svg>
                   </button>
                 ) : null}
-                {/* 여행 상세에서는 함께 쓰는 사람을 제목 옆이 아니라 제목 아래 줄에 둔다 (v1.18.8) */}
-                {!noLedger && !(view === 'trip' && tripDetailOpen) ? (
+                {/* 가계부·일정관리·여행계획은 함께 쓰는 사람을 제목 아래 줄에 둔다 (v1.18.17) */}
+                {!noLedger && view !== 'budget' && view !== 'calendar' && view !== 'trip' ? (
                   <button
                     className="who who-btn"
                     type="button"
@@ -1346,8 +1347,8 @@ export default function App() {
               <div className={bareSubRow ? 'sub-row is-bare' : 'sub-row'}>
                 {/* 가계부 화면에서는 '함께 쓰는 경비 기록' 부제 없이 초대·나가기 단추만 */}
                 {bareSubRow ? null : <p>{subtitle}</p>}
-                {/* 여행 상세 — 가계부를 함께 쓰는 사람은 맨 위 여행계획 제목 아래에 (v1.18.8) */}
-                {!noLedger && view === 'trip' && tripDetailOpen ? (
+                {/* 가계부·일정관리·여행계획 — 함께 쓰는 사람은 맨 위 제목 아래에 (v1.18.17) */}
+                {!noLedger && (view === 'budget' || view === 'calendar' || view === 'trip') ? (
                   <>
                     <button
                       className="who who-btn"
@@ -1366,26 +1367,7 @@ export default function App() {
                 ) : null}
                 {!noLedger && view === 'budget' ? (
                   <div className="head-actions">
-                    <button
-                      className="head-icon"
-                      type="button"
-                      aria-label="함께 쓸 사람 초대"
-                      title="초대"
-                      onClick={() => setInviting(true)}
-                    >
-                      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                        <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                        <path
-                          d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          strokeLinecap="round"
-                        />
-                        <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
-                      </svg>
-                    </button>
-                    <button
+                                        <button
                       className="head-icon"
                       type="button"
                       aria-label="가계부에서 나가기"

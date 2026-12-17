@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.17",
+      date: "2026-12-18",
+      title: "가계부 · 일정관리 상단 배치를 여행계획과 맞춤",
+      items: [
+      "[UI] App — 가계부·일정관리 화면 맨 위 배치를 여행계획과 맞춘다: 리치봉봉 줄, 제목 옆 초대 아이콘, 함께 쓰는 사람 아바타는 제목 아래 줄, 부제 없이 정리 (가계부 나가기는 아래 줄 오른쪽 유지)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.17 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.16",
       date: "2026-12-18",
       title: "여행계획 제목 아래 이름 중복 제거",
