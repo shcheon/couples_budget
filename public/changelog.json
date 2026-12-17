@@ -3,6 +3,16 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.20",
+      "date": "2026-12-18",
+      "title": "새 여행 추가",
+      "items": [
+        "[기능] TravelPlanView — 여행 목록 + 버튼으로 새 여행 추가(제목·시작일·종료일·루트). 추가한 여행은 예정/지난 여행으로 나뉘어 목록에 남고, 누르면 그 여행 상세로 들어간다",
+        "[기능] TravelPlanView — 새 여행은 날짜만큼 일차가 자동 생성되고 일정·경비·일비·체크·정산 기록이 여행마다 따로 저장된다. 이탈리아 여행 기록은 기존 그대로 유지",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.20 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.19",
       "date": "2026-12-18",
       "title": "일정 상단 카드 색 제거",

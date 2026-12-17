@@ -29,6 +29,7 @@ import {
   TRIP_ITALY_STAYS,
   TRIP_ITALY_TRANSPORT,
   type TripCheckItem,
+  type TripDay,
   type TripTag,
 } from '../data/tripItaly';
 
@@ -43,6 +44,47 @@ const TABS: { key: TripTabKey; label: string; emoji: string }[] = [
   { key: 'check', label: '체크', emoji: '✅' },
   { key: 'settle', label: '정산', emoji: '💰' },
 ];
+
+/** 사용자가 추가한 여행 — localStorage(rb_trips)에 남는다 (v1.18.20) */
+interface UserTrip {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+  route: string;
+  emoji?: string;
+  dateText?: string;
+}
+const TRIPS_KEY = 'rb_trips';
+const TRIP_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+function tripNights(trip: { start: string; end: string }): number {
+  const ms = Date.parse(`${trip.end}T00:00:00Z`) - Date.parse(`${trip.start}T00:00:00Z`);
+  return Math.max(0, Math.round(ms / 86400000));
+}
+function tripDateText(trip: { start: string; end: string }): string {
+  const fmt = (iso: string) => {
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}(${TRIP_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
+  };
+  const nights = tripNights(trip);
+  return `${fmt(trip.start)} ~ ${fmt(trip.end)} · ${nights}박 ${nights + 1}일`;
+}
+function buildTripDays(trip: UserTrip): TripDay[] {
+  return Array.from({ length: tripNights(trip) + 1 }, (_, i) => {
+    const date = addIsoDays(trip.start, i);
+    const [y, m, d] = date.split('-').map(Number);
+    const wd = TRIP_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+    return {
+      day: i + 1,
+      date,
+      dateText: `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')} (${wd})`,
+      label: `${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}(${wd})`,
+      title: '',
+      items: [],
+    };
+  });
+}
 
 const TAG_CLASS: Record<TripTag, string> = {
   이동: 'move',
@@ -770,7 +812,7 @@ function TripMoveItem({
 /** `+` 로 직접 추가한 체크 항목 — localStorage(rb_trip_check_add)에 남는다. */
 interface TripExtraCheck {
   id: string;
-  /** 넣은 분류 키 — TRIP_ITALY_CHECKS 의 key 또는 'shop' */
+  /** 넣은 분류 키 — tripChecks 의 key 또는 'shop' */
   group: string;
   label: string;
   note?: string;
@@ -793,9 +835,9 @@ const CHECK_GROUPS: TripCheckGroup[] = [
   { key: 'shop', emoji: '🛍️', title: '쇼핑' },
 ];
 
-function readScheduleEdits(): TripScheduleEditMap {
+function readScheduleEdits(key = SCHED_EDIT_KEY): TripScheduleEditMap {
   try {
-    const raw = window.localStorage.getItem(SCHED_EDIT_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as TripScheduleEditMap) : {};
   } catch {
@@ -803,9 +845,9 @@ function readScheduleEdits(): TripScheduleEditMap {
   }
 }
 
-function readDayTitles(): Record<string, string> {
+function readDayTitles(key = DAY_TITLE_KEY): Record<string, string> {
   try {
-    const raw = window.localStorage.getItem(DAY_TITLE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const titles: Record<string, string> = {};
@@ -818,9 +860,9 @@ function readDayTitles(): Record<string, string> {
   }
 }
 
-function readHiddenSchedule(): string[] {
+function readHiddenSchedule(key = SCHED_HIDE_KEY): string[] {
   try {
-    const raw = window.localStorage.getItem(SCHED_HIDE_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [];
   } catch {
@@ -828,9 +870,9 @@ function readHiddenSchedule(): string[] {
   }
 }
 
-function readExtraChecks(): TripExtraCheck[] {
+function readExtraChecks(key = EXTRA_CHECK_KEY): TripExtraCheck[] {
   try {
-    const raw = window.localStorage.getItem(EXTRA_CHECK_KEY);
+    const raw = window.localStorage.getItem(key);
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -851,6 +893,11 @@ interface TravelPlanViewProps {
   onDetailOpenChange?: (open: boolean) => void;
   /** App 머리 `여행계획` 제목 옆 초대 아이콘을 누를 때마다 값이 커진다 — 초대 창을 연다 (v1.18.8) */
   inviteSignal?: number;
+  /** 지금 보고 있는 여행 (v1.18.20) */
+  trip: UserTrip;
+  userTrips: UserTrip[];
+  onSelectTrip: (trip: UserTrip) => void;
+  onAddTrip: (trip: UserTrip) => void;
 }
 
 /* ───────────── `+` 팝업으로 직접 추가하는 항목 ─────────────
@@ -967,10 +1014,6 @@ function addIsoDays(iso: string, days: number): string {
 }
 
 /** 여행 기간 — 일시 칸(datetime-local)의 min · max (v1.17.2) */
-const TRIP_DATETIME_MIN = `${TRIP_ITALY.start}T00:00`;
-const TRIP_DATETIME_MAX = `${TRIP_ITALY.end}T23:59`;
-/** 항공편 도착 일시 상한 — 여행 종료 다음 날 23:59 까지 (귀국편이 다음 날 아침 도착, v1.17.3) */
-const TRIP_ARRIVE_DATETIME_MAX = `${addIsoDays(TRIP_ITALY.end, 1)}T23:59`;
 type AddTabKey = 'plan' | 'budget';
 
 interface AddField {
@@ -1080,8 +1123,6 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
       label: '숙박 시작일',
       date: true,
       row: 'stayDate',
-      min: TRIP_ITALY.start,
-      max: TRIP_ITALY.end,
     },
     { key: 'nights', label: '숙박일', numeric: true, row: 'stayDate' },
     { key: 'checkIn', label: '체크인 시간', clock: true, row: 'stayTime' },
@@ -1092,7 +1133,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
   ],
   food: [
     /* v1.17.2 — 날짜는 여행 기간(TRIP_ITALY.start ~ end) 안에서만 고른다 */
-    { key: 'date', label: '날짜', date: true, min: TRIP_ITALY.start, max: TRIP_ITALY.end },
+    { key: 'date', label: '날짜', date: true },
     /* v1.18.2 — `식당` 라벨을 `내역명` 으로 (카페·교통·쇼핑도 적을 수 있게) */
     { key: 'name', label: '내역명' },
     { key: 'category', label: '카테고리', chips: FOOD_CATEGORIES.map((name) => ({ value: name, label: name })) },
@@ -1125,7 +1166,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
         { value: '공용', label: '공용' },
       ],
     },
-    { key: 'date', label: '날짜', date: true, min: TRIP_ITALY.start, max: TRIP_ITALY.end },
+    { key: 'date', label: '날짜', date: true },
     { key: 'memo', label: '메모' },
   ],
 };
@@ -1143,16 +1184,12 @@ function flightLegFields(prefix: 'out' | 'in'): AddField[] {
       label: '출발 일시',
       datetime: true,
       row: 'legTime',
-      min: TRIP_DATETIME_MIN,
-      max: TRIP_DATETIME_MAX,
     },
     {
       key: `${prefix}ArriveAt`,
       label: '도착 일시',
       datetime: true,
       row: 'legTime',
-      min: TRIP_DATETIME_MIN,
-      max: TRIP_ARRIVE_DATETIME_MAX,
     },
     { key: `${prefix}Memo`, label: '메모' },
   ];
@@ -1188,8 +1225,8 @@ function flightFields(values: Record<string, string>): AddField[] {
       },
       { key: 'outCarrier', label: '항공사' },
       { key: 'outRoute', label: '출발 · 도착 구간' },
-      { key: 'outDepartAt', label: '출발 일시', datetime: true, row: 'legTime', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
-      { key: 'outArriveAt', label: '도착 일시', datetime: true, row: 'legTime', min: TRIP_DATETIME_MIN, max: TRIP_ARRIVE_DATETIME_MAX },
+      { key: 'outDepartAt', label: '출발 일시', datetime: true, row: 'legTime' },
+      { key: 'outArriveAt', label: '도착 일시', datetime: true, row: 'legTime' },
       amount,
       { key: 'outMemo', label: '메모' },
     ];
@@ -1217,8 +1254,8 @@ function carFields(values: Record<string, string>): AddField[] {
   return [
     { key: 'company', label: '업체' },
     { key: 'model', label: '차종' },
-    { key: 'pickupAt', label: '픽업 일시', datetime: true, row: 'carStop', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
-    { key: 'returnAt', label: '반납 일시', datetime: true, row: 'carStop', min: TRIP_DATETIME_MIN, max: TRIP_DATETIME_MAX },
+    { key: 'pickupAt', label: '픽업 일시', datetime: true, row: 'carStop' },
+    { key: 'returnAt', label: '반납 일시', datetime: true, row: 'carStop' },
     {
       key: 'returnMode',
       label: '구분',
@@ -1402,7 +1439,7 @@ function moneyInput(text: string): string {
   return out;
 }
 
-function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string, string> {
+function defaultValues(kind: AddKind, day: number, dayTitle = '', tripStart: string = TRIP_ITALY.start): Record<string, string> {
   const values: Record<string, string> = {};
   addFieldsFor(kind, {}).forEach((field) => {
     if (field.options && field.options.length > 0) values[field.key] = field.options[0].value;
@@ -1417,7 +1454,7 @@ function defaultValues(kind: AddKind, day: number, dayTitle = ''): Record<string
   /* 항공편 편도 기본값 — 가는 편 (편도를 누르면 선택 메뉴가 이 값으로 열린다, v1.18.4) */
   if (kind === 'flight') values.onewayDir = 'out';
   /* 일비 날짜 기본값 — 여행 첫날 (v1.17.2) */
-  if (kind === 'food') values.date = TRIP_ITALY.start;
+  if (kind === 'food') values.date = tripStart;
   return values;
 }
 
@@ -1594,7 +1631,28 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteSignal }: TravelPlanViewProps = {}) {
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, trip, userTrips, onSelectTrip, onAddTrip }: TravelPlanViewProps) {
+  const isItaly = trip.id === trip.id;
+  /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
+  const k = (base: string) => (isItaly ? base : `${base}_${trip.id}`);
+  const tripDays = isItaly ? TRIP_ITALY_DAYS : buildTripDays(trip);
+  const tripTransport = isItaly ? TRIP_ITALY_TRANSPORT : [];
+  const tripStays = isItaly ? TRIP_ITALY_STAYS : [];
+  const tripChecks = isItaly ? TRIP_ITALY_CHECKS : [];
+  const tripCheckItems = isItaly ? TRIP_ITALY_CHECK_ITEMS : [];
+  const tripShops = isItaly ? TRIP_ITALY_SHOPS : [];
+  const tripCostBase = isItaly ? TRIP_COST_BASE : [];
+  const checkGroups: TripCheckGroup[] = isItaly
+    ? CHECK_GROUPS
+    : [
+        { key: 'book', emoji: '🎟️', title: '예약·티켓' },
+        { key: 'money', emoji: '💱', title: '환전·통신' },
+        { key: 'pack', emoji: '🧳', title: '준비물' },
+        { key: 'last', emoji: '🏁', title: '출발 전 마무리' },
+        { key: 'shop', emoji: '🛍️', title: '쇼핑' },
+      ];
+  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string } | null>(null);
+  const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);
   const tripOpen = detailOpen ?? tripOpenState;
@@ -1614,7 +1672,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const [dayTitleEdit, setDayTitleEdit] = useState<{ day: number; value: string } | null>(null);
   const [day, setDay] = useState(0);
   /** 목록별 항목 순서 — `경비` · `일비` · `체크` 에서 꾸 눌러 끌어 바꾼 순서 (v1.18.0) */
-  const [orderMap, setOrderMap] = useState<Record<string, string[]>>(() => readMap<string[]>(ORDER_KEY));
+  const [orderMap, setOrderMap] = useState<Record<string, string[]>>(() => readMap<string[]>(k(ORDER_KEY)));
   const reorder = useReorder((listId, next) => setOrderMap((cur) => ({ ...cur, [listId]: next })));
   /** `+` 플로팅 버튼이 여는 추가 메뉴 시트 */
   /** 체크 항목 추가 팝업 — null 이면 닫힘 */
@@ -1623,44 +1681,44 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   );
   const [checkError, setCheckError] = useState(false);
   /** `+` 로 직접 추가한 체크 항목 (localStorage 저장) */
-  const [extraChecks, setExtraChecks] = useState<TripExtraCheck[]>(readExtraChecks);
+  const [extraChecks, setExtraChecks] = useState<TripExtraCheck[]>(() => readExtraChecks(k(EXTRA_CHECK_KEY)));
   /** `+ 새 분류` 로 만든 체크 분류 (localStorage 저장) */
-  const [extraGroups, setExtraGroups] = useState<TripCheckGroup[]>(() => readList(EXTRA_GROUP_KEY));
+  const [extraGroups, setExtraGroups] = useState<TripCheckGroup[]>(() => readList(k(EXTRA_GROUP_KEY)));
   /** 접어 둔 체크 분류 — 헤더 오른쪽 화살표 단추로 접고 편다 (v1.17.2) */
   const [foldedGroups, setFoldedGroups] = useState<string[]>([]);
   /** 지운 기본 제공 체크 · 쇼핑 항목 (v1.18.0) */
-  const [hiddenChecks, setHiddenChecks] = useState<string[]>(() => readList<string>(HIDDEN_CHECK_KEY));
-  const [hiddenShops, setHiddenShops] = useState<string[]>(() => readList<string>(HIDDEN_SHOP_KEY));
+  const [hiddenChecks, setHiddenChecks] = useState<string[]>(() => readList<string>(k(HIDDEN_CHECK_KEY)));
+  const [hiddenShops, setHiddenShops] = useState<string[]>(() => readList<string>(k(HIDDEN_SHOP_KEY)));
   /** 사용자가 만든 분류 삭제 확인 — 헤더를 길게 누르면 열린다 (v1.18.0) */
   const [groupDelete, setGroupDelete] = useState<TripCheckGroup | null>(null);
   /** 길게 누르기 타이머 */
   const pressTimer = useRef<number | null>(null);
   /** `+` 팝업으로 추가한 교통 · 투어 · 숙소 · 일정 · 경비 (모두 localStorage 저장) */
-  const [extraTransport, setExtraTransport] = useState<TripExtraCard[]>(() => readList(EXTRA_KEYS.transport));
-  const [extraStays, setExtraStays] = useState<TripExtraStay[]>(() => readList(EXTRA_KEYS.stay));
-  const [extraDays, setExtraDays] = useState<TripExtraDay[]>(() => readList(EXTRA_KEYS.schedule));
+  const [extraTransport, setExtraTransport] = useState<TripExtraCard[]>(() => readList(k(EXTRA_KEYS.transport)));
+  const [extraStays, setExtraStays] = useState<TripExtraStay[]>(() => readList(k(EXTRA_KEYS.stay)));
+  const [extraDays, setExtraDays] = useState<TripExtraDay[]>(() => readList(k(EXTRA_KEYS.schedule)));
   /** 샘플 일정을 고친 값(rb_trip_sched_edit)과 숨긴 샘플 일정(rb_trip_sched_hide) */
-  const [schedEdits, setSchedEdits] = useState<TripScheduleEditMap>(readScheduleEdits);
-  const [hiddenSched, setHiddenSched] = useState<string[]>(readHiddenSchedule);
+  const [schedEdits, setSchedEdits] = useState<TripScheduleEditMap>(() => readScheduleEdits(k(SCHED_EDIT_KEY)));
+  const [hiddenSched, setHiddenSched] = useState<string[]>(() => readHiddenSchedule(k(SCHED_HIDE_KEY)));
   /** 일차 제목을 직접 고친 값(rb_trip_day_titles) — 없으면 샘플 제목을 쓴다 */
-  const [dayTitles, setDayTitles] = useState<Record<string, string>>(readDayTitles);
+  const [dayTitles, setDayTitles] = useState<Record<string, string>>(() => readDayTitles(k(DAY_TITLE_KEY)));
   /** 일정 수정 팝업 — null 이면 닫힘 */
   const [editForm, setEditForm] = useState<TripScheduleEditForm | null>(null);
   const [editError, setEditError] = useState(false);
-  const [extraCosts, setExtraCosts] = useState<TripCostEntry[]>(() => readList(EXTRA_KEYS.cost));
-  const [extraFoods, setExtraFoods] = useState<TripExtraFood[]>(() => readList(EXTRA_KEYS.food));
+  const [extraCosts, setExtraCosts] = useState<TripCostEntry[]>(() => readList(k(EXTRA_KEYS.cost)));
+  const [extraFoods, setExtraFoods] = useState<TripExtraFood[]>(() => readList(k(EXTRA_KEYS.food)));
   /** 샘플 항공편·렌트카·숙소 고친 값과 숨긴 샘플 키 (v1.17.3) */
   const [transportEdits, setTransportEdits] = useState<Record<string, TripExtraCard>>(() =>
-    readMap<TripExtraCard>(EXTRA_KEYS.transportEdit),
+    readMap<TripExtraCard>(k(EXTRA_KEYS.transportEdit)),
   );
   const [hiddenTransportSamples, setHiddenTransportSamples] = useState<string[]>(() =>
     readList<string>(EXTRA_KEYS.transportHide),
   );
-  const [stayEdits, setStayEdits] = useState<Record<string, TripExtraStay>>(() => readMap<TripExtraStay>(EXTRA_KEYS.stayEdit));
+  const [stayEdits, setStayEdits] = useState<Record<string, TripExtraStay>>(() => readMap<TripExtraStay>(k(EXTRA_KEYS.stayEdit)));
   const [hiddenStaySamples, setHiddenStaySamples] = useState<string[]>(() => readList<string>(EXTRA_KEYS.stayHide));
   /** 함께 보는 사람 — 여행마다 따로, 이름만 로컬에 (`rb_trip_mates_<tripId>`) */
   const [mates, setMates] = useState<string[]>(() => {
-    const saved = readList<string>(matesKeyOf(TRIP_ITALY.id));
+    const saved = readList<string>(matesKeyOf(trip.id));
     if (saved.length > 0) return saved;
     // v1.16.x 의 목록 공용 키가 있으면 이 여행의 값으로 옮겨 온다.
     const legacy = readList<string>(MATES_KEY_LEGACY);
@@ -1688,7 +1746,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const sheetBodyRef = useRef<HTMLDivElement>(null);
 
   const [checked, setChecked] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(TRIP_ITALY_CHECK_ITEMS.map((item) => [item.id, item.done])),
+    Object.fromEntries(tripCheckItems.map((item) => [item.id, item.done])),
   );
   const [shopsDone, setShopsDone] = useState<Record<string, boolean>>({});
 
@@ -1729,39 +1787,39 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   /* 직접 추가한 체크 항목은 기기에 남긴다 — 다음에 열어도 목록과 준비율이 그대로 */
   useEffect(() => {
     try {
-      window.localStorage.setItem(EXTRA_CHECK_KEY, JSON.stringify(extraChecks));
+      window.localStorage.setItem(k(EXTRA_CHECK_KEY), JSON.stringify(extraChecks));
     } catch {
       /* 저장 공간이 막힌 브라우저는 이번 화면에서만 유지 */
     }
   }, [extraChecks]);
 
   /* `+` 로 추가한 교통 · 투어 · 숙소 · 일정 · 경비도 기기에 남긴다 */
-  useEffect(() => saveList(EXTRA_GROUP_KEY, extraGroups), [extraGroups]);
-  useEffect(() => saveList(HIDDEN_CHECK_KEY, hiddenChecks), [hiddenChecks]);
-  useEffect(() => saveList(HIDDEN_SHOP_KEY, hiddenShops), [hiddenShops]);
-  useEffect(() => saveList(EXTRA_KEYS.transport, extraTransport), [extraTransport]);
-  useEffect(() => saveList(EXTRA_KEYS.stay, extraStays), [extraStays]);
-  useEffect(() => saveList(EXTRA_KEYS.schedule, extraDays), [extraDays]);
-  useEffect(() => saveList(EXTRA_KEYS.cost, extraCosts), [extraCosts]);
-  useEffect(() => saveList(EXTRA_KEYS.food, extraFoods), [extraFoods]);
-  useEffect(() => saveList(EXTRA_KEYS.transportEdit, transportEdits), [transportEdits]);
-  useEffect(() => saveList(EXTRA_KEYS.transportHide, hiddenTransportSamples), [hiddenTransportSamples]);
-  useEffect(() => saveList(EXTRA_KEYS.stayEdit, stayEdits), [stayEdits]);
-  useEffect(() => saveList(EXTRA_KEYS.stayHide, hiddenStaySamples), [hiddenStaySamples]);
-  useEffect(() => saveList(ORDER_KEY, orderMap), [orderMap]);
-  useEffect(() => saveList(matesKeyOf(TRIP_ITALY.id), mates), [mates]);
-  useEffect(() => saveList(SCHED_EDIT_KEY, schedEdits), [schedEdits]);
-  useEffect(() => saveList(SCHED_HIDE_KEY, hiddenSched), [hiddenSched]);
-  useEffect(() => saveList(DAY_TITLE_KEY, dayTitles), [dayTitles]);
+  useEffect(() => saveList(k(EXTRA_GROUP_KEY), extraGroups), [extraGroups]);
+  useEffect(() => saveList(k(HIDDEN_CHECK_KEY), hiddenChecks), [hiddenChecks]);
+  useEffect(() => saveList(k(HIDDEN_SHOP_KEY), hiddenShops), [hiddenShops]);
+  useEffect(() => saveList(k(EXTRA_KEYS.transport), extraTransport), [extraTransport]);
+  useEffect(() => saveList(k(EXTRA_KEYS.stay), extraStays), [extraStays]);
+  useEffect(() => saveList(k(EXTRA_KEYS.schedule), extraDays), [extraDays]);
+  useEffect(() => saveList(k(EXTRA_KEYS.cost), extraCosts), [extraCosts]);
+  useEffect(() => saveList(k(EXTRA_KEYS.food), extraFoods), [extraFoods]);
+  useEffect(() => saveList(k(EXTRA_KEYS.transportEdit), transportEdits), [transportEdits]);
+  useEffect(() => saveList(k(EXTRA_KEYS.transportHide), hiddenTransportSamples), [hiddenTransportSamples]);
+  useEffect(() => saveList(k(EXTRA_KEYS.stayEdit), stayEdits), [stayEdits]);
+  useEffect(() => saveList(k(EXTRA_KEYS.stayHide), hiddenStaySamples), [hiddenStaySamples]);
+  useEffect(() => saveList(k(ORDER_KEY), orderMap), [orderMap]);
+  useEffect(() => saveList(matesKeyOf(trip.id), mates), [mates]);
+  useEffect(() => saveList(k(SCHED_EDIT_KEY), schedEdits), [schedEdits]);
+  useEffect(() => saveList(k(SCHED_HIDE_KEY), hiddenSched), [hiddenSched]);
+  useEffect(() => saveList(k(DAY_TITLE_KEY), dayTitles), [dayTitles]);
 
   /** 그 일차의 지금 제목 — 직접 고친 값이 있으면 그것, 없으면 샘플 제목 */
   const dayTitleOf = (dayNo: number): string =>
-    (dayTitles[String(dayNo)] ?? '').trim() || TRIP_ITALY_DAYS[dayNo - 1]?.title || '';
+    (dayTitles[String(dayNo)] ?? '').trim() || tripDays[dayNo - 1]?.title || '';
 
   /** 일차 제목 저장 — 비우거나 샘플 제목 그대로면 직접 고친 값을 지워 샘플 제목을 쓴다 */
   const saveDayTitle = (dayNo: number, title: string) => {
     const text = title.trim();
-    const sample = TRIP_ITALY_DAYS[dayNo - 1]?.title ?? '';
+    const sample = tripDays[dayNo - 1]?.title ?? '';
     setDayTitles((cur) => {
       const next = { ...cur };
       if (text && text !== sample) next[String(dayNo)] = text;
@@ -1771,14 +1829,14 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   };
 
   /** `0` 은 `전체` — 1일차부터 마지막 일차까지 이어서 보여 준다 (v1.17.2) */
-  const dayInfo = TRIP_ITALY_DAYS[(day || 1) - 1] ?? TRIP_ITALY_DAYS[0];
+  const dayInfo = tripDays[(day || 1) - 1] ?? tripDays[0];
   /** 일정 추가 팝업의 기본 일차 — 전체 보기에서는 1일차 */
   const activeDay = day === 0 ? 1 : dayInfo.day;
 
   /* 그 일차의 타임라인 — 샘플 일정(고친 값·숨김 반영) + 직접 추가한 일정 */
   const timelineEntriesOf = (dayNo: number): TripTimelineEntry[] => {
     const out: TripTimelineEntry[] = [];
-    TRIP_ITALY_DAYS.forEach((d) => {
+    tripDays.forEach((d) => {
       d.items.forEach((orig, index) => {
         const key = `${d.day}-${index}`;
         if (hiddenSched.includes(key)) return;
@@ -1803,10 +1861,10 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   };
 
   const hiddenCountOf = (dayNo: number) =>
-    (TRIP_ITALY_DAYS[dayNo - 1]?.items ?? []).filter((_, index) => hiddenSched.includes(`${dayNo}-${index}`)).length;
+    (tripDays[dayNo - 1]?.items ?? []).filter((_, index) => hiddenSched.includes(`${dayNo}-${index}`)).length;
 
   /** 화면에 그릴 일차들 — `전체` 면 모든 일차 */
-  const dayViews = (day === 0 ? TRIP_ITALY_DAYS : [dayInfo]).map((d) => ({
+  const dayViews = (day === 0 ? tripDays : [dayInfo]).map((d) => ({
     day: d.day,
     dateText: d.dateText,
     title: dayTitleOf(d.day),
@@ -1815,7 +1873,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   }));
 
   /* 지운 기본 제공 항목은 준비율에서 빠진다 (v1.18.0) */
-  const visibleShops = TRIP_ITALY_SHOPS.filter((item) => !hiddenShops.includes(item.id));
+  const visibleShops = tripShops.filter((item) => !hiddenShops.includes(item.id));
   const extraShop = extraChecks.filter((item) => item.group === 'shop');
   const shopDoneCount =
     visibleShops.filter((item) => shopsDone[item.id]).length + extraShop.filter((item) => item.done).length;
@@ -1865,7 +1923,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const foodKeys = foodRows.map((food) => food.id);
   /** 체크 화면 분류 카드의 화면 순서 — 꾸 눌러 끌어 바꾼 순서(`rb_trip_order['check-groups']`)대로 (v1.18.3) */
   const checkGroupOrder = (() => {
-    const visibleBuiltin = TRIP_ITALY_CHECKS.filter(
+    const visibleBuiltin = tripChecks.filter(
       (group) =>
         group.items.filter((item) => !hiddenChecks.includes(item.id)).length +
           extraChecks.filter((item) => item.group === group.key).length >
@@ -1888,7 +1946,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const shopKeys = shopRows.map((row) => row.item.id);
 
   /* 정산 탭 — 가계부 메인과 같은 합계·비율·내역 */
-  const costEntries = [...TRIP_COST_BASE, ...extraCosts, ...linkedCosts];
+  const costEntries = [...tripCostBase, ...extraCosts, ...linkedCosts];
   const costTotal = costEntries.reduce((sum, entry) => sum + entry.amount, 0);
   const costPeople = [...new Set(costEntries.map((entry) => entry.person))];
   const costByPerson: Record<string, number> = {};
@@ -1909,8 +1967,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   /* 여행 기간이 걸친 달들 — 달력에는 여행 일자만 활성화해 보여 준다 (v1.18.9) */
   const settleMonths: { year: number; month: number; lead: number; last: number }[] = [];
   {
-    const [sy, sm] = TRIP_ITALY.start.split('-').map(Number);
-    const [ey, em] = TRIP_ITALY.end.split('-').map(Number);
+    const [sy, sm] = trip.start.split('-').map(Number);
+    const [ey, em] = trip.end.split('-').map(Number);
     for (let y = sy, m = sm; y < ey || (y === ey && m <= em); m += 1) {
       if (m > 12) { y += 1; m = 1; }
       settleMonths.push({ year: y, month: m, lead: new Date(y, m - 1, 1).getDay(), last: new Date(y, m, 0).getDate() });
@@ -2018,7 +2076,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
     /* `+ 새 분류` — 그 이름의 분류를 먼저 만들고 그 안에 항목을 넣는다 (v1.17.2) */
     let groupKey = checkForm.group;
     if (makingGroup) {
-      const found = [...CHECK_GROUPS, ...extraGroups].find((group) => group.title === groupName);
+      const found = [...checkGroups, ...extraGroups].find((group) => group.title === groupName);
       groupKey = found ? found.key : `g-${Date.now().toString(36)}`;
       if (!found) setExtraGroups((cur) => [...cur, { key: groupKey, emoji: '📌', title: groupName }]);
     }
@@ -2044,7 +2102,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
     setInvalidKeys([]);
     setCheckForm(null);
     setAddError(false);
-    setAddForm({ kind, values: defaultValues(kind, activeDay, dayTitleOf(activeDay)) });
+    setAddForm({ kind, values: defaultValues(kind, activeDay, dayTitleOf(activeDay), trip.start) });
     resetSheetScroll();
   };
 
@@ -2052,7 +2110,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   const changeAddKind = (kind: AddKind) => {
     setAddError(false);
     setInvalidKeys([]);
-    setAddForm({ kind, values: defaultValues(kind, activeDay, dayTitleOf(activeDay)) });
+    setAddForm({ kind, values: defaultValues(kind, activeDay, dayTitleOf(activeDay), trip.start) });
     resetSheetScroll();
   };
 
@@ -2300,7 +2358,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
   };
 
   const copyInvite = async () => {
-    const text = `리치봉봉 여행계획 · ${TRIP_ITALY.name} 함께 보기 — https://shcheon.github.io/couples_budget/`;
+    const text = `리치봉봉 여행계획 · ${trip.name} 함께 보기 — https://shcheon.github.io/couples_budget/`;
     try {
       await navigator.clipboard.writeText(text);
       notify('초대 링크를 복사했어요 🔗');
@@ -2433,7 +2491,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       aria-expanded={tripOpen ? Boolean(addForm) || Boolean(checkForm) : undefined}
       onClick={() => {
         if (!tripOpen) {
-          notify('새 여행 추가는 준비 중이에요 ✈️');
+          const today = new Date().toISOString().slice(0, 10);
+          setTripFormError('');
+          setTripForm({ name: '', start: today, end: today, route: '' });
           return;
         }
         if (tab === 'check') {
@@ -2543,7 +2603,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
     if (field.fixed) {
       /* 이 일차 화면에서 + 를 눌렀으니 어느 일차인지만 보여 준다 */
       const dayNo = Number(addForm?.values.day) || 1;
-      const info = TRIP_ITALY_DAYS[dayNo - 1];
+      const info = tripDays[dayNo - 1];
       return (
         <div className="tp-field" key={field.key}>
           <span>{labelNode}</span>
@@ -2587,8 +2647,8 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
           <TripDateField
             value={value}
             onChange={(next) => setAddValue(field.key, next)}
-            min={field.min ?? TRIP_ITALY.start}
-            max={field.max ?? TRIP_ITALY.end}
+            min={field.min ?? trip.start}
+            max={field.max ?? trip.end}
             time={Boolean(field.datetime)}
             invalid={invalid}
             ariaLabel={field.label}
@@ -2810,7 +2870,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
         <div className="sheet-body">
           <p className="tp-sheet-note">분류를 고르고 항목을 적으면 바로 목록과 준비율에 반영돼요.</p>
           <div className="tp-form-group" role="group" aria-label="분류 선택">
-            {[...CHECK_GROUPS, ...extraGroups].map((group) => (
+            {[...checkGroups, ...extraGroups].map((group) => (
               <button
                 key={group.key}
                 className={`tp-form-chip has-ico${checkForm.group === group.key ? ' is-on' : ''}`}
@@ -2967,7 +3027,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                 if (editError) setEditError(false);
               }}
             >
-              {TRIP_ITALY_DAYS.map((d) => (
+              {tripDays.map((d) => (
                 <option key={d.day} value={String(d.day)}>
                   {d.day}일차 · {d.label}
                 </option>
@@ -3069,46 +3129,150 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
     </div>
   ) : null;
 
+  const tripFormNode = tripForm ? (
+    <div className="sheet-wrap">
+      <button className="backdrop" type="button" aria-label="닫기" onClick={() => setTripForm(null)} />
+      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label="새 여행 추가">
+        <div className="tp-sheet-head">
+          <h2>새 여행 추가</h2>
+          <button className="icon-btn" type="button" aria-label="닫기" onClick={() => setTripForm(null)}>
+            <IconClose />
+          </button>
+        </div>
+        <div className="tp-sheet-body">
+          <label className="tp-field">
+            <span>여행 제목 *</span>
+            <input
+              className="tp-input"
+              value={tripForm.name}
+              maxLength={40}
+              placeholder="예: 제주도 여행"
+              onChange={(event) => setTripForm({ ...tripForm, name: event.target.value })}
+            />
+          </label>
+          <div className="tp-field">
+            <span>시작일 *</span>
+            <TripDateField
+              value={tripForm.start}
+              onChange={(next) => setTripForm({ ...tripForm, start: next, end: tripForm.end < next ? next : tripForm.end })}
+              min="2020-01-01"
+              max="2040-12-31"
+              ariaLabel="시작일"
+            />
+          </div>
+          <div className="tp-field">
+            <span>종료일 *</span>
+            <TripDateField
+              value={tripForm.end}
+              onChange={(next) => setTripForm({ ...tripForm, end: next })}
+              min={tripForm.start}
+              max="2040-12-31"
+              ariaLabel="종료일"
+            />
+          </div>
+          <label className="tp-field">
+            <span>루트</span>
+            <input
+              className="tp-input"
+              value={tripForm.route}
+              maxLength={80}
+              placeholder="예: 제주 → 서귀포 → 성산"
+              onChange={(event) => setTripForm({ ...tripForm, route: event.target.value })}
+            />
+          </label>
+          {tripFormError ? (
+            <p className="tp-form-err" role="alert">{tripFormError}</p>
+          ) : null}
+          <button
+            className="tp-form-save"
+            type="button"
+            onClick={() => {
+              const name = tripForm.name.trim();
+              if (!name) { setTripFormError('여행 제목을 적어 주세요.'); return; }
+              if (!tripForm.start || !tripForm.end || tripForm.end < tripForm.start) {
+                setTripFormError('여행 날짜를 확인해 주세요.');
+                return;
+              }
+              const created: UserTrip = {
+                id: `trip-${Date.now().toString(36)}`,
+                name,
+                start: tripForm.start,
+                end: tripForm.end,
+                route: tripForm.route.trim(),
+              };
+              setTripForm(null);
+              onAddTrip(created);
+              openTrip();
+            }}
+          >
+            여행 추가하기
+          </button>
+        </div>
+      </div>
+    </div>
+  ) : null;
+
   /* ───────────── 화면 1 — 여행 목록 ───────────── */
   if (!tripOpen) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const allTrips: UserTrip[] = [
+      { ...TRIP_ITALY },
+      ...[...userTrips].sort((a, b) => a.start.localeCompare(b.start)),
+    ];
+    const upcoming = allTrips.filter((item) => item.end >= todayIso);
+    const past = allTrips.filter((item) => item.end < todayIso);
+    const tripCard = (item: UserTrip) => (
+      <button
+        key={item.id}
+        className="tp-trip-card"
+        type="button"
+        onClick={() => {
+          onSelectTrip(item);
+          openTrip();
+        }}
+      >
+        <span className="tp-trip-top">
+          <span className="tp-trip-dday">{item.end < todayIso ? '🏁 지난 여행' : item.start > todayIso ? '✈️ 예정된 여행' : '🧳 여행 중'}</span>
+        </span>
+        <span className="tp-trip-name">{item.name}</span>
+        <span className="tp-trip-meta">{item.dateText ?? tripDateText(item)}</span>
+        {item.route ? <span className="tp-trip-route">{item.route}</span> : null}
+        <span className="tp-trip-go">
+          여행 상세 보기
+          <IconChevron className="tp-go-chev" />
+        </span>
+      </button>
+    );
     return (
       <div className="tp">
-        <section className="tp-list-sec" aria-label="지난 여행">
-          <div className="tp-sec-head">
-            <h2>지난 여행</h2>
-            <span className="tp-count">1개</span>
-          </div>
-          <button className="tp-trip-card" type="button" onClick={openTrip}>
-            <span className="tp-trip-top">
-              <span className="tp-trip-dday">🏁 지난 여행</span>
-            </span>
-            <span className="tp-trip-name">
-              <span aria-hidden="true">{TRIP_ITALY.emoji}</span> {TRIP_ITALY.name}
-            </span>
-            <span className="tp-trip-meta">{TRIP_ITALY.dateText}</span>
-            <span className="tp-trip-route">📍 {TRIP_ITALY.route}</span>
-            <span className="tp-trip-go">
-              여행 상세 보기
-              <IconChevron className="tp-go-chev" />
-            </span>
-          </button>
-        </section>
-
         <section className="tp-list-sec" aria-label="예정된 여행">
           <div className="tp-sec-head">
             <h2>예정된 여행</h2>
-            <span className="tp-count">0개</span>
+            <span className="tp-count">{upcoming.length}개</span>
           </div>
-          <div className="card tp-empty-card">
-            <span className="tp-empty-ico" aria-hidden="true">
-              ✈️
-            </span>
-            <b>예정된 여행이 없어요</b>
-            <p>새 여행을 추가하면 이곳에 차곡차곡 모여요.</p>
+          {upcoming.length > 0 ? (
+            upcoming.map(tripCard)
+          ) : (
+            <div className="card tp-empty-card">
+              <span className="tp-empty-ico" aria-hidden="true">
+                <CategoryIcon name="항공·이동" />
+              </span>
+              <b>예정된 여행이 없어요</b>
+              <p>아래 + 버튼으로 새 여행을 추가해 보세요.</p>
+            </div>
+          )}
+        </section>
+
+        <section className="tp-list-sec" aria-label="지난 여행">
+          <div className="tp-sec-head">
+            <h2>지난 여행</h2>
+            <span className="tp-count">{past.length}개</span>
           </div>
+          {past.map(tripCard)}
         </section>
 
         {fabNode}
+        {tripFormNode}
         {inviteNode}
         {toastNode}
       </div>
@@ -3159,13 +3323,13 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       {tab === 'plan' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일정">
           <section className="tp-hero" aria-label="전체 여행일정">
-            <h2 className="tp-hero-name">{TRIP_ITALY.name}</h2>
-            <p className="tp-hero-meta">{TRIP_ITALY.dateText}</p>
-            <p className="tp-hero-route">{TRIP_ITALY.route}</p>
+            <h2 className="tp-hero-name">{trip.name}</h2>
+            <p className="tp-hero-meta">{trip.dateText}</p>
+            <p className="tp-hero-route">{trip.route}</p>
             <div className="tp-course">
               <h3>일차별 코스안내</h3>
               <ol>
-                {TRIP_ITALY_DAYS.map((d) => (
+                {tripDays.map((d) => (
                   <li key={d.day}>
                     <button type="button" onClick={() => setDay(d.day)}>
                       <b>{d.day}일차</b>
@@ -3187,9 +3351,9 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               onClick={() => setDay(0)}
             >
               <b>전체</b>
-              <i>{TRIP_ITALY_DAYS.length}일</i>
+              <i>{tripDays.length}일</i>
             </button>
-            {TRIP_ITALY_DAYS.map((d) => (
+            {tripDays.map((d) => (
               <button
                 key={d.day}
                 className={`tp-daychip${day === d.day ? ' is-on' : ''}`}
@@ -3221,7 +3385,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                       onChange={(event) => setDayTitleEdit({ day: view.day, value: event.target.value })}
                       onKeyDown={(event) => {
                         if (event.key === 'Enter') {
-                          saveDayTitle(view.day, dayTitleEdit.value);
+                          saveDayTitle(view.day, dayTitleEdit?.value ?? '');
                           setDayTitleEdit(null);
                         }
                         if (event.key === 'Escape') setDayTitleEdit(null);
@@ -3231,7 +3395,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                       type="button"
                       className="tp-daytitle-save"
                       onClick={() => {
-                        saveDayTitle(view.day, dayTitleEdit.value);
+                        saveDayTitle(view.day, dayTitleEdit?.value ?? '');
                         setDayTitleEdit(null);
                       }}
                     >
@@ -3276,7 +3440,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
         <div className="tp-panel" role="tabpanel" aria-label="경비">
           {/* v1.17.2 — 경비 탭 = 항공편 · 렌트카 · 현지 교통 · 숙소 네 영역. v1.17.3 — 항목이 1건 이상 있는 영역만 보여 준다 */}
           {(() => {
-            const transportSamples = TRIP_ITALY_TRANSPORT.filter((card) => !hiddenTransportSamples.includes(card.key)).map(
+            const transportSamples = tripTransport.filter((card) => !hiddenTransportSamples.includes(card.key)).map(
               (card) => transportEdits[card.key] ?? card,
             );
             const sections = TRANSPORT_SECTIONS.map((section) => {
@@ -3293,7 +3457,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               );
               return { ...section, rows, keys: rows.map((row) => row.card.key) };
             }).filter((section) => section.rows.length > 0);
-            const staySamples = TRIP_ITALY_STAYS.map((stay, index) => ({
+            const staySamples = tripStays.map((stay, index) => ({
               id: `stay-${index}`,
               stay: stayEdits[`stay-${index}`] ?? stay,
             })).filter((entry) => !hiddenStaySamples.includes(entry.id));
@@ -3473,7 +3637,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
               손잡이(⠿)에서 시작한 눌림만 끌리므로 항목 끌기 · 분류 삭제 롱프레스와 겹치지 않는다 */}
           <div className="tp-check-groups" data-drag-list="check-groups">
             {checkGroupOrder.map((groupKey) => {
-              const builtin = TRIP_ITALY_CHECKS.find((group) => group.key === groupKey);
+              const builtin = tripChecks.find((group) => group.key === groupKey);
               const custom = extraGroups.find((group) => group.key === groupKey);
               if (!builtin && !custom) return null;
               const title = builtin ? builtin.title : (custom as TripCheckGroup).title;
@@ -3706,7 +3870,7 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
                       const dayNum = i - lead + 1;
                       if (dayNum < 1 || dayNum > last) return <span key={i} className="ec-day is-out" aria-hidden="true" />;
                       const iso = `${year}-${String(month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
-                      const inTrip = iso >= TRIP_ITALY.start && iso <= TRIP_ITALY.end;
+                      const inTrip = iso >= trip.start && iso <= trip.end;
                       const dayKey = `${String(month).padStart(2, '0')}.${String(dayNum).padStart(2, '0')}`;
                       const amount = inTrip ? (costByDay[dayKey] ?? 0) : 0;
                       const isOn = settleDay === dayKey;
@@ -3824,5 +3988,25 @@ export default function TravelPlanView({ detailOpen, onDetailOpenChange, inviteS
       ) : null}
       {toastNode}
     </div>
+  );
+}
+
+/** 여행 목록·선택을 들고 있는 바깥 껍데기 — 여행을 바꾸면 안쪽 화면을 새로 연다 (v1.18.20) */
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip'> = {}) {
+  const [userTrips, setUserTrips] = useState<UserTrip[]>(() => readList<UserTrip>(TRIPS_KEY));
+  const [activeTrip, setActiveTrip] = useState<UserTrip>({ ...TRIP_ITALY });
+  useEffect(() => saveList(TRIPS_KEY, userTrips), [userTrips]);
+  return (
+    <TravelPlanInner
+      key={activeTrip.id}
+      {...props}
+      trip={activeTrip}
+      userTrips={userTrips}
+      onSelectTrip={setActiveTrip}
+      onAddTrip={(created) => {
+        setUserTrips((cur) => [...cur, created]);
+        setActiveTrip(created);
+      }}
+    />
   );
 }
