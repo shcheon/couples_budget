@@ -10448,3 +10448,31 @@ html[data-theme='dark'] .tp-drag-grip {
   background: var(--red-soft);
   color: var(--red);
 }
+
+
+/* 맨 위 타이틀 · 메뉴 사이드 패널 아이콘 — 일비 카테고리와 같은 선 아이콘 형태 (v1.18.15) */
+.brand-line {
+  width: 26px;
+  height: 26px;
+  display: block;
+}
+.brand-line.is-baby { color: #2f9e7e; }
+.brand-line.is-trip { color: #e8843c; }
+.brand-line.is-settings { color: var(--terra-ink); }
+.brand-icon.is-settings {
+  background: linear-gradient(160deg, #eef4ff 0%, #dbeafe 55%, #bfdbfe 100%);
+  box-shadow: 0 4px 12px -4px rgba(49, 130, 246, 0.38);
+}
+html[data-theme='dark'] .brand-icon.is-settings {
+  background: rgba(49, 130, 246, 0.22);
+  box-shadow: none;
+}
+.dr-quick-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.dr-nav-ico.is-cal { color: var(--cal); background: rgba(107, 79, 201, 0.12); }
+.dr-nav-ico.is-baby { color: #2f9e7e; background: rgba(47, 158, 126, 0.12); }
+.dr-nav-ico.is-trip { color: #00a89a; background: rgba(0, 179, 164, 0.12); }
+.dr-nav-ico.is-settings { color: var(--terra-ink); background: var(--terra-soft); }

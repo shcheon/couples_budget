@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { IconChevron, IconClose, IconPlus, IconWallet } from './Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconGear, IconPlus, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
@@ -271,7 +271,7 @@ export default function SidePanel({
             onClick={() => goView('calendar')}
           >
             <span>
-              <b className="dr-quick-title">📅 일정관리</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cal" aria-hidden="true"><IconCalendar /></span>일정관리</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -287,7 +287,7 @@ export default function SidePanel({
               onClick={() => goView('baby')}
             >
               <span>
-                <b className="dr-quick-title">🍼 2세 계획 준비</b>
+                <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-baby" aria-hidden="true"><IconBaby /></span>2세 계획 준비</b>
               </span>
               <span className="chev" aria-hidden="true">
                 <IconChevron />
@@ -302,7 +302,7 @@ export default function SidePanel({
             onClick={() => goView('trip')}
           >
             <span>
-              <b className="dr-quick-title">✈️ 여행계획</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-trip" aria-hidden="true"><CategoryIcon name="항공·이동" /></span>여행계획</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -316,7 +316,7 @@ export default function SidePanel({
             onClick={() => goView('settings')}
           >
             <span>
-              <b className="dr-quick-title">⚙️ 설정</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-settings" aria-hidden="true"><IconGear /></span>설정</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

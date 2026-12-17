@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.15",
+      "date": "2026-12-18",
+      "title": "타이틀 · 사이드 패널 아이콘을 선 아이콘 형태로",
+      "items": [
+        "[UI] App · SidePanel · Icons — 맨 위 타이틀(2세 계획 준비 · 여행계획 · 설정)과 메뉴 사이드 패널(일정관리 · 2세 계획 준비 · 여행계획 · 설정)의 이모지를 일비 카테고리와 같은 색 바탕 둥근 칸 + 선 아이콘 형태로 바꾼다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.15 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.14",
       "date": "2026-12-18",
       "title": "정산 — 경비 지출 내역 요약 추가",

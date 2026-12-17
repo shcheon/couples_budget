@@ -4,7 +4,7 @@ import AddSheet from './components/AddSheet';
 import BabyPlanView from './components/BabyPlanView';
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
-import { IconCalendar, IconEye, IconPlus } from './components/Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import DayEntries from './components/DayEntries';
@@ -1254,19 +1254,18 @@ export default function App() {
                 'brand-icon' +
                 (view === 'calendar' ? ' is-cal' : '') +
                 (view === 'baby' ? ' is-baby' : '') +
-                (view === 'trip' ? ' is-trip' : '')
+                (view === 'trip' ? ' is-trip' : '') +
+                (view === 'settings' ? ' is-settings' : '')
               }
             >
               {view === 'calendar' ? (
                 <IconCalendar className="brand-cal" />
               ) : view === 'baby' ? (
-                <span className="brand-baby" aria-hidden="true">
-                  🍼
-                </span>
+                <IconBaby className="brand-line is-baby" />
               ) : view === 'trip' ? (
-                <span className="brand-trip" aria-hidden="true">
-                  ✈️
-                </span>
+                <CategoryIcon name="항공·이동" className="brand-line is-trip" />
+              ) : view === 'settings' ? (
+                <IconGear className="brand-line is-settings" />
               ) : (
                 <PiggyBank />
               )}

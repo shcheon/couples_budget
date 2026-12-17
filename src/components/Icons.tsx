@@ -138,6 +138,25 @@ export function IconWallet({ className }: IconProps) {
   );
 }
 
+export function IconBaby({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M10.2 3.4h3.6M10.8 3.4c0 1.8.4 2.6 1.2 3.4.8-.8 1.2-1.6 1.2-3.4" />
+      <path d="M8.6 8.2h6.8l.7 11a2 2 0 0 1-2 2.1H9.9a2 2 0 0 1-2-2.1l.7-11Z" fill="currentColor" fillOpacity=".12" />
+      <path d="M8.4 12.6h7.2M10.4 16.4h3.2" />
+    </Svg>
+  );
+}
+
+export function IconGear({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <circle cx="12" cy="12" r="3.2" />
+      <path d="M12 3.8v2.6M12 17.6v2.6M3.8 12h2.6M17.6 12h2.6M6.2 6.2l1.8 1.8M16 16l1.8 1.8M17.8 6.2 16 8M8 16l-1.8 1.8" />
+    </Svg>
+  );
+}
+
 /* ---------- 카테고리 아이콘 ---------- */
 
 function IconRice({ className }: IconProps) {
