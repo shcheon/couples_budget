@@ -40,11 +40,15 @@ create table if not exists public.trips (
   color text not null default 'orange'
     check (color in ('orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown')),
   emoji text not null default '',
+  -- 여행 개요 (최대 500자, v1.18.58)
+  overview text not null default '' check (char_length(overview) <= 500),
   is_sample boolean not null default false,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (end_date >= start_date)
 );
+
+alter table public.trips add column if not exists overview text not null default '';
 
 -- ----------------------------------------------------------------------------
 -- 2) trip_members — 여행별 함께 보는 사람 (v1.18.41 표와 같은 모양, 있으면 그대로)

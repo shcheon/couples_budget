@@ -19,6 +19,11 @@
 
 ---
 
+## v1.18.61 (2026-12-18) — 여행 개요 DB 칸 추가
+
+- [DB] travel_plan.sql trips 표에 개요(overview, 최대 500자) 칸을 추가한다 — 이미 표를 만든 경우에도 다시 실행하면 칸이 붙는다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.61 로 동기화
+
 ## v1.18.60 (2026-12-18) — 로딩 속도 최적화
 
 - [성능] 여행계획·일정관리·설정·2세 계획·공유 화면을 눌렀을 때 따로 받도록 나눠 첫 화면 JS를 줄인다
