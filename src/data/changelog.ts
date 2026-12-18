@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.44",
+      date: "2026-12-18",
+      title: "정산 결제자 배치·경비 항목 반영",
+      items: [
+      "[UI] 정산 결제자별 지출을 인원수에 맞춰 1명 1칸·2명 2칸·3명 이상 한 줄 3칸으로 배치한다",
+      "[UI] 정산 경비 지출 내역에 항공편·렌트카·현지 교통·숙소 항목을 모두 반영한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.44 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.43",
       date: "2026-12-18",
       title: "Supabase 설정 SQL 안전화",

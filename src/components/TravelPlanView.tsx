@@ -2024,9 +2024,68 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   /* 정산 아래 내역 — 기본은 경비 지출 내역, 달력 날짜를 고르면 그날 일비 내역 (v1.18.11) */
   /* 경비 탭에서 입력한 항목(항공편·렌트카·현지 교통·숙소)만 — 샘플 기본 경비는 빼고 보여 준다 */
-  const expenseEntries = costEntries.filter(
-    (entry) => entry.source === 'transport' || entry.source === 'booking',
-  );
+  const expenseSectionName = (kind: string) =>
+    kind === 'flight' ? '항공편' : kind === 'car' ? '렌트카' : kind === 'transit' ? '현지 교통' : '숙소';
+  const sampleTransportCosts: TripCostEntry[] = tripTransport
+    .filter((card) => !hiddenTransportSamples.includes(card.key))
+    .map((card) => {
+      const edited = transportEdits[card.key];
+      const legsAmount = (card.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
+      const rowAmount = card.rows
+        .filter((row) => row.label === '요금')
+        .flatMap((row) => row.lines)
+        .reduce((sum, line) => sum + [...line.matchAll(/([0-9][0-9,]*)원/g)].reduce((acc, m) => acc + Number(m[1].replace(/,/g, '')), 0), 0);
+      return {
+        id: `sample-t-${card.key}`,
+        title: edited?.title ?? card.title,
+        amount: edited?.amount ?? (legsAmount || rowAmount),
+        category: expenseSectionName(transportKindOf(card)),
+        person: edited?.person ?? '공용',
+        date: edited?.when ?? '날짜 미정',
+        source: 'transport' as const,
+        sourceId: card.key,
+      };
+    });
+  const sampleStayCosts: TripCostEntry[] = tripStays
+    .map((stay, index) => ({ id: `stay-${index}`, stay: stayEdits[`stay-${index}`] ?? stay }))
+    .filter((entry) => !hiddenStaySamples.includes(entry.id))
+    .map((entry) => ({
+      id: `sample-b-${entry.id}`,
+      title: `${entry.stay.name} 숙소`,
+      memo: entry.stay.dates,
+      amount: entry.stay.price,
+      category: '숙소',
+      person: '공용',
+      date: entry.stay.dates,
+      source: 'booking' as const,
+      sourceId: entry.id,
+    }));
+  const expenseEntries: TripCostEntry[] = [
+    ...sampleTransportCosts,
+    ...sampleStayCosts,
+    ...extraTransport.map((card) => ({
+      id: `t-${card.id}`,
+      title: card.title,
+      memo: card.when,
+      amount: card.amount ?? 0,
+      category: expenseSectionName(transportKindOf(card)),
+      person: card.person ?? '공용',
+      date: card.when ?? '날짜 미정',
+      source: 'transport' as const,
+      sourceId: card.id,
+    })),
+    ...extraStays.map((stay) => ({
+      id: `b-${stay.id}`,
+      title: `${stay.name} 숙소`,
+      memo: stay.dates,
+      amount: stay.price,
+      category: '숙소',
+      person: '공용',
+      date: stay.dates,
+      source: 'booking' as const,
+      sourceId: stay.id,
+    })),
+  ];
   /* 경비 항목별 합계 + 경비 전체 합계 — 일비 지출내역 달력 위에 보여 준다 (v1.18.14) */
   const expenseTotal = expenseEntries.reduce((sum, entry) => sum + entry.amount, 0);
   const expenseByCategory = [...expenseEntries.reduce((map, entry) => {
@@ -2034,7 +2093,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     return map;
   }, new Map<string, number>()).entries()]
     .map(([name, amount]) => ({ name, amount }))
-    .sort((a, b) => b.amount - a.amount);
+    .sort((a, b) => ['항공편', '렌트카', '현지 교통', '숙소'].indexOf(a.name) - ['항공편', '렌트카', '현지 교통', '숙소'].indexOf(b.name));
   /* 일비 지출 내역은 일비 탭에서 작성한 항목만 */
   const foodEntries = costEntries.filter((entry) => entry.source === 'food');
   const settleDayEntries =
@@ -3881,7 +3940,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <div className="mine-head">
                 <span>결제자별 지출</span>
               </div>
-              <div className="mine-grid is-three">
+              <div className="mine-grid" style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, costPeople.filter((name) => name !== '공용').length))}, minmax(0, 1fr))` }}>
                 {costPeople.filter((name) => name !== '공용').map((name) => (
                   <div className="mine-cell" key={name}>
                     <span className="mine-who">
@@ -3902,7 +3961,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <ul className="tp-expense-rows">
                 {expenseByCategory.map((item) => (
                   <li key={item.name}>
-                    <SectionIcon category={item.name} />
+                    <SectionIcon category={{ 항공편: '항공·이동', 렌트카: '교통·차량', '현지 교통': '교통·차량', 숙소: '숙박' }[item.name] ?? item.name} />
                     <span>{item.name}</span>
                     <b>{won(item.amount)}</b>
                   </li>
