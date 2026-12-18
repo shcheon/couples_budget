@@ -54,6 +54,23 @@ interface UserTrip {
   route: string;
   emoji?: string;
   dateText?: string;
+  /** 카드 색상 키 (TRIP_COLORS) */
+  color?: string;
+}
+
+const TRIP_COLORS: { key: string; label: string; background: string }[] = [
+  { key: 'orange', label: '주황', background: 'linear-gradient(152deg, #ffbe7d 0%, #e8843c 55%, #c6682a 100%)' },
+  { key: 'teal', label: '청록', background: 'linear-gradient(152deg, #5fd3c4 0%, #00a89a 55%, #00796f 100%)' },
+  { key: 'blue', label: '파랑', background: 'linear-gradient(152deg, #7db8ff 0%, #3b82f6 55%, #1d4ed8 100%)' },
+  { key: 'purple', label: '보라', background: 'linear-gradient(152deg, #c4a7f5 0%, #8b5cf6 55%, #6d28d9 100%)' },
+  { key: 'pink', label: '분홍', background: 'linear-gradient(152deg, #ffb3c8 0%, #f06595 55%, #c2255c 100%)' },
+  { key: 'green', label: '초록', background: 'linear-gradient(152deg, #a9e5a0 0%, #51b04c 55%, #2f7d32 100%)' },
+  { key: 'navy', label: '남색', background: 'linear-gradient(152deg, #5b7bb4 0%, #2c4a7c 55%, #16283f 100%)' },
+  { key: 'brown', label: '갈색', background: 'linear-gradient(152deg, #d9b48f 0%, #a9744f 55%, #7a4a2b 100%)' },
+];
+
+function tripColorBackground(color?: string): string {
+  return TRIP_COLORS.find((item) => item.key === color)?.background ?? TRIP_COLORS[0].background;
 }
 const TRIPS_KEY = 'rb_trips';
 const TRIP_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
@@ -1746,7 +1763,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         { key: 'last', emoji: '🏁', title: '출발 전 마무리' },
         { key: 'shop', emoji: '🛍️', title: '쇼핑' },
       ];
-  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; editing?: boolean } | null>(null);
+  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; editing?: boolean } | null>(null);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);
@@ -2685,7 +2702,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         if (!tripOpen) {
           const today = new Date().toISOString().slice(0, 10);
           setTripFormError('');
-          setTripForm({ name: '', start: today, end: today, route: '' });
+          setTripForm({ name: '', start: today, end: today, route: '', color: 'orange' });
           return;
         }
         if (tab === 'check') {
@@ -3361,6 +3378,24 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               />
             </div>
           </div>
+          <div className="tp-field">
+            <span>카드 색상</span>
+            <div className="tp-color-row" role="radiogroup" aria-label="카드 색상">
+              {TRIP_COLORS.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="radio"
+                  aria-checked={tripForm.color === item.key}
+                  aria-label={item.label}
+                  title={item.label}
+                  className={`tp-color-swatch${tripForm.color === item.key ? ' is-on' : ''}`}
+                  style={{ background: item.background }}
+                  onClick={() => setTripForm({ ...tripForm, color: item.key })}
+                />
+              ))}
+            </div>
+          </div>
           <button
             className="tp-form-save"
             type="button"
@@ -3378,6 +3413,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 start: tripForm.start,
                 end: tripForm.end,
                 route: tripForm.editing ? trip.route : '',
+                color: tripForm.color,
                 dateText: undefined,
               };
               setTripForm(null);
@@ -3408,6 +3444,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       <button
         key={item.id}
         className="tp-trip-card"
+        style={{ background: tripColorBackground(item.color) }}
         type="button"
         onClick={() => {
           onSelectTrip(item);
@@ -3506,12 +3543,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             title="전체일정 수정"
             onClick={() => {
               setTripFormError('');
-              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, editing: true });
+              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', editing: true });
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 setTripFormError('');
-                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, editing: true });
+                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', editing: true });
               }
             }}
           >

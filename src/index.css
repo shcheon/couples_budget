@@ -10635,3 +10635,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 
 /* 여행 카드 간격 (v1.18.47) */
 .tp-list-sec { display: flex; flex-direction: column; gap: 14px; }
+
+
+/* 여행 카드 색상 선택 (v1.18.48) */
+.tp-color-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.tp-color-swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
+.tp-color-swatch.is-on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }

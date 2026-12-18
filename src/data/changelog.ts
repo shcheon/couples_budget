@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.48",
+      date: "2026-12-18",
+      title: "여행 카드 색상 선택",
+      items: [
+      "[UI] 여행 만들기·전체일정 수정에서 카드 색상을 선택할 수 있고, 여행마다 카드 색상이 따로 적용된다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.48 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.47",
       date: "2026-12-18",
       title: "여행 카드 배지·간격 정리",
