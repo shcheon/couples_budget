@@ -1203,6 +1203,97 @@ function writeSnapshotLocal(
   writeLocal(k('rb_trip_order'), orderMap);
 }
 
+/**
+ * 샘플 경비·일비 행 맞추기 (v1.18.75) — 앱 업데이트로 샘플 항목이 늘거나
+ * 줄어도 이미 DB 에 올라간 여행은 원격 우선이라 옛 행이 남는다. 화면·합산은
+ * 샘플 데이터가 기준이라 바로 고쳐지지만, DB 도 따라오게 진입 때 맞춘다.
+ * 경비(sample:cost-)는 직접 고치는 경로가 없어 샘플 값으로 upsert 하고,
+ * 일비(sample:food-)는 고친 값·숨김이 있을 수 있어 빠진 행만 넣고 기존
+ * 행은 건드리지 않는다. 샘플에서 빠진 행은 양쪽 다 지운다. 주인일 때만
+ * 돌려 초대받은 사람의 진입이 주인 DB 를 바꾸지 않게 한다.
+ */
+async function reconcileSampleCostFoodRows(
+  remoteId: string,
+  sample: NonNullable<ReturnType<typeof sampleTripOf>>,
+  children: Record<string, Row[]>,
+): Promise<void> {
+  const strip = (rowId: string) => rowId.slice(remoteId.length + 1);
+
+  const costRows: Row[] = sample.costItems.map((item) => ({
+    id: `${remoteId}:sample:cost-${item.id}`,
+    trip_id: remoteId,
+    title: item.title,
+    memo: item.meta,
+    amount: intOf(item.amount),
+    category: item.meta.split(' · ')[0] || '기타',
+    person: item.person,
+    spent_on: item.date,
+  }));
+  const remoteCosts = (children.trip_costs ?? []).filter((row) =>
+    strip(String(row.id)).startsWith('sample:cost-'),
+  );
+  const costStale =
+    remoteCosts.length !== costRows.length ||
+    costRows.some((want) => {
+      const have = remoteCosts.find((row) => String(row.id) === String(want.id));
+      return (
+        !have ||
+        String(have.title ?? '') !== String(want.title) ||
+        String(have.memo ?? '') !== String(want.memo) ||
+        Number(have.amount ?? 0) !== Number(want.amount) ||
+        String(have.category ?? '') !== String(want.category) ||
+        String(have.person ?? '') !== String(want.person) ||
+        String(have.spent_on ?? '').slice(0, 10) !== String(want.spent_on ?? '')
+      );
+    });
+  if (costStale) {
+    await upsertRows('trip_costs', costRows, 'id');
+    const keep = new Set(costRows.map((row) => String(row.id)));
+    for (const row of remoteCosts) {
+      if (keep.has(String(row.id))) continue;
+      const { error } = await supabase
+        .from('trip_costs')
+        .delete()
+        .eq('trip_id', remoteId)
+        .eq('id', String(row.id));
+      if (error) reportSyncError('trip_costs', 'delete(샘플 맞추기)', error);
+    }
+  }
+
+  const remoteFoodIds = new Set(
+    (children.trip_foods ?? [])
+      .map((row) => strip(String(row.id)))
+      .filter((localId) => localId.startsWith('sample:food-'))
+      .map((localId) => localId.slice('sample:food-'.length)),
+  );
+  const wantFoodIds = new Set(sample.dailyItems.map((item) => item.id));
+  const missingFoods: Row[] = sample.dailyItems
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => !remoteFoodIds.has(item.id))
+    .map(({ item, index }) => ({
+      id: `${remoteId}:sample:food-${item.id}`,
+      trip_id: remoteId,
+      spent_on: item.isoDate,
+      name: item.name,
+      category: item.category,
+      person: item.person,
+      amount: intOf(item.amount),
+      memo: item.memo ?? '',
+      form: { date: item.isoDate, _sync: { date: item.date, hidden: '' } },
+      sort_order: 1000 + index,
+    }));
+  if (missingFoods.length > 0) await upsertRows('trip_foods', missingFoods, 'id');
+  for (const staleId of remoteFoodIds) {
+    if (wantFoodIds.has(staleId)) continue;
+    const { error } = await supabase
+      .from('trip_foods')
+      .delete()
+      .eq('trip_id', remoteId)
+      .eq('id', `${remoteId}:sample:food-${staleId}`);
+    if (error) reportSyncError('trip_foods', 'delete(샘플 맞추기)', error);
+  }
+}
+
 export interface EnterSyncResult {
   userTrips: SyncTrip[];
   /** 숨긴 샘플 여행 id 목록 (나가기로 숨긴 것) */
@@ -1345,6 +1436,11 @@ export async function syncTripsOnEnter(args: {
       const local = remoteLocal.get(row.id) as SyncTrip;
       writeSnapshotLocal(local, row.id, membersOf(row.id), childrenByTrip.get(row.id) ?? {});
       userTrips.push(local);
+      /* 샘플 경비·일비가 앱 업데이트로 바뀌었으면 주인 DB 행도 맞춘다 */
+      const sample = sampleTripOf(row.id);
+      if (sample && lower(row.owner_email) === lower(myEmail)) {
+        await reconcileSampleCostFoodRows(row.id, sample, childrenByTrip.get(row.id) ?? {});
+      }
     }
     /* 마이그레이션했거나 아직 못 올린 로컬 여행은 목록에 남긴다 */
     uploaded.forEach((trip) => {

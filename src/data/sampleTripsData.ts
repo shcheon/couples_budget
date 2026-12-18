@@ -1591,7 +1591,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "기타",
         "person": "세린",
         "amount": 1272400,
-        "memo": "144,000엔 환전"
+        "memo": "144,000엔 환전. 지출DB 예산(식비 450,000원·쇼핑 900,000원)은 계획값이라 합산에서 제외"
       },
       {
         "id": "exchange-seunghyun",
@@ -1602,26 +1602,6 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "person": "승현",
         "amount": 2000000,
         "memo": "226,557엔 환전. 개요에는 100,000엔으로 기재"
-      },
-      {
-        "id": "food-budget",
-        "date": "04.03",
-        "isoDate": "2024-04-03",
-        "name": "식비 (2명)",
-        "category": "식비",
-        "person": "공용",
-        "amount": 450000,
-        "memo": "지출DB 예산 150,000원 x 3일"
-      },
-      {
-        "id": "shopping-budget",
-        "date": "04.03",
-        "isoDate": "2024-04-03",
-        "name": "쇼핑",
-        "category": "쇼핑·미용",
-        "person": "공용",
-        "amount": 900000,
-        "memo": "지출DB 예산 300,000원 x 3일"
       }
     ]
   },
@@ -2663,6 +2643,46 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "amount": 9400,
         "date": "2024-10-17",
         "person": "배현"
+      },
+      {
+        "id": "flight-seunghyun",
+        "title": "항공권 - 승현",
+        "meta": "항공 · 승현·세린 경비 DB",
+        "amount": 357100,
+        "date": "2024-10-17",
+        "person": "승현"
+      },
+      {
+        "id": "flight-serin",
+        "title": "항공권 - 세린",
+        "meta": "항공 · 승현·세린 경비 DB",
+        "amount": 343200,
+        "date": "2024-10-17",
+        "person": "세린"
+      },
+      {
+        "id": "usim-2gb",
+        "title": "USIM (2GB)",
+        "meta": "통신·보험 · 승현·세린 경비 DB",
+        "amount": 7200,
+        "date": "2024-10-17",
+        "person": "공용"
+      },
+      {
+        "id": "usim-1gb",
+        "title": "USIM (1GB)",
+        "meta": "통신·보험 · 승현·세린 경비 DB",
+        "amount": 4500,
+        "date": "2024-10-17",
+        "person": "공용"
+      },
+      {
+        "id": "insurance-couple",
+        "title": "여행자보험 (승현·세린)",
+        "meta": "통신·보험 · 승현·세린 경비 DB",
+        "amount": 10020,
+        "date": "2024-10-17",
+        "person": "공용"
       }
     ],
     "dailyItems": [
@@ -2685,6 +2705,146 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "person": "예지",
         "amount": 49100,
         "memo": "5,360엔, 환율 916, 정산필요(예지 결제)"
+      },
+      {
+        "id": "toll-out",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "교통(안양 > 인천공항 톨비)",
+        "category": "교통·차량",
+        "person": "공용",
+        "amount": 8100,
+        "memo": "승현·세린 경비 DB"
+      },
+      {
+        "id": "toll-in",
+        "date": "10.20",
+        "isoDate": "2024-10-20",
+        "name": "교통(인천공항 > 안양 톨비)",
+        "category": "교통·차량",
+        "person": "공용",
+        "amount": 6400,
+        "memo": "승현·세린 경비 DB"
+      },
+      {
+        "id": "airport-parking",
+        "date": "10.20",
+        "isoDate": "2024-10-20",
+        "name": "교통(공항 주차비)",
+        "category": "교통·차량",
+        "person": "공용",
+        "amount": 15000,
+        "memo": "승현·세린 경비 DB"
+      },
+      {
+        "id": "airport-convenience",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "공항 편의점",
+        "category": "식비",
+        "person": "공용",
+        "amount": 4800,
+        "memo": "승현·세린 경비 DB"
+      },
+      {
+        "id": "shop-donki",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(돈키호테)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 21902,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-adidas",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(아디다스)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 14322,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-handkerchief",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(손수건)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 20152,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-dye-etc",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(염색약,아이라이너,안경클리너)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 28176,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-umbrella",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(양우산)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 69524,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-comme",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(꼼데)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 329384,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-danton",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(단톤)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 246862,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "shop-knife",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "쇼핑(과도)",
+        "category": "쇼핑·미용",
+        "person": "공용",
+        "amount": 14088,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "yakiniku",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "야끼니꾸",
+        "category": "식비",
+        "person": "공용",
+        "amount": 73555,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+      },
+      {
+        "id": "food-coffee-etc",
+        "date": "10.17",
+        "isoDate": "2024-10-17",
+        "name": "커피,식사등",
+        "category": "식비",
+        "person": "공용",
+        "amount": 276815,
+        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
       }
     ]
   },

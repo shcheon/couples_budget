@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.75",
+      date: "2026-12-19",
+      title: "후쿠오카 경비 보완 · 도쿄 일비 이중 계산 수정",
+      items: [
+      "[데이터] 후쿠오카 승현·세린 경비 DB 21행 중 기존 숙소 총액에 이미 든 2건을 빼고 19건을 넣어 경비(항공권·USIM·여행자보험 5건)와 일비(톨비·주차·편의점·쇼핑·식사 14건)로 나눈다",
+      "[Fix] 도쿄 일비에서 환전액과 함께 합산되던 지출DB 예산(식비·쇼핑) 행을 빼 이중 계산을 없애고, 예산 금액은 환전 메모에 계획값으로 남긴다",
+      "[동기화] 샘플 경비·일비가 업데이트로 바뀌면 진입 동기화 때 주인 DB의 sample:cost-·sample:food- 행을 맞춘다(경비는 샘플 값으로, 일비는 빠진 행만 넣어 고친 값·숨김 유지, 빠진 항목 행은 삭제)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.75 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.74",
       date: "2026-12-19",
       title: "노션 여행 전체 반영",
