@@ -19,6 +19,11 @@
 
 ---
 
+## v1.18.43 (2026-12-18) — Supabase 설정 SQL 안전화
+
+- [Infra] calendar_push.sql 을 여행별 초대·오늘 일정 푸시 합본으로 바꾸고, cron 블록을 주석 처리해 전체 실행해도 깨진 cron이 걸리지 않게 한다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.43 로 동기화
+
 ## v1.18.42 (2026-12-18) — 오늘 일정 푸시
 
 - [Feat] 일정관리에서 오늘 일정이 되면 푸시 알림을 보낸다. 앱을 연 날은 기기 알림으로, 서버 cron 설정 시 매일 아침 9시에 발송

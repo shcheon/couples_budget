@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.43",
+      date: "2026-12-18",
+      title: "Supabase 설정 SQL 안전화",
+      items: [
+      "[Infra] calendar_push.sql 을 여행별 초대·오늘 일정 푸시 합본으로 바꾸고, cron 블록을 주석 처리해 전체 실행해도 깨진 cron이 걸리지 않게 한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.43 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.42",
       date: "2026-12-18",
       title: "오늘 일정 푸시",
