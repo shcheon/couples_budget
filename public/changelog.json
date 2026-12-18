@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.54",
+      "date": "2026-12-18",
+      "title": "일정 대시보드 여행 색상 반영",
+      "items": [
+        "[UI] 여행에서 선택한 카드 색상을 일정 탭 대시보드 카드 배경에도 반영하고 글자는 흰색으로 맞춘다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.54 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.53",
       "date": "2026-12-18",
       "title": "알림 설정 세분화 (가계부·일정)",

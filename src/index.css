@@ -10699,3 +10699,12 @@ html[data-theme='dark'] .brand-icon.is-settings {
 
 /* 가이드 카드 위 여백 축소 (v1.18.51) */
 .tp-guide-card { margin: 0; padding: 16px 16px 15px; }
+
+
+/* 일정 대시보드 카드에 여행 색상 반영 (v1.18.53) */
+.tp-hero.is-colored { color: #ffffff; }
+.tp-hero.is-colored .tp-hero-name { color: #ffffff; }
+.tp-hero.is-colored .tp-hero-meta { color: rgba(255,255,255,.92); }
+.tp-hero.is-colored .tp-nights-tag { background: rgba(255,255,255,.24); color: #ffffff; }
+.tp-hero.is-colored .tp-course-lines button { color: rgba(255,255,255,.88); }
+.tp-hero.is-colored .tp-course-lines button.is-on { background: rgba(255,255,255,.24); color: #ffffff; }

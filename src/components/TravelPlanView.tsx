@@ -3547,7 +3547,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       {tab === 'plan' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일정">
           <section
-            className="tp-hero is-editable"
+            className="tp-hero is-editable is-colored"
+            style={{ background: tripColorBackground(trip.color) }}
             aria-label="전체 여행일정"
             role="button"
             tabIndex={0}
