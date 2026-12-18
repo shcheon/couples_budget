@@ -3569,13 +3569,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           {allTrips.length > 0 ? (
             allTrips.map(tripCard)
           ) : (
-            <div className="card tp-empty-card">
-              <span className="tp-empty-ico" aria-hidden="true">
-                <CategoryIcon name="항공·이동" />
-              </span>
-              <b>여행이 없어요</b>
-              <p>아래 + 버튼으로 새 여행을 추가해 보세요.</p>
-            </div>
+            emptyGuide('여행', '항공·이동')
           )}
         </section>
 
@@ -3723,10 +3717,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </div>
           ) : null}
 
-          {dayViews.every((view) => view.entries.length === 0 && view.hidden === 0) ? (
-            emptyGuide('일정', '항공·이동')
-          ) : (
-            dayViews.map((view) => (
+          {dayViews.every((view) => view.entries.length === 0) ? emptyGuide('일정', '항공·이동') : null}
+          {dayViews.map((view) => (
             <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
               <div className="tp-card-head">
                 <h3>
@@ -3753,8 +3745,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 </button>
               ) : null}
             </section>
-            ))
-          )}
+          ))}
         </div>
       ) : null}
 

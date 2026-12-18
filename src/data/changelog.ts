@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.64",
+      date: "2026-12-18",
+      title: "여행 목록 빈 카드 통일",
+      items: [
+      "[UI] 여행이 없을 때 뜨는 카드를 경비·체크 빈 상태 가이드 카드와 같은 모양·문구로 맞추고, 일정 빈 카드 변경은 되돌린다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.64 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.63",
       date: "2026-12-18",
       title: "일정 빈 카드 통일",
