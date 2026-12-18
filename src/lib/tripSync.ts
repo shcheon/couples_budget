@@ -1237,9 +1237,7 @@ export async function syncTripsOnEnter(args: {
        remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다. */
     const uploaded: SyncTrip[] = [];
     const localCandidates: SyncTrip[] = [...args.userTrips];
-    if (!args.italyHidden) {
-      localCandidates.push(args.italyTrip);
-    }
+    localCandidates.push(args.italyTrip);
     for (const local of localCandidates) {
       const expectedRemote = remoteIdOf(local, myEmail);
       if (remoteLocal.has(expectedRemote)) continue;
@@ -1260,14 +1258,9 @@ export async function syncTripsOnEnter(args: {
       }
     }
 
-    /* 이탈리아를 숨긴 상태면 원격 멤버십도 정리한다 */
-    let italyHidden = args.italyHidden;
-    if (italyHidden && italyRemote) {
-      await leaveTripRemote(
-        { ...args.italyTrip, remoteId: italyRemote.id, ownerEmail: lower(italyRemote.owner_email) },
-        myEmail,
-      );
-    }
+    /* 이탈리아 여행은 항상 목록에 보여준다 */
+    let italyHidden = false;
+    writeLocal('rb_trip_italy_hidden', []);
 
     /* 원격 자식 표 내려받기 — 하나라도 실패하면 로컬을 덮지 않는다 */
     const pullIds = remote
