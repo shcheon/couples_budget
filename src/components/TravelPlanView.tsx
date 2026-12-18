@@ -32,20 +32,8 @@ import {
 } from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
 import { personTone } from '../lib/people';
-import {
-  TRIP_ITALY,
-  TRIP_ITALY_CHECKS,
-  TRIP_ITALY_CHECK_ITEMS,
-  TRIP_ITALY_COST_ITEMS,
-  TRIP_ITALY_DAILY_ITEMS,
-  TRIP_ITALY_DAYS,
-  TRIP_ITALY_SHOPS,
-  TRIP_ITALY_STAYS,
-  TRIP_ITALY_TRANSPORT,
-  type TripCheckItem,
-  type TripDay,
-  type TripTag,
-} from '../data/tripItaly';
+import type { TripCheckItem, TripCostItem, TripDay, TripTag } from '../data/tripItaly';
+import { SAMPLE_TRIPS, isSampleTripId, sampleTripOf } from '../data/sampleTrips';
 
 type TripTabKey = 'plan' | 'budget' | 'food' | 'check' | 'settle';
 
@@ -100,12 +88,14 @@ function tripNights(trip: { start: string; end: string }): number {
   return Math.max(0, Math.round(ms / 86400000));
 }
 function tripDateText(trip: { start: string; end: string }): string {
-  const fmt = (iso: string) => {
+  const fmt = (iso: string, withYear: boolean) => {
     const [y, m, d] = iso.split('-').map(Number);
-    return `${y}.${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}(${TRIP_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
+    const md = `${String(m).padStart(2, '0')}.${String(d).padStart(2, '0')}(${TRIP_WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]})`;
+    return withYear ? `${y}.${md}` : md;
   };
   const nights = tripNights(trip);
-  return `${fmt(trip.start)} ~ ${fmt(trip.end)} · ${nights}박 ${nights + 1}일`;
+  const sameYear = trip.start.slice(0, 4) === trip.end.slice(0, 4);
+  return `${fmt(trip.start, true)} ~ ${fmt(trip.end, !sameYear)} · ${nights}박 ${nights + 1}일`;
 }
 function buildTripDays(trip: UserTrip): TripDay[] {
   return Array.from({ length: tripNights(trip) + 1 }, (_, i) => {
@@ -305,10 +295,10 @@ function stayRange(start: string, nights: string): string {
 }
 
 /** 저장된 숙박 일정 글자(`06.05~06.08`)를 `06.05(목) ~ 06.08(일)` 로 — 샘플·예전 값도 같은 모양 (v1.18.0) */
-function stayDatesText(text?: string): string {
+function stayDatesText(text?: string, yearText = '2025'): string {
   const raw = String(text ?? '').trim();
   if (!raw) return '';
-  const year = Number(TRIP_ITALY.start.slice(0, 4));
+  const year = Number(yearText.slice(0, 4)) || 2025;
   const sample = /^(\d{1,2})\.(\d{1,2})(?:\s*\([^)]*\))?\s*[~-]\s*(\d{1,2})\.(\d{1,2})/.exec(raw);
   if (sample) {
     const head = new Date(year, Number(sample[1]) - 1, Number(sample[2]));
@@ -329,23 +319,23 @@ function won(value: number): string {
 }
 
 /** `06.05(목) 12:20` 같은 카드 일시 → `<input type="datetime-local">` 값 `2025-06-05T12:20` (v1.17.3) */
-function toDatetimeInput(text?: string): string {
+function toDatetimeInput(text?: string, yearText = '2025'): string {
   const raw = String(text ?? '').trim();
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) return raw.slice(0, 16);
   const match = /^(\d{1,2})\.(\d{1,2})(?:\(.\))?\s+(\d{1,2}):(\d{2})/.exec(raw);
   if (!match) return '';
-  const year = TRIP_ITALY.start.slice(0, 4);
+  const year = yearText.slice(0, 4);
   const hh = match[3].padStart(2, '0');
   return `${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}T${hh}:${match[4]}`;
 }
 
 /** `06.07` 같은 표시 날짜 → `<input type="date">` 값 `2025-06-07` (v1.17.3) */
-function toDateInput(text?: string): string {
+function toDateInput(text?: string, yearText = '2025'): string {
   const raw = String(text ?? '').trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
   const match = /^(\d{1,2})\.(\d{1,2})/.exec(raw);
   if (!match) return '';
-  const year = TRIP_ITALY.start.slice(0, 4);
+  const year = yearText.slice(0, 4);
   return `${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`;
 }
 
@@ -354,13 +344,13 @@ function toDateInput(text?: string): string {
  * → [일시 칸 값, 지점 이름] — 샘플·예전에 추가한 렌트카를 수정 팝업으로 다시 열 때 쓴다.
  * 앞머리가 일시가 아니면(지점만 적힌 카드) 통째로 지점 이름으로 본다. (v1.18.3)
  */
-function parseCarStop(text?: string): [string, string] {
+function parseCarStop(text?: string, yearText = '2025'): [string, string] {
   const raw = String(text ?? '').trim();
   if (!raw) return ['', ''];
   const [head, ...tail] = raw.split('·');
   const headText = head.trim();
   const place = tail.join('·').trim();
-  const year = TRIP_ITALY.start.slice(0, 4);
+  const year = yearText.slice(0, 4);
   /* 일시 칸 값 그대로 — `2025-06-08T10:00` · `2025-06-08` */
   const iso = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(headText);
   if (iso) {
@@ -383,16 +373,16 @@ function parseCarStop(text?: string): [string, string] {
 }
 
 /** `06.05~06.08` · `3박` → [숙박 시작일 `2025-06-05`, 숙박일 `3`] (샘플 숙소 수정 값) */
-function parseStayDates(dates?: string, nights?: string): [string, string] {
+function parseStayDates(dates?: string, nights?: string, yearText = '2025'): [string, string] {
   const count = String(nights ?? '').replace(/\D/g, '');
   const match = /^(\d{1,2})\.(\d{1,2})/.exec(String(dates ?? '').trim());
   if (!match) return ['', count];
-  const year = TRIP_ITALY.start.slice(0, 4);
+  const year = yearText.slice(0, 4);
   return [`${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`, count];
 }
 
 /** 교통 카드 한 개를 수정 팝업의 입력값으로 — 저장해 둔 form 이 있으면 그것, 없으면(샘플·예전 추가분) 카드에서 거꾸로 만든다 (v1.17.3) */
-function transportFormValues(card: TripMoveCard & { form?: Record<string, string> }): Record<string, string> {
+function transportFormValues(card: TripMoveCard & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
   if (card.form) {
     const values = { ...card.form };
     /* 편도인데 가는 편/오는 편 선택이 없던 예전 값은 카드의 편 이름에서 되살린다 (v1.18.4) */
@@ -408,25 +398,25 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
       onewayDir: out.dir === '오는 편' ? 'in' : 'out',
       outCarrier: out.carrier ?? '',
       outRoute: out.route ?? '',
-      outDepartAt: toDatetimeInput(out.departAt),
-      outArriveAt: toDatetimeInput(out.arriveAt),
+      outDepartAt: toDatetimeInput(out.departAt, yearText),
+      outArriveAt: toDatetimeInput(out.arriveAt, yearText),
       outMemo: out.memo ?? '',
       amount: card.amount || out.amount ? String(card.amount || out.amount) : '',
     };
     if (inn) {
       values.inCarrier = inn.carrier ?? '';
       values.inRoute = inn.route ?? '';
-      values.inDepartAt = toDatetimeInput(inn.departAt);
-      values.inArriveAt = toDatetimeInput(inn.arriveAt);
+      values.inDepartAt = toDatetimeInput(inn.departAt, yearText);
+      values.inArriveAt = toDatetimeInput(inn.arriveAt, yearText);
       values.inMemo = inn.memo ?? '';
     }
     return values;
   }
   const linesOf = (label: string) => card.rows.find((row) => row.label === label)?.lines ?? [];
   if (card.emoji === '🚘') {
-    const [pickupAt, pickupPlace] = parseCarStop(linesOf('픽업')[0]);
+    const [pickupAt, pickupPlace] = parseCarStop(linesOf('픽업')[0], yearText);
     const returnLines = linesOf('반납');
-    const [returnAt, returnPlace] = parseCarStop(returnLines[0]);
+    const [returnAt, returnPlace] = parseCarStop(returnLines[0], yearText);
     const extra = [...returnLines.slice(1), linesOf('픽업')[1], ...linesOf('준비물'), ...linesOf('요금')]
       .filter(Boolean)
       .join(' / ');
@@ -451,9 +441,9 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
 }
 
 /** 숙소 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
-function stayFormValues(stay: TripStayView & { form?: Record<string, string> }): Record<string, string> {
+function stayFormValues(stay: TripStayView & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
   if (stay.form) return { ...stay.form };
-  const [startDate, nights] = parseStayDates(stay.dates, stay.nights);
+  const [startDate, nights] = parseStayDates(stay.dates, stay.nights, yearText);
   return {
     name: stay.name,
     startDate,
@@ -467,11 +457,11 @@ function stayFormValues(stay: TripStayView & { form?: Record<string, string> }):
 }
 
 /** 일비 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
-function foodFormValues(food: TripExtraFood & { form?: Record<string, string> }): Record<string, string> {
+function foodFormValues(food: TripExtraFood & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
   const category = food.category ?? '식비';
   if (food.form) return { ...food.form, category: food.form.category ?? category };
   return {
-    date: toDateInput(food.date),
+    date: toDateInput(food.date, yearText),
     name: food.name,
     category,
     person: food.person || '공용',
@@ -600,8 +590,8 @@ type TransportKind = 'flight' | 'car' | 'transit';
 
 /** 카드가 어느 영역인지 — 아이콘(emoji)으로 가른다(샘플·직접 추가 모두) */
 function transportKindOf(card: { emoji?: string }): TransportKind {
-  if (card.emoji === '🚘') return 'car';
-  if (card.emoji === '🚆') return 'transit';
+  if (['🚘', '🚗', '🚐'].includes(card.emoji ?? '')) return 'car';
+  if (['🚆', '🚊', '🚕', '🚌', '🅿️'].includes(card.emoji ?? '')) return 'transit';
   return 'flight';
 }
 
@@ -693,9 +683,11 @@ function TripStayItem({
   onEdit,
   dragProps,
   dragClass,
+  yearText,
 }: {
   stay: TripStayView;
   onEdit?: () => void;
+  yearText?: string;
   /** 꾸 눌러 끌어 순서 바꾸기 — 목록이 붙여 주는 이벤트 (v1.18.0) */
   dragProps?: ReorderRowProps;
   dragClass?: string;
@@ -732,7 +724,7 @@ function TripStayItem({
         /* v1.18.2 — 날짜(`06.05(목) ~ 06.08(일)`) 바로 옆에 `IN 14:00` `OUT 11:00` 을 나란히.
            좁은 화면에서는 시각 묶음이 다음 줄로 내려가도록 flex-wrap. */
         <p className="tp-stay-meta tp-stay-when">
-          {stay.dates ? <span className="tp-stay-dates">{stayDatesText(stay.dates)}</span> : null}
+          {stay.dates ? <span className="tp-stay-dates">{stayDatesText(stay.dates, yearText)}</span> : null}
           {hasTime ? (
             <span className="tp-stay-inout">
               {stay.checkIn ? (
@@ -909,11 +901,6 @@ const HIDDEN_SHOP_KEY = 'rb_trip_shop_hide';
 const NEW_GROUP = '__new__';
 type TripCheckGroup = { key: string; emoji: string; title: string };
 
-/** 체크 탭의 분류 — 노션 TodoList 네 묶음 + 쇼핑 리스트 */
-const CHECK_GROUPS: TripCheckGroup[] = [
-  ...TRIP_ITALY_CHECKS.map((group) => ({ key: group.key, emoji: group.emoji, title: group.title })),
-  { key: 'shop', emoji: '🛍️', title: '쇼핑' },
-];
 
 function readScheduleEdits(key = SCHED_EDIT_KEY): TripScheduleEditMap {
   try {
@@ -987,7 +974,6 @@ interface TravelPlanViewProps {
   onSelectTrip: (trip: UserTrip) => void;
   onAddTrip: (trip: UserTrip) => void;
   onUpdateTrip: (trip: UserTrip) => void;
-  italyTrip: UserTrip | null;
   onLeaveTrip: (trip: UserTrip) => void;
 }
 
@@ -1223,7 +1209,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
     { key: 'memo', label: '메모' },
   ],
   food: [
-    /* v1.17.2 — 날짜는 여행 기간(TRIP_ITALY.start ~ end) 안에서만 고른다 */
+    /* v1.17.2 — 날짜는 여행 기간 안에서만 고른다 */
     { key: 'date', label: '날짜', date: true },
     /* v1.18.2 — `식당` 라벨을 `내역명` 으로 (카페·교통·쇼핑도 적을 수 있게) */
     { key: 'name', label: '내역명' },
@@ -1513,8 +1499,9 @@ const TRIP_COST_TO_LEDGER: Record<string, string> = {
   '교통·렌트': '교통·차량',
 };
 
-/** 노션 지출내역 19건을 가계부 내역 한 줄씩으로 */
-const TRIP_COST_BASE: TripCostEntry[] = TRIP_ITALY_COST_ITEMS.map((item) => {
+/** 노션 지출내역을 가계부 내역 한 줄씩으로 */
+function tripCostBaseOf(items: TripCostItem[]): TripCostEntry[] {
+  return items.map((item) => {
   const [rawCategory, ...rest] = item.meta.split(' · ');
   return {
     id: `c-${item.id}`,
@@ -1523,9 +1510,10 @@ const TRIP_COST_BASE: TripCostEntry[] = TRIP_ITALY_COST_ITEMS.map((item) => {
     amount: item.amount,
     category: TRIP_COST_TO_LEDGER[rawCategory] ?? '기타',
     person: item.person,
-    date: item.date.slice(5).replace('-', '.'),
-  };
-});
+      date: item.date ? item.date.slice(5).replace('-', '.') : '날짜 미정',
+    };
+  });
+}
 
 function readList<T>(key: string): T[] {
   try {
@@ -1575,7 +1563,7 @@ function moneyInput(text: string): string {
   return out;
 }
 
-function defaultValues(kind: AddKind, day: number, dayTitle = '', tripStart: string = TRIP_ITALY.start): Record<string, string> {
+function defaultValues(kind: AddKind, day: number, dayTitle = '', tripStart = '2025-01-01'): Record<string, string> {
   const values: Record<string, string> = {};
   addFieldsFor(kind, {}).forEach((field) => {
     if (field.options && field.options.length > 0) values[field.key] = field.options[0].value;
@@ -1767,19 +1755,20 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip, onLeaveTrip }: TravelPlanViewProps) {
-  const isItaly = trip.id === TRIP_ITALY.id;
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, onLeaveTrip }: TravelPlanViewProps) {
+  const sample = sampleTripOf(trip.id);
+  const isItaly = trip.id === 'italy-2025';
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
   const k = (base: string) => (isItaly ? base : `${base}_${trip.id}`);
-  const tripDays = isItaly ? TRIP_ITALY_DAYS : buildTripDays(trip);
-  const tripTransport = isItaly ? TRIP_ITALY_TRANSPORT : [];
-  const tripStays = isItaly ? TRIP_ITALY_STAYS : [];
-  const tripChecks = isItaly ? TRIP_ITALY_CHECKS : [];
-  const tripCheckItems = isItaly ? TRIP_ITALY_CHECK_ITEMS : [];
-  const tripShops = isItaly ? TRIP_ITALY_SHOPS : [];
-  const tripCostBase = isItaly ? TRIP_COST_BASE : [];
-  const checkGroups: TripCheckGroup[] = isItaly
-    ? CHECK_GROUPS
+  const tripDays = sample && sample.days.length ? sample.days : buildTripDays(trip);
+  const tripTransport = sample?.transport ?? [];
+  const tripStays = sample?.stays ?? [];
+  const tripChecks = sample?.checks ?? [];
+  const tripCheckItems: TripCheckItem[] = tripChecks.flatMap((group) => group.items);
+  const tripShops = sample?.shops ?? [];
+  const tripCostBase = sample ? tripCostBaseOf(sample.costItems) : [];
+  const checkGroups: TripCheckGroup[] = sample
+    ? [...sample.checks.map((group) => ({ key: group.key, emoji: group.emoji, title: group.title })), { key: 'shop', emoji: '🛍️', title: '쇼핑' }]
     : [
         { key: 'book', emoji: '🎟️', title: '예약·티켓' },
         { key: 'money', emoji: '💱', title: '환전·통신' },
@@ -2020,7 +2009,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   /** 일차 제목 저장 — 비우거나 샘플 제목 그대로면 직접 고친 값을 지워 샘플 제목을 쓴다 */
   const saveDayTitle = (dayNo: number, title: string) => {
-    const text = title.trim().slice(0, 10);
+    const text = title.trim().slice(0, 50);
     const sample = tripDays[dayNo - 1]?.title ?? '';
     setDayTitles((cur) => {
       const next = { ...cur };
@@ -2082,8 +2071,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const shopTotal = visibleShops.length + extraShop.length;
 
   /* 샘플 일비(노션 환전·충전·슈퍼썸머 카드, 고친 값·숨김 반영) + 직접 추가한 일비 */
-  const sampleFoods: TripExtraFood[] = isItaly
-    ? TRIP_ITALY_DAILY_ITEMS.filter((item) => !hiddenFoodSamples.includes(item.id)).map(
+  const sampleFoods: TripExtraFood[] = sample
+    ? sample.dailyItems.filter((item) => !hiddenFoodSamples.includes(item.id)).map(
         (item) =>
           foodEdits[item.id] ?? {
             id: item.id,
@@ -2536,12 +2525,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     resetSheetScroll();
   };
   const openEditTransport = (card: TripMoveCard & { form?: Record<string, string> }, source: 'extra' | 'sample') =>
-    openEditAdd(transportKindOf(card), transportFormValues(card), { source, id: card.key });
+    openEditAdd(transportKindOf(card), transportFormValues(card, trip.start), { source, id: card.key });
   const openEditStay = (stay: TripStayView & { form?: Record<string, string> }, source: 'extra' | 'sample', id: string) =>
-    openEditAdd('stay', stayFormValues(stay), { source, id });
+    openEditAdd('stay', stayFormValues(stay, trip.start), { source, id });
   const openEditFood = (food: TripExtraFood) =>
-    openEditAdd('food', foodFormValues(food), {
-      source: TRIP_ITALY_DAILY_ITEMS.some((item) => item.id === food.id) ? 'sample' : 'extra',
+    openEditAdd('food', foodFormValues(food, trip.start), {
+      source: sample?.dailyItems.some((item) => item.id === food.id) ? 'sample' : 'extra',
       id: food.id,
     });
 
@@ -3327,7 +3316,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               className="tp-input"
               type="text"
               value={editForm.values.dayTitle}
-              maxLength={10}
+              maxLength={50}
               onChange={(event) => setEditValue('dayTitle', event.target.value)}
             />
           </label>
@@ -3537,10 +3526,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* ───────────── 화면 1 — 여행 목록 ───────────── */
   if (!tripOpen) {
     const todayIso = new Date().toISOString().slice(0, 10);
-    const allTrips: UserTrip[] = [
-      ...(italyTrip ? [italyTrip] : []),
-      ...[...userTrips].sort((a, b) => a.start.localeCompare(b.start)),
-    ];
+    const allTrips: UserTrip[] = [...userTrips].sort((a, b) => a.start.localeCompare(b.start));
     const tripCard = (item: UserTrip) => (
       <button
         key={item.id}
@@ -3561,7 +3547,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           </span>
         ) : null}
         <span className="tp-trip-name">{item.name}</span>
-        <span className="tp-trip-meta">{item.dateText ?? tripDateText(item)}</span>
+        <span className="tp-trip-meta">{tripDateText(item)}</span>
         {item.route ? <span className="tp-trip-route">{item.route}</span> : null}
         <span className="tp-trip-go">
           여행 상세 보기
@@ -3662,7 +3648,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           >
             <h2 className="tp-hero-name">{trip.name}</h2>
             <p className="tp-hero-meta">
-              {(trip.dateText ?? tripDateText(trip)).split(' · ')[0]}
+              {tripDateText(trip).split(' · ')[0]}
               <span className="tp-nights-tag">{tripNights(trip)}박 {tripNights(trip) + 1}일</span>
             </p>
             {trip.overview ? <p className="tp-hero-overview">{trip.overview}</p> : null}
@@ -3709,7 +3695,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                     <input
                       className="tp-input"
                       value={dayTitleEdit.value}
-                      maxLength={10}
+                      maxLength={50}
                       placeholder="예: 로마 도착"
                       onChange={(event) => setDayTitleEdit({ day: dayTitleEdit.day, value: event.target.value })}
                       onKeyDown={(event) => {
@@ -3834,6 +3820,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                                 dragProps={reorder.rowProps('stay', row.id, stayKeys)}
                                 dragClass={reorder.rowClass(row.id)}
                                 onEdit={() => openEditStay(row.stay, row.source, row.id)}
+                                yearText={trip.start}
                               />
                             ))}
                           </ul>
@@ -4359,23 +4346,43 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 }
 
 /** 여행 목록·선택을 들고 있는 바깥 껍데기 — 여행을 바꾸면 안쪽 화면을 새로 연다 (v1.18.20) */
-export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'italyTrip' | 'onLeaveTrip' | 'syncReady'> = {}) {
+const SAMPLE_HIDDEN_KEY = 'rb_trip_sample_hidden';
+
+function initialTrips(): { trips: UserTrip[]; hidden: string[] } {
+  const hidden = readList<string>(SAMPLE_HIDDEN_KEY);
+  const stored = readList<UserTrip>(TRIPS_KEY);
+  const byId = new Map(stored.map((trip) => [trip.id, trip]));
+  /* 예전 이탈리아 override 를 목록 값으로 흡수한다 */
+  const italySaved = readList<UserTrip>('rb_trip_italy_override')[0];
+  if (italySaved && !byId.has('italy-2025')) byId.set('italy-2025', { ...italySaved, id: 'italy-2025' });
+  const trips: UserTrip[] = [];
+  SAMPLE_TRIPS.forEach((sample) => {
+    const saved = byId.get(sample.trip.id);
+    byId.delete(sample.trip.id);
+    if (hidden.includes(sample.trip.id)) return;
+    trips.push(saved ? { ...sample.trip, ...saved, id: sample.trip.id } : { ...sample.trip });
+  });
+  byId.forEach((trip) => trips.push(trip));
+  trips.sort((a, b) => a.start.localeCompare(b.start));
+  return { trips, hidden };
+}
+
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'onLeaveTrip' | 'syncReady'> = {}) {
   const myEmail = props.myEmail ?? '';
   const myName = props.myName ?? '나';
-  const [userTrips, setUserTrips] = useState<UserTrip[]>(() => readList<UserTrip>(TRIPS_KEY));
-  const [italyTrip, setItalyTrip] = useState<UserTrip>(() => {
-    const saved = readList<UserTrip>('rb_trip_italy_override')[0];
-    return saved ? { ...TRIP_ITALY, ...saved, id: TRIP_ITALY.id } : { ...TRIP_ITALY };
-  });
-  const [italyHidden, setItalyHidden] = useState<boolean>(() => readList<string>('rb_trip_italy_hidden').includes('1'));
-  const [activeTrip, setActiveTrip] = useState<UserTrip>(italyTrip);
+  const [initial] = useState(initialTrips);
+  const [userTrips, setUserTrips] = useState<UserTrip[]>(initial.trips);
+  const [hiddenSampleIds, setHiddenSampleIds] = useState<string[]>(initial.hidden);
+  const [activeTrip, setActiveTrip] = useState<UserTrip>(
+    () => initial.trips.find((trip) => trip.id === 'italy-2025') ?? initial.trips[0] ?? { ...SAMPLE_TRIPS[0].trip },
+  );
   /* 진입 동기화(v1.18.62) — 끝나기 전에는 안쪽 화면이 DB 에 올리지 않는다.
      pull 로 localStorage 가 바뀌면 epoch 를 올려 안쪽 화면을 다시 읽힌다. */
   const [syncReady, setSyncReady] = useState(false);
   const [syncEpoch, setSyncEpoch] = useState(0);
   const syncedFor = useRef('');
-  const italyOpenedFor = useRef('');
   useEffect(() => saveList(TRIPS_KEY, userTrips), [userTrips]);
+  useEffect(() => saveList(SAMPLE_HIDDEN_KEY, hiddenSampleIds), [hiddenSampleIds]);
 
   useEffect(() => {
     if (!myEmail || syncedFor.current === myEmail) {
@@ -4390,16 +4397,12 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
         .sort()
         .map((key) => [key, window.localStorage.getItem(key)]),
     );
-    void syncTripsOnEnter({ myEmail, myName, userTrips, italyTrip, italyHidden }).then((result) => {
+    void syncTripsOnEnter({ myEmail, myName, userTrips, hiddenSampleIds }).then((result) => {
       if (cancelled) return;
       if (result) {
         setUserTrips(result.userTrips);
-        setItalyTrip(result.italyTrip);
-        setItalyHidden(result.italyHidden);
-        setActiveTrip((cur) => {
-          if (cur.id === TRIP_ITALY.id) return result.italyTrip;
-          return result.userTrips.find((item) => item.id === cur.id) ?? result.italyTrip;
-        });
+        setHiddenSampleIds(result.hiddenSampleIds);
+        setActiveTrip((cur) => result.userTrips.find((item) => item.id === cur.id) ?? result.userTrips[0] ?? cur);
         const localAfter = JSON.stringify(
           Object.keys(window.localStorage)
             .filter((key) => key.startsWith('rb_trip'))
@@ -4417,23 +4420,6 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myEmail]);
 
-  /* 이탈리아 카드를 열면 그때 DB 에 올린다 (v1.18.65) — 진입만으로 전 사용자에게
-     샘플 행을 만들지 않으면서, 실제로 보는 사용자의 여행은 DB 에 들어가게 한다. */
-  useEffect(() => {
-    if (!props.detailOpen || !syncReady || italyHidden) return;
-    if (activeTrip.id !== TRIP_ITALY.id) return;
-    if (!myEmail || italyOpenedFor.current === myEmail) return;
-    italyOpenedFor.current = myEmail;
-    void pushTripFromLocal(italyTrip, myEmail, myName).then((remoteId) => {
-      if (!remoteId) { italyOpenedFor.current = ''; return; }
-      const synced = { ...italyTrip, remoteId, ownerEmail: myEmail };
-      setItalyTrip(synced);
-      saveList('rb_trip_italy_override', [synced]);
-      setActiveTrip((cur) => (cur.id === TRIP_ITALY.id ? synced : cur));
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [props.detailOpen, syncReady, activeTrip.id, activeTrip.remoteId, myEmail]);
-
   return (
     <TravelPlanInner
       key={`${activeTrip.id}:${syncEpoch}`}
@@ -4442,7 +4428,6 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       trip={activeTrip}
       userTrips={userTrips}
       onSelectTrip={setActiveTrip}
-      italyTrip={italyHidden ? null : italyTrip}
       onAddTrip={(createdRaw) => {
         /* 수정 폼이 지금 여행을 펼쳐 만든 값이라 원격 id·주인은 새 여행 것으로 비운다 */
         const created: UserTrip = { ...createdRaw, remoteId: undefined, ownerEmail: myEmail || undefined };
@@ -4457,31 +4442,22 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       }}
       onLeaveTrip={(leaving) => {
         void leaveTripRemote(leaving, myEmail);
-        if (leaving.id === TRIP_ITALY.id) {
-          setItalyHidden(true);
-          saveList('rb_trip_italy_hidden', ['1']);
-        } else {
-          setUserTrips((cur) => cur.filter((item) => item.id !== leaving.id));
+        if (isSampleTripId(leaving.id)) {
+          setHiddenSampleIds((cur) => (cur.includes(leaving.id) ? cur : [...cur, leaving.id]));
         }
-        setActiveTrip(italyTrip);
+        setUserTrips((cur) => {
+          const next = cur.filter((item) => item.id !== leaving.id);
+          setActiveTrip(next[0] ?? leaving);
+          return next;
+        });
       }}
       onUpdateTrip={(updated) => {
         setActiveTrip(updated);
-        if (updated.id === TRIP_ITALY.id) {
-          setItalyTrip(updated);
-          saveList('rb_trip_italy_override', [updated]);
-        } else {
-          setUserTrips((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
-        }
+        setUserTrips((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
         void pushTripFromLocal(updated, myEmail, myName).then((remoteId) => {
           if (!remoteId || updated.remoteId === remoteId) return;
           const synced = { ...updated, remoteId };
-          if (synced.id === TRIP_ITALY.id) {
-            setItalyTrip(synced);
-            saveList('rb_trip_italy_override', [synced]);
-          } else {
-            setUserTrips((cur) => cur.map((item) => (item.id === synced.id ? synced : item)));
-          }
+          setUserTrips((cur) => cur.map((item) => (item.id === synced.id ? synced : item)));
           setActiveTrip((cur) => (cur.id === synced.id ? synced : cur));
         });
       }}

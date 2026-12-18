@@ -13,24 +13,15 @@
  *   로컬에만 있는 여행은 DB 로 올려 마이그레이션한다.
  * - 변경 시 스냅샷 push: 그 여행의 행들을 upsert 하고, 스냅샷에 없는 행은 지운다.
  * - 가계부(ledgers · ledger_members) 표는 절대 건드리지 않는다.
- * - 이탈리아 샘플(italy-2025)은 로컬 수정·초대가 있거나 사용자가 카드를 열었을 때만 올린다.
- *   (진입만으로 전 사용자에게 DB 행을 만들지 않기 위해서다.)
- *   원격 id 는 `italy-2025@<주인 이메일>` 로 나눠 사용자끼리 충돌하지 않는다.
+ * - 노션 샘플 여행(src/data/sampleTrips.ts)은 진입 동기화 때 로그인한 사용자
+ *   소유로 한 번 올리고, 이미 DB 에 있으면 원격 값을 우선한다(덮어쓰지 않음).
+ *   원격 id 는 `<샘플 id>@<주인 이메일>` 로 나눠 사용자끼리 충돌하지 않는다.
  *   일반 여행도 원격 id 에 주인 이메일을 붙여(`trip-xxx@<이메일>`) 충돌을 피하고,
  *   초대받은 사람 화면에서는 원격 id 를 그대로 로컬 id 로 쓴다.
  */
 
 import { supabase } from './supabase';
-import {
-  TRIP_ITALY,
-  TRIP_ITALY_CHECKS,
-  TRIP_ITALY_COST_ITEMS,
-  TRIP_ITALY_DAILY_ITEMS,
-  TRIP_ITALY_DAYS,
-  TRIP_ITALY_SHOPS,
-  TRIP_ITALY_STAYS,
-  TRIP_ITALY_TRANSPORT,
-} from '../data/tripItaly';
+import { SAMPLE_TRIPS, sampleTripOf } from '../data/sampleTrips';
 
 
 /* ------------------------------------------------------- 동기화 오류 표시 */
@@ -227,7 +218,7 @@ export interface TripSnapshot {
   orderMap: Record<string, string[]>;
 }
 
-const ITALY_ID = TRIP_ITALY.id;
+const ITALY_ID = 'italy-2025';
 const CHILD_TABLES = [
   'trip_days',
   'trip_schedule_items',
@@ -377,8 +368,8 @@ function addDays(iso: string, days: number): string {
 }
 
 function transportKindOf(card: { emoji?: string }): 'flight' | 'car' | 'transit' {
-  if (card.emoji === '🚘') return 'car';
-  if (card.emoji === '🚆') return 'transit';
+  if (['🚘', '🚗', '🚐'].includes(card.emoji ?? '')) return 'car';
+  if (['🚆', '🚊', '🚕', '🚌', '🅿️'].includes(card.emoji ?? '')) return 'transit';
   return 'flight';
 }
 
@@ -393,7 +384,7 @@ const STATES = ['예약완료', '예약필요', '미정'];
 type Row = Record<string, unknown>;
 
 function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record<string, Row[]> {
-  const isItaly = trip.id === ITALY_ID;
+  const sample = sampleTripOf(trip.id);
   const rid = (localId: string) => `${remoteId}:${localId}`;
   const sampleRid = (key: string) => `${remoteId}:sample:${key}`;
 
@@ -406,14 +397,14 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
   for (let day = 1; day <= dayCount; day += 1) {
     const title =
       (snap.dayTitles[String(day)] ?? '').trim() ||
-      (isItaly ? TRIP_ITALY_DAYS[day - 1]?.title ?? '' : '');
-    if (title) tripDays.push({ trip_id: remoteId, day_no: day, title: title.slice(0, 10) });
+      (sample?.days[day - 1]?.title ?? '');
+    if (title) tripDays.push({ trip_id: remoteId, day_no: day, title: title.slice(0, 50) });
   }
 
   /* 일정 — 샘플(고친 값·숨김 반영) + 직접 추가 */
   const schedule: Row[] = [];
-  if (isItaly) {
-    TRIP_ITALY_DAYS.forEach((d) => {
+  if (sample) {
+    sample.days.forEach((d) => {
       d.items.forEach((orig, index) => {
         const key = `${d.day}-${index}`;
         const edited = snap.schedEdits[key];
@@ -479,8 +470,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     is_hidden: hidden,
   });
   const transport: Row[] = [];
-  if (isItaly) {
-    TRIP_ITALY_TRANSPORT.forEach((sample, index) => {
+  if (sample) {
+    sample.transport.forEach((sample, index) => {
       const edited = snap.transportEdits[sample.key];
       const legsAmount = (sample.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
       const rowAmount = sample.rows
@@ -534,8 +525,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     };
   };
   const stays: Row[] = [];
-  if (isItaly) {
-    TRIP_ITALY_STAYS.forEach((sample, index) => {
+  if (sample) {
+    sample.stays.forEach((sample, index) => {
       const key = `stay-${index}`;
       const stay = snap.stayEdits[key] ?? { id: key, ...sample };
       stays.push(stayRow(sampleRid(key), stay, snap.hiddenStays.includes(key), key, index));
@@ -563,8 +554,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     sort_order: sortOf(snap.orderMap.food, food.id, index),
   });
   const foods: Row[] = [];
-  if (isItaly) {
-    TRIP_ITALY_DAILY_ITEMS.forEach((item, index) => {
+  if (sample) {
+    sample.dailyItems.forEach((item, index) => {
       const food: SyncFood = snap.foodEdits[item.id] ?? {
         id: item.id,
         date: item.date,
@@ -585,8 +576,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
      일비 4건은 trip_foods 로 가므로 여기 넣지 않는다(정산 중복 방지).
      id 가 안정적인 slug 라 예전 sample:cost-<번호> 행은 push 때 deleteStale 로 지워진다.
      내려받을 때는 sample:cost- 행을 직접 입력으로 되돌리지 않아 정산 중복을 막는다. */
-  const sampleCosts: Row[] = isItaly
-    ? TRIP_ITALY_COST_ITEMS.map((item) => ({
+  const sampleCosts: Row[] = sample
+    ? sample.costItems.map((item) => ({
         id: sampleRid(`cost-${item.id}`),
         trip_id: remoteId,
         title: item.title,
@@ -611,8 +602,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     }))];
 
   /* 체크 분류 · 항목 */
-  const builtinGroups = isItaly
-    ? [...TRIP_ITALY_CHECKS.map((g) => ({ key: g.key, emoji: g.emoji, title: g.title })), { key: 'shop', emoji: '🛍️', title: '쇼핑' }]
+  const builtinGroups = sample
+    ? [...sample.checks.map((g) => ({ key: g.key, emoji: g.emoji, title: g.title })), { key: 'shop', emoji: '🛍️', title: '쇼핑' }]
     : DEFAULT_GROUPS;
   const groupMap = new Map<string, { key: string; emoji: string; title: string }>();
   [...builtinGroups, ...snap.extraGroups].forEach((group) => {
@@ -632,8 +623,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
   }));
 
   const checkItems: Row[] = [];
-  if (isItaly) {
-    TRIP_ITALY_CHECKS.forEach((group) => {
+  if (sample) {
+    sample.checks.forEach((group) => {
       group.items.forEach((item, index) => {
         checkItems.push({
           id: sampleRid(item.id),
@@ -647,7 +638,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
         });
       });
     });
-    TRIP_ITALY_SHOPS.forEach((item, index) => {
+    sample.shops.forEach((item, index) => {
       checkItems.push({
         id: sampleRid(item.id),
         trip_id: remoteId,
@@ -751,15 +742,23 @@ export async function pushTripSnapshot(
   /* 아직 DB 에 없는 여행은 trips_insert 정책(owner_email = 로그인 이메일) 때문에
      주인이 나여야 한다. 로컬에 남은 ownerEmail 이 다른 사람이면 첫 업로드가
      RLS 에 막히므로, 원격 id 가 없을 때는 나를 주인으로 올린다. */
-  /* 이탈리아는 내 소유 행(italy-2025@내 이메일)으로만 올린다 — 다른 이메일이
-     주인으로 남은 로컬 값이 있으면 trips_insert 정책에 막힌다 */
+  /* 샘플 여행은 내 소유 행(<id>@내 이메일)으로 올린다 — 다른 이메일이 주인으로
+     남은 로컬 값이 있으면 trips_insert 정책에 막힌다. 단 초대받은 샘플
+     (원격 id 주인이 다른 사람)은 그 행을 그대로 쓴다. */
+  const sample = sampleTripOf(trip.id);
+  const invitedSample = Boolean(
+    sample && trip.remoteId && trip.remoteId !== `${sample.trip.id}@${lower(myEmail)}`,
+  );
   const ownerEmail =
-    trip.id.startsWith(ITALY_ID)
+    sample && !invitedSample
       ? lower(myEmail)
       : trip.remoteId
         ? lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail)
         : lower(myEmail);
-  const remoteId = trip.id.startsWith(ITALY_ID) ? `${ITALY_ID}@${ownerEmail}` : remoteIdOf({ ...trip, ownerEmail }, myEmail);
+  const remoteId =
+    sample && !invitedSample
+      ? `${sample.trip.id}@${ownerEmail}`
+      : remoteIdOf({ ...trip, ownerEmail }, myEmail);
   try {
     const { error: tripError } = await supabase.from('trips').upsert(
       {
@@ -776,7 +775,7 @@ export async function pushTripSnapshot(
           : 'orange',
         emoji: trip.emoji ?? '',
         overview: (trip.overview ?? '').slice(0, 500),
-        is_sample: trip.id.startsWith(ITALY_ID),
+        is_sample: Boolean(sample),
       },
       { onConflict: 'id' },
     );
@@ -981,7 +980,7 @@ function writeSnapshotLocal(
   members: RemoteMemberRow[],
   children: Record<string, Row[]>,
 ): void {
-  const isItaly = trip.id === ITALY_ID;
+  const sample = sampleTripOf(trip.id);
   const k = (base: string) => keyOf(trip.id, base);
   const strip = (rowId: string) => rowId.slice(remoteId.length + 1);
   const bySort = (rows: Row[]) =>
@@ -1004,7 +1003,11 @@ function writeSnapshotLocal(
     const day = Number(row.day_no);
     const title = String(row.title ?? '').trim();
     if (!title) return;
-    if (isItaly && TRIP_ITALY_DAYS[day - 1]?.title === title) return;
+    if (sample && sample.days[day - 1]?.title === title) return;
+    /* 옛 10자 제한으로 잘려 올라간 샘플 제목은 직접 고친 값으로 보지 않는다
+       — 샘플 전체 제목이 표시되고 다음 push 때 DB 도 복원된다 */
+    const sampleTitle = sample?.days[day - 1]?.title ?? '';
+    if (sampleTitle.length > 10 && title === sampleTitle.slice(0, 10).trim()) return;
     dayTitles[String(day)] = title;
   });
   writeLocal(k('rb_trip_day_titles'), dayTitles);
@@ -1150,9 +1153,7 @@ function writeSnapshotLocal(
 
   /* 체크 분류 · 항목 */
   const builtinKeys = new Set(
-    isItaly
-      ? [...TRIP_ITALY_CHECKS.map((g) => g.key), 'shop']
-      : [],
+    sample ? [...sample.checks.map((g) => g.key), 'shop'] : [],
   );
   const groupRows = bySort(children.trip_check_groups ?? []);
   orderMap['check-groups'] = groupRows.map((row) => String(row.group_key));
@@ -1204,26 +1205,28 @@ function writeSnapshotLocal(
 
 export interface EnterSyncResult {
   userTrips: SyncTrip[];
-  italyTrip: SyncTrip;
-  italyHidden: boolean;
+  /** 숨긴 샘플 여행 id 목록 (나가기로 숨긴 것) */
+  hiddenSampleIds: string[];
 }
 
 /**
  * 여행계획 진입 동기화 — 서버 우선 pull + 로컬 전용 여행 마이그레이션.
+ * 노션 샘플 여행은 DB 에 없을 때만 로그인한 사용자 소유로 한 번 올리고,
+ * 이미 있으면 원격 값을 우선한다. 숨긴 샘플은 올리지도 보여 주지도 않는다.
  * 표가 없거나 오류면 null (호출 쪽은 로컬 상태 그대로 쓴다).
  */
 export async function syncTripsOnEnter(args: {
   myEmail: string;
   myName: string;
   userTrips: SyncTrip[];
-  italyTrip: SyncTrip;
-  italyHidden: boolean;
+  hiddenSampleIds: string[];
 }): Promise<EnterSyncResult | null> {
   const { myEmail, myName } = args;
   if (!isEmail(myEmail)) {
     reportSyncError('trips', '진입 동기화', { message: '로그인 이메일이 없어 동기화할 수 없어요' });
     return null;
   }
+  const hidden = new Set(args.hiddenSampleIds);
   const seqAtStart = syncErrorSeq;
   try {
     const { data: tripRows, error: tripError } = await supabase.from('trips').select('*');
@@ -1248,15 +1251,19 @@ export async function syncTripsOnEnter(args: {
     }
     const membersOf = (remoteId: string) => members.filter((m) => m.trip_id === remoteId);
 
-    /* 원격 여행 → 로컬 여행 모양. 내 이탈리아가 있으면 그걸, 없으면 초대받은 이탈리아를 쓴다 */
-    const italyRemote =
-      remote.find((row) => row.id === `${ITALY_ID}@${lower(myEmail)}`) ??
-      remote.find((row) => row.id.startsWith(`${ITALY_ID}@`));
+    /* 원격 여행 → 로컬 여행 모양. 샘플 여행 행은 샘플 id 를 로컬 id 로 쓴다.
+       내 샘플 행과 초대받은 샘플 행이 둘 다 있으면 내 것을 우선한다. */
+    const sampleRemoteOf = (sampleId: string) =>
+      remote.find((row) => row.id === `${sampleId}@${lower(myEmail)}`) ??
+      remote.find((row) => row.id.startsWith(`${sampleId}@`));
+    const chosenSampleRows = new Set(
+      SAMPLE_TRIPS.map((sample) => sampleRemoteOf(sample.trip.id)?.id).filter(Boolean),
+    );
     const toLocal = (row: RemoteTripRow): SyncTrip => {
-      const isItalyRow = italyRemote?.id === row.id;
+      const sample = sampleTripOf(row.id);
       const mine = lower(row.owner_email) === lower(myEmail);
-      const localId = isItalyRow
-        ? ITALY_ID
+      const localId = sample
+        ? sample.trip.id
         : mine && row.id.endsWith(`@${lower(myEmail)}`)
           ? row.id.slice(0, row.id.length - lower(myEmail).length - 1)
           : row.id;
@@ -1276,37 +1283,46 @@ export async function syncTripsOnEnter(args: {
     const remoteLocal = new Map(remote.map((row) => [row.id, toLocal(row)]));
 
     /* 로컬 전용 여행 마이그레이션 — 원격에 없는 것만 올린다.
-       remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다. */
+       remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다.
+       샘플 여행은 숨기지 않았고 원격에 없을 때만 올린다. */
     const uploaded: SyncTrip[] = [];
+    const localById = new Map(args.userTrips.map((trip) => [trip.id, trip]));
     const localCandidates: SyncTrip[] = [...args.userTrips];
+    SAMPLE_TRIPS.forEach((sample) => {
+      if (hidden.has(sample.trip.id) || localById.has(sample.trip.id)) return;
+      localCandidates.push({ ...sample.trip });
+    });
     for (const local of localCandidates) {
+      const sample = sampleTripOf(local.id);
+      if (sample && hidden.has(sample.trip.id)) continue;
       const expectedRemote = remoteIdOf(local, myEmail);
       if (remoteLocal.has(expectedRemote)) continue;
-      if (local.id === ITALY_ID && italyRemote) continue;
-      if (local.remoteId && local.id !== ITALY_ID) continue;
+      if (sample && sampleRemoteOf(sample.trip.id)) continue;
+      if (local.remoteId && !sample) continue;
       const snap = readLocalSnapshot(local, myName, myEmail);
-      /* 이탈리아는 원격에 없는 remoteId 가 로컬에 남아 있어도 새로 올린다 */
+      /* 샘플은 원격에 없는 remoteId 가 로컬에 남아 있어도 새로 올린다 */
       const toPush =
-        local.id === ITALY_ID && local.remoteId && !remoteLocal.has(local.remoteId)
+        sample && local.remoteId && !remoteLocal.has(local.remoteId)
           ? { ...local, remoteId: undefined }
           : local;
       const remoteId = await pushTripSnapshot(toPush, snap, myEmail, myName);
       if (remoteId) {
-        uploaded.push({ ...local, remoteId, ownerEmail: lower(local.ownerEmail || myEmail) });
+        uploaded.push({ ...local, remoteId, ownerEmail: lower(myEmail) });
       } else {
         /* 올리지 못하면 로컬 여행은 그대로 둔다 (다음 진입 때 다시 시도) */
         uploaded.push(local);
       }
     }
 
-    /* 이탈리아 여행은 항상 목록에 보여준다 */
-    let italyHidden = false;
-    writeLocal('rb_trip_italy_hidden', []);
-
-    /* 원격 자식 표 내려받기 — 하나라도 실패하면 로컬을 덮지 않는다 */
-    const pullIds = remote
-      .filter((row) => !(italyHidden && italyRemote?.id === row.id))
-      .map((row) => row.id);
+    /* 원격 자식 표 내려받기 — 하나라도 실패하면 로컬을 덮지 않는다.
+       숨긴 샘플과, 내 샘플 행에 밀린 초대 샘플 행은 받지 않는다. */
+    const pullRows = remote.filter((row) => {
+      const sample = sampleTripOf(row.id);
+      if (!sample) return true;
+      if (hidden.has(sample.trip.id)) return false;
+      return chosenSampleRows.has(row.id);
+    });
+    const pullIds = pullRows.map((row) => row.id);
     const childrenByTrip = new Map<string, Record<string, Row[]>>();
     if (pullIds.length > 0) {
       for (const table of CHILD_TABLES) {
@@ -1325,32 +1341,19 @@ export async function syncTripsOnEnter(args: {
     }
 
     const userTrips: SyncTrip[] = [];
-    let italyTrip: SyncTrip = args.italyTrip;
-    for (const row of remote) {
-      if (italyHidden && italyRemote?.id === row.id) continue;
+    for (const row of pullRows) {
       const local = remoteLocal.get(row.id) as SyncTrip;
       writeSnapshotLocal(local, row.id, membersOf(row.id), childrenByTrip.get(row.id) ?? {});
-      if (local.id === ITALY_ID) {
-        italyTrip = local;
-        italyHidden = false;
-        writeLocal('rb_trip_italy_override', [local]);
-        writeLocal('rb_trip_italy_hidden', []);
-      } else {
-        userTrips.push(local);
-      }
+      userTrips.push(local);
     }
     /* 마이그레이션했거나 아직 못 올린 로컬 여행은 목록에 남긴다 */
     uploaded.forEach((trip) => {
-      if (trip.id === ITALY_ID) {
-        if (!italyRemote) italyTrip = trip;
-      } else if (!userTrips.some((item) => item.id === trip.id)) {
-        userTrips.push(trip);
-      }
+      if (!userTrips.some((item) => item.id === trip.id)) userTrips.push(trip);
     });
     userTrips.sort((a, b) => a.start.localeCompare(b.start));
     writeLocal('rb_trips', userTrips);
     if (syncErrorSeq === seqAtStart) clearSyncError();
-    return { userTrips, italyTrip, italyHidden };
+    return { userTrips, hiddenSampleIds: [...hidden] };
   } catch (error) {
     reportSyncError('trips', '진입 동기화', error);
     return null;
