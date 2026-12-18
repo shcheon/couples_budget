@@ -10731,3 +10731,11 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-overview-input { resize: vertical; min-height: 84px; line-height: 1.5; }
 .tp-overview-count { align-self: flex-end; font-size: 11px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tp-hero-overview { margin: 8px 0 0; font-size: 13px; line-height: 1.55; font-weight: 600; color: rgba(255,255,255,0.92); white-space: pre-wrap; word-break: break-word; }
+
+
+/* AI 연결 방법 툴팁 (v1.18.59) */
+.set-tip-btn { border: 0; padding: 0; background: transparent; font: inherit; font-weight: 800; color: var(--terra-ink); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.set-tip { margin: 0 0 12px; padding: 12px 14px; border-radius: 12px; background: var(--paper-2); font-size: 12.5px; line-height: 1.55; color: var(--ink-2); }
+.set-tip ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.set-tip p { margin: 8px 0 0; color: var(--ink-3); }
+.set-tip a { font-weight: 800; color: var(--terra-ink); }

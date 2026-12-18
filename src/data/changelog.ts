@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.59",
+      date: "2026-12-18",
+      title: "AI 연결 방법 툴팁",
+      items: [
+      "[UI] 설정 AI 연결 팝업에 연결 방법 툴팁을 추가한다 — Google AI Studio에서 Gemini API 키를 발급받아 붙여넣는 순서를 안내한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.59 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.58",
       date: "2026-12-18",
       title: "여행 개요 입력",

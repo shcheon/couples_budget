@@ -19,6 +19,11 @@
 
 ---
 
+## v1.18.59 (2026-12-18) — AI 연결 방법 툴팁
+
+- [UI] 설정 AI 연결 팝업에 연결 방법 툴팁을 추가한다 — Google AI Studio에서 Gemini API 키를 발급받아 붙여넣는 순서를 안내한다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.59 로 동기화
+
 ## v1.18.58 (2026-12-18) — 여행 개요 입력
 
 - [UI] 여행 추가·전체일정 수정에 개요 입력칸(최대 500자, 글자수 표시)을 추가하고 일정 대시보드 카드 기간 아래에 보여준다

@@ -273,6 +273,7 @@ function AiRow() {
   const [show, setShow] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [tipOpen, setTipOpen] = useState(false);
   const connected = savedKey.length > 0;
 
   const openModal = () => {
@@ -326,8 +327,31 @@ function AiRow() {
         <SettingsDialog title="AI 연결" onClose={closeModal}>
           <form className="set-form" noValidate onSubmit={submit}>
             <p className="set-note">
-              Gemini API 키를 연결하면 AI 기능을 쓸 수 있어요. 키는 이 기기에만 저장돼요.
+              Gemini API 키를 연결하면 AI 기능을 쓸 수 있어요. 키는 이 기기에만 저장돼요.{' '}
+              <button
+                className="set-tip-btn"
+                type="button"
+                aria-expanded={tipOpen}
+                onClick={() => setTipOpen((current) => !current)}
+              >
+                연결 방법
+              </button>
             </p>
+            {tipOpen ? (
+              <div className="set-tip" role="note" aria-label="Gemini API 연결 방법">
+                <ol>
+                  <li>
+                    <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">
+                      Google AI Studio
+                    </a>
+                    에 구글 계정으로 로그인해요.
+                  </li>
+                  <li>API 키 만들기(Create API key)를 눌러 키를 발급받아요.</li>
+                  <li>발급된 키를 복사해서 아래 칸에 붙여넣고 연결하기를 눌러요.</li>
+                </ol>
+                <p>키는 다른 사람과 공유하지 마세요. 연결 해제를 누르면 이 기기에서 지워져요.</p>
+              </div>
+            ) : null}
             {connected ? (
               <p className="set-note" role="status">
                 연결된 키: ••••{savedKey.slice(-4)}
