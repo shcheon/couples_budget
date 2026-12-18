@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.46",
+      date: "2026-12-18",
+      title: "정산 상단 금액 자동 축소",
+      items: [
+      "[UI] 정산 상단 총 지출·1인당·경비 지출 금액은 자리수가 늘어나면 폰트 크기를 자동으로 줄여 다 보이게 한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.46 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.45",
       date: "2026-12-18",
       title: "일정 시간 범위 검증",
