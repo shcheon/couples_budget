@@ -25,6 +25,7 @@ import {
   TRIP_ITALY,
   TRIP_ITALY_CHECKS,
   TRIP_ITALY_COST_ITEMS,
+  TRIP_ITALY_DAILY_ITEMS,
   TRIP_ITALY_DAYS,
   TRIP_ITALY_SHOPS,
   TRIP_ITALY_STAYS,
@@ -214,6 +215,8 @@ export interface TripSnapshot {
   hiddenSched: string[];
   dayTitles: Record<string, string>;
   extraFoods: SyncFood[];
+  foodEdits: Record<string, SyncFood>;
+  hiddenFoods: string[];
   extraCosts: SyncCost[];
   extraChecks: SyncCheck[];
   extraGroups: { key: string; emoji: string; title: string }[];
@@ -315,6 +318,8 @@ export function readLocalSnapshot(trip: SyncTrip, myName: string, myEmail: strin
     hiddenSched: readList(k('rb_trip_sched_hide')),
     dayTitles: readMap(k('rb_trip_day_titles')),
     extraFoods: readList(k('rb_trip_food_add')),
+    foodEdits: readMap(k('rb_trip_food_edit')),
+    hiddenFoods: readList(k('rb_trip_food_hide')),
     extraCosts: readList(k('rb_trip_cost_add')),
     extraChecks: readList(k('rb_trip_check_add')),
     extraGroups: readList(k('rb_trip_check_groups')),
@@ -540,36 +545,56 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     if (stay.id) stays.push(stayRow(rid(stay.id), stay, false, stay.id, index));
   });
 
-  /* 일비 · 정산 직접 입력 */
-  const foods: Row[] = snap.extraFoods
+  /* 일비 — 샘플(노션 환전·충전·슈퍼썸머 카드, 고친 값·숨김 반영) + 직접 추가.
+     trip_foods 에 is_hidden 칸이 없어 숨김은 form._sync.hidden 으로 남긴다. */
+  const foodRow = (rowId: string, food: SyncFood, hidden: boolean, index: number): Row => ({
+    id: rowId,
+    trip_id: remoteId,
+    spent_on:
+      (food.form?.date && /^\d{4}-\d{2}-\d{2}/.test(food.form.date) ? food.form.date.slice(0, 10) : null) ??
+      isoFromShown(food.date, trip) ??
+      trip.start,
+    name: food.name || '일비',
+    category: food.category || '식비',
+    person: food.person || '공용',
+    amount: intOf(food.amount),
+    memo: food.memo ?? '',
+    form: { ...(food.form ?? {}), _sync: { date: food.date, hidden: hidden ? '1' : '' } },
+    sort_order: sortOf(snap.orderMap.food, food.id, index),
+  });
+  const foods: Row[] = [];
+  if (isItaly) {
+    TRIP_ITALY_DAILY_ITEMS.forEach((item, index) => {
+      const food: SyncFood = snap.foodEdits[item.id] ?? {
+        id: item.id,
+        date: item.date,
+        name: item.name,
+        category: item.category,
+        person: item.person,
+        amount: item.amount,
+        memo: item.memo,
+        form: { date: item.isoDate },
+      };
+      foods.push(foodRow(sampleRid(`food-${item.id}`), food, snap.hiddenFoods.includes(item.id), index));
+    });
+  }
+  snap.extraFoods
     .filter((food) => food.id)
-    .map((food, index) => ({
-      id: rid(food.id),
-      trip_id: remoteId,
-      spent_on:
-        (food.form?.date && /^\d{4}-\d{2}-\d{2}/.test(food.form.date) ? food.form.date.slice(0, 10) : null) ??
-        isoFromShown(food.date, trip) ??
-        trip.start,
-      name: food.name || '일비',
-      category: food.category || '식비',
-      person: food.person || '공용',
-      amount: intOf(food.amount),
-      memo: food.memo ?? '',
-      form: { ...(food.form ?? {}), _sync: { date: food.date } },
-      sort_order: sortOf(snap.orderMap.food, food.id, index),
-    }));
-  /* 이탈리아 샘플 지출(노션 지출내역 19건)도 trip_costs 행으로 올린다.
+    .forEach((food, index) => foods.push(foodRow(rid(food.id), food, false, 100 + index)));
+  /* 이탈리아 샘플 경비(노션 지출내역 중 경비 15건)도 trip_costs 행으로 올린다.
+     일비 4건은 trip_foods 로 가므로 여기 넣지 않는다(정산 중복 방지).
+     id 가 안정적인 slug 라 예전 sample:cost-<번호> 행은 push 때 deleteStale 로 지워진다.
      내려받을 때는 sample:cost- 행을 직접 입력으로 되돌리지 않아 정산 중복을 막는다. */
   const sampleCosts: Row[] = isItaly
-    ? TRIP_ITALY_COST_ITEMS.map((item, index) => ({
-        id: sampleRid(`cost-${index}`),
+    ? TRIP_ITALY_COST_ITEMS.map((item) => ({
+        id: sampleRid(`cost-${item.id}`),
         trip_id: remoteId,
         title: item.title,
         memo: item.meta,
         amount: intOf(item.amount),
         category: item.meta.split(' · ')[0] || '기타',
-        person: '공용',
-        spent_on: trip.start,
+        person: item.person,
+        spent_on: item.date,
       }))
     : [];
   const costs: Row[] = [...sampleCosts, ...snap.extraCosts
@@ -1075,11 +1100,16 @@ function writeSnapshotLocal(
   writeLocal(k('rb_trip_stay_edit'), stayEdits);
   writeLocal(k('rb_trip_stay_hide'), hiddenStays);
 
-  /* 일비 · 정산 직접 입력 */
-  const extraFoods: SyncFood[] = bySort(children.trip_foods ?? []).map((row) => {
+  /* 일비 — 샘플 행(sample:food-)은 고친 값·숨김으로, 나머지는 직접 추가분으로 */
+  const extraFoods: SyncFood[] = [];
+  const foodEdits: Record<string, SyncFood> = {};
+  const hiddenFoods: string[] = [];
+  bySort(children.trip_foods ?? []).forEach((row) => {
     const meta = syncMeta(row.form);
+    const localId = strip(String(row.id));
+    const sampleKey = localId.startsWith('sample:food-') ? localId.slice('sample:food-'.length) : null;
     const food: SyncFood = {
-      id: strip(String(row.id)),
+      id: sampleKey ?? localId,
       date: meta.date || shownFromIso(String(row.spent_on ?? '')),
       name: String(row.name ?? ''),
       category: String(row.category ?? '식비'),
@@ -1089,9 +1119,16 @@ function writeSnapshotLocal(
       form: formOf(row.form),
     };
     (orderMap.food ??= []).push(food.id);
-    return food;
+    if (sampleKey) {
+      foodEdits[sampleKey] = food;
+      if (meta.hidden === '1') hiddenFoods.push(sampleKey);
+    } else {
+      extraFoods.push(food);
+    }
   });
   writeLocal(k('rb_trip_food_add'), extraFoods);
+  writeLocal(k('rb_trip_food_edit'), foodEdits);
+  writeLocal(k('rb_trip_food_hide'), hiddenFoods);
   const extraCosts: SyncCost[] = (children.trip_costs ?? [])
     .filter((row) => !strip(String(row.id)).startsWith('sample:cost-'))
     .map((row) => ({
@@ -1237,7 +1274,6 @@ export async function syncTripsOnEnter(args: {
        remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다. */
     const uploaded: SyncTrip[] = [];
     const localCandidates: SyncTrip[] = [...args.userTrips];
-    localCandidates.push(args.italyTrip);
     for (const local of localCandidates) {
       const expectedRemote = remoteIdOf(local, myEmail);
       if (remoteLocal.has(expectedRemote)) continue;

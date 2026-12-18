@@ -100,9 +100,29 @@ export interface TripCostCategory {
 }
 
 export interface TripCostItem {
+  /** DB 행 id 에 쓰는 안정적인 키 — 순서를 바꿔도 옛 행이 남지 않는다 */
+  id: string;
   title: string;
   meta: string;
   amount: number;
+  /** 노션 결제일자 (YYYY-MM-DD) */
+  date: string;
+  person: string;
+}
+
+/** 일비 한 줄 — 노션 지출내역에서 현지 지출로 분류한 건 */
+export interface TripDailyItem {
+  id: string;
+  /** MM.DD 표시 날짜 */
+  date: string;
+  /** 노션 결제일자 (YYYY-MM-DD) */
+  isoDate: string;
+  name: string;
+  /** 일비 카테고리 (가계부 분류 이름) */
+  category: string;
+  person: string;
+  amount: number;
+  memo?: string;
 }
 
 export const TRIP_ITALY = {
@@ -530,10 +550,14 @@ export const TRIP_ITALY_SHOPS: TripShopItem[] = [
   { id: 'grocery-0608', label: '6/8 장보기 — 빵 · 우유 · 올리브유 · 고기 · 파스타면/소스 · 과자' },
 ];
 
-/* ───────────── 💰 경비 — 노션 지출내역 19건 ───────────── */
+/* ───────────── 💰 지출 — 노션 지출내역 19건 ─────────────
+ * 나눈 기준: 항공·렌트·주차·숙소·사전 예약 관광·보험·USIM 은 경비(15건),
+ * 노션에서 `경비` 태그로 현지에서 쓰는 돈으로 잡은 환전·충전·슈퍼썸머 카드는
+ * 일비(4건). 노션에 식비 행은 따로 없고, 환전한 돈이 곧 현지 지출 재원이다.
+ * 승현 충전 비고의 스테이크·주유·택시·입장권은 그 충전금 사용 내역이라
+ * 따로 더하면 중복이라 메모로만 남긴다. */
 export const TRIP_ITALY_COST_CATEGORIES: TripCostCategory[] = [
   { label: '항공', emoji: '✈️', amount: 3955548 },
-  { label: '경비·환전', emoji: '💳', amount: 3832215 },
   { label: '숙소', emoji: '🏨', amount: 2641851 },
   { label: '교통·렌트', emoji: '🚘', amount: 1303437 },
   { label: '관광', emoji: '🎫', amount: 150000 },
@@ -541,28 +565,43 @@ export const TRIP_ITALY_COST_CATEGORIES: TripCostCategory[] = [
 ];
 
 export const TRIP_ITALY_COST_ITEMS: TripCostItem[] = [
-  { title: '항공권 인천 → 로마 · 승현', meta: '항공 · 아시아나항공', amount: 954600 },
-  { title: '항공권 인천 → 로마 · 세린', meta: '항공 · 아시아나항공', amount: 954600 },
-  { title: '항공권 베네치아 → 인천 · 승현', meta: '항공 · 루프트한자', amount: 1023174 },
-  { title: '항공권 베네치아 → 인천 · 세린', meta: '항공 · 루프트한자', amount: 1023174 },
-  { title: '렌트카 9일 선결제', meta: '교통 · 클룩', amount: 867600 },
-  { title: '렌트카 현장결제', meta: '교통 · Sicily by Car', amount: 376837 },
-  { title: '인천공항 주차비 (13일)', meta: '교통', amount: 59000 },
-  { title: '로마 숙소 3박', meta: '숙소 · Pigneto', amount: 692088 },
-  { title: '토스카나 숙소 1박', meta: '숙소 · 부온콘벤토', amount: 246279 },
-  { title: '피렌체 숙소 2박', meta: '숙소 · Bagno a Ripoli', amount: 405214 },
-  { title: '돌로미티 서부 숙소 3박', meta: '숙소 · Rio di Pusteria', amount: 572433 },
-  { title: '돌로미티 동부 숙소 3박', meta: '숙소 · Tai di Cadore', amount: 725837 },
-  { title: '돌로미티 슈퍼썸머 카드', meta: '경비 · 1인 €180 × 3', amount: 720890 },
-  { title: '유로 현금 환전', meta: '경비 · €600', amount: 940662 },
-  { title: '트래블월렛 충전 · 승현', meta: '경비 · €700', amount: 1083388 },
-  { title: '트래블월렛 환전 · 세린', meta: '경비 · €700', amount: 1087275 },
-  { title: '콜로세움&포로로마노 가이드 투어', meta: '관광 · 1인 50,000원', amount: 150000 },
-  { title: '여행자보험 (3명)', meta: '통신·보험 · 카카오페이', amount: 29780 },
-  { title: 'USIM (12일, 2명)', meta: '통신·보험 · 1GB · 2GB', amount: 29070 },
+  { id: 'flight-out-seunghyun', title: '항공권 인천 → 로마 · 승현', meta: '항공 · 아시아나항공', amount: 954600, date: '2025-06-05', person: '승현' },
+  { id: 'flight-out-serin', title: '항공권 인천 → 로마 · 세린', meta: '항공 · 아시아나항공', amount: 954600, date: '2025-06-05', person: '세린' },
+  { id: 'flight-back-seunghyun', title: '항공권 베네치아 → 인천 · 승현', meta: '항공 · 루프트한자', amount: 1023174, date: '2025-05-10', person: '승현' },
+  { id: 'flight-back-serin', title: '항공권 베네치아 → 인천 · 세린', meta: '항공 · 루프트한자', amount: 1023174, date: '2025-05-10', person: '세린' },
+  { id: 'rental-prepaid', title: '렌트카 9일 선결제', meta: '교통 · 클룩', amount: 867600, date: '2025-06-05', person: '공용' },
+  { id: 'rental-onsite', title: '렌트카 현장결제', meta: '교통 · Sicily by Car', amount: 376837, date: '2025-06-19', person: '공용' },
+  { id: 'airport-parking', title: '인천공항 주차비 (13일)', meta: '교통', amount: 59000, date: '2025-06-18', person: '공용' },
+  { id: 'stay-rome', title: '로마 숙소 3박', meta: '숙소 · Pigneto', amount: 692088, date: '2025-06-05', person: '공용' },
+  { id: 'stay-tuscany', title: '토스카나 숙소 1박', meta: '숙소 · 부온콘벤토', amount: 246279, date: '2025-06-05', person: '공용' },
+  { id: 'stay-florence', title: '피렌체 숙소 2박', meta: '숙소 · Bagno a Ripoli', amount: 405214, date: '2025-06-05', person: '공용' },
+  { id: 'stay-dolomites-west', title: '돌로미티 서부 숙소 3박', meta: '숙소 · Rio di Pusteria', amount: 572433, date: '2025-06-05', person: '공용' },
+  { id: 'stay-dolomites-east', title: '돌로미티 동부 숙소 3박', meta: '숙소 · Tai di Cadore', amount: 725837, date: '2025-06-05', person: '공용' },
+  { id: 'colosseum-tour', title: '콜로세움&포로로마노 가이드 투어', meta: '관광 · 1인 50,000원', amount: 150000, date: '2025-06-05', person: '공용' },
+  { id: 'insurance', title: '여행자보험 (3명)', meta: '통신·보험 · 카카오페이', amount: 29780, date: '2025-06-05', person: '공용' },
+  { id: 'usim', title: 'USIM (12일, 2명)', meta: '통신·보험 · 1GB · 2GB', amount: 29070, date: '2025-06-05', person: '공용' },
 ];
 
-export const TRIP_ITALY_COST_TOTAL = TRIP_ITALY_COST_ITEMS.reduce((sum, item) => sum + item.amount, 0);
+/** 일비 4건 — 노션 `경비` 태그 (환전·충전·현지 패스) */
+export const TRIP_ITALY_DAILY_ITEMS: TripDailyItem[] = [
+  { id: 'cash-eur', date: '06.05', isoDate: '2025-06-05', name: '유로 현금 환전', category: '기타', person: '공용', amount: 940662, memo: '€600 · 현지 지출용' },
+  { id: 'supersummer-card', date: '06.12', isoDate: '2025-06-12', name: '돌로미티 슈퍼썸머 카드', category: '투어·입장권', person: '공용', amount: 720890, memo: '1인 €180 × 3' },
+  {
+    id: 'wallet-seunghyun',
+    date: '06.17',
+    isoDate: '2025-06-17',
+    name: '트래블월렛 충전 · 승현',
+    category: '기타',
+    person: '승현',
+    amount: 1083388,
+    memo: '€700 · 사용: 스테이크 €94 · 주유 €180 · 로마 택시 €64 · 콜로세움 입장권 €93',
+  },
+  { id: 'wallet-serin', date: '06.17', isoDate: '2025-06-17', name: '트래블월렛 환전 · 세린', category: '기타', person: '세린', amount: 1087275, memo: '€700 · 현지 지출용' },
+];
+
+export const TRIP_ITALY_COST_TOTAL =
+  TRIP_ITALY_COST_ITEMS.reduce((sum, item) => sum + item.amount, 0) +
+  TRIP_ITALY_DAILY_ITEMS.reduce((sum, item) => sum + item.amount, 0);
 export const TRIP_ITALY_COST_MAX = Math.max(...TRIP_ITALY_COST_CATEGORIES.map((c) => c.amount));
 
 /** 일정 탭 대시보드의 핵심 요약 숫자 */
@@ -572,7 +611,7 @@ export const TRIP_ITALY_STATS = {
   scheduleItems: TRIP_ITALY_DAYS.reduce((sum, day) => sum + day.items.length, 0),
   reservations: TRIP_ITALY_RESERVATIONS.length,
   stays: TRIP_ITALY_STAYS.length,
-  costItems: TRIP_ITALY_COST_ITEMS.length,
+  costItems: TRIP_ITALY_COST_ITEMS.length + TRIP_ITALY_DAILY_ITEMS.length,
   costTotal: TRIP_ITALY_COST_TOTAL,
 } as const;
 

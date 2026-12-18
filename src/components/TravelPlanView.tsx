@@ -36,6 +36,7 @@ import {
   TRIP_ITALY_CHECKS,
   TRIP_ITALY_CHECK_ITEMS,
   TRIP_ITALY_COST_ITEMS,
+  TRIP_ITALY_DAILY_ITEMS,
   TRIP_ITALY_DAYS,
   TRIP_ITALY_SHOPS,
   TRIP_ITALY_STAYS,
@@ -1423,6 +1424,9 @@ const EXTRA_KEYS = {
   /** 샘플 숙소 고친 값(`stay-0` …)과 숨긴 샘플 키 (v1.17.3) */
   stayEdit: 'rb_trip_stay_edit',
   stayHide: 'rb_trip_stay_hide',
+  /** 샘플 일비(노션 환전·충전) 고친 값과 숨긴 샘플 키 (v1.18.69) */
+  foodEdit: 'rb_trip_food_edit',
+  foodHide: 'rb_trip_food_hide',
 } as const;
 
 /** 함께 보는 사람은 여행마다 따로 — `rb_trip_mates_<여행 id>` */
@@ -1509,17 +1513,16 @@ const TRIP_COST_TO_LEDGER: Record<string, string> = {
 };
 
 /** 노션 지출내역 19건을 가계부 내역 한 줄씩으로 */
-const TRIP_COST_BASE: TripCostEntry[] = TRIP_ITALY_COST_ITEMS.map((item, index) => {
+const TRIP_COST_BASE: TripCostEntry[] = TRIP_ITALY_COST_ITEMS.map((item) => {
   const [rawCategory, ...rest] = item.meta.split(' · ');
-  const person = /승현$/.test(item.title) ? '승현' : /세린$/.test(item.title) ? '세린' : '공용';
   return {
-    id: `c-${index}`,
+    id: `c-${item.id}`,
     title: item.title,
     memo: rest.join(' · ') || rawCategory,
     amount: item.amount,
     category: TRIP_COST_TO_LEDGER[rawCategory] ?? '기타',
-    person,
-    date: '06.05 ~ 06.17',
+    person: item.person,
+    date: item.date.slice(5).replace('-', '.'),
   };
 });
 
@@ -1853,6 +1856,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   );
   const [stayEdits, setStayEdits] = useState<Record<string, TripExtraStay>>(() => readMap<TripExtraStay>(k(EXTRA_KEYS.stayEdit)));
   const [hiddenStaySamples, setHiddenStaySamples] = useState<string[]>(() => readList<string>(k(EXTRA_KEYS.stayHide)));
+  const [foodEdits, setFoodEdits] = useState<Record<string, TripExtraFood>>(() =>
+    readMap<TripExtraFood>(k(EXTRA_KEYS.foodEdit)),
+  );
+  const [hiddenFoodSamples, setHiddenFoodSamples] = useState<string[]>(() => readList<string>(k(EXTRA_KEYS.foodHide)));
   /** 함께 보는 사람 — 여행마다 따로, 가계부 멤버와 별개 (rb_trip_mates_v2_<tripId>) */
   const [mates, setMates] = useState<TripMate[]>(() => readTripMates(trip.id, myName, myEmail));
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -1949,6 +1956,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   useEffect(() => saveList(k(EXTRA_KEYS.transportHide), hiddenTransportSamples), [hiddenTransportSamples]);
   useEffect(() => saveList(k(EXTRA_KEYS.stayEdit), stayEdits), [stayEdits]);
   useEffect(() => saveList(k(EXTRA_KEYS.stayHide), hiddenStaySamples), [hiddenStaySamples]);
+  useEffect(() => saveList(k(EXTRA_KEYS.foodEdit), foodEdits), [foodEdits]);
+  useEffect(() => saveList(k(EXTRA_KEYS.foodHide), hiddenFoodSamples), [hiddenFoodSamples]);
   useEffect(() => saveList(k(ORDER_KEY), orderMap), [orderMap]);
   useEffect(() => saveList(`${MATES_V2_PREFIX}${trip.id}`, mates), [mates, trip.id]);
   useEffect(() => onMatesChange?.(mates.map((mate) => mate.displayName)), [mates, onMatesChange]);
@@ -1976,6 +1985,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     hiddenSched,
     dayTitles,
     extraFoods,
+    foodEdits,
+    hiddenFoods: hiddenFoodSamples,
     extraCosts,
     extraChecks,
     extraGroups,
@@ -2071,6 +2082,31 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     visibleShops.filter((item) => shopsDone[item.id]).length + extraShop.filter((item) => item.done).length;
   const shopTotal = visibleShops.length + extraShop.length;
 
+  /* 샘플 일비(노션 환전·충전·슈퍼썸머 카드, 고친 값·숨김 반영) + 직접 추가한 일비 */
+  const sampleFoods: TripExtraFood[] = isItaly
+    ? TRIP_ITALY_DAILY_ITEMS.filter((item) => !hiddenFoodSamples.includes(item.id)).map(
+        (item) =>
+          foodEdits[item.id] ?? {
+            id: item.id,
+            date: item.date,
+            name: item.name,
+            category: item.category,
+            person: item.person,
+            amount: item.amount,
+            memo: item.memo,
+            form: {
+              date: item.isoDate,
+              name: item.name,
+              category: item.category,
+              person: item.person,
+              amount: String(item.amount),
+              memo: item.memo ?? '',
+            },
+          },
+      )
+    : [];
+  const allFoods: TripExtraFood[] = [...sampleFoods, ...extraFoods];
+
   /* 경비(항공편·렌트카·현지 교통·숙소) · 일비에서 금액을 적어 추가한 줄은 정산에 자동으로 따라온다.
      저장해 두지 않고 매번 만들어 내므로, 원래 탭에서 지우면 정산에서도 함께 사라진다. */
   const linkedCosts: TripCostEntry[] = [
@@ -2096,7 +2132,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       source: 'booking' as const,
       sourceId: stay.id,
     })),
-    ...extraFoods.map((food) => ({
+    ...allFoods.map((food) => ({
       id: `f-${food.id}`,
       title: food.name,
       memo: food.memo,
@@ -2111,7 +2147,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   /** 일비 줄 — 기본은 날짜 내림차순(최신 내역이 위로). 꾸 눌러 바꾼 순서가 있으면 그 순서를 지키되,
       저장된 순서에 없는 새 내역은 자기 날짜 자리에 끼어든다 (v1.18.3) */
-  const foodRows = orderFoods(extraFoods, orderMap.food);
+  const foodRows = orderFoods(allFoods, orderMap.food);
   const foodKeys = foodRows.map((food) => food.id);
   /** 체크 화면 분류 카드의 화면 순서 — 꾸 눌러 끌어 바꾼 순서(`rb_trip_order['check-groups']`)대로 (v1.18.3) */
   const checkGroupOrder = (() => {
@@ -2435,7 +2471,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         notify('수정 완료');
       } else if (kind === 'food') {
         const food = buildFood(values, edit.id);
-        setExtraFoods((cur) => cur.map((item) => (item.id === edit.id ? food : item)));
+        if (edit.source === 'extra') setExtraFoods((cur) => cur.map((item) => (item.id === edit.id ? food : item)));
+        else setFoodEdits((cur) => ({ ...cur, [edit.id]: food }));
         setTab('food');
         notify('수정 완료');
       }
@@ -2503,7 +2540,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     openEditAdd(transportKindOf(card), transportFormValues(card), { source, id: card.key });
   const openEditStay = (stay: TripStayView & { form?: Record<string, string> }, source: 'extra' | 'sample', id: string) =>
     openEditAdd('stay', stayFormValues(stay), { source, id });
-  const openEditFood = (food: TripExtraFood) => openEditAdd('food', foodFormValues(food), { source: 'extra', id: food.id });
+  const openEditFood = (food: TripExtraFood) =>
+    openEditAdd('food', foodFormValues(food), {
+      source: TRIP_ITALY_DAILY_ITEMS.some((item) => item.id === food.id) ? 'sample' : 'extra',
+      id: food.id,
+    });
 
   /** 수정 팝업 안 `삭제하기` — 직접 추가는 지우고(정산 연동도 함께 사라짐), 샘플은 숨긴다 (v1.17.3) */
   const deleteFromAdd = () => {
@@ -2517,6 +2558,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     } else if (kind === 'stay') {
       setHiddenStaySamples((cur) => (cur.includes(edit.id) ? cur : [...cur, edit.id]));
       notify('샘플 숙소를 숨겼어요');
+    } else if (kind === 'food') {
+      setHiddenFoodSamples((cur) => (cur.includes(edit.id) ? cur : [...cur, edit.id]));
+      notify('샘플 일비를 숨겼어요');
     } else {
       setHiddenTransportSamples((cur) => (cur.includes(edit.id) ? cur : [...cur, edit.id]));
       notify('샘플 항목을 숨겼어요');
@@ -3893,12 +3937,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
       {tab === 'food' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일비">
-          {extraFoods.length === 0 ? (
+          {allFoods.length === 0 ? (
             emptyGuide('일비', '식비')
           ) : (
           <section className="card list-card" aria-label="일비 내역">
             <div className="list-head">
-              <h2>일비 내역 {extraFoods.length}건</h2>
+              <h2>일비 내역 {allFoods.length}건</h2>
             </div>
             {(
               <div className="tx-group tp-food-rows" data-drag-list="food">
