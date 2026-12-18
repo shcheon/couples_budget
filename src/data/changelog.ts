@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.51",
+      date: "2026-12-18",
+      title: "가이드 카드 여백 조절",
+      items: [
+      "[UI] 경비·일비·체크 탭 빈 상태 가이드 카드의 위쪽 여백을 줄인다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.51 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.50",
       date: "2026-12-18",
       title: "당겨서 새로고침",

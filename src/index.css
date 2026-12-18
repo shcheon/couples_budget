@@ -10652,3 +10652,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .ptr-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--terra-ink, #c6682a); }
 .ptr.is-refreshing .ptr-spinner { animation: ptr-spin .7s linear infinite; }
 @keyframes ptr-spin { to { transform: rotate(360deg); } }
+
+
+/* 가이드 카드 위 여백 축소 (v1.18.51) */
+.tp-guide-card { margin: 0; padding: 16px 16px 15px; }
