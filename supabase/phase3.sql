@@ -325,14 +325,19 @@ create table if not exists public.push_subscriptions (
   endpoint text primary key,
   email text not null,
   subscription jsonb,
+  notify_budget boolean not null default true,
+  notify_calendar boolean not null default true,
   created_at timestamptz not null default now()
 );
 
 -- 다른 앱이 p256dh/auth 칸으로 쓰는 표일 수 있어 둘 다 받아 둔다.
+-- notify_budget(가계부 알림) · notify_calendar(일정 알림) 는 알림 종류별 수신 설정입니다 (v1.18.53 · push_prefs.sql).
 alter table public.push_subscriptions
   add column if not exists subscription jsonb,
   add column if not exists p256dh text,
-  add column if not exists auth text;
+  add column if not exists auth text,
+  add column if not exists notify_budget boolean not null default true,
+  add column if not exists notify_calendar boolean not null default true;
 
 alter table public.push_subscriptions enable row level security;
 

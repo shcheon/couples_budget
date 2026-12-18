@@ -73,7 +73,21 @@ import {
   updateGcalEvent,
 } from './lib/gcal';
 import { initialOf, myDisplayName, personNames, personTone } from './lib/people';
-import { disablePush, enablePush, notifyTodayEvents, pushIsOn, pushSupported, PUSH_VAPID_KEY, sendTestPush } from './lib/push';
+import {
+  disablePush,
+  enablePush,
+  loadPushPrefs,
+  notifyTodayEvents,
+  pushIsOn,
+  pushSupported,
+  PUSH_VAPID_KEY,
+  readPushPrefs,
+  sendTestPush,
+  updatePushPrefs,
+  writePushPrefs,
+  type PushPrefKey,
+  type PushPrefs,
+} from './lib/push';
 import { myRoleIn } from './lib/roles';
 import { shareOrCopy } from './lib/share';
 import {
@@ -242,11 +256,19 @@ export default function App() {
   const [gcalCalendars, setGcalCalendars] = useState<GcalCalendar[]>([]);
   /** 목록·읽기 권한이 없어 다시 연결해야 하는 상태인지 */
   const [gcalNeedsReconnect, setGcalNeedsReconnect] = useState(false);
-  const [push, setPush] = useState({
-    on: false,
-    busy: false,
-    testing: false,
-    note: null as string | null,
+  const [push, setPush] = useState(() => {
+    const prefs = readPushPrefs();
+    return {
+      on: false,
+      busy: false,
+      testing: false,
+      note: null as string | null,
+      /** 이 기기로 받을 알림 종류 — 가계부 알림 / 일정 알림 */
+      budget: prefs.budget,
+      calendar: prefs.calendar,
+      prefsBusy: false,
+      prefsNote: null as string | null,
+    };
   });
 
   const [showBoot, setShowBoot] = useState(true);
@@ -1076,8 +1098,15 @@ export default function App() {
   useEffect(() => {
     if (shareToken) return;
     let alive = true;
-    void pushIsOn().then((on) => {
-      if (alive) setPush((prev) => ({ ...prev, on }));
+    void pushIsOn().then(async (on) => {
+      if (!alive) return;
+      setPush((prev) => ({ ...prev, on }));
+      if (!on) return;
+      // 이 기기 구독에 저장된 알림 종류 설정을 읽어 화면에 맞춘다.
+      const prefs = await loadPushPrefs();
+      if (alive && prefs) {
+        setPush((prev) => ({ ...prev, budget: prefs.budget, calendar: prefs.calendar }));
+      }
     });
     return () => {
       alive = false;
@@ -1086,13 +1115,20 @@ export default function App() {
 
   const togglePush = useCallback(
     async (next: boolean) => {
-      setPush((prev) => ({ ...prev, busy: true, note: null }));
+      setPush((prev) => ({ ...prev, busy: true, note: null, prefsNote: null }));
       if (!next) {
         await disablePush();
-        setPush({ on: false, busy: false, testing: false, note: '이 기기로 오던 푸시 알림을 껐어요.' });
+        setPush((prev) => ({
+          ...prev,
+          on: false,
+          busy: false,
+          testing: false,
+          note: '이 기기로 오던 푸시 알림을 껐어요.',
+        }));
         return;
       }
-      const result = await enablePush(email);
+      const prefs: PushPrefs = { budget: push.budget, calendar: push.calendar };
+      const result = await enablePush(email, prefs);
       const notes: Record<string, string> = {
         denied: '브라우저에서 알림을 막았어요. 주소창 옆 자물쇠에서 알림을 허용해 주세요.',
         'no-key': 'VAPID 키 설정 후 활성화됩니다.',
@@ -1100,14 +1136,56 @@ export default function App() {
         'save-failed': '알림은 허용됐지만 저장하지 못했어요. push_subscriptions 표를 확인해 주세요.',
         error: '푸시를 켜지 못했어요. 잠시 뒤 다시 해 주세요.',
       };
-      setPush({
+      setPush((prev) => ({
+        ...prev,
         on: result === 'ok',
         busy: false,
         testing: false,
         note: notes[result] ?? (result === 'ok' ? '이 기기로 푸시 알림을 받아요.' : null),
-      });
+      }));
     },
-    [email],
+    [email, push.budget, push.calendar],
+  );
+
+  /** 알림 팝업 — 이 기기로 받을 알림 종류(가계부 / 일정)를 켜고 끈다. */
+  const togglePushPref = useCallback(
+    async (key: PushPrefKey, next: boolean) => {
+      if (push.prefsBusy) return;
+      const before: PushPrefs = { budget: push.budget, calendar: push.calendar };
+      const wanted: PushPrefs = { ...before, [key]: next };
+      writePushPrefs(wanted);
+      setPush((prev) => ({
+        ...prev,
+        budget: wanted.budget,
+        calendar: wanted.calendar,
+        prefsBusy: true,
+        prefsNote: null,
+      }));
+      if (!push.on) {
+        setPush((prev) => ({ ...prev, prefsBusy: false }));
+        return;
+      }
+      const result = await updatePushPrefs(email, wanted);
+      if (result === 'ok') {
+        setPush((prev) => ({ ...prev, prefsBusy: false }));
+        return;
+      }
+      // 저장하지 못하면 서버에는 예전 값이 그대로 발송 기준이므로 화면도 되돌린다.
+      writePushPrefs(before);
+      const notes: Record<string, string> = {
+        'no-subscription': '이 기기의 푸시 구독을 찾지 못했어요. 이 기기 알림을 껐다가 다시 켜 주세요.',
+        'not-ready': '알림 종류 설정을 저장하지 못했어요. Supabase 설정이 아직 준비되지 않았어요.',
+        error: '알림 종류 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.',
+      };
+      setPush((prev) => ({
+        ...prev,
+        budget: before.budget,
+        calendar: before.calendar,
+        prefsBusy: false,
+        prefsNote: notes[result] ?? notes.error,
+      }));
+    },
+    [email, push.on, push.prefsBusy, push.budget, push.calendar],
   );
 
   /** My Page 의 '테스트 알림 보내기' — 이 계정의 기기로 알림 한 건을 보낸다. */
@@ -1476,8 +1554,13 @@ export default function App() {
                 busy: push.busy,
                 testing: push.testing,
                 note: push.note,
+                budget: push.budget,
+                calendar: push.calendar,
+                prefsBusy: push.prefsBusy,
+                prefsNote: push.prefsNote,
               }}
               onTogglePush={(next) => void togglePush(next)}
+              onTogglePushPref={(key, next) => void togglePushPref(key, next)}
               onTestPush={() => void handleTestPush()}
               onSignOut={handleSignOut}
             />

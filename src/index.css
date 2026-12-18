@@ -9423,6 +9423,49 @@ html[data-theme='dark'] .tp-tl-tag.is-shop {
   margin-top: 12px;
 }
 
+/* 설정 · 알림 팝업 — 받을 알림 종류 (가계부 알림 / 일정 알림) */
+.set-subhead {
+  margin: 14px 0 0;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--ink-3);
+}
+
+.set-prefs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 10px;
+}
+
+.set-prefs .set-switch-row {
+  margin-top: 0;
+}
+
+.set-pref-txt {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.set-pref-txt .set-row-name {
+  flex: none;
+  font-size: 13px;
+}
+
+.set-pref-desc {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--ink-3);
+  word-break: keep-all;
+}
+
 .set-dialog {
   max-width: 360px;
   max-height: 86vh;

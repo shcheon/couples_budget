@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.53",
+      date: "2026-12-18",
+      title: "알림 설정 세분화 (가계부·일정)",
+      items: [
+      "[Feat] 설정 → 알림 팝업에 받을 알림 토글 — 가계부 알림(새 내역 기입)과 일정 알림(매일 아침 9시 오늘 일정)을 각각 켜고 끌 수 있고, 이 기기 구독별로 저장한다",
+      "[Feat] push-notify Edge Function — push_subscriptions 의 notify_budget · notify_calendar 를 확인해 구독자별로 선택된 알림만 보낸다 (오늘 일정 cron 포함, 테스트 알림은 설정과 상관없이 그대로 발송)",
+      "[UI] 앱을 열 때 띄우는 오늘 일정 기기 알림(notifyTodayEvents)도 일정 알림을 꺼 둔 기기에서는 띄우지 않는다",
+      "[Infra] supabase/push_prefs.sql — push_subscriptions 에 notify_budget · notify_calendar boolean not null default true 추가 (기존 구독자 호환 · phase3.sql 반영)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.53 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.52",
       date: "2026-12-18",
       title: "여행계획 DB 구조",

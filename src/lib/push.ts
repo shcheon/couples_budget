@@ -5,7 +5,45 @@
  * 없으면 화면은 'VAPID 키 설정 후 활성화됩니다'라고만 알려 준다.
  */
 
-import { removePushSubscription, savePushSubscription, SUPABASE_KEY, SUPABASE_URL, supabase } from './supabase';
+import {
+  fetchPushSubscriptionPrefs,
+  removePushSubscription,
+  savePushSubscription,
+  SUPABASE_KEY,
+  SUPABASE_URL,
+  supabase,
+  updatePushSubscriptionPrefs,
+  type PushPrefs,
+} from './supabase';
+
+export type { PushPrefs };
+export type PushPrefKey = keyof PushPrefs;
+
+export const DEFAULT_PUSH_PREFS: PushPrefs = { budget: true, calendar: true };
+
+const PREFS_KEY = 'rb_push_prefs';
+
+/** 이 기기에 저장해 둔 알림 종류 설정 (없으면 둘 다 켜짐). */
+export function readPushPrefs(): PushPrefs {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<PushPrefs> | null;
+    return { budget: raw?.budget !== false, calendar: raw?.calendar !== false };
+  } catch {
+    return { ...DEFAULT_PUSH_PREFS };
+  }
+}
+
+/** 이 기기의 알림 종류 설정을 localStorage 에 남긴다 — 앱을 열 때 띄우는 오늘 일정 알림도 같은 값을 본다. */
+export function writePushPrefs(prefs: PushPrefs): void {
+  try {
+    localStorage.setItem(
+      PREFS_KEY,
+      JSON.stringify({ budget: prefs.budget !== false, calendar: prefs.calendar !== false }),
+    );
+  } catch {
+    /* 저장하지 못해도 화면 상태는 유지된다 */
+  }
+}
 
 export const PUSH_VAPID_KEY = (import.meta.env.VITE_VAPID_PUBLIC_KEY ?? '').trim();
 
@@ -50,8 +88,8 @@ export async function pushIsOn(): Promise<boolean> {
   }
 }
 
-/** 푸시를 켠다 — 알림 허용 → 구독 → push_subscriptions 에 저장. */
-export async function enablePush(email: string): Promise<PushResult> {
+/** 푸시를 켠다 — 알림 허용 → 구독 → push_subscriptions 에 저장(지금 고른 알림 종류 포함). */
+export async function enablePush(email: string, prefs?: PushPrefs): Promise<PushResult> {
   if (!pushSupported) return 'unsupported';
   if (!PUSH_VAPID_KEY) return 'no-key';
   if (typeof Notification === 'undefined') return 'unsupported';
@@ -70,11 +108,50 @@ export async function enablePush(email: string): Promise<PushResult> {
         userVisibleOnly: true,
         applicationServerKey: urlBase64ToUint8Array(PUSH_VAPID_KEY) as BufferSource,
       }));
-    const saved = await savePushSubscription(email, subscription.toJSON() as PushSubscriptionJSON);
+    const saved = await savePushSubscription(email, subscription.toJSON() as PushSubscriptionJSON, prefs);
     return saved ? 'ok' : 'save-failed';
   } catch {
     return 'error';
   }
+}
+
+/** 이 기기 구독에 저장된 알림 종류 설정을 불러온다 (없거나 칸이 아직 없으면 null). */
+export async function loadPushPrefs(): Promise<PushPrefs | null> {
+  const reg = await registration();
+  if (!reg) return null;
+  try {
+    const subscription = await reg.pushManager.getSubscription();
+    if (!subscription) return null;
+    const prefs = await fetchPushSubscriptionPrefs(subscription.endpoint);
+    if (prefs) writePushPrefs(prefs);
+    return prefs;
+  } catch {
+    return null;
+  }
+}
+
+export type PushPrefSaveResult = 'ok' | 'no-subscription' | 'not-ready' | 'error';
+
+/** 이 기기 구독의 알림 종류 설정(가계부 / 일정)을 저장한다. */
+export async function updatePushPrefs(email: string, prefs: PushPrefs): Promise<PushPrefSaveResult> {
+  const reg = await registration();
+  if (!reg) return 'no-subscription';
+  let subscription: PushSubscription | null = null;
+  try {
+    subscription = await reg.pushManager.getSubscription();
+  } catch {
+    subscription = null;
+  }
+  if (!subscription) return 'no-subscription';
+  const result = await updatePushSubscriptionPrefs(subscription.endpoint, prefs);
+  if (result === 'ok') return 'ok';
+  if (result === 'not-ready') return 'not-ready';
+  if (result === 'missing') {
+    // 표에서 구독 행이 사라졌으면 지금 이 기기 구독으로 다시 저장한다.
+    const saved = await savePushSubscription(email, subscription.toJSON() as PushSubscriptionJSON, prefs);
+    return saved ? 'ok' : 'error';
+  }
+  return 'error';
 }
 
 /**
@@ -137,6 +214,8 @@ export async function notifyTodayEvents(
   events: { id: string; title: string; start_date: string; end_date: string; start_time?: string | null }[],
 ): Promise<void> {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  // 일정 알림을 꺼 둔 기기에는 띄우지 않는다 (v1.18.53).
+  if (!readPushPrefs().calendar) return;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
   const todays = events.filter((event) => event.start_date <= today && today <= event.end_date);
   if (!todays.length) return;

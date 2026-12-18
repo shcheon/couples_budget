@@ -620,21 +620,45 @@ export async function getSharedLedger(token: string): Promise<SharedLookup> {
 
 /* ------------------------------------------------------------- 웹 푸시 */
 
+/** 이 기기로 받을 알림 종류 — 가계부(새 내역 기입) / 일정(매일 아침 9시 오늘 일정) */
+export interface PushPrefs {
+  budget: boolean;
+  calendar: boolean;
+}
+
+export type PushPrefsSaveResult = 'ok' | 'not-ready' | 'missing' | 'error';
+
 /** 이 기기의 푸시 구독을 표에 남긴다 (표가 없으면 false). */
 export async function savePushSubscription(
   email: string,
   subscription: PushSubscriptionJSON,
+  prefs?: PushPrefs,
 ): Promise<boolean> {
   const endpoint = String(subscription.endpoint ?? '');
   if (!endpoint) return false;
   const address = email.trim().toLowerCase();
+  const missingColumn = (message?: string) => /column|schema/i.test(message ?? '');
   try {
     let result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
-      { endpoint, email: address, subscription, created_at: new Date().toISOString() },
+      {
+        endpoint,
+        email: address,
+        subscription,
+        notify_budget: prefs?.budget !== false,
+        notify_calendar: prefs?.calendar !== false,
+        created_at: new Date().toISOString(),
+      },
       { onConflict: 'endpoint' },
     );
+    // 알림 종류 칸(push_prefs.sql)이 아직 없으면 그 칸만 빼고 저장한다 — 예전처럼 모든 알림을 받는다.
+    if (result.error && missingColumn(result.error.message)) {
+      result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
+        { endpoint, email: address, subscription, created_at: new Date().toISOString() },
+        { onConflict: 'endpoint' },
+      );
+    }
     // 같은 DB 를 쓰는 다른 앱이 p256dh/auth 칸으로 저장해 둔 표일 수 있다.
-    if (result.error && /column|schema/i.test(result.error.message)) {
+    if (result.error && missingColumn(result.error.message)) {
       result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
         {
           endpoint,
@@ -649,6 +673,46 @@ export async function savePushSubscription(
     return !result.error;
   } catch {
     return false;
+  }
+}
+
+/** 이 기기 구독에 저장된 알림 종류 설정을 읽는다 (칸이 없거나 행이 없으면 null). */
+export async function fetchPushSubscriptionPrefs(endpoint: string): Promise<PushPrefs | null> {
+  if (!endpoint) return null;
+  try {
+    const result = await supabase
+      .from(PUSH_SUBSCRIPTIONS)
+      .select('notify_budget,notify_calendar')
+      .eq('endpoint', endpoint)
+      .maybeSingle();
+    if (result.error || !result.data) return null;
+    const row = result.data as { notify_budget?: boolean | null; notify_calendar?: boolean | null };
+    return { budget: row.notify_budget !== false, calendar: row.notify_calendar !== false };
+  } catch {
+    return null;
+  }
+}
+
+/** 이 기기 구독의 알림 종류 설정을 바꾼다. 칸이 아직 없으면 'not-ready', 행이 없으면 'missing'. */
+export async function updatePushSubscriptionPrefs(
+  endpoint: string,
+  prefs: PushPrefs,
+): Promise<PushPrefsSaveResult> {
+  if (!endpoint) return 'error';
+  try {
+    const result = await supabase
+      .from(PUSH_SUBSCRIPTIONS)
+      .update({ notify_budget: prefs.budget, notify_calendar: prefs.calendar })
+      .eq('endpoint', endpoint)
+      .select('endpoint');
+    if (result.error) {
+      return /column|schema/i.test(result.error.message) ? 'not-ready' : 'error';
+    }
+    const rows = result.data as unknown[] | null;
+    if (!rows || rows.length === 0) return 'missing';
+    return 'ok';
+  } catch {
+    return 'error';
   }
 }
 

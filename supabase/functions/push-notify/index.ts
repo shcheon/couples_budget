@@ -3,13 +3,19 @@
 // ① Supabase Database Webhook 이 budget_entries 에 새 줄이 들어올 때(INSERT) 이 함수를 부릅니다.
 //    같은 가계부의 다른 멤버(push_subscriptions)에게 제목 `가계부명`, 본문 `작성자, 지출 : 12,000원 기입완료` 로 보냅니다.
 //    (아이폰 배너에서 잘리지 않도록 제목은 가계부 이름만, 본문은 한 줄로 짧게 — 카테고리·메모는 넣지 않습니다)
+//    구독 행의 notify_budget 이 false 면 그 구독에는 보내지 않습니다(가계부 알림 끄기, v1.18.53).
 // ② My Page 의 '테스트 알림 보내기' 는 `{ "test": true, "email": "..." }` 로 부릅니다.
 //    그 사용자의 구독으로 "🔔 테스트 알림" 한 건을 보내고 `{ ok: true, sent: N }` 을 돌려줍니다.
+//    (테스트는 알림 종류 설정과 상관없이 보냅니다)
+// ③ 일정관리 cron 은 `{ "calendarToday": true }` 로 부릅니다.
+//    오늘(KST) 일정이 있는 가계부 멤버 중 구독 행의 notify_calendar 가 false 가 아닌 사람에게만 보냅니다(일정 알림 끄기, v1.18.53).
 //
 // 배포: Supabase 대시보드 -> Edge Functions -> `push-on-budget-entry` -> Code 에 이 파일을 그대로 붙여넣고 Deploy.
 //   - Secrets: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT / APP_URL
 //   - Database Webhooks: budget_entries / INSERT / push-on-budget-entry
 //   - 배포한 코드는 이 파일과 같게 유지합니다(다르면 알림이 안 가거나 옛 문구로 나갑니다).
+//   - 알림 종류 칸(notify_budget·notify_calendar)은 supabase/push_prefs.sql 로 만듭니다.
+//     칸이 아직 없어도 이 함수는 예전처럼 모든 구독에 알림을 보냅니다(기존 구독자 호환).
 
 import webpush from 'npm:web-push@3.6.7';
 
@@ -45,6 +51,8 @@ interface SubRow {
   subscription?: unknown;
   p256dh?: string;
   auth?: string;
+  notify_budget?: boolean | null;
+  notify_calendar?: boolean | null;
 }
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
@@ -126,7 +134,13 @@ async function lookupSubscriptions(emails: string[]): Promise<SubRow[]> {
   if (!emails.length) return [];
   const inList = emails.map((email) => `"${email}"`).join(',');
   const filter = `email=in.(${encodeURIComponent(inList)})`;
-  let response = await rest(`push_subscriptions?select=endpoint,subscription,p256dh,auth&${filter}`);
+  let response = await rest(
+    `push_subscriptions?select=endpoint,subscription,p256dh,auth,notify_budget,notify_calendar&${filter}`,
+  );
+  // 알림 종류 칸(push_prefs.sql)이 아직 없으면 그 칸 없이 읽는다 — 칸이 없으면 모두 받는 것으로 본다.
+  if (!response.ok) {
+    response = await rest(`push_subscriptions?select=endpoint,subscription,p256dh,auth&${filter}`);
+  }
   if (!response.ok) {
     response = await rest(`push_subscriptions?select=endpoint,p256dh,auth&${filter}`);
   }
@@ -135,6 +149,12 @@ async function lookupSubscriptions(emails: string[]): Promise<SubRow[]> {
   }
   if (!response.ok) return [];
   return (await response.json()) as SubRow[];
+}
+
+/** 구독 행이 이 종류의 알림을 받기로 했는지 — 칸이 없거나 null 이면 켜진 것으로 본다(기존 구독자 호환). */
+function acceptsKind(row: SubRow, kind: 'budget' | 'calendar'): boolean {
+  const value = kind === 'budget' ? row.notify_budget : row.notify_calendar;
+  return value !== false;
 }
 
 async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; stale: string[]; errors: string[] }> {
@@ -231,6 +251,8 @@ Deno.serve(async (request) => {
       const members = membersResponse.ok ? ((await membersResponse.json()) as { email?: string }[]) : [];
       const emails = [...new Set(members.map((m) => String(m.email ?? '').trim().toLowerCase()).filter(Boolean))];
       const subs = await lookupSubscriptions(emails);
+      // 일정 알림을 꺼 둔 구독에는 보내지 않는다.
+      const calendarSubs = subs.filter((row) => acceptsKind(row, 'calendar'));
       const when = event.start_time ? `${String(event.start_time).slice(0, 5)} · ` : '';
       const payload = JSON.stringify({
         title: '오늘 일정',
@@ -238,7 +260,7 @@ Deno.serve(async (request) => {
         url: APP_URL,
         tag: `calendar-${event.id}-${today}`,
       });
-      const { sent } = await pushTo(subs, payload);
+      const { sent } = await pushTo(calendarSubs, payload);
       sentTotal += sent;
     }
     return json({ ok: true, sent: sentTotal, events: events.length, date: today });
@@ -289,6 +311,8 @@ Deno.serve(async (request) => {
   }
 
   const subs = await lookupSubscriptions(uniqueEmails);
+  // 가계부 알림을 꺼 둔 구독에는 보내지 않는다.
+  const budgetSubs = subs.filter((row) => acceptsKind(row, 'budget'));
 
   const who = String(record.person ?? '').trim() || '함께 쓰는 사람';
   const kind = record.tx_type === 'income' ? '수입' : '지출';
@@ -302,6 +326,6 @@ Deno.serve(async (request) => {
     tag: `entry-${record.id ?? Date.now()}`,
   });
 
-  const { sent, errors } = await pushTo(subs, payload);
+  const { sent, errors } = await pushTo(budgetSubs, payload);
   return json({ ok: true, sent, skipped: subs.length - sent, errors });
 });

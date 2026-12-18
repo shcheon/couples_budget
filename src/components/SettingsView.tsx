@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { IconCheck, IconChevron, IconClose, IconEye, IconEyeOff } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
+import type { PushPrefKey } from '../lib/push';
 import { updatePassword } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 
@@ -27,8 +28,14 @@ interface SettingsViewProps {
     /** 테스트 알림을 보내는 중인지 */
     testing: boolean;
     note: string | null;
+    /** 이 기기로 받을 알림 종류 — 가계부 알림 / 일정 알림 */
+    budget: boolean;
+    calendar: boolean;
+    prefsBusy: boolean;
+    prefsNote: string | null;
   };
   onTogglePush: (next: boolean) => void;
+  onTogglePushPref: (key: PushPrefKey, next: boolean) => void;
   onTestPush: () => void;
   onSignOut: () => void;
 }
@@ -343,10 +350,12 @@ export default function SettingsView({
   onDisconnectGoogle,
   push,
   onTogglePush,
+  onTogglePushPref,
   onTestPush,
   onSignOut,
 }: SettingsViewProps) {
   const pushDisabled = push.busy || !push.supported || !push.hasKey;
+  const prefDisabled = !push.on || push.busy || push.prefsBusy;
   /** 열려 있는 설정 팝업 — 한 번에 하나만 */
   const [dialog, setDialog] = useState<'google' | 'push' | null>(null);
   /** '연동 해제'를 한 번 더 묻는 상태 */
@@ -494,6 +503,58 @@ export default function SettingsView({
             <p className="set-note" role="status">
               {push.note}
             </p>
+          ) : null}
+
+          <p className="set-subhead">받을 알림</p>
+          <div className="set-prefs">
+            <div className="set-switch-row">
+              <span className="set-pref-txt">
+                <span className="set-row-name">가계부 알림</span>
+                <i className="set-pref-desc">새 내역이 기입되면 알려요</i>
+              </span>
+              <label className={push.budget ? 'switch is-on' : 'switch'}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="가계부 알림"
+                  checked={push.budget}
+                  disabled={prefDisabled}
+                  onChange={(event) => onTogglePushPref('budget', event.target.checked)}
+                />
+                <span className="switch-track" aria-hidden="true">
+                  <span className="switch-knob" />
+                </span>
+              </label>
+            </div>
+            <div className="set-switch-row">
+              <span className="set-pref-txt">
+                <span className="set-row-name">일정 알림</span>
+                <i className="set-pref-desc">매일 아침 9시 오늘 일정을 알려요</i>
+              </span>
+              <label className={push.calendar ? 'switch is-on' : 'switch'}>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  aria-label="일정 알림"
+                  checked={push.calendar}
+                  disabled={prefDisabled}
+                  onChange={(event) => onTogglePushPref('calendar', event.target.checked)}
+                />
+                <span className="switch-track" aria-hidden="true">
+                  <span className="switch-knob" />
+                </span>
+              </label>
+            </div>
+          </div>
+          {push.prefsNote ? (
+            <p className="set-note is-warn" role="alert">
+              {push.prefsNote}
+            </p>
+          ) : null}
+          {!push.on ? (
+            <p className="set-note">이 기기 알림을 켜면 받을 알림을 골라서 받을 수 있어요.</p>
+          ) : !push.budget && !push.calendar ? (
+            <p className="set-note">둘 다 꺼져 있어 이 기기로는 알림이 오지 않아요.</p>
           ) : null}
           {push.on ? (
             <button

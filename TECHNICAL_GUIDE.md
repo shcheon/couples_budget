@@ -117,7 +117,7 @@ App
 | `calendar_events` | 일정 (`title`, `start_date`, `end_date`, `is_all_day`, `start_time`, `end_time`, `gcal_id`, `owner_tag`, `synced_at`) |
 | `profiles` | 로그인한 사람의 이름 (`email` PK, `display_name`) — 이메일로 이름 찾기 |
 | `ledger_share_links` | 1시간 보기 링크 (`token` PK, `ledger_id`, `created_by`, `expires_at`) |
-| `push_subscriptions` | 웹 푸시 구독 (`endpoint` PK, `email`, `subscription` jsonb) |
+| `push_subscriptions` | 웹 푸시 구독 (`endpoint` PK, `email`, `subscription` jsonb, `notify_budget` · `notify_calendar` — 알림 종류별 수신 설정, 기본 `true`) |
 
 ### 4.3 전체 SQL
 
@@ -192,6 +192,8 @@ create table if not exists public.push_subscriptions (
   subscription jsonb,
   p256dh text,
   auth text,
+  notify_budget boolean not null default true,
+  notify_calendar boolean not null default true,
   created_at timestamptz not null default now()
 );
 
@@ -400,6 +402,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 | 1시간 보기 링크 | `create_share_link` 없음 → `ledger_share_links` 직접 insert → 표도 없으면 토스트 "Supabase SQL 준비 후에 쓸 수 있어요" | RPC |
 | 보기 링크 열기 | RPC 없음 → '아직 열 수 없어요' 화면 | 읽기 전용 대시보드 |
 | 푸시 저장 | `push_subscriptions` 없음 → `save-failed` 안내 | 구독 저장 |
+| 알림 종류 설정 | `notify_budget` · `notify_calendar` 칸 없음 → 종이 되돌리고 `not-ready` 안내 (`push_prefs.sql` 실행 전까지) | 구독별 가계부/일정 알림 개별 토글 저장 |
 | 일정 시간 | `start_time` 등 컬럼 없음 → 그 칸만 빼고 저장(종일 일정으로) | 시간까지 저장 |
 
 ---
@@ -461,8 +464,9 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 1. `npx web-push generate-vapid-keys`
 2. 빌드에 `VITE_VAPID_PUBLIC_KEY=<공개키>` (GitHub Actions면 repo variable → workflow env).
-3. 설정 → **알림** 팝업의 스위치 → `Notification.requestPermission()` → `pushManager.subscribe({userVisibleOnly:true, applicationServerKey})` → `push_subscriptions` upsert(키: `endpoint`).
+3. 설정 → **알림** 팝업의 스위치 → `Notification.requestPermission()` → `pushManager.subscribe({userVisibleOnly:true, applicationServerKey})` → `push_subscriptions` upsert(키: `endpoint`, 지금 고른 `notify_budget` · `notify_calendar` 포함).
 4. 끄면 `subscription.unsubscribe()` + 표에서 삭제.
+5. **받을 알림** 토글 — `가계부 알림`(`notify_budget`) · `일정 알림`(`notify_calendar`)을 구독 행에 저장(`updatePushSubscriptionPrefs` → `update ... eq endpoint`). 설정은 이 기기의 구독 행과 `localStorage(rb_push_prefs)`에 함께 남고, 앱을 열 때 띄우는 **오늘 일정** 기기 알림(`notifyTodayEvents`)은 `calendar` 설정을 따른다. 토글 저장이 실패하면(`not-ready` 등) 화면을 이전 값으로 되돌리고 안내합니다. 칸이 생기기 전의 구독 행(또는 `null`)은 켜짐으로 읽습니다.
 
 ### 6.3 Edge Function `push-notify`
 
@@ -472,6 +476,7 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 
 - Supabase **Database Webhook**(`budget_entries` / `INSERT`)이 `{type, table, record}` 를 POST.
 - 서비스 롤 키로 `ledger_members`에서 같은 `ledger_id`의 이메일을, `push_subscriptions`에서 구독을 읽습니다(글쓴이 이메일은 제외).
+- 구독 행의 알림 종류 설정을 확인해 선택된 구독에만 보냅니다 (`supabase/push_prefs.sql` 로 칸 추가, v1.18.53) — `notify_budget`(가계부 새 내역) · `notify_calendar`(매일 아침 오늘 일정, `{calendarToday:true}` cron). 칸이 없거나 `null` 이면 켜진 것으로 보고, 칸이 아직 없는 표에서는 예전처럼 모든 알림을 보냅니다. `test` 모드는 설정과 상관없이 보냅니다.
 - `web-push`(`npm:web-push@3.6.7`)로 아래 형태로 발송 — 아이폰 배너에서 잘리지 않도록 짧게 보냅니다.
   - `title`: 가계부명 (이름을 못 읽으면 `리치봉봉`)
   - `body`: `승현, 지출 : 12,000원 기입완료` (수입이면 `수입`, 카테고리·메모는 넣지 않습니다)
@@ -483,6 +488,8 @@ alter publication supabase_realtime add table public.budget_entries, public.ledg
 배포:
 
 ```bash
+# 1) SQL Editor — supabase/push_prefs.sql 전체 실행 (notify_budget · notify_calendar 칸)
+# 2) Edge Function 재배포 — 대시보드에서 push-on-budget-entry 코드에 index.ts 붙여넣기, 또는:
 supabase functions deploy push-notify --no-verify-jwt
 supabase secrets set \
   VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... \
