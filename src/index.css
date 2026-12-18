@@ -10631,3 +10631,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: 13px; font-weight: 800; color: var(--ink-3); cursor: pointer;
 }
 .tp-settle-tabs button.is-on { background: var(--card); color: var(--ink); box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+
+
+/* 여행 카드 간격 (v1.18.47) */
+.tp-list-sec { display: flex; flex-direction: column; gap: 14px; }

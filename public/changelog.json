@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.47",
+      "date": "2026-12-18",
+      "title": "여행 카드 배지·간격 정리",
+      "items": [
+        "[UI] 여행 계획 카드에서 지난 여행 배지를 제거하고 카드 사이 간격을 띄운다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.47 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.46",
       "date": "2026-12-18",
       "title": "정산 상단 금액 자동 축소",

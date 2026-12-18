@@ -3414,12 +3414,14 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           openTrip();
         }}
       >
-        <span className="tp-trip-top">
-          <span className="tp-trip-dday">
-            <CategoryIcon name="항공·이동" />
-            {item.end < todayIso ? '지난 여행' : item.start > todayIso ? '예정된 여행' : '여행 중'}
+        {item.end >= todayIso ? (
+          <span className="tp-trip-top">
+            <span className="tp-trip-dday">
+              <CategoryIcon name="항공·이동" />
+              {item.start > todayIso ? '예정된 여행' : '여행 중'}
+            </span>
           </span>
-        </span>
+        ) : null}
         <span className="tp-trip-name">{item.name}</span>
         <span className="tp-trip-meta">{item.dateText ?? tripDateText(item)}</span>
         {item.route ? <span className="tp-trip-route">{item.route}</span> : null}
