@@ -69,6 +69,19 @@ const ITALY_SAMPLE: SampleTripData = {
 
 export const SAMPLE_TRIPS: SampleTripData[] = [ITALY_SAMPLE, ...NOTION_SAMPLE_TRIPS];
 
+/** 카드 색상 순환 순서 (TravelPlanView TRIP_COLORS 와 같은 키) */
+export const SAMPLE_TRIP_COLORS = [
+  'orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown',
+] as const;
+
+/* 목록 표시 순서(시작일 최신순)대로 색상을 하나씩 순환 지정한다 (v1.18.76).
+   사용자가 직접 고른 색은 호출 쪽에서 이 값보다 우선한다. */
+[...SAMPLE_TRIPS]
+  .sort((a, b) => b.trip.start.localeCompare(a.trip.start))
+  .forEach((sample, index) => {
+    sample.trip.color = SAMPLE_TRIP_COLORS[index % SAMPLE_TRIP_COLORS.length];
+  });
+
 const SAMPLE_BY_ID = new Map(SAMPLE_TRIPS.map((sample) => [sample.trip.id, sample]));
 
 /** 로컬 id 또는 원격 id(`<id>@<이메일>`)로 샘플 여행 찾기 */

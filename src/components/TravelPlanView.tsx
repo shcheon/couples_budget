@@ -58,6 +58,8 @@ interface UserTrip {
   dateText?: string;
   /** 카드 색상 키 (TRIP_COLORS) */
   color?: string;
+  /** 사용자가 카드 색상을 직접 골랐는지 (샘플 지정 색상보다 우선) */
+  colorChosen?: boolean;
   /** 여행 개요 (최대 500자) */
   overview?: string;
   /** DB trips.id — 동기화한 적 있으면 남는다 (tripSync) */
@@ -2702,11 +2704,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     setTab('plan');
     /* v1.18.0 — 일정 탭은 `전체` 일정으로 연다 */
     setDay(0);
-    try {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch {
+    /* 목록에서 내린 스크롤 위치가 상세에 남지 않게 맨 위로 */
+    window.requestAnimationFrame(() => {
       window.scrollTo(0, 0);
-    }
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    });
   };
 
   const toastNode = toast ? (
@@ -3503,6 +3506,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 end: tripForm.end,
                 route: tripForm.editing ? trip.route : '',
                 color: tripForm.color,
+                colorChosen: true,
                 overview: tripForm.overview.trim().slice(0, 500),
                 dateText: undefined,
               };
@@ -3526,7 +3530,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* ───────────── 화면 1 — 여행 목록 ───────────── */
   if (!tripOpen) {
     const todayIso = new Date().toISOString().slice(0, 10);
-    const allTrips: UserTrip[] = [...userTrips].sort((a, b) => a.start.localeCompare(b.start));
+    const allTrips: UserTrip[] = [...userTrips].sort((a, b) => b.start.localeCompare(a.start));
     const tripCard = (item: UserTrip) => (
       <button
         key={item.id}
@@ -4360,10 +4364,25 @@ function initialTrips(): { trips: UserTrip[]; hidden: string[] } {
     const saved = byId.get(sample.trip.id);
     byId.delete(sample.trip.id);
     if (hidden.includes(sample.trip.id)) return;
-    trips.push(saved ? { ...sample.trip, ...saved, id: sample.trip.id } : { ...sample.trip });
+    trips.push(
+      saved
+        ? {
+            ...sample.trip,
+            ...saved,
+            id: sample.trip.id,
+            /* 직접 고른 색 우선, 저장된 기본 orange 는 지정 색상으로 */
+            color:
+              saved.colorChosen && saved.color
+                ? saved.color
+                : !saved.color || saved.color === 'orange'
+                  ? sample.trip.color
+                  : saved.color,
+          }
+        : { ...sample.trip },
+    );
   });
   byId.forEach((trip) => trips.push(trip));
-  trips.sort((a, b) => a.start.localeCompare(b.start));
+  trips.sort((a, b) => b.start.localeCompare(a.start));
   return { trips, hidden };
 }
 

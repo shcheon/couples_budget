@@ -96,6 +96,8 @@ export interface SyncTrip {
   emoji?: string;
   dateText?: string;
   color?: string;
+  /** 사용자가 카드 색상을 직접 골랐는지 (로컬 전용, DB 에는 안 올림) */
+  colorChosen?: boolean;
   overview?: string;
   /** DB trips.id — 아직 올린 적 없으면 없다 */
   remoteId?: string;
@@ -759,7 +761,23 @@ export async function pushTripSnapshot(
     sample && !invitedSample
       ? `${sample.trip.id}@${ownerEmail}`
       : remoteIdOf({ ...trip, ownerEmail }, myEmail);
+  /* 샘플 카드 색상 — 직접 고른 색이 없으면 목록 순서대로 지정된 색을 쓴다 */
+  const pushColor =
+    sample && !trip.colorChosen && (!trip.color || trip.color === 'orange')
+      ? sample.trip.color
+      : trip.color;
   try {
+    /* 내 샘플 행(<id>@내 이메일)이 DB 에 있는데 owner_email 이 다른 값이면
+       upsert 의 update 경로가 RLS(can_edit_trip)에 막혀 42501 이 난다.
+       앱 권한으로는 주인 값을 고칠 수 없으니(SQL 필요) 조용히 건너뛴다. */
+    if (sample && !invitedSample) {
+      const { data: existing } = await supabase
+        .from('trips')
+        .select('id,owner_email')
+        .eq('id', remoteId)
+        .maybeSingle();
+      if (existing && lower(String(existing.owner_email ?? '')) !== ownerEmail) return null;
+    }
     const { error: tripError } = await supabase.from('trips').upsert(
       {
         id: remoteId,
@@ -769,9 +787,9 @@ export async function pushTripSnapshot(
         end_date: trip.end,
         route: trip.route ?? '',
         color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
-          trip.color ?? '',
+          pushColor ?? '',
         )
-          ? trip.color
+          ? pushColor
           : 'orange',
         emoji: trip.emoji ?? '',
         overview: (trip.overview ?? '').slice(0, 500),
@@ -780,6 +798,11 @@ export async function pushTripSnapshot(
       { onConflict: 'id' },
     );
     if (tripError) {
+      /* 보이지 않는 내 샘플 행(owner_email 불일치)과의 충돌은 위 사전 확인으로
+         못 잡는다. 오류 배너를 계속 띄우지 않고 조용히 건너뛴다.
+         근본 해결은 supabase/fix_sample_trip_owners.sql 실행. */
+      const code = String((tripError as { code?: string }).code ?? '');
+      if (sample && !invitedSample && code === '42501') return null;
       reportSyncError('trips', 'upsert', { ...tripError, details: `id=${remoteId} owner=${ownerEmail} me=${lower(myEmail)}` });
       return null;
     }
@@ -1341,6 +1364,7 @@ export async function syncTripsOnEnter(args: {
       members = data as RemoteMemberRow[];
     }
     const membersOf = (remoteId: string) => members.filter((m) => m.trip_id === remoteId);
+    const localById = new Map(args.userTrips.map((trip) => [trip.id, trip]));
 
     /* 원격 여행 → 로컬 여행 모양. 샘플 여행 행은 샘플 id 를 로컬 id 로 쓴다.
        내 샘플 행과 초대받은 샘플 행이 둘 다 있으면 내 것을 우선한다. */
@@ -1358,6 +1382,7 @@ export async function syncTripsOnEnter(args: {
         : mine && row.id.endsWith(`@${lower(myEmail)}`)
           ? row.id.slice(0, row.id.length - lower(myEmail).length - 1)
           : row.id;
+      const localSaved = sample ? localById.get(sample.trip.id) : undefined;
       return {
         id: localId,
         name: row.name,
@@ -1365,7 +1390,14 @@ export async function syncTripsOnEnter(args: {
         end: row.end_date,
         route: row.route ?? '',
         emoji: row.emoji || undefined,
-        color: row.color || 'orange',
+        /* 직접 고른 색 우선, 아니면 지정 색상(원격 기본 orange 는 지정 색으로) */
+        color:
+          localSaved?.colorChosen && localSaved.color
+            ? localSaved.color
+            : sample && (!row.color || row.color === 'orange')
+              ? sample.trip.color
+              : row.color || 'orange',
+        colorChosen: localSaved?.colorChosen,
         overview: row.overview || undefined,
         remoteId: row.id,
         ownerEmail: lower(row.owner_email),
@@ -1377,7 +1409,6 @@ export async function syncTripsOnEnter(args: {
        remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다.
        샘플 여행은 숨기지 않았고 원격에 없을 때만 올린다. */
     const uploaded: SyncTrip[] = [];
-    const localById = new Map(args.userTrips.map((trip) => [trip.id, trip]));
     const localCandidates: SyncTrip[] = [...args.userTrips];
     SAMPLE_TRIPS.forEach((sample) => {
       if (hidden.has(sample.trip.id) || localById.has(sample.trip.id)) return;
@@ -1440,13 +1471,23 @@ export async function syncTripsOnEnter(args: {
       const sample = sampleTripOf(row.id);
       if (sample && lower(row.owner_email) === lower(myEmail)) {
         await reconcileSampleCostFoodRows(row.id, sample, childrenByTrip.get(row.id) ?? {});
+        /* 지정 색상을 DB 에도 맞춘다 (직접 고른 색이 있으면 건드리지 않는다) */
+        const localSaved = localById.get(sample.trip.id);
+        if (
+          !localSaved?.colorChosen &&
+          sample.trip.color &&
+          (!row.color || row.color === 'orange') &&
+          row.color !== sample.trip.color
+        ) {
+          await supabase.from('trips').update({ color: sample.trip.color }).eq('id', row.id);
+        }
       }
     }
     /* 마이그레이션했거나 아직 못 올린 로컬 여행은 목록에 남긴다 */
     uploaded.forEach((trip) => {
       if (!userTrips.some((item) => item.id === trip.id)) userTrips.push(trip);
     });
-    userTrips.sort((a, b) => a.start.localeCompare(b.start));
+    userTrips.sort((a, b) => b.start.localeCompare(a.start));
     writeLocal('rb_trips', userTrips);
     if (syncErrorSeq === seqAtStart) clearSyncError();
     return { userTrips, hiddenSampleIds: [...hidden] };
