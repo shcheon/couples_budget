@@ -1715,14 +1715,25 @@ export default function App() {
 
       {inviting && !noLedger ? (
         <InviteDialog
-          ledgerName={currentLedger?.name ?? '리치봉봉'}
-          members={currentMembers}
+          contextName={currentLedger?.name ?? '리치봉봉'}
+          members={currentMembers.map((member) => ({
+            id: member.id,
+            email: member.email,
+            displayName: member.display_name,
+            role: member.role,
+          }))}
           myRole={myRole}
           myEmail={email}
           onClose={() => setInviting(false)}
           onInvite={handleInvite}
-          onChangeRole={handleChangeRole}
-          onRemove={handleRemoveMember}
+          onChangeRole={(member, role) => {
+            const target = currentMembers.find((row) => row.id === member.id);
+            return target ? handleChangeRole(target, role) : Promise.resolve('멤버를 찾지 못했어요.');
+          }}
+          onRemove={(member) => {
+            const target = currentMembers.find((row) => row.id === member.id);
+            return target ? handleRemoveMember(target) : Promise.resolve('멤버를 찾지 못했어요.');
+          }}
         />
       ) : null}
 

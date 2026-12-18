@@ -3,6 +3,16 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.71",
+      "date": "2026-12-18",
+      "title": "여행 초대 팝업 통일 · 부를 이름 제거",
+      "items": [
+        "[UI] 여행 함께보기를 가계부 초대와 같은 팝업(InviteDialog 공용)으로 바꾸고 권한 선택·함께 보는 사람 목록·권한 변경/내보내기를 연결",
+        "[UI] 가계부·여행 초대 화면에서 부를 이름 입력란 제거 — 이름은 가입 정보(profiles display_name)를 쓰고 못 찾으면 이메일 앞부분 사용",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.71 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.70",
       "date": "2026-12-18",
       "title": "초대 이메일 후보 목록",

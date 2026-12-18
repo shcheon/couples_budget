@@ -18,7 +18,7 @@ import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
 import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
-import useUserSearch from '../lib/useUserSearch';
+import InviteDialog from './InviteDialog';
 import {
   checkDoneKeyOf,
   getTripSyncError,
@@ -31,7 +31,7 @@ import {
   type TripSyncError,
 } from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
-import { initialOf, personTone } from '../lib/people';
+import { personTone } from '../lib/people';
 import {
   TRIP_ITALY,
   TRIP_ITALY_CHECKS,
@@ -1872,10 +1872,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   useEffect(() => {
     if (leaveSignal) setAskLeaveTrip(true);
   }, [leaveSignal]);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [inviteName, setInviteName] = useState('');
-  const inviteSuggestions = useUserSearch(inviteEmail, [myEmail, ...mates.map((mate) => mate.email)]);
-  const [inviteNote, setInviteNote] = useState<string | null>(null);
   /** 추가 팝업 — null 이면 닫힘. edit 가 있으면 수정 팝업(기존 입력 칸에 지금 값을 채워 연다, v1.17.3) */
   const [addForm, setAddForm] = useState<{
     kind: AddKind;
@@ -2652,43 +2648,55 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     notify(`${dayNo}일차 샘플 일정을 되살렸어요`);
   };
 
-  /** 함께 보는 사람 추가 — 이메일을 그대로 이름 삼아 로컬에 남긴다 */
-  const addMate = () => {
-    const value = inviteEmail.trim();
-    if (!value) {
-      setInviteNote('초대할 사람 이메일을 적어 주세요.');
-      return;
-    }
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setInviteNote('이메일 주소를 다시 확인해 주세요.');
-      return;
-    }
-    if (mates.some((mate) => mate.email.toLowerCase() === value.toLowerCase())) {
-      setInviteNote('이미 함께 보는 사람이에요.');
-      return;
+  /** 함께 보는 사람 추가 — 이름은 가입 정보에서 온 값(InviteDialog), 없으면 이메일 앞부분 */
+  const addMate = async (
+    address: string,
+    displayName: string,
+    role: 'editor' | 'viewer',
+  ): Promise<string | null> => {
+    if (mates.some((mate) => mate.email.toLowerCase() === address.toLowerCase())) {
+      return '이미 함께 보는 사람이에요.';
     }
     setMates((cur) => [
       ...cur,
       {
-        id: `${trip.id}:${value.toLowerCase()}`,
+        id: `${trip.id}:${address.toLowerCase()}`,
         tripId: trip.id,
-        email: value,
-        displayName: inviteName.trim() || value,
-        role: 'editor',
+        email: address,
+        displayName: displayName || address.split('@')[0],
+        role,
         invitedBy: myEmail || undefined,
         createdAt: new Date().toISOString(),
       },
     ]);
-    setInviteEmail('');
-    setInviteName('');
-    setInviteNote(null);
-    notify(`${inviteName.trim() || value} 님을 함께 보는 사람으로 더했어요`);
+    notify(`${displayName || address} 님을 함께 보는 사람으로 더했어요`);
+    return null;
   };
 
-  const removeMate = (mate: TripMate) => {
-    setMates((cur) => cur.filter((item) => item.id !== mate.id));
-    notify(`${mate.displayName} 님을 함께 보는 사람에서 뺐어요`);
+  const changeMateRole = async (
+    member: { id: string },
+    role: 'editor' | 'viewer',
+  ): Promise<string | null> => {
+    setMates((cur) => cur.map((mate) => (mate.id === member.id ? { ...mate, role } : mate)));
+    return null;
   };
+
+  const removeMate = async (member: { id: string }): Promise<string | null> => {
+    const mate = mates.find((item) => item.id === member.id);
+    setMates((cur) => cur.filter((item) => item.id !== member.id));
+    if (mate) notify(`${mate.displayName} 님을 함께 보는 사람에서 뺐어요`);
+    return null;
+  };
+
+  /* 이 여행에서 내 역할 — 주인장만 권한 바꾸기·내보내기 (가계부 초대 팝업과 같은 규칙) */
+  const myMate = mates.find(
+    (mate) => mate.email && mate.email.toLowerCase() === myEmail.trim().toLowerCase(),
+  );
+  const myTripRole =
+    myMate?.role ??
+    (!trip.ownerEmail || trip.ownerEmail.toLowerCase() === myEmail.trim().toLowerCase()
+      ? 'owner'
+      : null);
 
   const copyInvite = async () => {
     const text = `리치봉봉 여행계획 · ${trip.name} 함께 보기 — https://shcheon.github.io/couples_budget/`;
@@ -2719,113 +2727,34 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   ) : null;
 
   const inviteNode = inviteOpen ? (
-    <div className="sheet-wrap">
-      <button
-        className="backdrop"
-        type="button"
-        aria-label="닫기"
-        onClick={() => {
-          setInviteOpen(false);
-          setInviteNote(null);
-        }}
-      />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripInviteTitle">
-        <div className="grip" />
-        <div className="sheet-head">
-          <h3 id="tripInviteTitle">여행 함께 보기</h3>
-          <button
-            className="tp-sheet-x"
-            type="button"
-            aria-label="닫기"
-            title="닫기"
-            onClick={() => {
-              setInviteOpen(false);
-              setInviteNote(null);
-            }}
-          >
-            <IconClose />
-          </button>
-        </div>
-        <div className="sheet-body">
-          {inviteNote ? (
-            <p className="tp-form-err" role="alert">
-              {inviteNote}
-            </p>
-          ) : null}
-          <p className="tp-sheet-note">
-            이 여행에만 따로 저장돼요. 가계부 함께 쓰는 사람과는 연동되지 않고, 다른 여행의 사람과도 섞이지 않아요.
-          </p>
-          <ul className="tp-mate-list">
-            {mates.map((mate) => (
-              <li key={mate.id}>
-                <span className={`av av-${personTone(mate.displayName)}`} aria-hidden="true">
-                  {initialOf(mate.displayName)}
-                </span>
-                <b>{mate.displayName}</b>
-                {mate.role === 'owner' ? (
-                  <em>나</em>
-                ) : (
-                  <button
-                    className="tp-mate-del"
-                    type="button"
-                    aria-label={`${mate.displayName} 내보내기`}
-                    onClick={() => removeMate(mate)}
-                  >
-                    ✕
-                  </button>
-                )}
-              </li>
-            ))}
-          </ul>
-          <label className="tp-field">
-            <span>이메일로 초대</span>
-            <input
-              className="tp-input"
-              type="email"
-              inputMode="email"
-              value={inviteEmail}
-              onChange={(event) => {
-                setInviteEmail(event.target.value);
-                setInviteName('');
-                if (inviteNote) setInviteNote(null);
-              }}
-            />
-          </label>
-          {inviteSuggestions.length > 0 && !inviteName ? (
-            <ul className="user-suggest" aria-label="가입한 사람 후보">
-              {inviteSuggestions.map((hit) => (
-                <li key={hit.email}>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setInviteEmail(hit.email);
-                      setInviteName(hit.display_name || hit.email);
-                      setInviteNote(null);
-                    }}
-                  >
-                    <span className={`av av-${personTone(hit.display_name || hit.email)}`} aria-hidden="true">
-                      {initialOf(hit.display_name || hit.email)}
-                    </span>
-                    <b>{hit.display_name || hit.email}</b>
-                    <i>{hit.email}</i>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-          <button className="tp-form-save" type="button" onClick={addMate}>
-            초대하기
-          </button>
-          <button className="tp-sheet-link" type="button" onClick={copyInvite}>
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="tp-link-ico">
-              <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.54 3.54 0 1 0-5-5l-1.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-              <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0l-3 3a3.54 3.54 0 1 0 5 5L10 15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-            </svg>
-            초대 링크 복사
-          </button>
-        </div>
-      </div>
-    </div>
+    <InviteDialog
+      title="여행 함께 보기"
+      contextName={trip.name}
+      memberNoun="함께 보는 사람"
+      description={`${trip.name}에 초대하거나, 지금 함께 보는 사람의 권한을 봐요. 이 여행에만 따로 저장되고 가계부 함께 쓰는 사람과는 연동되지 않아요.`}
+      note="초대한 주소로 로그인하면 이 여행이 바로 보여요."
+      members={mates.map((mate) => ({
+        id: mate.id,
+        email: mate.email,
+        displayName: mate.displayName,
+        role: mate.role,
+      }))}
+      myRole={myTripRole}
+      myEmail={myEmail}
+      onClose={() => setInviteOpen(false)}
+      onInvite={addMate}
+      onChangeRole={changeMateRole}
+      onRemove={removeMate}
+      footer={
+        <button className="tp-sheet-link" type="button" onClick={copyInvite}>
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false" className="tp-link-ico">
+            <path d="M8.5 11.5a3.5 3.5 0 0 0 5 0l3-3a3.54 3.54 0 1 0-5-5l-1.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+            <path d="M11.5 8.5a3.5 3.5 0 0 0-5 0l-3 3a3.54 3.54 0 1 0 5 5L10 15" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+          </svg>
+          초대 링크 복사
+        </button>
+      }
+    />
   ) : null;
 
   /* `+` 플로팅 버튼 — 목록은 새 여행 안내, 상세는 그 탭의 항목 추가 팝업 */
