@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.58",
+      date: "2026-12-18",
+      title: "여행 개요 입력",
+      items: [
+      "[UI] 여행 추가·전체일정 수정에 개요 입력칸(최대 500자, 글자수 표시)을 추가하고 일정 대시보드 카드 기간 아래에 보여준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.58 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.57",
       date: "2026-12-18",
       title: "설정 AI 연결",

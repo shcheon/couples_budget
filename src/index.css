@@ -10725,3 +10725,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-settle-list .tx { padding: 11px 2px; }
 .tp-settle-list .tx + .tx { border-top: 1px solid var(--line); }
 .tp-settle-empty { margin: 0; padding: 18px 0 16px; text-align: center; font-size: 13px; font-weight: 700; color: var(--ink-3); }
+
+
+/* 여행 개요 (v1.18.58) */
+.tp-overview-input { resize: vertical; min-height: 84px; line-height: 1.5; }
+.tp-overview-count { align-self: flex-end; font-size: 11px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.tp-hero-overview { margin: 8px 0 0; font-size: 13px; line-height: 1.55; font-weight: 600; color: rgba(255,255,255,0.92); white-space: pre-wrap; word-break: break-word; }

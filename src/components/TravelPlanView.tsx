@@ -56,6 +56,8 @@ interface UserTrip {
   dateText?: string;
   /** 카드 색상 키 (TRIP_COLORS) */
   color?: string;
+  /** 여행 개요 (최대 500자) */
+  overview?: string;
 }
 
 const TRIP_COLORS: { key: string; label: string; background: string }[] = [
@@ -1763,7 +1765,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         { key: 'last', emoji: '🏁', title: '출발 전 마무리' },
         { key: 'shop', emoji: '🛍️', title: '쇼핑' },
       ];
-  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; editing?: boolean } | null>(null);
+  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; overview: string; editing?: boolean } | null>(null);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);
@@ -2702,7 +2704,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         if (!tripOpen) {
           const today = new Date().toISOString().slice(0, 10);
           setTripFormError('');
-          setTripForm({ name: '', start: today, end: today, route: '', color: 'orange' });
+          setTripForm({ name: '', start: today, end: today, route: '', color: 'orange', overview: '' });
           return;
         }
         if (tab === 'check') {
@@ -3387,6 +3389,18 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               />
             </div>
           </div>
+          <label className="tp-field">
+            <span>개요</span>
+            <textarea
+              className="tp-input tp-overview-input"
+              value={tripForm.overview}
+              maxLength={500}
+              rows={4}
+              placeholder="여행 개요를 적어 주세요 (최대 500자)"
+              onChange={(event) => setTripForm({ ...tripForm, overview: event.target.value.slice(0, 500) })}
+            />
+            <span className="tp-overview-count">{tripForm.overview.length}/500</span>
+          </label>
           <div className="tp-field">
             <span>카드 색상</span>
             <div className="tp-color-row" role="radiogroup" aria-label="카드 색상">
@@ -3423,6 +3437,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 end: tripForm.end,
                 route: tripForm.editing ? trip.route : '',
                 color: tripForm.color,
+                overview: tripForm.overview.trim().slice(0, 500),
                 dateText: undefined,
               };
               setTripForm(null);
@@ -3553,12 +3568,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             title="전체일정 수정"
             onClick={() => {
               setTripFormError('');
-              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', editing: true });
+              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', editing: true });
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 setTripFormError('');
-                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', editing: true });
+                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', editing: true });
               }
             }}
           >
@@ -3567,6 +3582,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               {(trip.dateText ?? tripDateText(trip)).split(' · ')[0]}
               <span className="tp-nights-tag">{tripNights(trip)}박 {tripNights(trip) + 1}일</span>
             </p>
+            {trip.overview ? <p className="tp-hero-overview">{trip.overview}</p> : null}
             {/* 코스안내 — 일차별로 한 줄씩 (v1.18.25) */}
             <div className="tp-course-lines" aria-label="일차별 코스">
               <button
