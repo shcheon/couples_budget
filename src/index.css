@@ -10739,3 +10739,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .set-tip ol { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
 .set-tip p { margin: 8px 0 0; color: var(--ink-3); }
 .set-tip a { font-weight: 800; color: var(--terra-ink); }
+
+
+/* 여행 DB 동기화 실패 배너 (v1.18.67) */
+.tp-sync-error { display: flex; flex-direction: column; gap: 2px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); color: var(--ink-2); font-size: 12px; line-height: 1.5; word-break: break-word; }
+.tp-sync-error b { font-size: 12.5px; font-weight: 800; color: var(--warn); }

@@ -20,11 +20,14 @@ import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
 import {
   checkDoneKeyOf,
+  getTripSyncError,
   leaveTripRemote,
   pushTripFromLocal,
   pushTripSnapshot,
+  subscribeTripSyncError,
   syncTripsOnEnter,
   type TripSnapshot,
+  type TripSyncError,
 } from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
 import { initialOf, personTone } from '../lib/people';
@@ -1780,6 +1783,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         { key: 'last', emoji: '🏁', title: '출발 전 마무리' },
         { key: 'shop', emoji: '🛍️', title: '쇼핑' },
       ];
+  /* DB 동기화 마지막 실패 — 여행 목록 상단 배너로 보여 준다 (v1.18.67) */
+  const [syncError, setSyncError] = useState<TripSyncError | null>(() => getTripSyncError());
+  useEffect(() => subscribeTripSyncError(setSyncError), []);
   const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; overview: string; editing?: boolean } | null>(null);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
@@ -3565,6 +3571,18 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     );
     return (
       <div className="tp">
+        {syncError ? (
+          <div className="tp-sync-error" role="alert">
+            <b>여행 DB 동기화 실패</b>
+            <span>
+              {syncError.table} · {syncError.op}
+              {syncError.code ? ` · ${syncError.code}` : ''}
+            </span>
+            <span>{syncError.message}</span>
+            {syncError.details ? <span>{syncError.details}</span> : null}
+            {syncError.hint ? <span>{syncError.hint}</span> : null}
+          </div>
+        ) : null}
         <section className="tp-list-sec" aria-label="여행 목록">
           {allTrips.length > 0 ? (
             allTrips.map(tripCard)

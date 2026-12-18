@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.67",
+      date: "2026-12-18",
+      title: "여행 DB 동기화 실패 표시",
+      items: [
+      "[Fix] 여행 DB 동기화가 실패하면 여행 목록 상단에 표·작업·오류 코드와 메시지를 배너로 보여 주고, 성공하면 지운다 (tripSync 오류 수집)",
+      "[Fix] 아직 DB에 없는 여행은 로그인한 사람을 주인으로 올려 trips_insert RLS에 막히지 않게 하고, 같은 키 중복 행·잘못된 날짜·NaN 금액·허용 밖 색상/유형 값이 업로드 전체를 실패시키지 않게 막는다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.67 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.66",
       date: "2026-12-18",
       title: "이탈리아 여행 DB 업로드 보장",

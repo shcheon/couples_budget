@@ -7,7 +7,8 @@
  * trip_check_groups · trip_check_items) 사이를 오간다.
  *
  * 원칙
- * - 표가 없거나(SQL 미실행) 네트워크·권한 오류면 조용히 실패하고 로컬 동작을 유지한다.
+ * - 표가 없거나(SQL 미실행) 네트워크·권한 오류면 로컬 동작을 유지하되,
+ *   마지막 오류를 남겨 여행 목록 배너로 보여 준다 (v1.18.67).
  * - 진입 시 서버 우선: 내가 멤버인 여행을 내려받아 localStorage 를 덮는다.
  *   로컬에만 있는 여행은 DB 로 올려 마이그레이션한다.
  * - 변경 시 스냅샷 push: 그 여행의 행들을 upsert 하고, 스냅샷에 없는 행은 지운다.
@@ -29,6 +30,68 @@ import {
   TRIP_ITALY_STAYS,
   TRIP_ITALY_TRANSPORT,
 } from '../data/tripItaly';
+
+
+/* ------------------------------------------------------- 동기화 오류 표시 */
+
+/** 마지막 동기화 실패 — 여행 목록 상단 배너가 이걸 보여 준다 (스크린샷 제보용) */
+export interface TripSyncError {
+  table: string;
+  op: string;
+  code: string;
+  message: string;
+  details?: string;
+  hint?: string;
+  at: string;
+}
+
+let lastSyncError: TripSyncError | null = null;
+let syncErrorSeq = 0;
+const syncErrorListeners = new Set<(error: TripSyncError | null) => void>();
+
+export function getTripSyncError(): TripSyncError | null {
+  return lastSyncError;
+}
+
+export function subscribeTripSyncError(
+  listener: (error: TripSyncError | null) => void,
+): () => void {
+  syncErrorListeners.add(listener);
+  return () => syncErrorListeners.delete(listener);
+}
+
+function notifySyncError(): void {
+  syncErrorListeners.forEach((listener) => listener(lastSyncError));
+}
+
+interface PostgrestLikeError {
+  code?: string;
+  message?: string;
+  details?: string;
+  hint?: string;
+}
+
+function reportSyncError(table: string, op: string, error: unknown): void {
+  const err = (error ?? {}) as PostgrestLikeError;
+  lastSyncError = {
+    table,
+    op,
+    code: err.code ?? '',
+    message: err.message ?? String(error ?? '알 수 없는 오류'),
+    details: err.details || undefined,
+    hint: err.hint || undefined,
+    at: new Date().toISOString(),
+  };
+  syncErrorSeq += 1;
+  console.warn('[tripSync]', table, op, lastSyncError.code, lastSyncError.message);
+  notifySyncError();
+}
+
+function clearSyncError(): void {
+  if (!lastSyncError) return;
+  lastSyncError = null;
+  notifySyncError();
+}
 
 /* ------------------------------------------------------------------ 모양 */
 
@@ -291,7 +354,10 @@ function isoFromShown(shown: string, trip: SyncTrip): string | null {
   const month = Number(match[1]);
   const startMonth = Number(trip.start.slice(5, 7));
   const useYear = month < startMonth && startMonth >= 11 ? year + 1 : year;
-  return `${useYear}-${String(month).padStart(2, '0')}-${String(Number(match[2])).padStart(2, '0')}`;
+  const day = Number(match[2]);
+  const date = new Date(Date.UTC(useYear, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return `${useYear}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
 function shownFromIso(iso: string | null | undefined): string {
@@ -310,6 +376,9 @@ function transportKindOf(card: { emoji?: string }): 'flight' | 'car' | 'transit'
   if (card.emoji === '🚆') return 'transit';
   return 'flight';
 }
+
+const intOf = (value: number | undefined): number =>
+  Number.isFinite(value) ? Math.round(value as number) : 0;
 
 const TAGS = ['이동', '관광', '식사', '쇼핑', '기타'];
 const STATES = ['예약완료', '예약필요', '미정'];
@@ -390,11 +459,11 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     kind: transportKindOf(card),
     title: card.title ?? '',
     state: card.state ?? '',
-    amount: Math.round(card.amount ?? 0),
+    amount: intOf(card.amount),
     cost_category: card.costCategory ?? '',
     person: card.person || '공용',
-    flight_type: card.flightType ?? null,
-    return_mode: card.returnMode ?? null,
+    flight_type: card.flightType === 'round' || card.flightType === 'oneway' ? card.flightType : null,
+    return_mode: card.returnMode === 'same' || card.returnMode === 'diff' ? card.returnMode : null,
     legs: card.legs ?? [],
     rows: card.rows ?? [],
     form: {
@@ -452,7 +521,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       check_in_time: stay.checkIn ?? '',
       check_out_time: stay.checkOut ?? '',
       memo: stay.memo ?? '',
-      price: Math.round(stay.price ?? 0),
+      price: intOf(stay.price),
       person: '공용',
       form: { ...(stay.form ?? {}), _sync: { nights: stay.nights ?? '', dates: stay.dates ?? '' } },
       sort_order: sortOf(snap.orderMap.stay, orderKey, index),
@@ -484,7 +553,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       name: food.name || '일비',
       category: food.category || '식비',
       person: food.person || '공용',
-      amount: Math.round(food.amount ?? 0),
+      amount: intOf(food.amount),
       memo: food.memo ?? '',
       form: { ...(food.form ?? {}), _sync: { date: food.date } },
       sort_order: sortOf(snap.orderMap.food, food.id, index),
@@ -497,7 +566,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
         trip_id: remoteId,
         title: item.title,
         memo: item.meta,
-        amount: item.amount,
+        amount: intOf(item.amount),
         category: item.meta.split(' · ')[0] || '기타',
         person: '공용',
         spent_on: trip.start,
@@ -510,7 +579,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       trip_id: remoteId,
       title: cost.title || '여행 경비',
       memo: cost.memo ?? '',
-      amount: Math.round(cost.amount ?? 0),
+      amount: intOf(cost.amount),
       category: cost.category || '기타',
       person: cost.person || '공용',
       spent_on: isoFromShown(cost.date, trip),
@@ -597,7 +666,14 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
 
 async function upsertRows(table: string, rows: Row[], onConflict: string): Promise<boolean> {
   if (rows.length === 0) return true;
-  const { error } = await supabase.from(table).upsert(rows, { onConflict });
+  /* 같은 충돌 키가 한 배치에 두 번 있으면 Postgres 가 통째로 거부한다
+     (ON CONFLICT DO UPDATE cannot affect row a second time) — 뒤엣것만 남긴다 */
+  const cols = onConflict.split(',');
+  const deduped = [
+    ...new Map(rows.map((row) => [cols.map((col) => String(row[col] ?? '')).join('\u0000'), row])).values(),
+  ];
+  const { error } = await supabase.from(table).upsert(deduped, { onConflict });
+  if (error) reportSyncError(table, 'upsert', error);
   return !error;
 }
 
@@ -609,12 +685,20 @@ async function deleteStale(
   idColumn = 'id',
 ): Promise<void> {
   const { data, error } = await supabase.from(table).select(idColumn).eq('trip_id', remoteId);
-  if (error || !Array.isArray(data)) return;
+  if (error || !Array.isArray(data)) {
+    if (error) reportSyncError(table, 'select(정리)', error);
+    return;
+  }
   const stale = (data as unknown as Record<string, unknown>[])
     .map((row) => String(row[idColumn] ?? ''))
     .filter((id) => id && !keepIds.has(id));
   for (const id of stale) {
-    await supabase.from(table).delete().eq('trip_id', remoteId).eq(idColumn, id);
+    const { error: deleteError } = await supabase
+      .from(table)
+      .delete()
+      .eq('trip_id', remoteId)
+      .eq(idColumn, id);
+    if (deleteError) reportSyncError(table, 'delete(정리)', deleteError);
   }
 }
 
@@ -633,10 +717,19 @@ export async function pushTripSnapshot(
   myEmail: string,
   myName: string,
 ): Promise<string | null> {
-  if (!isEmail(myEmail)) return null;
+  if (!isEmail(myEmail)) {
+    reportSyncError('trips', 'push', { message: '로그인 이메일이 없어 동기화할 수 없어요' });
+    return null;
+  }
   if (myRoleOf(snap, myEmail) === 'viewer') return null;
-  const remoteId = remoteIdOf(trip, myEmail);
-  const ownerEmail = lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail);
+  const seqAtStart = syncErrorSeq;
+  /* 아직 DB 에 없는 여행은 trips_insert 정책(owner_email = 로그인 이메일) 때문에
+     주인이 나여야 한다. 로컬에 남은 ownerEmail 이 다른 사람이면 첫 업로드가
+     RLS 에 막히므로, 원격 id 가 없을 때는 나를 주인으로 올린다. */
+  const ownerEmail = trip.remoteId
+    ? lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail)
+    : lower(myEmail);
+  const remoteId = remoteIdOf({ ...trip, ownerEmail }, myEmail);
   try {
     const { error: tripError } = await supabase.from('trips').upsert(
       {
@@ -646,14 +739,21 @@ export async function pushTripSnapshot(
         start_date: trip.start,
         end_date: trip.end,
         route: trip.route ?? '',
-        color: trip.color || 'orange',
+        color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
+          trip.color ?? '',
+        )
+          ? trip.color
+          : 'orange',
         emoji: trip.emoji ?? '',
         overview: (trip.overview ?? '').slice(0, 500),
         is_sample: trip.id === ITALY_ID,
       },
       { onConflict: 'id' },
     );
-    if (tripError) return null;
+    if (tripError) {
+      reportSyncError('trips', 'upsert', tripError);
+      return null;
+    }
 
     /* 함께 보는 사람 — 이메일 있는 사람만, 주인 행은 항상 포함 */
     const mates = snap.mates.filter((mate) => isEmail(mate.email));
@@ -671,7 +771,7 @@ export async function pushTripSnapshot(
       trip_id: remoteId,
       email: lower(mate.email),
       display_name: mate.displayName || mate.email,
-      role: mate.role,
+      role: ['owner', 'editor', 'viewer'].includes(mate.role) ? mate.role : 'editor',
       invited_by: mate.invitedBy && isEmail(mate.invitedBy) ? lower(mate.invitedBy) : lower(myEmail),
     }));
     /* 멤버 행은 바뀐 것만 올린다 — RLS 가 주인 행 수정·남의 행 수정을 막아서
@@ -680,7 +780,10 @@ export async function pushTripSnapshot(
       .from('trip_members')
       .select('email,display_name,role,invited_by')
       .eq('trip_id', remoteId);
-    if (memberError || !Array.isArray(existingMembers)) return null;
+    if (memberError || !Array.isArray(existingMembers)) {
+      if (memberError) reportSyncError('trip_members', 'select', memberError);
+      return null;
+    }
     const existingByEmail = new Map(
       (existingMembers as RemoteMemberRow[]).map((row) => [lower(row.email), row]),
     );
@@ -696,7 +799,13 @@ export async function pushTripSnapshot(
       }
       if (existing && !iAmOwner && lower(existing.invited_by ?? '') !== lower(myEmail)) continue;
       if (existing && existing.role === 'owner') continue;
-      await supabase.from('trip_members').upsert(row, { onConflict: 'trip_id,email' });
+      const { error: mateError } = await supabase
+        .from('trip_members')
+        .upsert(row, { onConflict: 'trip_id,email' });
+      if (mateError) {
+        reportSyncError('trip_members', 'upsert', mateError);
+        return null;
+      }
     }
     await deleteStale('trip_members', remoteId, new Set(memberRows.map((row) => row.email)), 'email');
 
@@ -722,8 +831,10 @@ export async function pushTripSnapshot(
       const idColumn = table === 'trip_days' ? 'day_no' : table === 'trip_check_groups' ? 'group_key' : 'id';
       await deleteStale(table, remoteId, keep, idColumn);
     }
+    if (syncErrorSeq === seqAtStart) clearSyncError();
     return remoteId;
-  } catch {
+  } catch (error) {
+    reportSyncError('trips', 'push', error);
     return null;
   }
 }
@@ -742,14 +853,20 @@ export async function pushTripFromLocal(
  * 넘기고, 아무도 없으면 여행 자체를 지운다(하위 표는 cascade).
  */
 export async function leaveTripRemote(trip: SyncTrip, myEmail: string): Promise<void> {
-  if (!isEmail(myEmail)) return;
+  if (!isEmail(myEmail)) {
+    reportSyncError('trip_members', '나가기', { message: '로그인 이메일이 없어 동기화할 수 없어요' });
+    return;
+  }
   const remoteId = remoteIdOf(trip, myEmail);
   try {
     const { data: members, error } = await supabase
       .from('trip_members')
       .select('email,role')
       .eq('trip_id', remoteId);
-    if (error || !Array.isArray(members)) return;
+    if (error || !Array.isArray(members)) {
+      if (error) reportSyncError('trip_members', 'select(나가기)', error);
+      return;
+    }
     const others = (members as { email: string; role: string }[]).filter(
       (member) => lower(member.email) !== lower(myEmail),
     );
@@ -759,25 +876,32 @@ export async function leaveTripRemote(trip: SyncTrip, myEmail: string): Promise<
         (member) => lower(member.email) === lower(myEmail) && member.role === 'owner',
       );
     if (iAmOwner && others.length === 0) {
-      await supabase.from('trips').delete().eq('id', remoteId);
+      const { error: deleteError } = await supabase.from('trips').delete().eq('id', remoteId);
+      if (deleteError) reportSyncError('trips', 'delete(나가기)', deleteError);
       return;
     }
     if (iAmOwner && others.length > 0) {
       const next = others.find((member) => member.role === 'editor') ?? others[0];
-      await supabase.from('trips').update({ owner_email: lower(next.email) }).eq('id', remoteId);
-      await supabase
+      const { error: ownerError } = await supabase
+        .from('trips')
+        .update({ owner_email: lower(next.email) })
+        .eq('id', remoteId);
+      if (ownerError) reportSyncError('trips', 'update(주인 넘기기)', ownerError);
+      const { error: roleError } = await supabase
         .from('trip_members')
         .update({ role: 'owner' })
         .eq('trip_id', remoteId)
         .eq('email', lower(next.email));
+      if (roleError) reportSyncError('trip_members', 'update(주인 넘기기)', roleError);
     }
-    await supabase
+    const { error: leaveError } = await supabase
       .from('trip_members')
       .delete()
       .eq('trip_id', remoteId)
       .eq('email', lower(myEmail));
-  } catch {
-    /* 표가 없으면 로컬 나가기만으로 끝낸다 */
+    if (leaveError) reportSyncError('trip_members', 'delete(나가기)', leaveError);
+  } catch (error) {
+    reportSyncError('trip_members', '나가기', error);
   }
 }
 
@@ -1054,10 +1178,17 @@ export async function syncTripsOnEnter(args: {
   italyHidden: boolean;
 }): Promise<EnterSyncResult | null> {
   const { myEmail, myName } = args;
-  if (!isEmail(myEmail)) return null;
+  if (!isEmail(myEmail)) {
+    reportSyncError('trips', '진입 동기화', { message: '로그인 이메일이 없어 동기화할 수 없어요' });
+    return null;
+  }
+  const seqAtStart = syncErrorSeq;
   try {
     const { data: tripRows, error: tripError } = await supabase.from('trips').select('*');
-    if (tripError || !Array.isArray(tripRows)) return null;
+    if (tripError || !Array.isArray(tripRows)) {
+      if (tripError) reportSyncError('trips', 'select', tripError);
+      return null;
+    }
     const remote = tripRows as RemoteTripRow[];
     const remoteIds = remote.map((row) => row.id);
 
@@ -1067,7 +1198,10 @@ export async function syncTripsOnEnter(args: {
         .from('trip_members')
         .select('*')
         .in('trip_id', remoteIds);
-      if (error || !Array.isArray(data)) return null;
+      if (error || !Array.isArray(data)) {
+        if (error) reportSyncError('trip_members', 'select', error);
+        return null;
+      }
       members = data as RemoteMemberRow[];
     }
     const membersOf = (remoteId: string) => members.filter((m) => m.trip_id === remoteId);
@@ -1112,7 +1246,12 @@ export async function syncTripsOnEnter(args: {
       if (local.id === ITALY_ID && italyRemote) continue;
       if (local.remoteId && local.id !== ITALY_ID) continue;
       const snap = readLocalSnapshot(local, myName, myEmail);
-      const remoteId = await pushTripSnapshot(local, snap, myEmail, myName);
+      /* 이탈리아는 원격에 없는 remoteId 가 로컬에 남아 있어도 새로 올린다 */
+      const toPush =
+        local.id === ITALY_ID && local.remoteId && !remoteLocal.has(local.remoteId)
+          ? { ...local, remoteId: undefined }
+          : local;
+      const remoteId = await pushTripSnapshot(toPush, snap, myEmail, myName);
       if (remoteId) {
         uploaded.push({ ...local, remoteId, ownerEmail: lower(local.ownerEmail || myEmail) });
       } else {
@@ -1138,7 +1277,10 @@ export async function syncTripsOnEnter(args: {
     if (pullIds.length > 0) {
       for (const table of CHILD_TABLES) {
         const { data, error } = await supabase.from(table).select('*').in('trip_id', pullIds);
-        if (error || !Array.isArray(data)) return null;
+        if (error || !Array.isArray(data)) {
+          if (error) reportSyncError(table, 'select', error);
+          return null;
+        }
         (data as unknown as Row[]).forEach((row) => {
           const tripId = String(row.trip_id);
           const bucket = childrenByTrip.get(tripId) ?? {};
@@ -1173,8 +1315,10 @@ export async function syncTripsOnEnter(args: {
     });
     userTrips.sort((a, b) => a.start.localeCompare(b.start));
     writeLocal('rb_trips', userTrips);
+    if (syncErrorSeq === seqAtStart) clearSyncError();
     return { userTrips, italyTrip, italyHidden };
-  } catch {
+  } catch (error) {
+    reportSyncError('trips', '진입 동기화', error);
     return null;
   }
 }
