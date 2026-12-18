@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.52",
+      date: "2026-12-18",
+      title: "여행계획 DB 구조",
+      items: [
+      "[DB] 여행계획 데이터를 저장할 Supabase 구조(supabase/travel_plan.sql)를 만든다 — trips·trip_members·일차·일정·경비·숙소·일비·정산·체크 표와 여행별 RLS, 가계부와 분리",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.52 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.51",
       date: "2026-12-18",
       title: "가이드 카드 여백 조절",
