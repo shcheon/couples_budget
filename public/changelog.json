@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.66",
+      "date": "2026-12-18",
+      "title": "이탈리아 여행 DB 업로드 보장",
+      "items": [
+        "[동기화] 여행계획에 들어가면 이탈리아 여행도 항상 DB에 올리고, 원격에 없는데 올라간 것으로 표시된 경우 다시 올린다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.66 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.65",
       "date": "2026-12-18",
       "title": "노션 이탈리아 여행 DB 반영",

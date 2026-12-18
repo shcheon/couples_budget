@@ -263,26 +263,6 @@ export function readLocalSnapshot(trip: SyncTrip, myName: string, myEmail: strin
   };
 }
 
-/** 이탈리아 샘플을 로컬에서 고친 흔적이 있는지 — 없으면 DB 에 올리지 않는다 */
-function italyModifiedLocally(): boolean {
-  const bases = [
-    'rb_trip_italy_override',
-    'rb_trip_transport_add', 'rb_trip_transport_edit', 'rb_trip_transport_hide',
-    'rb_trip_stay_add', 'rb_trip_stay_edit', 'rb_trip_stay_hide',
-    'rb_trip_sched_add', 'rb_trip_sched_edit', 'rb_trip_sched_hide',
-    'rb_trip_day_titles', 'rb_trip_food_add', 'rb_trip_cost_add',
-    'rb_trip_check_add', 'rb_trip_check_groups', 'rb_trip_check_hide',
-    'rb_trip_shop_hide', 'rb_trip_order', CHECK_DONE_KEY,
-  ];
-  if (bases.some((base) => {
-    const raw = readRaw(base);
-    if (Array.isArray(raw)) return raw.length > 0;
-    if (raw && typeof raw === 'object') return Object.keys(raw).length > 0;
-    return false;
-  })) return true;
-  const mates = readList<SyncMate>(`rb_trip_mates_v2_${ITALY_ID}`);
-  return mates.some((mate) => mate.role !== 'owner' && mate.email.includes('@'));
-}
 
 /* ------------------------------------------------------------------ 도우미 */
 
@@ -1123,14 +1103,14 @@ export async function syncTripsOnEnter(args: {
        remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다. */
     const uploaded: SyncTrip[] = [];
     const localCandidates: SyncTrip[] = [...args.userTrips];
-    if (!args.italyHidden && (italyModifiedLocally() || italyRemote)) {
+    if (!args.italyHidden) {
       localCandidates.push(args.italyTrip);
     }
     for (const local of localCandidates) {
       const expectedRemote = remoteIdOf(local, myEmail);
       if (remoteLocal.has(expectedRemote)) continue;
       if (local.id === ITALY_ID && italyRemote) continue;
-      if (local.remoteId) continue;
+      if (local.remoteId && local.id !== ITALY_ID) continue;
       const snap = readLocalSnapshot(local, myName, myEmail);
       const remoteId = await pushTripSnapshot(local, snap, myEmail, myName);
       if (remoteId) {

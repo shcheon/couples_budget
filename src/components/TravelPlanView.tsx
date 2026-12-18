@@ -4403,7 +4403,7 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
      샘플 행을 만들지 않으면서, 실제로 보는 사용자의 여행은 DB 에 들어가게 한다. */
   useEffect(() => {
     if (!props.detailOpen || !syncReady || italyHidden) return;
-    if (activeTrip.id !== TRIP_ITALY.id || activeTrip.remoteId) return;
+    if (activeTrip.id !== TRIP_ITALY.id) return;
     if (!myEmail || italyOpenedFor.current === myEmail) return;
     italyOpenedFor.current = myEmail;
     void pushTripFromLocal(italyTrip, myEmail, myName).then((remoteId) => {
