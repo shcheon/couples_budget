@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.45",
+      date: "2026-12-18",
+      title: "일정 시간 범위 검증",
+      items: [
+      "[Feat] 일정 추가·수정 시 시작·종료 시간이 00:00~23:59 범위인지, 종료가 시작보다 빠르지 않은지 검증하고 상단에 안내한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.45 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.44",
       date: "2026-12-18",
       title: "정산 결제자 배치·경비 항목 반영",

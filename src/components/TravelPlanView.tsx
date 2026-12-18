@@ -124,6 +124,42 @@ function clockValue(raw: string): string | undefined {
   return text || undefined;
 }
 
+/** 시간 범위 검증 — 비어 있으면 통과, 있으면 00:00~23:59 형식이어야 한다 (v1.18.45) */
+function isValidClock(raw: string): boolean {
+  const text = formatClock(raw).trim();
+  if (!text) return true;
+  const match = /^(\d{1,2}):(\d{2})$/.exec(text);
+  if (!match) return false;
+  const hour = Number(match[1]);
+  const minute = Number(match[2]);
+  return hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59;
+}
+
+function clockMinutes(raw: string): number | null {
+  if (!isValidClock(raw) || !formatClock(raw).trim()) return null;
+  const [hour, minute] = formatClock(raw).split(':').map(Number);
+  return hour * 60 + minute;
+}
+
+/** 시작·종료 시간 쌍 검증 — 잘못된 칸 키와 안내 문구를 돌려준다 */
+function validateClockPair(
+  startRaw: string,
+  endRaw: string,
+  startKey: string,
+  endKey: string,
+  startLabel: string,
+  endLabel: string,
+): { key: string; message: string } | null {
+  if (!isValidClock(startRaw)) return { key: startKey, message: `${startLabel}은 00:00~23:59 사이로 입력해 주세요.` };
+  if (!isValidClock(endRaw)) return { key: endKey, message: `${endLabel}은 00:00~23:59 사이로 입력해 주세요.` };
+  const start = clockMinutes(startRaw);
+  const end = clockMinutes(endRaw);
+  if (start !== null && end !== null && end < start) {
+    return { key: endKey, message: `${endLabel}은 ${startLabel}보다 빠를 수 없어요.` };
+  }
+  return null;
+}
+
 /** 항목 순서 — `경비` · `일비` · `체크` 에서 꾸 눌러 끌어 바꾼 순서를 목록별로 둔다 (v1.18.0) */
 const ORDER_KEY = 'rb_trip_order';
 
@@ -1753,6 +1789,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /** 일정 수정 팝업 — null 이면 닫힘 */
   const [editForm, setEditForm] = useState<TripScheduleEditForm | null>(null);
   const [editError, setEditError] = useState(false);
+  const [editErrorMsg, setEditErrorMsg] = useState<string | null>(null);
   const [extraCosts, setExtraCosts] = useState<TripCostEntry[]>(() => readList(k(EXTRA_KEYS.cost)));
   const [extraFoods, setExtraFoods] = useState<TripExtraFood[]>(() => readList(k(EXTRA_KEYS.food)));
   /** 샘플 항공편·렌트카·숙소 고친 값과 숨긴 샘플 키 (v1.17.3) */
@@ -2253,6 +2290,18 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       setAddError(true);
       return;
     }
+    const clockError =
+      kind === 'schedule'
+        ? validateClockPair(pick(values, 'time'), pick(values, 'endTime'), 'time', 'endTime', '시작 시간', '종료 시간')
+        : kind === 'stay'
+          ? validateClockPair(pick(values, 'checkIn'), pick(values, 'checkOut'), 'checkIn', 'checkOut', '체크인 시간', '체크아웃 시간')
+          : null;
+    if (clockError) {
+      setInvalidKeys([clockError.key]);
+      setAddErrorMsg(clockError.message);
+      setAddError(true);
+      return;
+    }
     const missing = requiredKeys(kind, values).filter((item) => !pick(values, item));
     if (missing.length > 0) {
       setInvalidKeys(missing);
@@ -2397,6 +2446,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     const values = editForm.values;
     const title = values.title.trim();
     if (!title) {
+      setEditErrorMsg('일정 내용을 적어 주세요.');
+      setEditError(true);
+      return;
+    }
+    const clockError = validateClockPair(values.time, values.endTime, 'time', 'endTime', '시작 시간', '종료 시간');
+    if (clockError) {
+      setEditErrorMsg(clockError.message);
       setEditError(true);
       return;
     }
@@ -3120,7 +3176,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         <div className="sheet-body">
           {editError ? (
             <p className="tp-form-err" role="alert">
-              일정 내용을 적어 주세요.
+              {editErrorMsg ?? '일정 내용을 적어 주세요.'}
             </p>
           ) : null}
           <label className="tp-field">
