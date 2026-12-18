@@ -754,12 +754,12 @@ export async function pushTripSnapshot(
   /* 이탈리아는 내 소유 행(italy-2025@내 이메일)으로만 올린다 — 다른 이메일이
      주인으로 남은 로컬 값이 있으면 trips_insert 정책에 막힌다 */
   const ownerEmail =
-    trip.id === ITALY_ID
+    trip.id.startsWith(ITALY_ID)
       ? lower(myEmail)
       : trip.remoteId
         ? lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail)
         : lower(myEmail);
-  const remoteId = trip.id === ITALY_ID ? `${ITALY_ID}@${ownerEmail}` : remoteIdOf({ ...trip, ownerEmail }, myEmail);
+  const remoteId = trip.id.startsWith(ITALY_ID) ? `${ITALY_ID}@${ownerEmail}` : remoteIdOf({ ...trip, ownerEmail }, myEmail);
   try {
     const { error: tripError } = await supabase.from('trips').upsert(
       {
@@ -776,12 +776,12 @@ export async function pushTripSnapshot(
           : 'orange',
         emoji: trip.emoji ?? '',
         overview: (trip.overview ?? '').slice(0, 500),
-        is_sample: trip.id === ITALY_ID,
+        is_sample: trip.id.startsWith(ITALY_ID),
       },
       { onConflict: 'id' },
     );
     if (tripError) {
-      reportSyncError('trips', 'upsert', tripError);
+      reportSyncError('trips', 'upsert', { ...tripError, details: `id=${remoteId} owner=${ownerEmail} me=${lower(myEmail)}` });
       return null;
     }
 

@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.73",
+      date: "2026-12-18",
+      title: "이탈리아 동기화 오류 수정 2",
+      items: [
+      "[동기화] 원격 id 형태의 이탈리아 여행도 내 소유 행으로 올려 보안 정책 오류를 막고, 실패 시 시도한 id·주인을 오류 카드에 함께 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.73 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.72",
       date: "2026-12-18",
       title: "이탈리아 동기화 오류 수정",
