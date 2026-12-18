@@ -1,7 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import AddSheet from './components/AddSheet';
-import BabyPlanView from './components/BabyPlanView';
+/* 첫 화면에 필요 없는 큰 화면은 눌렀을 때 따로 받는다 (로딩 최적화) */
+const BabyPlanView = lazy(() => import('./components/BabyPlanView'));
+const ScheduleView = lazy(() => import('./components/ScheduleView'));
+const SettingsView = lazy(() => import('./components/SettingsView'));
+const SharedView = lazy(() => import('./components/SharedView'));
+const TravelPlanView = lazy(() => import('./components/TravelPlanView'));
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus } from './components/Icons';
@@ -20,12 +25,8 @@ import PullToRefresh from './components/PullToRefresh';
 import OnboardingDialog from './components/OnboardingDialog';
 import MonthBar from './components/MonthBar';
 import RenameLedgerDialog from './components/RenameLedgerDialog';
-import ScheduleView from './components/ScheduleView';
-import SettingsView from './components/SettingsView';
-import SharedView from './components/SharedView';
 import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
-import TravelPlanView from './components/TravelPlanView';
 import { downloadCsv } from './lib/csv';
 import { hasConsent, saveConsent } from './lib/consent';
 import { hasOnboarded, saveOnboarded } from './lib/onboarding';
@@ -1223,13 +1224,13 @@ export default function App() {
     }
     /* 웹폰트(나눔스퀘어라운드)가 늦게 붙으면 기본 글꼴로 그려진 숫자가
        커졌다가 작아져 보인다. 로딩 화면 뒤에서 글꼴을 먼저 받아 두고
-       (최대 1.5초) 그 뒤에 화면을 연다 (v1.18.13). */
+       (최대 0.6초, 글꼴은 index.html 에서 미리 받는다) 그 뒤에 화면을 연다 (v1.18.13). */
     let cancelled = false;
     let timer = 0;
     const leave = () => {
       if (cancelled) return;
       setBootLeaving(true);
-      timer = window.setTimeout(() => setShowBoot(false), 260);
+      timer = window.setTimeout(() => setShowBoot(false), 120);
     };
     const fonts = document.fonts
       ? Promise.all([
@@ -1238,7 +1239,7 @@ export default function App() {
           document.fonts.load('800 16px NanumSquareRound'),
         ]).catch(() => undefined)
       : Promise.resolve();
-    Promise.race([fonts, new Promise((resolve) => window.setTimeout(resolve, 1500))]).then(leave);
+    Promise.race([fonts, new Promise((resolve) => window.setTimeout(resolve, 600))]).then(leave);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -1247,7 +1248,11 @@ export default function App() {
 
   // 1시간 보기 링크로 들어온 화면 — 로그인 없이 읽기 전용.
   if (shareToken) {
-    return <SharedView token={shareToken} />;
+    return (
+      <Suspense fallback={<LoadingScreen />}>
+        <SharedView token={shareToken} />
+      </Suspense>
+    );
   }
 
   if (showBoot) {
@@ -1494,9 +1499,9 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} />
+            <Suspense fallback={null}><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></Suspense>
           ) : view === 'baby' ? (
-            <BabyPlanView />
+            <Suspense fallback={null}><BabyPlanView /></Suspense>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
@@ -1509,7 +1514,7 @@ export default function App() {
               </button>
             </section>
           ) : view === 'calendar' ? (
-            <ScheduleView
+            <Suspense fallback={null}><ScheduleView
               month={schedulePeriod}
               events={scheduleEvents}
               selected={selectedDate}
@@ -1534,9 +1539,9 @@ export default function App() {
               }}
               onEdit={(event) => setEventDialog({ initial: event })}
               onConnectGoogle={() => void connectGoogleCalendar()}
-            />
+            /></Suspense>
           ) : view === 'settings' ? (
-            <SettingsView
+            <Suspense fallback={null}><SettingsView
               myName={myName}
               email={email}
               google={{
@@ -1563,7 +1568,7 @@ export default function App() {
               onTogglePushPref={(key, next) => void togglePushPref(key, next)}
               onTestPush={() => void handleTestPush()}
               onSignOut={handleSignOut}
-            />
+            /></Suspense>
           ) : (
             <>
               <MonthBar

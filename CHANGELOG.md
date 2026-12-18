@@ -19,6 +19,12 @@
 
 ---
 
+## v1.18.60 (2026-12-18) — 로딩 속도 최적화
+
+- [성능] 여행계획·일정관리·설정·2세 계획·공유 화면을 눌렀을 때 따로 받도록 나눠 첫 화면 JS를 줄인다
+- [성능] 로딩 화면 글꼴 대기를 최대 1.5초에서 0.6초로 줄이며 Supabase 연결을 미리 연다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.60 로 동기화
+
 ## v1.18.59 (2026-12-18) — AI 연결 방법 툴팁
 
 - [UI] 설정 AI 연결 팝업에 연결 방법 툴팁을 추가한다 — Google AI Studio에서 Gemini API 키를 발급받아 붙여넣는 순서를 안내한다
