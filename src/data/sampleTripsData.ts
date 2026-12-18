@@ -2229,7 +2229,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "기타",
         "person": "승현",
         "amount": 1384000,
-        "memo": "지출DB 등록일 2024-06-13"
+        "memo": ""
       },
       {
         "id": "dutyfree",
@@ -2239,7 +2239,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 145200,
-        "memo": "지출DB 등록일 2024-06-13"
+        "memo": ""
       }
     ]
   },
@@ -2714,7 +2714,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "교통·차량",
         "person": "공용",
         "amount": 8100,
-        "memo": "승현·세린 경비 DB"
+        "memo": ""
       },
       {
         "id": "toll-in",
@@ -2724,7 +2724,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "교통·차량",
         "person": "공용",
         "amount": 6400,
-        "memo": "승현·세린 경비 DB"
+        "memo": ""
       },
       {
         "id": "airport-parking",
@@ -2734,7 +2734,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "교통·차량",
         "person": "공용",
         "amount": 15000,
-        "memo": "승현·세린 경비 DB"
+        "memo": ""
       },
       {
         "id": "airport-convenience",
@@ -2744,7 +2744,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "식비",
         "person": "공용",
         "amount": 4800,
-        "memo": "승현·세린 경비 DB"
+        "memo": ""
       },
       {
         "id": "shop-donki",
@@ -2754,7 +2754,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 21902,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-adidas",
@@ -2764,7 +2764,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 14322,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-handkerchief",
@@ -2774,7 +2774,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 20152,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-dye-etc",
@@ -2784,7 +2784,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 28176,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-umbrella",
@@ -2794,7 +2794,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 69524,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-comme",
@@ -2804,7 +2804,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 329384,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-danton",
@@ -2814,7 +2814,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 246862,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "shop-knife",
@@ -2824,7 +2824,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "쇼핑·미용",
         "person": "공용",
         "amount": 14088,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "yakiniku",
@@ -2834,7 +2834,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "식비",
         "person": "공용",
         "amount": 73555,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       },
       {
         "id": "food-coffee-etc",
@@ -2844,7 +2844,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "category": "식비",
         "person": "공용",
         "amount": 276815,
-        "memo": "승현·세린 경비 DB, 날짜 미상이라 시작일 표기"
+        "memo": ""
       }
     ]
   },

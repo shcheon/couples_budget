@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.77",
+      date: "2026-12-19",
+      title: "일비 메모 정리",
+      items: [
+      "[데이터] 일비·경비 항목 메모에서 DB 등록일·출처 메모를 없앤다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.77 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.76",
       date: "2026-12-19",
       title: "여행 목록 내림차순 · 카드 색상 지정 · 동기화 오류 배너 정리",
