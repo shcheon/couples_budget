@@ -3,7 +3,7 @@
  *
  * 승현 님 노션의 `[25.06.05(목)] 이탈리아 여행 (12박 13일)` 페이지(일정·TodoList·항공편·교통편·
  * 숙소·쇼핑 리스트·💰지출내역 19건)를 화면용 샘플로 옮긴 것이다.
- * 실제 DB·가계부 연동은 아직 없고, 여기 값은 모두 미리보기용이다.
+ * DB 연동(v1.18.62~)에서는 이 샘플이 그대로 여행 DB 행으로 올라간다.
  */
 
 export type TripTag = '이동' | '관광' | '식사' | '쇼핑' | '기타';
@@ -119,6 +119,7 @@ export const TRIP_ITALY = {
   route: '로마 → 토스카나 → 피사·피렌체 → 돌로미티 → 베네치아',
   /** 화면에 붙이는 안내 */
   note: '노션의 이탈리아 여행 기록(2025.06)을 샘플 목업으로 옮겼어요.',
+  overview: '로마 → 토스카나(사이프러스 가로수길·농막체험) → 피사 → 피렌체 → 돌로미티 → 베네치아. 2025.06.05 인천 출발, 06.17 베네치아에서 귀국해 06.18 입국.',
 } as const;
 
 /* ───────────── 📅 일정 — 13일 ───────────── */
@@ -157,7 +158,8 @@ export const TRIP_ITALY_DAYS: TripDay[] = [
       { tag: '관광', title: '판테온', memo: '안에 구경하려면 사전 예약 필수', state: '예약필요' },
       { tag: '관광', title: '산티냐치오 교회', memo: '밤에 분위기 좋음', state: '미정' },
       { tag: '식사', title: '타짜 노로 커피 · Two Sizes 티라미수', memo: '로마 3대 커피 · 티라미수', state: '미정' },
-      { tag: '관광', title: '스페인 광장 · 핀초언덕', memo: '일몰 · 버스킹 · 산책', state: '미정' },
+      { tag: '관광', title: '스페인 광장 · 포폴로 광장 · 핀초언덕', memo: '일몰 · 버스킹 · 산책', state: '미정' },
+      { tag: '식사', title: 'XiangYueGe 香悦阁 저녁', memo: '로마 중식', state: '미정' },
     ],
   },
   {
@@ -197,6 +199,7 @@ export const TRIP_ITALY_DAYS: TripDay[] = [
     items: [
       { tag: '이동', title: '토스카나 → 피사 → 피렌체', memo: '시에나 잠깐 들를 수 있는지 확인', state: '미정' },
       { tag: '관광', title: '피사 · 키스해링 벽화 투토몬도', state: '미정' },
+      { tag: '관광', title: '마나롤라', memo: '피사 → 마나롤라 → 피렌체 동선', state: '미정' },
       { tag: '식사', title: '피렌체 중앙시장', memo: '1층 식재료 · 2층 곱창버거·수육버거', state: '미정' },
       { tag: '식사', title: '카페 질리', memo: '300년 전통 · 티라미수 · 오키오 디 부에', state: '미정' },
       { time: '15:00', tag: '이동', title: '피렌체 숙소 체크인', memo: '2박 · 체크인 15:00 / 아웃 11:00', state: '예약완료' },
@@ -320,7 +323,7 @@ export const TRIP_ITALY_CHECKS: TripCheckGroup[] = [
       { id: 'voucher', label: '렌트카 바우처 인쇄', done: true },
       { id: 'return-flight', label: '귀국 항공편 예매 (베네치아 → 인천)', done: true, note: '루프트한자' },
       { id: 'colosseum', label: '유적지 입장권 사전 구매 · 콜로세움 가이드 투어', done: true, note: '예약 확정' },
-      { id: 'insurance', label: '여행자보험 가입', done: true },
+      { id: 'insurance', label: '여행자보험 가입', done: true, note: '카카오페이 · 29,780원(3명)' },
     ],
   },
   {
@@ -330,7 +333,7 @@ export const TRIP_ITALY_CHECKS: TripCheckGroup[] = [
     items: [
       { id: 'cash', label: '유로 현금 환전 신청', done: true, note: '600유로' },
       { id: 'wallet', label: '트래블월렛 유로 환전 신청', done: true },
-      { id: 'usim', label: '모바일 USIM 신청', done: true },
+      { id: 'usim', label: '모바일 USIM 신청', done: true, note: '승현 1GB · 세린 2GB · 12박' },
     ],
   },
   {
@@ -343,6 +346,15 @@ export const TRIP_ITALY_CHECKS: TripCheckGroup[] = [
       { id: 'lock', label: '휴대용 자물쇠 구비', done: true },
       { id: 'holder', label: '스마트폰 차량 거치대 구매', done: true },
       { id: 'camera', label: '캐논 카메라 사진 백업하기', done: true },
+      { id: 'passport', label: '여권 & 신분증 · 국제면허증', done: true },
+      { id: 'clothes', label: '잠옷 · 속옷 · 양말 · 외출복 · 수영복', done: true },
+      { id: 'toiletries', label: '세면도구 · 샤워타올 · 수건', done: true },
+      { id: 'medicine', label: '의약품 (소화제 · 해열제 · 지사제 · 감기약 · 비타민)', done: true },
+      { id: 'food-pack', label: '음식 (라면 · 햇반 · 누룽지 · 고추참치 · 김)', done: true },
+      { id: 'dryer', label: '다이슨 드라이기', done: false },
+      { id: 'skincare', label: '로션 · 선크림', done: false },
+      { id: 'chargers', label: '폰/워치 충전기 · 보조배터리', done: false },
+      { id: 'laptop', label: '노트북 & 충전기 & 외장하드', done: false },
     ],
   },
   {
@@ -372,7 +384,7 @@ export const TRIP_ITALY_TRANSPORT: TripTransportGroup[] = [
         departAt: '06.05(목) 12:20',
         arriveAt: '06.05(목) 18:30',
         memo: '2인 · 수화물 포함',
-        amount: 2932374,
+        amount: 3955548,
       },
       {
         dir: '오는 편',
@@ -397,6 +409,16 @@ export const TRIP_ITALY_TRANSPORT: TripTransportGroup[] = [
       { label: '반납', lines: ['6/17(화) 10:00 · 베네치아 마르코폴로 공항', 'P1 3층 · 반납 후 터미널까지 400m 도보'] },
       { label: '요금', lines: ['선결제 867,600원 + 현장 376,837원'] },
       { label: '준비물', lines: ['국제운전면허증 · 렌트카 바우처 인쇄본'] },
+    ],
+  },
+  {
+    key: 'airport-taxi',
+    emoji: '🚆',
+    title: '로마 공항 → 숙소',
+    state: '미정',
+    rows: [
+      { label: '택시', lines: ['공식 택시 정액 50~55유로 · 수하물 포함', 'Official Taxi Pickup Point에서 탑승'] },
+      { label: '기차', lines: ['레오나르도 익스프레스 1인 14유로', '평일 15분 · 주말 30분 간격'] },
     ],
   },
 ];
@@ -438,7 +460,7 @@ export const TRIP_ITALY_RESERVATIONS: TripBookCard[] = [
 export const TRIP_ITALY_STAYS: TripStay[] = [
   {
     name: '로마 · Pigneto',
-    area: 'Piazzale Prenestino 23',
+    area: 'Piazzale Prenestino, 23 Int 5, 로마 00176',
     nights: '3박',
     dates: '06.05~06.08',
     checkIn: '14:00',
@@ -448,7 +470,7 @@ export const TRIP_ITALY_STAYS: TripStay[] = [
   },
   {
     name: '토스카나 · 부온콘벤토',
-    area: 'Podere Cunina di Sotto',
+    area: 'Podere Cunina di Sotto 82/C, 부온콘벤토 53022',
     nights: '1박',
     dates: '06.08~06.09',
     checkIn: '15:00',
@@ -458,7 +480,7 @@ export const TRIP_ITALY_STAYS: TripStay[] = [
   },
   {
     name: '피렌체 · Bagno A Ripoli',
-    area: 'Via Roma 478',
+    area: 'Via Roma, 478, Bagno A Ripoli 50012',
     nights: '2박',
     dates: '06.09~06.11',
     checkIn: '15:00',
@@ -468,7 +490,7 @@ export const TRIP_ITALY_STAYS: TripStay[] = [
   },
   {
     name: '돌로미티 서부 · Rio di Pusteria',
-    area: 'Via Montana 21',
+    area: 'Via Montana, 21, Rio di Pusteria 39037',
     nights: '3박',
     dates: '06.11~06.14',
     checkIn: '14:00',
@@ -478,7 +500,7 @@ export const TRIP_ITALY_STAYS: TripStay[] = [
   },
   {
     name: '돌로미티 동부 · Tai di Cadore',
-    area: 'Via XXIV Maggio 25',
+    area: 'Via XXIV Maggio, 25, Tai di Cadore 32044',
     nights: '3박',
     dates: '06.14~06.17',
     checkIn: '15:00',
@@ -505,6 +527,7 @@ export const TRIP_ITALY_SHOPS: TripShopItem[] = [
   { id: 'wine', label: '와인' },
   { id: 'snack', label: '과자' },
   { id: 'leather', label: '가죽공방 — 라 셀라 로마' },
+  { id: 'grocery-0608', label: '6/8 장보기 — 빵 · 우유 · 올리브유 · 고기 · 파스타면/소스 · 과자' },
 ];
 
 /* ───────────── 💰 경비 — 노션 지출내역 19건 ───────────── */

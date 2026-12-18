@@ -4356,6 +4356,7 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
   const [syncReady, setSyncReady] = useState(false);
   const [syncEpoch, setSyncEpoch] = useState(0);
   const syncedFor = useRef('');
+  const italyOpenedFor = useRef('');
   useEffect(() => saveList(TRIPS_KEY, userTrips), [userTrips]);
 
   useEffect(() => {
@@ -4397,6 +4398,23 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
     // 진입할 때 한 번만 — 이후 변경은 안쪽 화면의 스냅샷 push 가 맡는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myEmail]);
+
+  /* 이탈리아 카드를 열면 그때 DB 에 올린다 (v1.18.65) — 진입만으로 전 사용자에게
+     샘플 행을 만들지 않으면서, 실제로 보는 사용자의 여행은 DB 에 들어가게 한다. */
+  useEffect(() => {
+    if (!props.detailOpen || !syncReady || italyHidden) return;
+    if (activeTrip.id !== TRIP_ITALY.id || activeTrip.remoteId) return;
+    if (!myEmail || italyOpenedFor.current === myEmail) return;
+    italyOpenedFor.current = myEmail;
+    void pushTripFromLocal(italyTrip, myEmail, myName).then((remoteId) => {
+      if (!remoteId) { italyOpenedFor.current = ''; return; }
+      const synced = { ...italyTrip, remoteId, ownerEmail: myEmail };
+      setItalyTrip(synced);
+      saveList('rb_trip_italy_override', [synced]);
+      setActiveTrip((cur) => (cur.id === TRIP_ITALY.id ? synced : cur));
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [props.detailOpen, syncReady, activeTrip.id, activeTrip.remoteId, myEmail]);
 
   return (
     <TravelPlanInner

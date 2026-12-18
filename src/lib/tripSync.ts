@@ -12,7 +12,8 @@
  *   로컬에만 있는 여행은 DB 로 올려 마이그레이션한다.
  * - 변경 시 스냅샷 push: 그 여행의 행들을 upsert 하고, 스냅샷에 없는 행은 지운다.
  * - 가계부(ledgers · ledger_members) 표는 절대 건드리지 않는다.
- * - 이탈리아 샘플(italy-2025)은 로컬 수정·초대가 있을 때만 올린다.
+ * - 이탈리아 샘플(italy-2025)은 로컬 수정·초대가 있거나 사용자가 카드를 열었을 때만 올린다.
+ *   (진입만으로 전 사용자에게 DB 행을 만들지 않기 위해서다.)
  *   원격 id 는 `italy-2025@<주인 이메일>` 로 나눠 사용자끼리 충돌하지 않는다.
  *   일반 여행도 원격 id 에 주인 이메일을 붙여(`trip-xxx@<이메일>`) 충돌을 피하고,
  *   초대받은 사람 화면에서는 원격 id 를 그대로 로컬 id 로 쓴다.
@@ -22,6 +23,7 @@ import { supabase } from './supabase';
 import {
   TRIP_ITALY,
   TRIP_ITALY_CHECKS,
+  TRIP_ITALY_COST_ITEMS,
   TRIP_ITALY_DAYS,
   TRIP_ITALY_SHOPS,
   TRIP_ITALY_STAYS,
@@ -507,7 +509,21 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       form: { ...(food.form ?? {}), _sync: { date: food.date } },
       sort_order: sortOf(snap.orderMap.food, food.id, index),
     }));
-  const costs: Row[] = snap.extraCosts
+  /* 이탈리아 샘플 지출(노션 지출내역 19건)도 trip_costs 행으로 올린다.
+     내려받을 때는 sample:cost- 행을 직접 입력으로 되돌리지 않아 정산 중복을 막는다. */
+  const sampleCosts: Row[] = isItaly
+    ? TRIP_ITALY_COST_ITEMS.map((item, index) => ({
+        id: sampleRid(`cost-${index}`),
+        trip_id: remoteId,
+        title: item.title,
+        memo: item.meta,
+        amount: item.amount,
+        category: item.meta.split(' · ')[0] || '기타',
+        person: '공용',
+        spent_on: trip.start,
+      }))
+    : [];
+  const costs: Row[] = [...sampleCosts, ...snap.extraCosts
     .filter((cost) => cost.id)
     .map((cost) => ({
       id: rid(cost.id),
@@ -518,7 +534,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       category: cost.category || '기타',
       person: cost.person || '공용',
       spent_on: isoFromShown(cost.date, trip),
-    }));
+    }))];
 
   /* 체크 분류 · 항목 */
   const builtinGroups = isItaly
@@ -972,7 +988,9 @@ function writeSnapshotLocal(
     return food;
   });
   writeLocal(k('rb_trip_food_add'), extraFoods);
-  const extraCosts: SyncCost[] = (children.trip_costs ?? []).map((row) => ({
+  const extraCosts: SyncCost[] = (children.trip_costs ?? [])
+    .filter((row) => !strip(String(row.id)).startsWith('sample:cost-'))
+    .map((row) => ({
     id: strip(String(row.id)),
     title: String(row.title ?? ''),
     memo: String(row.memo ?? '') || undefined,

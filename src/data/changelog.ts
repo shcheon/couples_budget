@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.65",
+      date: "2026-12-18",
+      title: "노션 이탈리아 여행 DB 반영",
+      items: [
+      "[데이터] 노션 이탈리아 여행 페이지를 다시 대조해 샘플에 빠진 일정(포폴로 광장·저녁·마나롤라), 준비물 상세, 숙소 전체 주소, 공항 이동(택시·기차), 개요를 반영하고 항공 총액을 지출내역 합계로 바로잡는다",
+      "[DB] 이탈리아 카드를 열면 여행·일정·경비·숙소·체크와 지출내역 19건이 여행 DB에 올라간다 (진입만으로는 올리지 않음)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.65 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.64",
       date: "2026-12-18",
       title: "여행 목록 빈 카드 통일",
