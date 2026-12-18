@@ -8,7 +8,7 @@
 
 | 표 | 내용 | 지금 localStorage |
 | --- | --- | --- |
-| `trips` | 여행 제목·기간·루트·카드 색상 | `rb_trips`, `rb_trip_italy_override/hidden` |
+| `trips` | 여행 제목·기간·루트·카드 색상·개요 | `rb_trips`, `rb_trip_italy_override/hidden` |
 | `trip_members` | 여행별 초대·역할 | `rb_trip_mates_v2_<id>` |
 | `trip_days` | 일차별 제목 | `rb_trip_day_titles` |
 | `trip_schedule_items` | 일정 항목 (시간·태그·상태·순서·숨김) | `rb_trip_sched_add/edit/hide` |
@@ -30,8 +30,12 @@
 - 여행 삭제·멤버 역할 변경: owner 만
 - 나가기: 본인 멤버 행 삭제
 
-## 다음 단계 (앱 연동)
+## 앱 연동 (v1.18.62)
 
-1. 이 SQL 실행
-2. 앱이 여행 목록·상세를 Supabase 에서 읽고 쓰도록 `TravelPlanView` 연동
-3. 기존 localStorage 기록을 첫 로그인 때 한 번 업로드하는 마이그레이션
+`src/lib/tripSync.ts` 가 localStorage 모양과 위 표 사이를 오갑니다.
+
+- 여행계획 진입 시 서버 우선으로 내려받고, 로컬에만 있는 여행은 DB 로 올립니다(마이그레이션).
+- 추가·수정·나가기·초대·각 탭 입력은 디바운스 스냅샷으로 정규 표 행에 반영합니다.
+  순서·숨김·수정 팝업 입력값은 `sort_order` · `is_hidden` · `form` jsonb 에 남습니다.
+- 이탈리아 샘플은 로컬 수정·초대가 있을 때만 `italy-2025@<주인 이메일>` 로 올립니다.
+- 이 SQL 을 아직 실행하지 않았으면 동기화는 조용히 실패하고 앱은 로컬만으로 동작합니다.

@@ -1,7 +1,8 @@
 /**
  * 여행계획 — 노션 스타일 일정 · 교통 · 예약 · 체크 · 경비 (🇮🇹 이탈리아 여행 샘플 목업).
  *
- * - 실제 DB·가계부 연동은 없다. 승현 님 노션의 이탈리아 여행 기록(2025.06, 12박 13일)을
+ * - 여행 데이터는 localStorage 에 두고 src/lib/tripSync.ts 가 Supabase 정규 표와 동기화한다
+ *   (표가 없으면 로컬만으로 동작). 승현 님 노션의 이탈리아 여행 기록(2025.06, 12박 13일)을
  *   샘플 데이터로 옮겨 목록 카드와 상세 5카테고리를 보여 준다(src/data/tripItaly.ts).
  * - 여행 목록: 지난 여행 카드(🇮🇹 이탈리아 여행) · 예정된 여행 빈 상태 · 우하단 원형 `+` 플로팅 버튼
  * - 여행 상세: 위쪽 한 줄 5카테고리 스텝퍼(일정 · 교통 · 예약 · 체크 · 경비)
@@ -17,6 +18,14 @@ import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
 import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
+import {
+  checkDoneKeyOf,
+  leaveTripRemote,
+  pushTripFromLocal,
+  pushTripSnapshot,
+  syncTripsOnEnter,
+  type TripSnapshot,
+} from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
 import { initialOf, personTone } from '../lib/people';
 import {
@@ -58,6 +67,10 @@ interface UserTrip {
   color?: string;
   /** 여행 개요 (최대 500자) */
   overview?: string;
+  /** DB trips.id — 동기화한 적 있으면 남는다 (tripSync) */
+  remoteId?: string;
+  /** DB trips.owner_email — 초대받은 여행은 초대한 사람 */
+  ownerEmail?: string;
 }
 
 const TRIP_COLORS: { key: string; label: string; background: string }[] = [
@@ -961,6 +974,8 @@ interface TravelPlanViewProps {
   myEmail?: string;
   /** 지금 여행의 함께 보는 사람 이름 — App 머리 아바타 표시용 */
   onMatesChange?: (names: string[]) => void;
+  /** 진입 동기화가 끝났는지 — 끝나기 전에는 DB 에 올리지 않는다 (서버 우선 pull 보호) */
+  syncReady?: boolean;
   /** 지금 보고 있는 여행 (v1.18.20) */
   trip: UserTrip;
   userTrips: UserTrip[];
@@ -1745,7 +1760,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip, onLeaveTrip }: TravelPlanViewProps) {
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, italyTrip, onLeaveTrip }: TravelPlanViewProps) {
   const isItaly = trip.id === TRIP_ITALY.id;
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
   const k = (base: string) => (isItaly ? base : `${base}_${trip.id}`);
@@ -1828,10 +1843,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     readMap<TripExtraCard>(k(EXTRA_KEYS.transportEdit)),
   );
   const [hiddenTransportSamples, setHiddenTransportSamples] = useState<string[]>(() =>
-    readList<string>(EXTRA_KEYS.transportHide),
+    readList<string>(k(EXTRA_KEYS.transportHide)),
   );
   const [stayEdits, setStayEdits] = useState<Record<string, TripExtraStay>>(() => readMap<TripExtraStay>(k(EXTRA_KEYS.stayEdit)));
-  const [hiddenStaySamples, setHiddenStaySamples] = useState<string[]>(() => readList<string>(EXTRA_KEYS.stayHide));
+  const [hiddenStaySamples, setHiddenStaySamples] = useState<string[]>(() => readList<string>(k(EXTRA_KEYS.stayHide)));
   /** 함께 보는 사람 — 여행마다 따로, 가계부 멤버와 별개 (rb_trip_mates_v2_<tripId>) */
   const [mates, setMates] = useState<TripMate[]>(() => readTripMates(trip.id, myName, myEmail));
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -1859,10 +1874,18 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /** 추가 팝업의 스크롤 영역 — 종류를 바꿀 때마다 맨 위로 돌린다 */
   const sheetBodyRef = useRef<HTMLDivElement>(null);
 
-  const [checked, setChecked] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(tripCheckItems.map((item) => [item.id, item.done])),
-  );
-  const [shopsDone, setShopsDone] = useState<Record<string, boolean>>({});
+  const [checked, setChecked] = useState<Record<string, boolean>>(() => {
+    const saved = readMap<{ checked?: Record<string, boolean> }>(checkDoneKeyOf(trip.id)) as {
+      checked?: Record<string, boolean>;
+    };
+    return saved.checked ?? Object.fromEntries(tripCheckItems.map((item) => [item.id, item.done]));
+  });
+  const [shopsDone, setShopsDone] = useState<Record<string, boolean>>(() => {
+    const saved = readMap<{ shopsDone?: Record<string, boolean> }>(checkDoneKeyOf(trip.id)) as {
+      shopsDone?: Record<string, boolean>;
+    };
+    return saved.shopsDone ?? {};
+  });
 
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -1926,6 +1949,54 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   useEffect(() => saveList(k(SCHED_EDIT_KEY), schedEdits), [schedEdits]);
   useEffect(() => saveList(k(SCHED_HIDE_KEY), hiddenSched), [hiddenSched]);
   useEffect(() => saveList(k(DAY_TITLE_KEY), dayTitles), [dayTitles]);
+  useEffect(
+    () => saveList(checkDoneKeyOf(trip.id), { checked, shopsDone }),
+    [checked, shopsDone, trip.id],
+  );
+
+  /* DB 동기화 — 상태가 바뀌면 잠깐 모았다가 스냅샷을 올린다 (v1.18.62).
+     진입 pull 이 끝나기 전(syncReady=false)과 처음 그릴 때는 올리지 않아
+     서버 값을 낡은 로컬 값으로 덮지 않는다. 표가 없으면 조용히 실패한다. */
+  const syncSnapshot: TripSnapshot = {
+    mates,
+    extraTransport,
+    transportEdits,
+    hiddenTransport: hiddenTransportSamples,
+    extraStays,
+    stayEdits,
+    hiddenStays: hiddenStaySamples,
+    extraDays,
+    schedEdits,
+    hiddenSched,
+    dayTitles,
+    extraFoods,
+    extraCosts,
+    extraChecks,
+    extraGroups,
+    hiddenChecks,
+    hiddenShops,
+    checked,
+    shopsDone,
+    orderMap,
+  };
+  const syncJson = JSON.stringify(syncSnapshot);
+  const lastSyncJson = useRef<string | null>(null);
+  useEffect(() => {
+    if (!syncReady || !myEmail) return;
+    if (lastSyncJson.current === null) {
+      lastSyncJson.current = syncJson;
+      return;
+    }
+    if (lastSyncJson.current === syncJson) return;
+    const snapshot = JSON.parse(syncJson) as TripSnapshot;
+    const timer = window.setTimeout(() => {
+      lastSyncJson.current = syncJson;
+      void pushTripSnapshot(trip, snapshot, myEmail, myName);
+    }, 800);
+    return () => window.clearTimeout(timer);
+    // trip 객체 자체는 여행 수정 때 wrapper 가 따로 올린다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [syncJson, syncReady, myEmail, myName, trip.id]);
 
   /** 그 일차의 지금 제목 — 직접 고친 값이 있으면 그것, 없으면 샘플 제목 */
   const dayTitleOf = (dayNo: number): string =>
@@ -4276,7 +4347,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 }
 
 /** 여행 목록·선택을 들고 있는 바깥 껍데기 — 여행을 바꾸면 안쪽 화면을 새로 연다 (v1.18.20) */
-export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'italyTrip' | 'onLeaveTrip'> = {}) {
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'italyTrip' | 'onLeaveTrip' | 'syncReady'> = {}) {
+  const myEmail = props.myEmail ?? '';
+  const myName = props.myName ?? '나';
   const [userTrips, setUserTrips] = useState<UserTrip[]>(() => readList<UserTrip>(TRIPS_KEY));
   const [italyTrip, setItalyTrip] = useState<UserTrip>(() => {
     const saved = readList<UserTrip>('rb_trip_italy_override')[0];
@@ -4284,20 +4357,76 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
   });
   const [italyHidden, setItalyHidden] = useState<boolean>(() => readList<string>('rb_trip_italy_hidden').includes('1'));
   const [activeTrip, setActiveTrip] = useState<UserTrip>(italyTrip);
+  /* 진입 동기화(v1.18.62) — 끝나기 전에는 안쪽 화면이 DB 에 올리지 않는다.
+     pull 로 localStorage 가 바뀌면 epoch 를 올려 안쪽 화면을 다시 읽힌다. */
+  const [syncReady, setSyncReady] = useState(false);
+  const [syncEpoch, setSyncEpoch] = useState(0);
+  const syncedFor = useRef('');
   useEffect(() => saveList(TRIPS_KEY, userTrips), [userTrips]);
+
+  useEffect(() => {
+    if (!myEmail || syncedFor.current === myEmail) {
+      if (!myEmail) setSyncReady(true);
+      return;
+    }
+    syncedFor.current = myEmail;
+    let cancelled = false;
+    const localBefore = JSON.stringify(
+      Object.keys(window.localStorage)
+        .filter((key) => key.startsWith('rb_trip'))
+        .sort()
+        .map((key) => [key, window.localStorage.getItem(key)]),
+    );
+    void syncTripsOnEnter({ myEmail, myName, userTrips, italyTrip, italyHidden }).then((result) => {
+      if (cancelled) return;
+      if (result) {
+        setUserTrips(result.userTrips);
+        setItalyTrip(result.italyTrip);
+        setItalyHidden(result.italyHidden);
+        setActiveTrip((cur) => {
+          if (cur.id === TRIP_ITALY.id) return result.italyTrip;
+          return result.userTrips.find((item) => item.id === cur.id) ?? result.italyTrip;
+        });
+        const localAfter = JSON.stringify(
+          Object.keys(window.localStorage)
+            .filter((key) => key.startsWith('rb_trip'))
+            .sort()
+            .map((key) => [key, window.localStorage.getItem(key)]),
+        );
+        if (localAfter !== localBefore) setSyncEpoch((cur) => cur + 1);
+      }
+      setSyncReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // 진입할 때 한 번만 — 이후 변경은 안쪽 화면의 스냅샷 push 가 맡는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [myEmail]);
+
   return (
     <TravelPlanInner
-      key={activeTrip.id}
+      key={`${activeTrip.id}:${syncEpoch}`}
       {...props}
+      syncReady={syncReady}
       trip={activeTrip}
       userTrips={userTrips}
       onSelectTrip={setActiveTrip}
       italyTrip={italyHidden ? null : italyTrip}
-      onAddTrip={(created) => {
+      onAddTrip={(createdRaw) => {
+        /* 수정 폼이 지금 여행을 펼쳐 만든 값이라 원격 id·주인은 새 여행 것으로 비운다 */
+        const created: UserTrip = { ...createdRaw, remoteId: undefined, ownerEmail: myEmail || undefined };
         setUserTrips((cur) => [...cur, created]);
         setActiveTrip(created);
+        void pushTripFromLocal(created, myEmail, myName).then((remoteId) => {
+          if (!remoteId) return;
+          const synced = { ...created, remoteId };
+          setUserTrips((cur) => cur.map((item) => (item.id === created.id ? synced : item)));
+          setActiveTrip((cur) => (cur.id === created.id ? synced : cur));
+        });
       }}
       onLeaveTrip={(leaving) => {
+        void leaveTripRemote(leaving, myEmail);
         if (leaving.id === TRIP_ITALY.id) {
           setItalyHidden(true);
           saveList('rb_trip_italy_hidden', ['1']);
@@ -4314,6 +4443,17 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
         } else {
           setUserTrips((cur) => cur.map((item) => (item.id === updated.id ? updated : item)));
         }
+        void pushTripFromLocal(updated, myEmail, myName).then((remoteId) => {
+          if (!remoteId || updated.remoteId === remoteId) return;
+          const synced = { ...updated, remoteId };
+          if (synced.id === TRIP_ITALY.id) {
+            setItalyTrip(synced);
+            saveList('rb_trip_italy_override', [synced]);
+          } else {
+            setUserTrips((cur) => cur.map((item) => (item.id === synced.id ? synced : item)));
+          }
+          setActiveTrip((cur) => (cur.id === synced.id ? synced : cur));
+        });
       }}
     />
   );

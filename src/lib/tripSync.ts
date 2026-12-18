@@ -1,0 +1,1182 @@
+/**
+ * 여행계획 DB 동기화 (v1.18.62)
+ *
+ * 화면(TravelPlanView)은 지금처럼 localStorage 를 읽고 쓴다. 이 파일이 그
+ * localStorage 모양과 Supabase 정규 표(trips · trip_members · trip_days ·
+ * trip_schedule_items · trip_transport · trip_stays · trip_foods · trip_costs ·
+ * trip_check_groups · trip_check_items) 사이를 오간다.
+ *
+ * 원칙
+ * - 표가 없거나(SQL 미실행) 네트워크·권한 오류면 조용히 실패하고 로컬 동작을 유지한다.
+ * - 진입 시 서버 우선: 내가 멤버인 여행을 내려받아 localStorage 를 덮는다.
+ *   로컬에만 있는 여행은 DB 로 올려 마이그레이션한다.
+ * - 변경 시 스냅샷 push: 그 여행의 행들을 upsert 하고, 스냅샷에 없는 행은 지운다.
+ * - 가계부(ledgers · ledger_members) 표는 절대 건드리지 않는다.
+ * - 이탈리아 샘플(italy-2025)은 로컬 수정·초대가 있을 때만 올린다.
+ *   원격 id 는 `italy-2025@<주인 이메일>` 로 나눠 사용자끼리 충돌하지 않는다.
+ *   일반 여행도 원격 id 에 주인 이메일을 붙여(`trip-xxx@<이메일>`) 충돌을 피하고,
+ *   초대받은 사람 화면에서는 원격 id 를 그대로 로컬 id 로 쓴다.
+ */
+
+import { supabase } from './supabase';
+import {
+  TRIP_ITALY,
+  TRIP_ITALY_CHECKS,
+  TRIP_ITALY_DAYS,
+  TRIP_ITALY_SHOPS,
+  TRIP_ITALY_STAYS,
+  TRIP_ITALY_TRANSPORT,
+} from '../data/tripItaly';
+
+/* ------------------------------------------------------------------ 모양 */
+
+export interface SyncTrip {
+  id: string;
+  name: string;
+  start: string;
+  end: string;
+  route: string;
+  emoji?: string;
+  dateText?: string;
+  color?: string;
+  overview?: string;
+  /** DB trips.id — 아직 올린 적 없으면 없다 */
+  remoteId?: string;
+  /** DB trips.owner_email — 초대받은 여행은 초대한 사람 */
+  ownerEmail?: string;
+}
+
+export interface SyncMate {
+  id: string;
+  tripId: string;
+  email: string;
+  displayName: string;
+  role: 'owner' | 'editor' | 'viewer';
+  invitedBy?: string;
+  createdAt: string;
+}
+
+export interface SyncTransportCard {
+  id: string;
+  key: string;
+  emoji: string;
+  title: string;
+  state: string;
+  rows: { label: string; lines: string[] }[];
+  amount?: number;
+  costCategory?: string;
+  person?: string;
+  when?: string;
+  flightType?: 'round' | 'oneway';
+  returnMode?: 'same' | 'diff';
+  legs?: {
+    dir?: string;
+    carrier: string;
+    route?: string;
+    departAt?: string;
+    arriveAt?: string;
+    memo?: string;
+    amount?: number;
+    amountNote?: string;
+  }[];
+  form?: Record<string, string>;
+}
+
+export interface SyncStay {
+  id: string;
+  name: string;
+  area: string;
+  nights: string;
+  dates: string;
+  checkIn?: string;
+  checkOut?: string;
+  memo?: string;
+  price: number;
+  form?: Record<string, string>;
+}
+
+export interface SyncFood {
+  id: string;
+  date: string;
+  name: string;
+  category?: string;
+  person: string;
+  amount: number;
+  memo?: string;
+  form?: Record<string, string>;
+}
+
+export interface SyncCost {
+  id: string;
+  title: string;
+  memo?: string;
+  amount: number;
+  category: string;
+  person: string;
+  date: string;
+  extra?: boolean;
+}
+
+export interface SyncSchedule {
+  id?: string;
+  day: number;
+  time?: string;
+  endTime?: string;
+  tag: string;
+  title: string;
+  memo?: string;
+}
+
+export interface SyncCheck {
+  id: string;
+  group: string;
+  label: string;
+  note?: string;
+  done: boolean;
+}
+
+/** 한 여행의 로컬 상태 전체 — TravelPlanInner 상태와 같은 모양 */
+export interface TripSnapshot {
+  mates: SyncMate[];
+  extraTransport: SyncTransportCard[];
+  transportEdits: Record<string, SyncTransportCard>;
+  hiddenTransport: string[];
+  extraStays: SyncStay[];
+  stayEdits: Record<string, SyncStay>;
+  hiddenStays: string[];
+  extraDays: SyncSchedule[];
+  schedEdits: Record<string, SyncSchedule>;
+  hiddenSched: string[];
+  dayTitles: Record<string, string>;
+  extraFoods: SyncFood[];
+  extraCosts: SyncCost[];
+  extraChecks: SyncCheck[];
+  extraGroups: { key: string; emoji: string; title: string }[];
+  hiddenChecks: string[];
+  hiddenShops: string[];
+  checked: Record<string, boolean>;
+  shopsDone: Record<string, boolean>;
+  orderMap: Record<string, string[]>;
+}
+
+const ITALY_ID = TRIP_ITALY.id;
+const CHILD_TABLES = [
+  'trip_days',
+  'trip_schedule_items',
+  'trip_transport',
+  'trip_stays',
+  'trip_foods',
+  'trip_costs',
+  'trip_check_groups',
+  'trip_check_items',
+] as const;
+
+const DEFAULT_GROUPS = [
+  { key: 'book', emoji: '🎟️', title: '예약·티켓' },
+  { key: 'money', emoji: '💱', title: '환전·통신' },
+  { key: 'pack', emoji: '🧳', title: '준비물' },
+  { key: 'last', emoji: '🏁', title: '출발 전 마무리' },
+  { key: 'shop', emoji: '🛍️', title: '쇼핑' },
+];
+
+/* ------------------------------------------------------- localStorage 읽기 */
+
+function readRaw(key: string): unknown {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as unknown) : null;
+  } catch {
+    return null;
+  }
+}
+function readList<T>(key: string): T[] {
+  const parsed = readRaw(key);
+  return Array.isArray(parsed) ? (parsed as T[]) : [];
+}
+function readMap<T>(key: string): Record<string, T> {
+  const parsed = readRaw(key);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, T>)
+    : {};
+}
+function writeLocal(key: string, value: unknown): void {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* 저장 공간이 막힌 브라우저는 이번 화면에서만 유지 */
+  }
+}
+
+/** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 나머지는 여행 id 를 붙인다 */
+function keyOf(tripId: string, base: string): string {
+  return tripId === ITALY_ID ? base : `${base}_${tripId}`;
+}
+
+export const CHECK_DONE_KEY = 'rb_trip_check_done';
+export function checkDoneKeyOf(tripId: string): string {
+  return keyOf(tripId, CHECK_DONE_KEY);
+}
+
+/** localStorage 에서 한 여행의 스냅샷을 읽는다 (마이그레이션 업로드용) */
+export function readLocalSnapshot(trip: SyncTrip, myName: string, myEmail: string): TripSnapshot {
+  const k = (base: string) => keyOf(trip.id, base);
+  const done = readMap<{ checked?: Record<string, boolean>; shopsDone?: Record<string, boolean> }>(
+    checkDoneKeyOf(trip.id),
+  ) as { checked?: Record<string, boolean>; shopsDone?: Record<string, boolean> };
+  const mates = readList<SyncMate>(`rb_trip_mates_v2_${trip.id}`).filter(
+    (mate) => mate && mate.tripId === trip.id,
+  );
+  return {
+    mates: mates.length
+      ? mates
+      : [
+          {
+            id: `${trip.id}:owner`,
+            tripId: trip.id,
+            email: trip.ownerEmail || myEmail,
+            displayName: myName || '나',
+            role: 'owner',
+            createdAt: '',
+          },
+        ],
+    extraTransport: readList(k('rb_trip_transport_add')),
+    transportEdits: readMap(k('rb_trip_transport_edit')),
+    hiddenTransport: readList(k('rb_trip_transport_hide')),
+    extraStays: readList(k('rb_trip_stay_add')),
+    stayEdits: readMap(k('rb_trip_stay_edit')),
+    hiddenStays: readList(k('rb_trip_stay_hide')),
+    extraDays: readList(k('rb_trip_sched_add')),
+    schedEdits: readMap(k('rb_trip_sched_edit')),
+    hiddenSched: readList(k('rb_trip_sched_hide')),
+    dayTitles: readMap(k('rb_trip_day_titles')),
+    extraFoods: readList(k('rb_trip_food_add')),
+    extraCosts: readList(k('rb_trip_cost_add')),
+    extraChecks: readList(k('rb_trip_check_add')),
+    extraGroups: readList(k('rb_trip_check_groups')),
+    hiddenChecks: readList(k('rb_trip_check_hide')),
+    hiddenShops: readList(k('rb_trip_shop_hide')),
+    checked: done.checked ?? {},
+    shopsDone: done.shopsDone ?? {},
+    orderMap: readMap(k('rb_trip_order')),
+  };
+}
+
+/** 이탈리아 샘플을 로컬에서 고친 흔적이 있는지 — 없으면 DB 에 올리지 않는다 */
+function italyModifiedLocally(): boolean {
+  const bases = [
+    'rb_trip_italy_override',
+    'rb_trip_transport_add', 'rb_trip_transport_edit', 'rb_trip_transport_hide',
+    'rb_trip_stay_add', 'rb_trip_stay_edit', 'rb_trip_stay_hide',
+    'rb_trip_sched_add', 'rb_trip_sched_edit', 'rb_trip_sched_hide',
+    'rb_trip_day_titles', 'rb_trip_food_add', 'rb_trip_cost_add',
+    'rb_trip_check_add', 'rb_trip_check_groups', 'rb_trip_check_hide',
+    'rb_trip_shop_hide', 'rb_trip_order', CHECK_DONE_KEY,
+  ];
+  if (bases.some((base) => {
+    const raw = readRaw(base);
+    if (Array.isArray(raw)) return raw.length > 0;
+    if (raw && typeof raw === 'object') return Object.keys(raw).length > 0;
+    return false;
+  })) return true;
+  const mates = readList<SyncMate>(`rb_trip_mates_v2_${ITALY_ID}`);
+  return mates.some((mate) => mate.role !== 'owner' && mate.email.includes('@'));
+}
+
+/* ------------------------------------------------------------------ 도우미 */
+
+const lower = (text: string) => text.trim().toLowerCase();
+const isEmail = (text: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text.trim());
+
+/** 원격 trips.id — 주인 이메일을 붙여 사용자끼리 충돌하지 않게 한다 */
+function remoteIdOf(trip: SyncTrip, myEmail: string): string {
+  if (trip.remoteId) return trip.remoteId;
+  const owner = lower(trip.ownerEmail || myEmail);
+  return owner ? `${trip.id}@${owner}` : trip.id;
+}
+
+function sortOf(order: string[] | undefined, key: string, index: number): number {
+  const at = order ? order.indexOf(key) : -1;
+  return at >= 0 ? at : 1000 + index;
+}
+
+/** `MM.DD` 표시 날짜 → ISO 날짜 (연도는 여행 시작 연도, 연말연시 여행은 다음 해로) */
+function isoFromShown(shown: string, trip: SyncTrip): string | null {
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(shown.trim());
+  if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;
+  const match = /^(\d{1,2})\.(\d{1,2})$/.exec(shown.trim());
+  if (!match) return null;
+  const year = Number(trip.start.slice(0, 4));
+  const month = Number(match[1]);
+  const startMonth = Number(trip.start.slice(5, 7));
+  const useYear = month < startMonth && startMonth >= 11 ? year + 1 : year;
+  return `${useYear}-${String(month).padStart(2, '0')}-${String(Number(match[2])).padStart(2, '0')}`;
+}
+
+function shownFromIso(iso: string | null | undefined): string {
+  if (!iso) return '날짜 미정';
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  return match ? `${match[2]}.${match[3]}` : '날짜 미정';
+}
+
+function addDays(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+function transportKindOf(card: { emoji?: string }): 'flight' | 'car' | 'transit' {
+  if (card.emoji === '🚘') return 'car';
+  if (card.emoji === '🚆') return 'transit';
+  return 'flight';
+}
+
+const TAGS = ['이동', '관광', '식사', '쇼핑', '기타'];
+const STATES = ['예약완료', '예약필요', '미정'];
+
+/* ------------------------------------------------------------- 행 만들기 */
+
+type Row = Record<string, unknown>;
+
+function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record<string, Row[]> {
+  const isItaly = trip.id === ITALY_ID;
+  const rid = (localId: string) => `${remoteId}:${localId}`;
+  const sampleRid = (key: string) => `${remoteId}:sample:${key}`;
+
+  /* 일차 제목 */
+  const dayCount = Math.max(
+    1,
+    Math.round((Date.parse(trip.end) - Date.parse(trip.start)) / 86400000) + 1,
+  );
+  const tripDays: Row[] = [];
+  for (let day = 1; day <= dayCount; day += 1) {
+    const title =
+      (snap.dayTitles[String(day)] ?? '').trim() ||
+      (isItaly ? TRIP_ITALY_DAYS[day - 1]?.title ?? '' : '');
+    if (title) tripDays.push({ trip_id: remoteId, day_no: day, title: title.slice(0, 10) });
+  }
+
+  /* 일정 — 샘플(고친 값·숨김 반영) + 직접 추가 */
+  const schedule: Row[] = [];
+  if (isItaly) {
+    TRIP_ITALY_DAYS.forEach((d) => {
+      d.items.forEach((orig, index) => {
+        const key = `${d.day}-${index}`;
+        const edited = snap.schedEdits[key];
+        const item = edited ?? { day: d.day, time: orig.time, endTime: orig.endTime, tag: orig.tag, title: orig.title, memo: orig.memo };
+        schedule.push({
+          id: sampleRid(key),
+          trip_id: remoteId,
+          day_no: Math.max(1, item.day || d.day),
+          start_time: item.time ?? '',
+          end_time: item.endTime ?? '',
+          tag: TAGS.includes(item.tag) ? item.tag : '기타',
+          title: item.title || orig.title,
+          memo: item.memo ?? '',
+          state: STATES.includes(orig.state) ? orig.state : '미정',
+          sort_order: index,
+          is_hidden: snap.hiddenSched.includes(key),
+        });
+      });
+    });
+  }
+  snap.extraDays.forEach((extra, index) => {
+    if (!extra.id) return;
+    schedule.push({
+      id: rid(extra.id),
+      trip_id: remoteId,
+      day_no: Math.max(1, extra.day || 1),
+      start_time: extra.time ?? '',
+      end_time: extra.endTime ?? '',
+      tag: TAGS.includes(extra.tag) ? extra.tag : '기타',
+      title: extra.title || '일정',
+      memo: extra.memo ?? '',
+      state: '미정',
+      sort_order: 1000 + index,
+      is_hidden: false,
+    });
+  });
+
+  /* 경비 — 항공편·렌트카·현지 교통 */
+  const transportRow = (
+    rowId: string,
+    card: SyncTransportCard,
+    hidden: boolean,
+    orderKey: string,
+    index: number,
+  ): Row => ({
+    id: rowId,
+    trip_id: remoteId,
+    kind: transportKindOf(card),
+    title: card.title ?? '',
+    state: card.state ?? '',
+    amount: Math.round(card.amount ?? 0),
+    cost_category: card.costCategory ?? '',
+    person: card.person || '공용',
+    flight_type: card.flightType ?? null,
+    return_mode: card.returnMode ?? null,
+    legs: card.legs ?? [],
+    rows: card.rows ?? [],
+    form: {
+      ...(card.form ?? {}),
+      _sync: { emoji: card.emoji, key: card.key, when: card.when ?? '', state: card.state ?? '' },
+    },
+    sort_order: sortOf(snap.orderMap[transportKindOf(card)], orderKey, index),
+    is_hidden: hidden,
+  });
+  const transport: Row[] = [];
+  if (isItaly) {
+    TRIP_ITALY_TRANSPORT.forEach((sample, index) => {
+      const edited = snap.transportEdits[sample.key];
+      const legsAmount = (sample.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
+      const rowAmount = sample.rows
+        .filter((row) => row.label === '요금')
+        .flatMap((row) => row.lines)
+        .reduce(
+          (sum, line) =>
+            sum + [...line.matchAll(/([0-9][0-9,]*)원/g)].reduce((acc, m) => acc + Number(m[1].replace(/,/g, '')), 0),
+          0,
+        );
+      const card: SyncTransportCard = edited ?? {
+        id: sample.key,
+        key: sample.key,
+        emoji: sample.emoji,
+        title: sample.title,
+        state: sample.state,
+        rows: sample.rows,
+        legs: sample.legs,
+        amount: legsAmount || rowAmount,
+        person: '공용',
+      };
+      transport.push(transportRow(sampleRid(sample.key), card, snap.hiddenTransport.includes(sample.key), sample.key, index));
+    });
+  }
+  snap.extraTransport.forEach((card, index) => {
+    if (card.id) transport.push(transportRow(rid(card.id), card, false, card.key || card.id, index));
+  });
+
+  /* 경비 — 숙소 */
+  const stayRow = (rowId: string, stay: SyncStay, hidden: boolean, orderKey: string, index: number): Row => {
+    const startDate =
+      (stay.form?.startDate && /^\d{4}-\d{2}-\d{2}/.test(stay.form.startDate)
+        ? stay.form.startDate.slice(0, 10)
+        : null) ?? isoFromShown((stay.dates ?? '').split('~')[0] ?? '', trip);
+    const nights = Number((stay.nights ?? '').replace(/\D/g, '')) || 0;
+    return {
+      id: rowId,
+      trip_id: remoteId,
+      name: stay.name || '숙소',
+      area: stay.area ?? '',
+      check_in_date: startDate,
+      check_out_date: startDate && nights > 0 ? addDays(startDate, nights) : startDate,
+      check_in_time: stay.checkIn ?? '',
+      check_out_time: stay.checkOut ?? '',
+      memo: stay.memo ?? '',
+      price: Math.round(stay.price ?? 0),
+      person: '공용',
+      form: { ...(stay.form ?? {}), _sync: { nights: stay.nights ?? '', dates: stay.dates ?? '' } },
+      sort_order: sortOf(snap.orderMap.stay, orderKey, index),
+      is_hidden: hidden,
+    };
+  };
+  const stays: Row[] = [];
+  if (isItaly) {
+    TRIP_ITALY_STAYS.forEach((sample, index) => {
+      const key = `stay-${index}`;
+      const stay = snap.stayEdits[key] ?? { id: key, ...sample };
+      stays.push(stayRow(sampleRid(key), stay, snap.hiddenStays.includes(key), key, index));
+    });
+  }
+  snap.extraStays.forEach((stay, index) => {
+    if (stay.id) stays.push(stayRow(rid(stay.id), stay, false, stay.id, index));
+  });
+
+  /* 일비 · 정산 직접 입력 */
+  const foods: Row[] = snap.extraFoods
+    .filter((food) => food.id)
+    .map((food, index) => ({
+      id: rid(food.id),
+      trip_id: remoteId,
+      spent_on:
+        (food.form?.date && /^\d{4}-\d{2}-\d{2}/.test(food.form.date) ? food.form.date.slice(0, 10) : null) ??
+        isoFromShown(food.date, trip) ??
+        trip.start,
+      name: food.name || '일비',
+      category: food.category || '식비',
+      person: food.person || '공용',
+      amount: Math.round(food.amount ?? 0),
+      memo: food.memo ?? '',
+      form: { ...(food.form ?? {}), _sync: { date: food.date } },
+      sort_order: sortOf(snap.orderMap.food, food.id, index),
+    }));
+  const costs: Row[] = snap.extraCosts
+    .filter((cost) => cost.id)
+    .map((cost) => ({
+      id: rid(cost.id),
+      trip_id: remoteId,
+      title: cost.title || '여행 경비',
+      memo: cost.memo ?? '',
+      amount: Math.round(cost.amount ?? 0),
+      category: cost.category || '기타',
+      person: cost.person || '공용',
+      spent_on: isoFromShown(cost.date, trip),
+    }));
+
+  /* 체크 분류 · 항목 */
+  const builtinGroups = isItaly
+    ? [...TRIP_ITALY_CHECKS.map((g) => ({ key: g.key, emoji: g.emoji, title: g.title })), { key: 'shop', emoji: '🛍️', title: '쇼핑' }]
+    : DEFAULT_GROUPS;
+  const groupMap = new Map<string, { key: string; emoji: string; title: string }>();
+  [...builtinGroups, ...snap.extraGroups].forEach((group) => {
+    if (group.key && !groupMap.has(group.key)) groupMap.set(group.key, group);
+  });
+  snap.extraChecks.forEach((item) => {
+    if (item.group && !groupMap.has(item.group)) {
+      groupMap.set(item.group, { key: item.group, emoji: '📌', title: item.group });
+    }
+  });
+  const groups: Row[] = [...groupMap.values()].map((group, index) => ({
+    trip_id: remoteId,
+    group_key: group.key,
+    title: group.title,
+    emoji: group.emoji ?? '',
+    sort_order: sortOf(snap.orderMap['check-groups'], group.key, index),
+  }));
+
+  const checkItems: Row[] = [];
+  if (isItaly) {
+    TRIP_ITALY_CHECKS.forEach((group) => {
+      group.items.forEach((item, index) => {
+        checkItems.push({
+          id: sampleRid(item.id),
+          trip_id: remoteId,
+          group_key: group.key,
+          label: item.label,
+          note: item.note ?? '',
+          done: snap.checked[item.id] ?? item.done,
+          sort_order: sortOf(snap.orderMap[`check-${group.key}`], item.id, index),
+          is_hidden: snap.hiddenChecks.includes(item.id),
+        });
+      });
+    });
+    TRIP_ITALY_SHOPS.forEach((item, index) => {
+      checkItems.push({
+        id: sampleRid(item.id),
+        trip_id: remoteId,
+        group_key: 'shop',
+        label: item.label,
+        note: '',
+        done: Boolean(snap.shopsDone[item.id]),
+        sort_order: sortOf(snap.orderMap['check-shop'], item.id, index),
+        is_hidden: snap.hiddenShops.includes(item.id),
+      });
+    });
+  }
+  snap.extraChecks.forEach((item, index) => {
+    if (!item.id || !item.group) return;
+    const orderKey = item.group === 'shop' ? 'check-shop' : `check-${item.group}`;
+    checkItems.push({
+      id: rid(item.id),
+      trip_id: remoteId,
+      group_key: item.group,
+      label: item.label || '항목',
+      note: item.note ?? '',
+      done: Boolean(item.done),
+      sort_order: sortOf(snap.orderMap[orderKey], item.id, index),
+      is_hidden: false,
+    });
+  });
+
+  return {
+    trip_days: tripDays,
+    trip_schedule_items: schedule,
+    trip_transport: transport,
+    trip_stays: stays,
+    trip_foods: foods,
+    trip_costs: costs,
+    trip_check_groups: groups,
+    trip_check_items: checkItems,
+  };
+}
+
+/* ------------------------------------------------------------------- push */
+
+async function upsertRows(table: string, rows: Row[], onConflict: string): Promise<boolean> {
+  if (rows.length === 0) return true;
+  const { error } = await supabase.from(table).upsert(rows, { onConflict });
+  return !error;
+}
+
+/** 스냅샷에 없는 행 지우기 — 삭제 실패는 조용히 넘긴다(다음 push 에서 다시 시도) */
+async function deleteStale(
+  table: string,
+  remoteId: string,
+  keepIds: Set<string>,
+  idColumn = 'id',
+): Promise<void> {
+  const { data, error } = await supabase.from(table).select(idColumn).eq('trip_id', remoteId);
+  if (error || !Array.isArray(data)) return;
+  const stale = (data as unknown as Record<string, unknown>[])
+    .map((row) => String(row[idColumn] ?? ''))
+    .filter((id) => id && !keepIds.has(id));
+  for (const id of stale) {
+    await supabase.from(table).delete().eq('trip_id', remoteId).eq(idColumn, id);
+  }
+}
+
+function myRoleOf(snap: TripSnapshot, myEmail: string): string | null {
+  const mine = snap.mates.find((mate) => lower(mate.email) === lower(myEmail));
+  return mine?.role ?? null;
+}
+
+/**
+ * 한 여행 스냅샷을 DB 에 올린다. 성공하면 원격 id, 실패(표 없음·권한·viewer)면 null.
+ * viewer 는 쓰지 않는다. 주인 이메일은 바꾸지 않는다.
+ */
+export async function pushTripSnapshot(
+  trip: SyncTrip,
+  snap: TripSnapshot,
+  myEmail: string,
+  myName: string,
+): Promise<string | null> {
+  if (!isEmail(myEmail)) return null;
+  if (myRoleOf(snap, myEmail) === 'viewer') return null;
+  const remoteId = remoteIdOf(trip, myEmail);
+  const ownerEmail = lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail);
+  try {
+    const { error: tripError } = await supabase.from('trips').upsert(
+      {
+        id: remoteId,
+        owner_email: ownerEmail,
+        name: trip.name,
+        start_date: trip.start,
+        end_date: trip.end,
+        route: trip.route ?? '',
+        color: trip.color || 'orange',
+        emoji: trip.emoji ?? '',
+        overview: (trip.overview ?? '').slice(0, 500),
+        is_sample: trip.id === ITALY_ID,
+      },
+      { onConflict: 'id' },
+    );
+    if (tripError) return null;
+
+    /* 함께 보는 사람 — 이메일 있는 사람만, 주인 행은 항상 포함 */
+    const mates = snap.mates.filter((mate) => isEmail(mate.email));
+    if (!mates.some((mate) => lower(mate.email) === ownerEmail)) {
+      mates.unshift({
+        id: `${trip.id}:owner`,
+        tripId: trip.id,
+        email: ownerEmail,
+        displayName: ownerEmail === lower(myEmail) ? myName || '나' : ownerEmail,
+        role: 'owner',
+        createdAt: '',
+      });
+    }
+    const memberRows = mates.map((mate) => ({
+      trip_id: remoteId,
+      email: lower(mate.email),
+      display_name: mate.displayName || mate.email,
+      role: mate.role,
+      invited_by: mate.invitedBy && isEmail(mate.invitedBy) ? lower(mate.invitedBy) : lower(myEmail),
+    }));
+    /* 멤버 행은 바뀐 것만 올린다 — RLS 가 주인 행 수정·남의 행 수정을 막아서
+       전체 upsert 하면 편집자 push 가 통째로 실패한다 */
+    const { data: existingMembers, error: memberError } = await supabase
+      .from('trip_members')
+      .select('email,display_name,role,invited_by')
+      .eq('trip_id', remoteId);
+    if (memberError || !Array.isArray(existingMembers)) return null;
+    const existingByEmail = new Map(
+      (existingMembers as RemoteMemberRow[]).map((row) => [lower(row.email), row]),
+    );
+    const iAmOwner = ownerEmail === lower(myEmail);
+    for (const row of memberRows) {
+      const existing = existingByEmail.get(row.email);
+      if (
+        existing &&
+        existing.display_name === row.display_name &&
+        existing.role === row.role
+      ) {
+        continue;
+      }
+      if (existing && !iAmOwner && lower(existing.invited_by ?? '') !== lower(myEmail)) continue;
+      if (existing && existing.role === 'owner') continue;
+      await supabase.from('trip_members').upsert(row, { onConflict: 'trip_id,email' });
+    }
+    await deleteStale('trip_members', remoteId, new Set(memberRows.map((row) => row.email)), 'email');
+
+    const rowsByTable = buildRows(trip, remoteId, snap);
+    /* 분류가 먼저 있어야 체크 항목 FK 가 통과한다 */
+    const order = [
+      'trip_days', 'trip_schedule_items', 'trip_transport', 'trip_stays',
+      'trip_foods', 'trip_costs', 'trip_check_groups', 'trip_check_items',
+    ];
+    for (const table of order) {
+      const rows = rowsByTable[table];
+      const conflict = table === 'trip_days' ? 'trip_id,day_no' : table === 'trip_check_groups' ? 'trip_id,group_key' : 'id';
+      if (!(await upsertRows(table, rows, conflict))) return null;
+      const keep = new Set(
+        rows.map((row) =>
+          table === 'trip_days'
+            ? String(row.day_no)
+            : table === 'trip_check_groups'
+              ? String(row.group_key)
+              : String(row.id),
+        ),
+      );
+      const idColumn = table === 'trip_days' ? 'day_no' : table === 'trip_check_groups' ? 'group_key' : 'id';
+      await deleteStale(table, remoteId, keep, idColumn);
+    }
+    return remoteId;
+  } catch {
+    return null;
+  }
+}
+
+/** localStorage 스냅샷으로 올리기 (여행 추가·수정 직후) */
+export async function pushTripFromLocal(
+  trip: SyncTrip,
+  myEmail: string,
+  myName: string,
+): Promise<string | null> {
+  return pushTripSnapshot(trip, readLocalSnapshot(trip, myName, myEmail), myEmail, myName);
+}
+
+/**
+ * 여행 나가기 — 본인 멤버 행을 지운다. 주인이 나가면 남은 멤버에게 주인 자리를
+ * 넘기고, 아무도 없으면 여행 자체를 지운다(하위 표는 cascade).
+ */
+export async function leaveTripRemote(trip: SyncTrip, myEmail: string): Promise<void> {
+  if (!isEmail(myEmail)) return;
+  const remoteId = remoteIdOf(trip, myEmail);
+  try {
+    const { data: members, error } = await supabase
+      .from('trip_members')
+      .select('email,role')
+      .eq('trip_id', remoteId);
+    if (error || !Array.isArray(members)) return;
+    const others = (members as { email: string; role: string }[]).filter(
+      (member) => lower(member.email) !== lower(myEmail),
+    );
+    const iAmOwner =
+      lower(trip.ownerEmail || '') === lower(myEmail) ||
+      (members as { email: string; role: string }[]).some(
+        (member) => lower(member.email) === lower(myEmail) && member.role === 'owner',
+      );
+    if (iAmOwner && others.length === 0) {
+      await supabase.from('trips').delete().eq('id', remoteId);
+      return;
+    }
+    if (iAmOwner && others.length > 0) {
+      const next = others.find((member) => member.role === 'editor') ?? others[0];
+      await supabase.from('trips').update({ owner_email: lower(next.email) }).eq('id', remoteId);
+      await supabase
+        .from('trip_members')
+        .update({ role: 'owner' })
+        .eq('trip_id', remoteId)
+        .eq('email', lower(next.email));
+    }
+    await supabase
+      .from('trip_members')
+      .delete()
+      .eq('trip_id', remoteId)
+      .eq('email', lower(myEmail));
+  } catch {
+    /* 표가 없으면 로컬 나가기만으로 끝낸다 */
+  }
+}
+
+/* ------------------------------------------------------------------- pull */
+
+interface RemoteTripRow {
+  id: string;
+  owner_email: string;
+  name: string;
+  start_date: string;
+  end_date: string;
+  route: string;
+  color: string;
+  emoji: string;
+  overview: string;
+  is_sample: boolean;
+}
+interface RemoteMemberRow {
+  trip_id: string;
+  email: string;
+  display_name: string;
+  role: 'owner' | 'editor' | 'viewer';
+  invited_by: string | null;
+  created_at: string;
+}
+
+function syncMeta(form: unknown): Record<string, string> {
+  if (form && typeof form === 'object') {
+    const meta = (form as Record<string, unknown>)._sync;
+    if (meta && typeof meta === 'object') return meta as Record<string, string>;
+  }
+  return {};
+}
+function formOf(form: unknown): Record<string, string> {
+  if (!form || typeof form !== 'object') return {};
+  const out: Record<string, string> = {};
+  Object.entries(form as Record<string, unknown>).forEach(([key, value]) => {
+    if (key !== '_sync' && typeof value === 'string') out[key] = value;
+  });
+  return out;
+}
+
+/** 내려받은 행들을 그 여행의 localStorage 키에 쓴다 (서버 우선) */
+function writeSnapshotLocal(
+  trip: SyncTrip,
+  remoteId: string,
+  members: RemoteMemberRow[],
+  children: Record<string, Row[]>,
+): void {
+  const isItaly = trip.id === ITALY_ID;
+  const k = (base: string) => keyOf(trip.id, base);
+  const strip = (rowId: string) => rowId.slice(remoteId.length + 1);
+  const bySort = (rows: Row[]) =>
+    [...rows].sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0));
+
+  const mates: SyncMate[] = members.map((member) => ({
+    id: `${trip.id}:${lower(member.email)}`,
+    tripId: trip.id,
+    email: lower(member.email),
+    displayName: member.display_name || member.email,
+    role: member.role,
+    invitedBy: member.invited_by ?? undefined,
+    createdAt: member.created_at ?? '',
+  }));
+  writeLocal(`rb_trip_mates_v2_${trip.id}`, mates);
+
+  /* 일차 제목 — 샘플 제목과 같은 값은 직접 고친 값으로 남기지 않는다 */
+  const dayTitles: Record<string, string> = {};
+  (children.trip_days ?? []).forEach((row) => {
+    const day = Number(row.day_no);
+    const title = String(row.title ?? '').trim();
+    if (!title) return;
+    if (isItaly && TRIP_ITALY_DAYS[day - 1]?.title === title) return;
+    dayTitles[String(day)] = title;
+  });
+  writeLocal(k('rb_trip_day_titles'), dayTitles);
+
+  /* 일정 */
+  const extraDays: SyncSchedule[] = [];
+  const schedEdits: Record<string, SyncSchedule> = {};
+  const hiddenSched: string[] = [];
+  bySort(children.trip_schedule_items ?? []).forEach((row) => {
+    const localId = strip(String(row.id));
+    const values: SyncSchedule = {
+      day: Number(row.day_no) || 1,
+      time: String(row.start_time ?? '') || undefined,
+      endTime: String(row.end_time ?? '') || undefined,
+      tag: String(row.tag ?? '기타'),
+      title: String(row.title ?? ''),
+      memo: String(row.memo ?? '') || undefined,
+    };
+    if (localId.startsWith('sample:')) {
+      const key = localId.slice('sample:'.length);
+      schedEdits[key] = values;
+      if (row.is_hidden) hiddenSched.push(key);
+    } else {
+      extraDays.push({ id: localId, ...values });
+    }
+  });
+  writeLocal(k('rb_trip_sched_add'), extraDays);
+  writeLocal(k('rb_trip_sched_edit'), schedEdits);
+  writeLocal(k('rb_trip_sched_hide'), hiddenSched);
+
+  /* 경비 — 교통 카드 */
+  const extraTransport: SyncTransportCard[] = [];
+  const transportEdits: Record<string, SyncTransportCard> = {};
+  const hiddenTransport: string[] = [];
+  const orderMap: Record<string, string[]> = {};
+  bySort(children.trip_transport ?? []).forEach((row) => {
+    const localId = strip(String(row.id));
+    const meta = syncMeta(row.form);
+    const sampleKey = localId.startsWith('sample:') ? localId.slice('sample:'.length) : null;
+    const card: SyncTransportCard = {
+      id: sampleKey ?? localId,
+      key: meta.key || sampleKey || localId,
+      emoji: meta.emoji || (row.kind === 'car' ? '🚘' : row.kind === 'transit' ? '🚆' : '✈️'),
+      title: String(row.title ?? ''),
+      state: String(row.state ?? meta.state ?? ''),
+      rows: Array.isArray(row.rows) ? (row.rows as SyncTransportCard['rows']) : [],
+      amount: Number(row.amount ?? 0),
+      costCategory: String(row.cost_category ?? '') || undefined,
+      person: String(row.person ?? '공용'),
+      when: meta.when || undefined,
+      flightType: (row.flight_type as SyncTransportCard['flightType']) ?? undefined,
+      returnMode: (row.return_mode as SyncTransportCard['returnMode']) ?? undefined,
+      legs: Array.isArray(row.legs) ? (row.legs as SyncTransportCard['legs']) : undefined,
+      form: formOf(row.form),
+    };
+    const kind = String(row.kind ?? 'flight');
+    (orderMap[kind] ??= []).push(card.key);
+    if (sampleKey) {
+      transportEdits[sampleKey] = card;
+      if (row.is_hidden) hiddenTransport.push(sampleKey);
+    } else {
+      extraTransport.push(card);
+    }
+  });
+  writeLocal(k('rb_trip_transport_add'), extraTransport);
+  writeLocal(k('rb_trip_transport_edit'), transportEdits);
+  writeLocal(k('rb_trip_transport_hide'), hiddenTransport);
+
+  /* 경비 — 숙소 */
+  const extraStays: SyncStay[] = [];
+  const stayEdits: Record<string, SyncStay> = {};
+  const hiddenStays: string[] = [];
+  bySort(children.trip_stays ?? []).forEach((row) => {
+    const localId = strip(String(row.id));
+    const meta = syncMeta(row.form);
+    const sampleKey = localId.startsWith('sample:') ? localId.slice('sample:'.length) : null;
+    const stay: SyncStay = {
+      id: sampleKey ?? localId,
+      name: String(row.name ?? ''),
+      area: String(row.area ?? ''),
+      nights: meta.nights ?? '',
+      dates: meta.dates ?? '',
+      checkIn: String(row.check_in_time ?? '') || undefined,
+      checkOut: String(row.check_out_time ?? '') || undefined,
+      memo: String(row.memo ?? '') || undefined,
+      price: Number(row.price ?? 0),
+      form: formOf(row.form),
+    };
+    (orderMap.stay ??= []).push(stay.id);
+    if (sampleKey) {
+      stayEdits[sampleKey] = stay;
+      if (row.is_hidden) hiddenStays.push(sampleKey);
+    } else {
+      extraStays.push(stay);
+    }
+  });
+  writeLocal(k('rb_trip_stay_add'), extraStays);
+  writeLocal(k('rb_trip_stay_edit'), stayEdits);
+  writeLocal(k('rb_trip_stay_hide'), hiddenStays);
+
+  /* 일비 · 정산 직접 입력 */
+  const extraFoods: SyncFood[] = bySort(children.trip_foods ?? []).map((row) => {
+    const meta = syncMeta(row.form);
+    const food: SyncFood = {
+      id: strip(String(row.id)),
+      date: meta.date || shownFromIso(String(row.spent_on ?? '')),
+      name: String(row.name ?? ''),
+      category: String(row.category ?? '식비'),
+      person: String(row.person ?? '공용'),
+      amount: Number(row.amount ?? 0),
+      memo: String(row.memo ?? '') || undefined,
+      form: formOf(row.form),
+    };
+    (orderMap.food ??= []).push(food.id);
+    return food;
+  });
+  writeLocal(k('rb_trip_food_add'), extraFoods);
+  const extraCosts: SyncCost[] = (children.trip_costs ?? []).map((row) => ({
+    id: strip(String(row.id)),
+    title: String(row.title ?? ''),
+    memo: String(row.memo ?? '') || undefined,
+    amount: Number(row.amount ?? 0),
+    category: String(row.category ?? '기타'),
+    person: String(row.person ?? '공용'),
+    date: shownFromIso(row.spent_on ? String(row.spent_on) : null),
+    extra: true,
+  }));
+  writeLocal(k('rb_trip_cost_add'), extraCosts);
+
+  /* 체크 분류 · 항목 */
+  const builtinKeys = new Set(
+    isItaly
+      ? [...TRIP_ITALY_CHECKS.map((g) => g.key), 'shop']
+      : [],
+  );
+  const groupRows = bySort(children.trip_check_groups ?? []);
+  orderMap['check-groups'] = groupRows.map((row) => String(row.group_key));
+  const extraGroups = groupRows
+    .filter((row) => !builtinKeys.has(String(row.group_key)))
+    .map((row) => ({
+      key: String(row.group_key),
+      emoji: String(row.emoji ?? '📌'),
+      title: String(row.title ?? ''),
+    }));
+  writeLocal(k('rb_trip_check_groups'), extraGroups);
+
+  const extraChecks: SyncCheck[] = [];
+  const hiddenChecks: string[] = [];
+  const hiddenShops: string[] = [];
+  const checked: Record<string, boolean> = {};
+  const shopsDone: Record<string, boolean> = {};
+  bySort(children.trip_check_items ?? []).forEach((row) => {
+    const localId = strip(String(row.id));
+    const group = String(row.group_key ?? '');
+    const orderKey = group === 'shop' ? 'check-shop' : `check-${group}`;
+    if (localId.startsWith('sample:')) {
+      const itemId = localId.slice('sample:'.length);
+      (orderMap[orderKey] ??= []).push(itemId);
+      if (group === 'shop') {
+        shopsDone[itemId] = Boolean(row.done);
+        if (row.is_hidden) hiddenShops.push(itemId);
+      } else {
+        checked[itemId] = Boolean(row.done);
+        if (row.is_hidden) hiddenChecks.push(itemId);
+      }
+    } else {
+      (orderMap[orderKey] ??= []).push(localId);
+      extraChecks.push({
+        id: localId,
+        group,
+        label: String(row.label ?? ''),
+        note: String(row.note ?? '') || undefined,
+        done: Boolean(row.done),
+      });
+    }
+  });
+  writeLocal(k('rb_trip_check_add'), extraChecks);
+  writeLocal(k('rb_trip_check_hide'), hiddenChecks);
+  writeLocal(k('rb_trip_shop_hide'), hiddenShops);
+  writeLocal(checkDoneKeyOf(trip.id), { checked, shopsDone });
+  writeLocal(k('rb_trip_order'), orderMap);
+}
+
+export interface EnterSyncResult {
+  userTrips: SyncTrip[];
+  italyTrip: SyncTrip;
+  italyHidden: boolean;
+}
+
+/**
+ * 여행계획 진입 동기화 — 서버 우선 pull + 로컬 전용 여행 마이그레이션.
+ * 표가 없거나 오류면 null (호출 쪽은 로컬 상태 그대로 쓴다).
+ */
+export async function syncTripsOnEnter(args: {
+  myEmail: string;
+  myName: string;
+  userTrips: SyncTrip[];
+  italyTrip: SyncTrip;
+  italyHidden: boolean;
+}): Promise<EnterSyncResult | null> {
+  const { myEmail, myName } = args;
+  if (!isEmail(myEmail)) return null;
+  try {
+    const { data: tripRows, error: tripError } = await supabase.from('trips').select('*');
+    if (tripError || !Array.isArray(tripRows)) return null;
+    const remote = tripRows as RemoteTripRow[];
+    const remoteIds = remote.map((row) => row.id);
+
+    let members: RemoteMemberRow[] = [];
+    if (remoteIds.length > 0) {
+      const { data, error } = await supabase
+        .from('trip_members')
+        .select('*')
+        .in('trip_id', remoteIds);
+      if (error || !Array.isArray(data)) return null;
+      members = data as RemoteMemberRow[];
+    }
+    const membersOf = (remoteId: string) => members.filter((m) => m.trip_id === remoteId);
+
+    /* 원격 여행 → 로컬 여행 모양. 내 이탈리아가 있으면 그걸, 없으면 초대받은 이탈리아를 쓴다 */
+    const italyRemote =
+      remote.find((row) => row.id === `${ITALY_ID}@${lower(myEmail)}`) ??
+      remote.find((row) => row.id.startsWith(`${ITALY_ID}@`));
+    const toLocal = (row: RemoteTripRow): SyncTrip => {
+      const isItalyRow = italyRemote?.id === row.id;
+      const mine = lower(row.owner_email) === lower(myEmail);
+      const localId = isItalyRow
+        ? ITALY_ID
+        : mine && row.id.endsWith(`@${lower(myEmail)}`)
+          ? row.id.slice(0, row.id.length - lower(myEmail).length - 1)
+          : row.id;
+      return {
+        id: localId,
+        name: row.name,
+        start: row.start_date,
+        end: row.end_date,
+        route: row.route ?? '',
+        emoji: row.emoji || undefined,
+        color: row.color || 'orange',
+        overview: row.overview || undefined,
+        remoteId: row.id,
+        ownerEmail: lower(row.owner_email),
+      };
+    };
+    const remoteLocal = new Map(remote.map((row) => [row.id, toLocal(row)]));
+
+    /* 로컬 전용 여행 마이그레이션 — 원격에 없는 것만 올린다.
+       remoteId 가 있는데 원격에 없으면 다른 기기에서 나갔거나 지워진 것으로 보고 버린다. */
+    const uploaded: SyncTrip[] = [];
+    const localCandidates: SyncTrip[] = [...args.userTrips];
+    if (!args.italyHidden && (italyModifiedLocally() || italyRemote)) {
+      localCandidates.push(args.italyTrip);
+    }
+    for (const local of localCandidates) {
+      const expectedRemote = remoteIdOf(local, myEmail);
+      if (remoteLocal.has(expectedRemote)) continue;
+      if (local.id === ITALY_ID && italyRemote) continue;
+      if (local.remoteId) continue;
+      const snap = readLocalSnapshot(local, myName, myEmail);
+      const remoteId = await pushTripSnapshot(local, snap, myEmail, myName);
+      if (remoteId) {
+        uploaded.push({ ...local, remoteId, ownerEmail: lower(local.ownerEmail || myEmail) });
+      } else {
+        /* 올리지 못하면 로컬 여행은 그대로 둔다 (다음 진입 때 다시 시도) */
+        uploaded.push(local);
+      }
+    }
+
+    /* 이탈리아를 숨긴 상태면 원격 멤버십도 정리한다 */
+    let italyHidden = args.italyHidden;
+    if (italyHidden && italyRemote) {
+      await leaveTripRemote(
+        { ...args.italyTrip, remoteId: italyRemote.id, ownerEmail: lower(italyRemote.owner_email) },
+        myEmail,
+      );
+    }
+
+    /* 원격 자식 표 내려받기 — 하나라도 실패하면 로컬을 덮지 않는다 */
+    const pullIds = remote
+      .filter((row) => !(italyHidden && italyRemote?.id === row.id))
+      .map((row) => row.id);
+    const childrenByTrip = new Map<string, Record<string, Row[]>>();
+    if (pullIds.length > 0) {
+      for (const table of CHILD_TABLES) {
+        const { data, error } = await supabase.from(table).select('*').in('trip_id', pullIds);
+        if (error || !Array.isArray(data)) return null;
+        (data as unknown as Row[]).forEach((row) => {
+          const tripId = String(row.trip_id);
+          const bucket = childrenByTrip.get(tripId) ?? {};
+          (bucket[table] ??= []).push(row);
+          childrenByTrip.set(tripId, bucket);
+        });
+      }
+    }
+
+    const userTrips: SyncTrip[] = [];
+    let italyTrip: SyncTrip = args.italyTrip;
+    for (const row of remote) {
+      if (italyHidden && italyRemote?.id === row.id) continue;
+      const local = remoteLocal.get(row.id) as SyncTrip;
+      writeSnapshotLocal(local, row.id, membersOf(row.id), childrenByTrip.get(row.id) ?? {});
+      if (local.id === ITALY_ID) {
+        italyTrip = local;
+        italyHidden = false;
+        writeLocal('rb_trip_italy_override', [local]);
+        writeLocal('rb_trip_italy_hidden', []);
+      } else {
+        userTrips.push(local);
+      }
+    }
+    /* 마이그레이션했거나 아직 못 올린 로컬 여행은 목록에 남긴다 */
+    uploaded.forEach((trip) => {
+      if (trip.id === ITALY_ID) {
+        if (!italyRemote) italyTrip = trip;
+      } else if (!userTrips.some((item) => item.id === trip.id)) {
+        userTrips.push(trip);
+      }
+    });
+    userTrips.sort((a, b) => a.start.localeCompare(b.start));
+    writeLocal('rb_trips', userTrips);
+    return { userTrips, italyTrip, italyHidden };
+  } catch {
+    return null;
+  }
+}

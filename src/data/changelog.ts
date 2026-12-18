@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.62",
+      date: "2026-12-18",
+      title: "여행계획 DB 연동",
+      items: [
+      "[Feat] src/lib/tripSync.ts 동기화 레이어 추가 — 진입 시 서버 우선으로 여행·공유 사람·일정·경비·일비·정산·체크를 내려받고, 로컬에만 있는 여행은 DB로 마이그레이션한다",
+      "[Feat] TravelPlanView 변경(추가·수정·나가기·초대·각 탭 입력)을 디바운스 스냅샷으로 정규 표에 반영하고, viewer는 쓰지 않으며, 표가 없으면 로컬 동작을 유지한다",
+      "[Docs] TRAVEL_PLAN.md 연동 상태 갱신, CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.62 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.61",
       date: "2026-12-18",
       title: "여행 개요 DB 칸 추가",
