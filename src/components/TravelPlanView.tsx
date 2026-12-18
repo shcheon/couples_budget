@@ -4132,7 +4132,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
           </section>
 
-          <section className="card list-card" aria-label={settleListTab === 'food' ? '일비 지출 내역' : '경비 지출 내역'}>
+          <section className="card list-card tp-settle-list" aria-label={settleListTab === 'food' ? '일비 지출 내역' : '경비 지출 내역'}>
             <div className="tp-settle-tabs" role="tablist" aria-label="지출 내역 종류">
               <button
                 type="button"
@@ -4153,27 +4153,25 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 일비 지출 내역
               </button>
             </div>
-            <div className="list-head">
-              <h2>
+            <div className="tp-settle-meta">
+              <span>
                 {settleListTab === 'food' && settleDay
-                  ? `${Number(settleDay.slice(0, 2))}월 ${Number(settleDay.slice(3))}일 일비 지출 내역`
-                  : settleListTab === 'food'
-                    ? '일비 지출 내역'
-                    : '경비 지출 내역'}{' '}
+                  ? `${Number(settleDay.slice(0, 2))}월 ${Number(settleDay.slice(3))}일`
+                  : `${trip.start.replace(/-/g, '.')} ~ ${trip.end.replace(/-/g, '.')}`}
+                {' · '}
                 {settleDayEntries.length}건
-              </h2>
+              </span>
               {settleListTab === 'food' && settleDay ? (
                 <button className="ec-clear" type="button" onClick={() => setSettleDay(null)}>
                   전체 일비 보기
                 </button>
-              ) : null}
+              ) : (
+                <b>{won(settleDayEntries.reduce((sum, entry) => sum + entry.amount, 0))}</b>
+              )}
             </div>
             <div className="tx-group">
-              <div className="tx-day">
-                <span className="tx-day-main">{settleListTab === 'food' && settleDay ? settleDay : `${trip.start.replace(/-/g, '.')} ~ ${trip.end.replace(/-/g, '.')}`}</span>
-              </div>
               {settleDayEntries.length === 0 ? (
-                <p className="tp-sheet-note">{settleListTab === 'food' ? '일비 내역이 없어요.' : '경비 내역이 없어요.'}</p>
+                <p className="tp-settle-empty">{settleListTab === 'food' ? '추가된 일비가 없어요' : '추가된 경비가 없어요'}</p>
               ) : null}
               {settleDayEntries.map((entry) => {
                 const meta = categoryMeta(entry.category);

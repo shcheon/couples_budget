@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.56",
+      date: "2026-12-18",
+      title: "정산 하단 내역 카드 다듬기",
+      items: [
+      "[UI] 정산 하단 경비·일비 지출 내역 카드의 중복 제목을 없애고 기간·건수·합계 줄과 항목 구분선, 빈 상태 문구를 정리한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.56 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.55",
       date: "2026-12-18",
       title: "빈 상태 가이드 카드 통일",
