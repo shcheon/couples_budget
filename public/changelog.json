@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.72",
+      "date": "2026-12-18",
+      "title": "이탈리아 동기화 오류 수정",
+      "items": [
+        "[동기화] 이탈리아 여행은 로그인한 사람 소유 행으로만 올려 trips 보안 정책 오류(42501)가 뜨지 않게 한다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.72 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.71",
       "date": "2026-12-18",
       "title": "여행 초대 팝업 통일 · 부를 이름 제거",

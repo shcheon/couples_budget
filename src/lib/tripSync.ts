@@ -751,10 +751,15 @@ export async function pushTripSnapshot(
   /* 아직 DB 에 없는 여행은 trips_insert 정책(owner_email = 로그인 이메일) 때문에
      주인이 나여야 한다. 로컬에 남은 ownerEmail 이 다른 사람이면 첫 업로드가
      RLS 에 막히므로, 원격 id 가 없을 때는 나를 주인으로 올린다. */
-  const ownerEmail = trip.remoteId
-    ? lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail)
-    : lower(myEmail);
-  const remoteId = remoteIdOf({ ...trip, ownerEmail }, myEmail);
+  /* 이탈리아는 내 소유 행(italy-2025@내 이메일)으로만 올린다 — 다른 이메일이
+     주인으로 남은 로컬 값이 있으면 trips_insert 정책에 막힌다 */
+  const ownerEmail =
+    trip.id === ITALY_ID
+      ? lower(myEmail)
+      : trip.remoteId
+        ? lower(trip.ownerEmail || snap.mates.find((m) => m.role === 'owner')?.email || myEmail)
+        : lower(myEmail);
+  const remoteId = trip.id === ITALY_ID ? `${ITALY_ID}@${ownerEmail}` : remoteIdOf({ ...trip, ownerEmail }, myEmail);
   try {
     const { error: tripError } = await supabase.from('trips').upsert(
       {
