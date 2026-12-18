@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.57",
+      "date": "2026-12-18",
+      "title": "설정 AI 연결",
+      "items": [
+        "[UI] 설정 화면에 AI 연결 버튼을 추가한다 — Gemini API 키를 입력·저장(기기 내)·연결 해제할 수 있고 연결 상태가 배지로 보인다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.57 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.56",
       "date": "2026-12-18",
       "title": "정산 하단 내역 카드 다듬기",

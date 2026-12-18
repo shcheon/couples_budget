@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { IconCheck, IconChevron, IconClose, IconEye, IconEyeOff } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { PushPrefKey } from '../lib/push';
+import { clearGeminiKey, readGeminiKey, saveGeminiKey } from '../lib/gemini';
 import { updatePassword } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 
@@ -260,6 +261,133 @@ function PasswordRow() {
   );
 }
 
+
+/**
+ * AI 연결 — Gemini API 키를 이 기기에만 저장한다.
+ * 설정 화면에는 줄 하나(버튼)만 두고, 키 입력은 팝업 안에서 한다.
+ */
+function AiRow() {
+  const uid = useId();
+  const [savedKey, setSavedKey] = useState(() => readGeminiKey());
+  const [key, setKey] = useState('');
+  const [show, setShow] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const connected = savedKey.length > 0;
+
+  const openModal = () => {
+    setKey('');
+    setShow(false);
+    setError(null);
+    setOpen(true);
+  };
+  const closeModal = () => {
+    setOpen(false);
+    setKey('');
+    setShow(false);
+    setError(null);
+  };
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const trimmed = key.trim();
+    if (!trimmed) {
+      setError('Gemini API 키를 입력해 주세요.');
+      return;
+    }
+    saveGeminiKey(trimmed);
+    setSavedKey(trimmed);
+    closeModal();
+  };
+  const disconnect = () => {
+    clearGeminiKey();
+    setSavedKey('');
+    closeModal();
+  };
+
+  return (
+    <>
+      <button
+        className="set-row"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="AI 연결"
+        onClick={openModal}
+      >
+        <span className="set-row-name">AI 연결</span>
+        <span className={connected ? 'set-badge is-on' : 'set-badge'}>
+          {connected ? '연결됨' : '미연결'}
+        </span>
+        <span className="chev" aria-hidden="true">
+          <IconChevron />
+        </span>
+      </button>
+
+      {open ? (
+        <SettingsDialog title="AI 연결" onClose={closeModal}>
+          <form className="set-form" noValidate onSubmit={submit}>
+            <p className="set-note">
+              Gemini API 키를 연결하면 AI 기능을 쓸 수 있어요. 키는 이 기기에만 저장돼요.
+            </p>
+            {connected ? (
+              <p className="set-note" role="status">
+                연결된 키: ••••{savedKey.slice(-4)}
+              </p>
+            ) : null}
+            <label className="set-label" htmlFor={`${uid}-gemini`}>
+              Gemini API 키
+            </label>
+            <div className="set-field">
+              <input
+                id={`${uid}-gemini`}
+                className="set-input"
+                type={show ? 'text' : 'password'}
+                autoComplete="off"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder={connected ? '새 키로 바꾸려면 입력' : 'API 키 붙여넣기'}
+                value={key}
+                onChange={(event) => {
+                  setKey(event.target.value);
+                  setError(null);
+                }}
+              />
+              <button
+                className="set-eye"
+                type="button"
+                aria-label={show ? 'API 키 숨기기' : 'API 키 보기'}
+                aria-pressed={show}
+                onClick={() => setShow((current) => !current)}
+              >
+                {show ? <IconEyeOff className="set-eye-svg" /> : <IconEye className="set-eye-svg" />}
+              </button>
+            </div>
+            {error ? (
+              <p className="set-note is-warn" role="alert">
+                {error}
+              </p>
+            ) : null}
+            <div className="set-actions">
+              {connected ? (
+                <button className="set-btn is-danger" type="button" onClick={disconnect}>
+                  연결 해제
+                </button>
+              ) : (
+                <button className="set-btn" type="button" onClick={closeModal}>
+                  취소
+                </button>
+              )}
+              <button className="set-btn is-primary" type="submit">
+                {connected ? '키 바꾸기' : '연결하기'}
+              </button>
+            </div>
+          </form>
+        </SettingsDialog>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * 화면 모드 — 라이트(지금의 파스 텔 화면) / 다크를 직접 고른다.
  * 기기 설정(prefers-color-scheme)은 따르지 않고, 고른 값은 localStorage(rb_theme)에 남는다.
@@ -395,6 +523,8 @@ export default function SettingsView({
         <ThemeRow />
 
         <PasswordRow />
+
+        <AiRow />
 
         <button
           className="set-row"
