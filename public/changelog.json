@@ -3,6 +3,15 @@
   "updated": "2026-12-18",
   "versions": [
     {
+      "version": "v1.18.42",
+      "date": "2026-12-18",
+      "title": "오늘 일정 푸시",
+      "items": [
+        "[Feat] 일정관리에서 오늘 일정이 되면 푸시 알림을 보낸다. 앱을 연 날은 기기 알림으로, 서버 cron 설정 시 매일 아침 9시에 발송",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.42 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.41",
       "date": "2026-12-18",
       "title": "여행별 초대 구조 분리",

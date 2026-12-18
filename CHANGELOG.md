@@ -19,6 +19,11 @@
 
 ---
 
+## v1.18.42 (2026-12-18) — 오늘 일정 푸시
+
+- [Feat] 일정관리에서 오늘 일정이 되면 푸시 알림을 보낸다. 앱을 연 날은 기기 알림으로, 서버 cron 설정 시 매일 아침 9시에 발송
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.42 로 동기화
+
 ## v1.18.41 (2026-12-18) — 여행별 초대 구조 분리
 
 - [Data] 여행 함께 보는 사람을 여행별 구조(TripMate·trip_members)로 분리해 가계부 멤버와 연동되지 않게 하고, 머리 아바타도 여행은 그 여행 사람만 보여 준다

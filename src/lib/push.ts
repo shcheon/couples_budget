@@ -131,3 +131,26 @@ export async function disablePush(): Promise<void> {
     /* 이미 꺼졌으면 그대로 */
   }
 }
+
+/** 오늘 일정 푸시 — 앱을 연 날, 오늘 일정마다 한 번만 알림을 띄운다 (v1.18.42) */
+export async function notifyTodayEvents(
+  events: { id: string; title: string; start_date: string; end_date: string; start_time?: string | null }[],
+): Promise<void> {
+  if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  const todays = events.filter((event) => event.start_date <= today && today <= event.end_date);
+  if (!todays.length) return;
+  const key = `rb_calendar_push_${today}`;
+  let sent: string[] = [];
+  try { sent = JSON.parse(localStorage.getItem(key) ?? '[]') as string[]; } catch { sent = []; }
+  const fresh = todays.filter((event) => !sent.includes(event.id));
+  if (!fresh.length) return;
+  const reg = await registration();
+  for (const event of fresh) {
+    const when = event.start_time ? `${event.start_time.slice(0, 5)} · ` : '';
+    const options = { body: `${when}${event.title}`, tag: `calendar-${event.id}-${today}`, icon: './icon-192.png' };
+    if (reg) await reg.showNotification('오늘 일정', options);
+    else new Notification('오늘 일정', options);
+  }
+  try { localStorage.setItem(key, JSON.stringify([...sent, ...fresh.map((event) => event.id)])); } catch { /* 저장 실패해도 알림은 이미 갔다 */ }
+}

@@ -37,6 +37,7 @@ interface WebhookBody {
   record?: EntryRecord;
   test?: boolean;
   email?: string;
+  calendarToday?: boolean;
 }
 
 interface SubRow {
@@ -204,6 +205,43 @@ Deno.serve(async (request) => {
     });
     const { sent, errors } = await pushTo(subs, payload);
     return json({ ok: true, sent, count: subs.length, errors });
+  }
+
+  /* 일정관리 — 오늘(KST) 일정이 있는 가계부 멤버 전원에게 푸시 (cron 이 매일 아침 호출) */
+  if (body.calendarToday === true) {
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+    const eventsResponse = await rest(
+      `calendar_events?select=id,ledger_id,title,start_date,end_date,start_time&start_date=lte.${today}&end_date=gte.${today}`,
+    );
+    const events = eventsResponse.ok
+      ? ((await eventsResponse.json()) as { id: string; ledger_id: string; title: string; start_time?: string | null }[])
+      : [];
+    let sentTotal = 0;
+    for (const event of events) {
+      const logResponse = await rest('calendar_push_log', {
+        method: 'POST',
+        headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+        body: JSON.stringify({ event_id: event.id, push_date: today }),
+      });
+      const logged = logResponse.ok ? ((await logResponse.json()) as unknown[]) : [1];
+      if (Array.isArray(logged) && logged.length === 0) continue;
+      const membersResponse = await rest(
+        `ledger_members?select=email&ledger_id=eq.${encodeURIComponent(event.ledger_id)}`,
+      );
+      const members = membersResponse.ok ? ((await membersResponse.json()) as { email?: string }[]) : [];
+      const emails = [...new Set(members.map((m) => String(m.email ?? '').trim().toLowerCase()).filter(Boolean))];
+      const subs = await lookupSubscriptions(emails);
+      const when = event.start_time ? `${String(event.start_time).slice(0, 5)} · ` : '';
+      const payload = JSON.stringify({
+        title: '오늘 일정',
+        body: `${when}${event.title}`,
+        url: APP_URL,
+        tag: `calendar-${event.id}-${today}`,
+      });
+      const { sent } = await pushTo(subs, payload);
+      sentTotal += sent;
+    }
+    return json({ ok: true, sent: sentTotal, events: events.length, date: today });
   }
 
   const record = body.record ?? {};

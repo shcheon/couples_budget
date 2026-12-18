@@ -72,7 +72,7 @@ import {
   updateGcalEvent,
 } from './lib/gcal';
 import { initialOf, myDisplayName, personNames, personTone } from './lib/people';
-import { disablePush, enablePush, pushIsOn, pushSupported, PUSH_VAPID_KEY, sendTestPush } from './lib/push';
+import { disablePush, enablePush, notifyTodayEvents, pushIsOn, pushSupported, PUSH_VAPID_KEY, sendTestPush } from './lib/push';
 import { myRoleIn } from './lib/roles';
 import { shareOrCopy } from './lib/share';
 import {
@@ -1066,6 +1066,11 @@ export default function App() {
   }, [toast]);
 
   /* -------------------------------------------------------------- 푸시 */
+
+  useEffect(() => {
+    if (shareToken || !calendar.length) return;
+    void notifyTodayEvents(calendar);
+  }, [calendar, shareToken]);
 
   useEffect(() => {
     if (shareToken) return;
