@@ -3723,8 +3723,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </div>
           ) : null}
 
-          {dayViews.every((view) => view.entries.length === 0) ? emptyGuide('일정', '항공·이동') : null}
-          {dayViews.map((view) => (
+          {dayViews.every((view) => view.entries.length === 0 && view.hidden === 0) ? (
+            emptyGuide('일정', '항공·이동')
+          ) : (
+            dayViews.map((view) => (
             <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
               <div className="tp-card-head">
                 <h3>
@@ -3751,7 +3753,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 </button>
               ) : null}
             </section>
-          ))}
+            ))
+          )}
         </div>
       ) : null}
 
