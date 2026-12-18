@@ -2730,13 +2730,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   );
 
   /* 빈 탭 가이드 카드 — 추가된 값이 없으면 안내하고 오른쪽 아래 + 버튼으로 추가할 수 있음을 알린다 (v1.18.49) */
-  const emptyGuide = (label: string) => (
+  const emptyGuide = (label: string, category: string) => (
     <div className="card tp-empty-card tp-guide-card" role="note" aria-label={`${label} 추가 안내`}>
-      <span className="tp-empty-ico" aria-hidden="true">
-        <CategoryIcon name="항공·이동" />
-      </span>
-      <b>추가된 {label}이 없어요</b>
-      <p>오른쪽 아래 + 버튼을 눌러 {label}을 추가해 보세요.</p>
+      <SectionIcon category={category} />
+      <b>추가된 {label}가 없어요</b>
+      <p>오른쪽 아래 + 버튼을 눌러 {label}를 추가해 보세요.</p>
     </div>
   );
 
@@ -3638,7 +3636,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </div>
           ) : null}
 
-          {dayViews.every((view) => view.entries.length === 0) ? emptyGuide('일정') : null}
+          {dayViews.every((view) => view.entries.length === 0) ? emptyGuide('일정', '항공·이동') : null}
           {dayViews.map((view) => (
             <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
               <div className="tp-card-head">
@@ -3712,7 +3710,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             const hiddenSamples = hiddenTransportSamples.length + hiddenStaySamples.length;
             return (
               <>
-                {hasAny ? null : emptyGuide('경비')}
+                {hasAny ? null : emptyGuide('경비', '항공·이동')}
                 <div className="tp-sections" data-drag-list="sections">
                   {orderedKinds.map((kind) => {
                     const dragClass = reorder.rowClass(kind);
@@ -3796,13 +3794,14 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
       {tab === 'food' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일비">
+          {extraFoods.length === 0 ? (
+            emptyGuide('일비', '식비')
+          ) : (
           <section className="card list-card" aria-label="일비 내역">
             <div className="list-head">
               <h2>일비 내역 {extraFoods.length}건</h2>
             </div>
-            {extraFoods.length === 0 ? (
-              emptyGuide('일비')
-            ) : (
+            {(
               <div className="tx-group tp-food-rows" data-drag-list="food">
                 {foodRows.map((food) => {
                   const foodCat = food.category ?? '식비';
@@ -3855,12 +3854,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               </div>
             )}
           </section>
+          )}
         </div>
       ) : null}
 
       {tab === 'check' ? (
         <div className="tp-panel" role="tabpanel" aria-label="체크">
-          {checkGroupOrder.length === 0 && shopRows.length === 0 ? emptyGuide('체크 항목') : null}
+          {checkGroupOrder.length === 0 && shopRows.length === 0 ? emptyGuide('체크', '투어·입장권') : null}
           {/* v1.18.3 — 분류 카드 순서도 꾹 눌러 끌어 바꾸고(`rb_trip_order['check-groups']`) 저장한다.
               손잡이(⠿)에서 시작한 눌림만 끌리므로 항목 끌기 · 분류 삭제 롱프레스와 겹치지 않는다 */}
           <div className="tp-check-groups" data-drag-list="check-groups">

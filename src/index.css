@@ -10708,3 +10708,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-hero.is-colored .tp-nights-tag { background: rgba(255,255,255,.24); color: #ffffff; }
 .tp-hero.is-colored .tp-course-lines button { color: rgba(255,255,255,.88); }
 .tp-hero.is-colored .tp-course-lines button.is-on { background: rgba(255,255,255,.24); color: #ffffff; }
+
+
+/* 빈 상태 가이드 카드 통일 (v1.18.55) */
+.tp-guide-card { margin: 0; padding: 18px 16px; gap: 6px; }
+.tp-guide-card .tp-sec-ico { width: 40px; height: 40px; border-radius: 13px; margin-bottom: 2px; }
+.tp-guide-card .tp-sec-ico svg { width: 21px; height: 21px; }
