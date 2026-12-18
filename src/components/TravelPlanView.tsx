@@ -18,6 +18,7 @@ import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
 import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
+import useUserSearch from '../lib/useUserSearch';
 import {
   checkDoneKeyOf,
   getTripSyncError,
@@ -1872,6 +1873,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     if (leaveSignal) setAskLeaveTrip(true);
   }, [leaveSignal]);
   const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteName, setInviteName] = useState('');
+  const inviteSuggestions = useUserSearch(inviteEmail, [myEmail, ...mates.map((mate) => mate.email)]);
   const [inviteNote, setInviteNote] = useState<string | null>(null);
   /** 추가 팝업 — null 이면 닫힘. edit 가 있으면 수정 팝업(기존 입력 칸에 지금 값을 채워 연다, v1.17.3) */
   const [addForm, setAddForm] = useState<{
@@ -2670,15 +2673,16 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         id: `${trip.id}:${value.toLowerCase()}`,
         tripId: trip.id,
         email: value,
-        displayName: value,
+        displayName: inviteName.trim() || value,
         role: 'editor',
         invitedBy: myEmail || undefined,
         createdAt: new Date().toISOString(),
       },
     ]);
     setInviteEmail('');
+    setInviteName('');
     setInviteNote(null);
-    notify(`${value} 님을 함께 보는 사람으로 더했어요`);
+    notify(`${inviteName.trim() || value} 님을 함께 보는 사람으로 더했어요`);
   };
 
   const removeMate = (mate: TripMate) => {
@@ -2782,10 +2786,33 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               value={inviteEmail}
               onChange={(event) => {
                 setInviteEmail(event.target.value);
+                setInviteName('');
                 if (inviteNote) setInviteNote(null);
               }}
             />
           </label>
+          {inviteSuggestions.length > 0 && !inviteName ? (
+            <ul className="user-suggest" aria-label="가입한 사람 후보">
+              {inviteSuggestions.map((hit) => (
+                <li key={hit.email}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInviteEmail(hit.email);
+                      setInviteName(hit.display_name || hit.email);
+                      setInviteNote(null);
+                    }}
+                  >
+                    <span className={`av av-${personTone(hit.display_name || hit.email)}`} aria-hidden="true">
+                      {initialOf(hit.display_name || hit.email)}
+                    </span>
+                    <b>{hit.display_name || hit.email}</b>
+                    <i>{hit.email}</i>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           <button className="tp-form-save" type="button" onClick={addMate}>
             초대하기
           </button>

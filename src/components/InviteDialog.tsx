@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { findUserByEmail, type ProfileHit } from '../lib/supabase';
+import useUserSearch from '../lib/useUserSearch';
 import { IconCheck, IconClose } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { roleLabel, roleOf } from '../lib/roles';
@@ -86,6 +87,9 @@ export default function InviteDialog({
     };
   }, [email]);
 
+  const suggestions = useUserSearch(email, [myEmail, ...members.map((member) => member.email)]);
+  const showSuggestions = suggestions.length > 0 && !(lookup && lookup.email.toLowerCase() === email.trim().toLowerCase());
+
   const already = members.some(
     (member) => member.email.trim().toLowerCase() === email.trim().toLowerCase(),
   );
@@ -170,13 +174,36 @@ export default function InviteDialog({
               setDone(null);
             }}
           />
+          {showSuggestions ? (
+            <ul className="user-suggest" aria-label="가입한 사람 후보">
+              {suggestions.map((hit) => (
+                <li key={hit.email}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEmail(hit.email);
+                      if (hit.display_name) setName(hit.display_name);
+                      setLookup(hit);
+                      setError(null);
+                    }}
+                  >
+                    <span className={`av av-${personTone(hit.display_name || hit.email)}`} aria-hidden="true">
+                      {initialOf(hit.display_name || hit.email)}
+                    </span>
+                    <b>{hit.display_name || hit.email}</b>
+                    <i>{hit.email}</i>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {looking ? <p className="invite-lookup">가입한 사람인지 찾아보는 중…</p> : null}
           {!looking && lookup ? (
             <p className="invite-lookup is-found">
               <IconCheck className="lookup-ico" /> 가입한 사용자 <b>{lookup.display_name || lookup.email}</b> — 이름을 채웠어요.
             </p>
           ) : null}
-          {!looking && !lookup && email.trim().length > 0 && !already ? (
+          {!looking && !lookup && !showSuggestions && email.trim().length > 0 && !already ? (
             <p className="invite-lookup">가입한 이름을 찾지 못했어요. 부를 이름을 직접 적어 주세요.</p>
           ) : null}
           {already ? <p className="invite-lookup is-warn">이미 이 가계부에 있는 주소예요.</p> : null}

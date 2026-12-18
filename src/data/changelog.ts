@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.70",
+      date: "2026-12-18",
+      title: "초대 이메일 후보 목록",
+      items: [
+      "[UI] 여행 함께보기·가계부 초대 이메일 입력 시 가입한 사람 후보를 이름·이메일 목록으로 보여주고 탭하면 채워진다 (본인·이미 있는 사람 제외)",
+      "[DB] search_users_by_email RPC 추가 (phase3.sql, supabase/user_search.sql) — 실행 전에는 정확 일치 조회로 폴백",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.70 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.69",
       date: "2026-12-18",
       title: "이탈리아 일비 항목 채우기",

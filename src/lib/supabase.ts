@@ -327,6 +327,31 @@ export async function findUserByEmail(email: string): Promise<ProfileHit | null>
   return null;
 }
 
+/**
+ * 이메일 일부로 가입한 사람 후보를 찾는다 (최대 8명).
+ * RPC(search_users_by_email)가 아직 없으면 정확 일치 조회로 폴백한다.
+ */
+export async function searchUsersByEmail(prefix: string): Promise<ProfileHit[]> {
+  const query = prefix.trim().toLowerCase();
+  if (query.length < 2) return [];
+  try {
+    const { data, error } = await supabase.rpc('search_users_by_email', { prefix: query });
+    if (!error && Array.isArray(data)) {
+      return data
+        .filter((row) => row && typeof row === 'object' && (row as { email?: string }).email)
+        .map((row) => {
+          const hit = row as { email?: string; display_name?: string };
+          return { email: String(hit.email), display_name: String(hit.display_name ?? '') };
+        })
+        .slice(0, 8);
+    }
+  } catch {
+    /* 아래 fallback */
+  }
+  const exact = await findUserByEmail(query);
+  return exact ? [exact] : [];
+}
+
 /** 가계부 이름 바꾸기 (owner·editor). RLS 의 ledgers update 정책으로 멤버가 바꿀 수 있다. */
 export async function updateLedgerName(ledgerId: string, name: string): Promise<void> {
   const clean = name.replace(/\s+/g, ' ').trim().slice(0, 40);
