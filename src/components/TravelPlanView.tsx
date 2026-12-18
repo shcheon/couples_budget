@@ -2729,6 +2729,17 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     </button>
   );
 
+  /* 빈 탭 가이드 카드 — 추가된 값이 없으면 안내하고 오른쪽 아래 + 버튼으로 추가할 수 있음을 알린다 (v1.18.49) */
+  const emptyGuide = (label: string) => (
+    <div className="card tp-empty-card tp-guide-card" role="note" aria-label={`${label} 추가 안내`}>
+      <span className="tp-empty-ico" aria-hidden="true">
+        <CategoryIcon name="항공·이동" />
+      </span>
+      <b>추가된 {label}이 없어요</b>
+      <p>오른쪽 아래 + 버튼을 눌러 {label}을 추가해 보세요.</p>
+    </div>
+  );
+
   /* 추가 팝업의 한 칸 — 라벨 + 입력/선택/칩. 일차는 읽기 전용 배지, 태그는 칩, 시간은 숫자 네 자리 */
   const addFieldNode = (field: AddField) => {
     const value = addForm?.values[field.key] ?? '';
@@ -3626,6 +3637,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </div>
           ) : null}
 
+          {dayViews.every((view) => view.entries.length === 0) ? emptyGuide('일정') : null}
           {dayViews.map((view) => (
             <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
               <div className="tp-card-head">
@@ -3699,11 +3711,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             const hiddenSamples = hiddenTransportSamples.length + hiddenStaySamples.length;
             return (
               <>
-                {hasAny ? null : (
-                  <p className="tp-shell-note tp-center">
-                    아직 등록한 항공편 · 렌트카 · 현지 교통 · 숙소가 없어요. 아래 + 로 추가해 보세요.
-                  </p>
-                )}
+                {hasAny ? null : emptyGuide('경비')}
                 <div className="tp-sections" data-drag-list="sections">
                   {orderedKinds.map((kind) => {
                     const dragClass = reorder.rowClass(kind);
@@ -3792,10 +3800,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <h2>일비 내역 {extraFoods.length}건</h2>
             </div>
             {extraFoods.length === 0 ? (
-              <div className="empty">
-                <div>아직 적어 둔 일비가 없어요.</div>
-                <div>아래 + 로 쓴 내역과 금액을 적으면 정산 탭에도 함께 잡혀요.</div>
-              </div>
+              emptyGuide('일비')
             ) : (
               <div className="tx-group tp-food-rows" data-drag-list="food">
                 {foodRows.map((food) => {
@@ -3854,6 +3859,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
       {tab === 'check' ? (
         <div className="tp-panel" role="tabpanel" aria-label="체크">
+          {checkGroupOrder.length === 0 && shopRows.length === 0 ? emptyGuide('체크 항목') : null}
           {/* v1.18.3 — 분류 카드 순서도 꾹 눌러 끌어 바꾸고(`rb_trip_order['check-groups']`) 저장한다.
               손잡이(⠿)에서 시작한 눌림만 끌리므로 항목 끌기 · 분류 삭제 롱프레스와 겹치지 않는다 */}
           <div className="tp-check-groups" data-drag-list="check-groups">

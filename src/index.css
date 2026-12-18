@@ -10641,3 +10641,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-color-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .tp-color-swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
 .tp-color-swatch.is-on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
+
+
+/* 빈 탭 가이드 카드 (v1.18.49) */
+.tp-guide-card { margin: 12px 0; }

@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.49",
+      date: "2026-12-18",
+      title: "빈 탭 추가 가이드 카드",
+      items: [
+      "[UI] 일정·경비·일비·체크 탭에 입력 항목이 하나도 없으면 추가된 값이 없다는 안내와 오른쪽 아래 + 버튼으로 추가할 수 있다는 가이드 카드를 보여준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.49 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.48",
       date: "2026-12-18",
       title: "여행 카드 색상 선택",
