@@ -147,10 +147,6 @@ export default function ScheduleView({
       {/* 일정관리 전용 머리 — 가계부(흰 카드·블루)와 한눈에 갈라지는 보라 요약 */}
       <section className="sched-hero" aria-label="일정관리 요약">
         <div className="sched-hero-top">
-          <span className="sched-hero-badge">
-            <IconCalendar className="sched-hero-ico" />
-            일정관리
-          </span>
           {!googleConnected || needsReconnect ? (
             <button className="sched-gcal-link" type="button" onClick={onConnectGoogle}>
               Google Calendar 연결하기

@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.80",
+      date: "2026-12-19",
+      title: "일정관리 대시보드 핀 제거",
+      items: [
+      "[UI] 일정관리 대시보드 카드에서 일정관리 핀(배지) 표시를 없앤다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.80 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.79",
       date: "2026-12-19",
       title: "설정 화면 로딩 실패 복구",
