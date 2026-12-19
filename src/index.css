@@ -48,6 +48,8 @@
 
 html {
   -webkit-text-size-adjust: 100%;
+  /* 위에서 당겨 새로고침되는 동작 끄기 (브라우저 기본 동작 포함) */
+  overscroll-behavior-y: none;
 }
 
 :root {
@@ -10689,13 +10691,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
 
 /* 빈 탭 가이드 카드 (v1.18.49) */
 .tp-guide-card { margin: 12px 0; }
-
-
-/* 당겨서 새로고침 (v1.18.50) */
-.ptr { position: fixed; top: 0; left: 50%; z-index: 120; display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 999px; background: var(--card); color: var(--ink-2); font-size: 13px; font-weight: 700; box-shadow: 0 8px 24px rgba(0,0,0,.18); pointer-events: none; transition: transform .18s ease; }
-.ptr-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line); border-top-color: var(--terra-ink, #c6682a); }
-.ptr.is-refreshing .ptr-spinner { animation: ptr-spin .7s linear infinite; }
-@keyframes ptr-spin { to { transform: rotate(360deg); } }
 
 
 /* 가이드 카드 위 여백 축소 (v1.18.51) */

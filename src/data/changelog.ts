@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.98",
+      date: "2026-12-19",
+      title: "당겨서 새로고침 제거",
+      items: [
+      "[UI] 위에서 당겨 새로고침되는 스와이프를 없앤다 (PullToRefresh 제거, 브라우저 기본 당김 새로고침도 차단). 시트 끌어내리기 등 다른 스와이프는 그대로",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.98 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.97",
       date: "2026-12-19",
       title: "메뉴·뒤로가기 단추 패딩 조정",

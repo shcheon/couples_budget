@@ -29,7 +29,6 @@ import LoadingScreen from './components/LoadingScreen';
 import LazyView, { lazyWithRetry } from './components/LazyView';
 import Login from './components/Login';
 import PiggyBank from './components/PiggyBank';
-import PullToRefresh from './components/PullToRefresh';
 import OnboardingDialog from './components/OnboardingDialog';
 import MonthBar from './components/MonthBar';
 import RenameLedgerDialog from './components/RenameLedgerDialog';
@@ -1349,7 +1348,6 @@ export default function App() {
 
   return (
     <>
-      <PullToRefresh />
       <div className="app">
         <header className={view === 'trip' ? 'top is-trip' : 'top'}>
           <div className="brand">
