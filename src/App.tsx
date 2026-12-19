@@ -1351,7 +1351,7 @@ export default function App() {
     <>
       <PullToRefresh />
       <div className="app">
-        <header className="top">
+        <header className={view === 'trip' ? 'top is-trip' : 'top'}>
           <div className="brand">
             <button
               ref={menuBtnRef}

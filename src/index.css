@@ -7914,7 +7914,8 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   /* v1.17.5 — 칸 사이 여백 없이 다섯 칸이 정확히 5등분되게 한다(선택 채움이 칸 경계에 딱 붙는다) */
   gap: 0;
   list-style: none;
-  margin: 2px 0 10px;
+  /* 목록 첫 카드(.tp-list-sec margin-top 4px)와 같은 위 여백 — 전환 시 본문 시작 위치 통일 */
+  margin: 4px 0 10px;
   padding: 4px;
   background: var(--card);
   border: 1px solid var(--line);
@@ -10722,3 +10723,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 /* 여행 DB 동기화 실패 배너 (v1.18.67) */
 .tp-sync-error { display: flex; flex-direction: column; gap: 2px; margin: 0 0 12px; padding: 12px 14px; border-radius: 14px; background: var(--warn-soft); color: var(--ink-2); font-size: 12px; line-height: 1.5; word-break: break-word; }
 .tp-sync-error b { font-size: 12.5px; font-weight: 800; color: var(--warn); }
+
+/* 여행계획 목록↔상세 상단 높이 통일 (v1.18.94)
+   상세에만 있는 초대·나가기·목록 단추(30px)와 함께 보는 사람 아바타 줄(24px)만큼
+   목록에서도 같은 높이를 비워 둔다 — 여행에 들어갈 때 제목·아이콘·본문이 위아래로 움직이지 않게 */
+.top.is-trip .title-row { min-height: 30px; }
+.top.is-trip .sub-row { min-height: 24px; }
