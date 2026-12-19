@@ -3,6 +3,15 @@
   "updated": "2026-12-19",
   "versions": [
     {
+      "version": "v1.18.78",
+      "date": "2026-12-19",
+      "title": "정산 달력 여행 주만 표시",
+      "items": [
+        "[UI] 정산 화면 일비 달력에서 여행 일정이 걸친 주만 행으로 보여 주고, 달이 바뀌는 여행도 해당 주들이 이어서 나온다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.78 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.77",
       "date": "2026-12-19",
       "title": "일비 메모 정리",

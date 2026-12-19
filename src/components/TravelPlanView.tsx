@@ -2182,14 +2182,22 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     if (!/^\d{2}\.\d{2}$/.test(entry.date)) return;
     costByDay[entry.date] = (costByDay[entry.date] ?? 0) + entry.amount;
   });
-  /* 여행 기간이 걸친 달들 — 달력에는 여행 일자만 활성화해 보여 준다 (v1.18.9) */
-  const settleMonths: { year: number; month: number; lead: number; last: number }[] = [];
+  /* 여행 기간이 걸친 달들 — 달력에는 여행이 걸친 주만 행으로 보여 준다 (v1.18.78) */
+  const settleMonths: { year: number; month: number; lead: number; last: number; fromDay: number; toDay: number }[] = [];
   {
-    const [sy, sm] = trip.start.split('-').map(Number);
-    const [ey, em] = trip.end.split('-').map(Number);
+    const [sy, sm, sd] = trip.start.split('-').map(Number);
+    const [ey, em, ed] = trip.end.split('-').map(Number);
     for (let y = sy, m = sm; y < ey || (y === ey && m <= em); m += 1) {
       if (m > 12) { y += 1; m = 1; }
-      settleMonths.push({ year: y, month: m, lead: new Date(y, m - 1, 1).getDay(), last: new Date(y, m, 0).getDate() });
+      const last = new Date(y, m, 0).getDate();
+      settleMonths.push({
+        year: y,
+        month: m,
+        lead: new Date(y, m - 1, 1).getDay(),
+        last,
+        fromDay: y === sy && m === sm ? sd : 1,
+        toDay: y === ey && m === em ? ed : last,
+      });
     }
   }
 
@@ -4182,7 +4190,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <div className="mine-head">
                 <span>일비 지출내역</span>
               </div>
-              {settleMonths.map(({ year, month, lead, last }) => (
+              {settleMonths.map(({ year, month, lead, last, fromDay, toDay }) => (
                 <div key={`${year}-${month}`}>
                   <p className="tp-cal-month">{year}년 {month}월</p>
                   <div className="ec-wd" aria-hidden="true">
@@ -4191,8 +4199,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                     ))}
                   </div>
                   <div className="ec-grid" role="grid" aria-label={`${year}년 ${month}월 일비 지출내역`}>
-                    {Array.from({ length: Math.ceil((lead + last) / 7) * 7 }, (_, i) => {
-                      const dayNum = i - lead + 1;
+                    {Array.from(
+                      { length: (Math.floor((lead + toDay - 1) / 7) - Math.floor((lead + fromDay - 1) / 7) + 1) * 7 },
+                      (_, i) => {
+                      const dayNum = Math.floor((lead + fromDay - 1) / 7) * 7 + i - lead + 1;
                       if (dayNum < 1 || dayNum > last) return <span key={i} className="ec-day is-out" aria-hidden="true" />;
                       const iso = `${year}-${String(month).padStart(2, '0')}-${String(dayNum).padStart(2, '0')}`;
                       const inTrip = iso >= trip.start && iso <= trip.end;
@@ -4214,7 +4224,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                           {amount ? <span className="ec-amt">{compactWon(amount)}</span> : null}
                         </button>
                       );
-                    })}
+                      },
+                    )}
                   </div>
                 </div>
               ))}
