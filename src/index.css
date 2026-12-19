@@ -350,15 +350,6 @@ html[data-theme='dark'] .brand-icon.is-cal {
   margin-top: 6px;
 }
 
-.head-actions {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex: none;
-  /* v1.17.2 — 초대·나가기 단추는 줄의 제일 오른쪽 끝으로 */
-  margin-left: auto;
-}
-
 .head-pill {
   height: 25px;
   padding: 0 10px;
@@ -1711,11 +1702,26 @@ body.is-locked .fab {
 }
 
 .grip {
+  position: relative;
   width: 44px;
   height: 5px;
   border-radius: 3px;
   background: var(--sheet-grip);
   margin: 9px auto 3px;
+}
+
+/* 보이는 막대보다 넓게 잡히게 */
+.grip::after {
+  content: '';
+  position: absolute;
+  inset: -12px -48px;
+}
+
+/* 손잡이·제목 줄을 아래로 끌어 시트 닫기(DragSheet) — 끌기 중 스크롤로 새지 않게 */
+.sheet .grip,
+.sheet-head {
+  touch-action: none;
+  cursor: grab;
 }
 
 .sheet-head {
@@ -4822,7 +4828,7 @@ button.day-row:active {
   color: var(--terra-ink);
 }
 
-/* ---------- 머리 오른쪽: 초대·나가기 아이콘 단추 ---------- */
+/* ---------- 머리: 초대·나가기 아이콘 단추 — 다른 상단 아이콘 단추와 같은 원형·선 스타일 ---------- */
 .head-icon {
   width: 30px;
   height: 30px;
@@ -4835,17 +4841,20 @@ button.day-row:active {
   color: var(--ink-2);
   padding: 0;
   cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
 }
 
 .head-icon svg {
   width: 18px;
   height: 18px;
+  display: block;
 }
 
 .head-icon:active {
   background: var(--terra-soft);
   color: var(--terra-ink);
   border-color: var(--terra);
+  transform: scale(0.94);
 }
 
 .head-icon:focus-visible {
@@ -7783,37 +7792,10 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   margin: 0 0 8px auto;
 }
 
-/* 머리 제목 줄 오른쪽 끝 — 여행 상세에서만 뜨는 `← 목록으로` 알약 (App.tsx)
-   .tp 밖(머리)이라 살구 토큰을 직접 쓴다 — .tp 의 --trip-* 변수를 쓸 수 없다 */
-.trip-back-pill {
-  flex: none;
+/* 머리 제목 줄 오른쪽 끝 — 여행 상세에서만 뜨는 목록으로 돌아가기.
+   초대·나가기와 같은 .head-icon 원형 선 아이콘으로 통일하고 자리만 오른쪽 끝에 둔다 */
+.trip-back {
   margin-left: auto;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 5px 10px;
-  border: 1px solid #ffd9bc;
-  border-radius: 999px;
-  background: #fff1e4;
-  color: #b8642a;
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.trip-back-pill:active {
-  background: #e8843c;
-  border-color: #e8843c;
-  color: #ffffff;
-}
-
-html[data-theme='dark'] .trip-back-pill {
-  border-color: rgba(232, 132, 60, 0.45);
-  background: rgba(232, 132, 60, 0.18);
-  color: #ffc08a;
 }
 
 .tp-hero {
@@ -7975,7 +7957,7 @@ html[data-theme='dark'] .trip-back-pill {
   color: var(--trip-ink);
 }
 
-/* 일정 탭이 아닐 때 — 뒤로가기 단추는 머리(.trip-back-pill)로 올렸으므로 스텝퍼 바로 아래에 내용이 온다 */
+/* 일정 탭이 아닐 때 — 뒤로가기 단추는 머리(.trip-back)로 올렸으므로 스텝퍼 바로 아래에 내용이 온다 */
 
 /* 일정 탭 대시보드 안 핵심 요약 — 일정 · 예약 · 체크 · 총 지출 네 칸 */
 .tp-sum {

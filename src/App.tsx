@@ -1433,6 +1433,27 @@ export default function App() {
                     </svg>
                   </button>
                 ) : null}
+                {/* 나가기는 초대 단추 바로 오른쪽 (가계부·여행 상세) */}
+                {!noLedger && (view === 'budget' || (view === 'trip' && tripDetailOpen)) ? (
+                  <button
+                    className="head-icon"
+                    type="button"
+                    aria-label={view === 'trip' ? '여행에서 나가기' : '가계부에서 나가기'}
+                    title="나가기"
+                    onClick={() => (view === 'trip' ? setTripLeaveSignal((cur) => cur + 1) : setAskLeave(true))}
+                  >
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                      <path
+                        d="M4 3.6h6.6a1.4 1.4 0 0 1 1.4 1.4v10a1.4 1.4 0 0 1-1.4 1.4H4"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.7"
+                        strokeLinecap="round"
+                      />
+                      <path d="M12.6 10h5.8M16 7.6 18.4 10 16 12.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                  </button>
+                ) : null}
                 {/* 가계부·일정관리·여행계획은 함께 쓰는 사람을 제목 아래 줄에 둔다 (v1.18.17) */}
                 {!noLedger && view !== 'budget' && view !== 'calendar' && view !== 'trip' ? (
                   <button
@@ -1451,12 +1472,15 @@ export default function App() {
                 ) : null}
                 {view === 'trip' && tripDetailOpen ? (
                   <button
-                    className="trip-back-pill"
+                    className="head-icon trip-back"
                     type="button"
                     aria-label="여행 목록으로 돌아가기"
+                    title="목록으로"
                     onClick={() => setTripDetailOpen(false)}
                   >
-                    <span aria-hidden="true">←</span> 목록으로
+                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                      <path d="M12.4 4.4 6.8 10l5.6 5.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
                   </button>
                 ) : null}
               </div>
@@ -1493,28 +1517,6 @@ export default function App() {
                       </span>
                     ))}
                   </button>
-                ) : null}
-                {!noLedger && (view === 'budget' || (view === 'trip' && tripDetailOpen)) ? (
-                  <div className="head-actions">
-                                        <button
-                      className="head-icon"
-                      type="button"
-                      aria-label={view === 'trip' ? '여행에서 나가기' : '가계부에서 나가기'}
-                      title="나가기"
-                      onClick={() => (view === 'trip' ? setTripLeaveSignal((cur) => cur + 1) : setAskLeave(true))}
-                    >
-                      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                        <path
-                          d="M4 3.6h6.6a1.4 1.4 0 0 1 1.4 1.4v10a1.4 1.4 0 0 1-1.4 1.4H4"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.7"
-                          strokeLinecap="round"
-                        />
-                        <path d="M12.6 10h5.8M16 7.6 18.4 10 16 12.4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </button>
-                  </div>
                 ) : null}
               </div>
             </div>

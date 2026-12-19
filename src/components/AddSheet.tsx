@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import DragSheet from './DragSheet';
 import EntryForm from './EntryForm';
 import { IconClose } from './Icons';
 import type { BudgetEntry, EntryDraft } from '../types';
@@ -31,7 +32,7 @@ export default function AddSheet({ initial, people, entries, onClose, onSave }: 
   return (
     <div className="sheet-wrap">
       <button className="backdrop" type="button" aria-label="닫기" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="addTitle">
+      <DragSheet className="sheet" role="dialog" aria-modal="true" aria-labelledby="addTitle" onClose={onClose}>
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="addTitle">내역 추가</h3>
@@ -42,7 +43,7 @@ export default function AddSheet({ initial, people, entries, onClose, onSave }: 
         <div className="sheet-body">
           <EntryForm initial={initial} people={people} entries={entries} onSave={onSave} />
         </div>
-      </div>
+      </DragSheet>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import DragSheet from './DragSheet';
 import EntryForm from './EntryForm';
 import { IconClose, IconTrash } from './Icons';
 import { toDraft } from '../lib/entries';
@@ -32,7 +33,7 @@ export default function EditSheet({ entry, people, entries, onClose, onSave, onD
   return (
     <div className="sheet-wrap">
       <button className="backdrop" type="button" aria-label="닫기" onClick={onClose} />
-      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+      <DragSheet className="sheet" role="dialog" aria-modal="true" aria-labelledby="editTitle" onClose={onClose}>
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="editTitle">내역 수정</h3>
@@ -61,7 +62,7 @@ export default function EditSheet({ entry, people, entries, onClose, onSave, onD
             onSave={(draft) => onSave(entry, draft)}
           />
         </div>
-      </div>
+      </DragSheet>
     </div>
   );
 }

@@ -14,6 +14,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ConfirmDialog from './ConfirmDialog';
+import DragSheet from './DragSheet';
 import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
 import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
@@ -3075,11 +3076,16 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         }}
       />
       {/* 종류(항공편·렌트카·현지 교통, 숙소·투어)를 바꾸는 팝업만 틀을 고정해 칩이 덜컹이지 않게 한다 */}
-      <div
+      <DragSheet
         className={`sheet tp-sheet${addKindTabs(addForm.kind).length > 1 ? ' tp-sheet-fixed' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="tripAddTitle"
+        onClose={() => {
+          setAddForm(null);
+          setAddError(false);
+          setInvalidKeys([]);
+        }}
       >
         <div className="grip" />
         <div className="sheet-head">
@@ -3151,7 +3157,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             {addForm.edit ? '수정하기' : '추가하기'}
           </button>
         </div>
-      </div>
+      </DragSheet>
     </div>
   ) : null;
 
@@ -3166,7 +3172,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           setCheckError(false);
         }}
       />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripCheckTitle">
+      <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripCheckTitle" onClose={() => { setCheckForm(null); setCheckError(false); }}>
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="tripCheckTitle">체크 항목 추가</h3>
@@ -3273,7 +3279,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             추가하기
           </button>
         </div>
-      </div>
+      </DragSheet>
     </div>
   ) : null;
 
@@ -3289,7 +3295,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           setEditError(false);
         }}
       />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripEditTitle">
+      <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-labelledby="tripEditTitle" onClose={() => { setEditForm(null); setEditError(false); }}>
         <div className="grip" />
         <div className="sheet-head">
           <h3 id="tripEditTitle">일정 수정</h3>
@@ -3435,14 +3441,14 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             저장하기
           </button>
         </div>
-      </div>
+      </DragSheet>
     </div>
   ) : null;
 
   const tripFormNode = tripForm ? (
     <div className="sheet-wrap">
       <button className="backdrop" type="button" aria-label="닫기" onClick={() => setTripForm(null)} />
-      <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '전체일정 수정' : '새 여행 추가'}>
+      <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '전체일정 수정' : '새 여행 추가'} onClose={() => setTripForm(null)}>
         <div className="grip" />
         <div className="sheet-head">
           <h3>{tripForm.editing ? '전체일정 수정' : '새 여행 추가'}</h3>
@@ -3559,7 +3565,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             {tripForm.editing ? '수정하기' : '추가하기'}
           </button>
         </div>
-      </div>
+      </DragSheet>
     </div>
   ) : null;
 
@@ -3719,7 +3725,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           {dayTitleEdit ? (
             <div className="sheet-wrap">
               <button className="backdrop" type="button" aria-label="닫기" onClick={() => setDayTitleEdit(null)} />
-              <div className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label="일정 제목 수정">
+              <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label="일정 제목 수정" onClose={() => setDayTitleEdit(null)}>
                 <div className="grip" />
                 <div className="sheet-head">
                   <h3>일정 제목 수정</h3>
@@ -3757,7 +3763,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                     수정하기
                   </button>
                 </div>
-              </div>
+              </DragSheet>
             </div>
           ) : null}
 

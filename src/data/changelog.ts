@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.91",
+      date: "2026-12-19",
+      title: "시트 끌어내려 닫기, 나가기 버튼 이동",
+      items: [
+      "[UI] 아래에서 올라오는 수정 시트는 상단 손잡이·제목 줄을 아래로 끌어 닫을 수 있게 한다 — 일정 이상 끌면 닫히고 덜 끌면 제자리로 돌아오며, 시트 안 스크롤·입력 터치와는 부딪히지 않는다",
+      "[UI] 가계부·여행 화면 나가기 버튼을 제목 아래 줄 오른쪽 끝에서 초대 버튼 바로 오른쪽으로 옮긴다",
+      "[Style] 초대·나가기 아이콘 버튼을 다른 상단 아이콘 버튼과 같은 원형·선 스타일로 통일한다",
+      "[Style] 여행 상세의 목록으로 돌아가기 버튼도 초대·나가기와 같은 원형 선 아이콘으로 통일한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.91 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.90",
       date: "2026-12-19",
       title: "가계부 이름은 제목을 눌러 바꾸기",
