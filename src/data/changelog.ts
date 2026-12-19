@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.96",
+      date: "2026-12-19",
+      title: "메뉴·뒤로가기 단추를 화면 코너에 붙이기",
+      items: [
+      "[UI] 메뉴(오른쪽 위)·뒤로가기(왼쪽 위) 단추를 가장자리 2px·안전 영역 아래 4px까지 붙여 코너에 배치하고, 머리 양쪽 여백을 그만큼 줄여 제목·초대/나가기와 겹치지 않게 한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.96 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.95",
       date: "2026-12-19",
       title: "메뉴 오른쪽·뒤로가기 왼쪽 위, 상단 단추 투명하게",
