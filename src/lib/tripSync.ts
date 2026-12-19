@@ -304,12 +304,12 @@ export function readLocalSnapshot(trip: SyncTrip, myName: string, myEmail: strin
         ],
     extraTransport: readList(k('rb_trip_transport_add')),
     transportEdits: readMap(k('rb_trip_transport_edit')),
-    hiddenTransport: readList(k('rb_trip_transport_hide')),
-    deletedTransport: readList(k('rb_trip_transport_deleted')),
+    hiddenTransport: [],
+    deletedTransport: [...new Set([...readList<string>(k('rb_trip_transport_deleted')), ...readList<string>(k('rb_trip_transport_hide'))])],
     extraStays: readList(k('rb_trip_stay_add')),
     stayEdits: readMap(k('rb_trip_stay_edit')),
-    hiddenStays: readList(k('rb_trip_stay_hide')),
-    deletedStays: readList(k('rb_trip_stay_deleted')),
+    hiddenStays: [],
+    deletedStays: [...new Set([...readList<string>(k('rb_trip_stay_deleted')), ...readList<string>(k('rb_trip_stay_hide'))])],
     extraDays: readList(k('rb_trip_sched_add')),
     schedEdits: readMap(k('rb_trip_sched_edit')),
     hiddenSched: readList(k('rb_trip_sched_hide')),
@@ -1098,8 +1098,7 @@ function writeSnapshotLocal(
     (orderMap[kind] ??= []).push(card.key);
     if (sampleKey) {
       transportEdits[sampleKey] = card;
-      if (meta.deleted === '1') deletedTransport.push(sampleKey);
-      else if (row.is_hidden) hiddenTransport.push(sampleKey);
+      if (meta.deleted === '1' || row.is_hidden) deletedTransport.push(sampleKey);
     } else {
       extraTransport.push(card);
     }
@@ -1133,8 +1132,7 @@ function writeSnapshotLocal(
     (orderMap.stay ??= []).push(stay.id);
     if (sampleKey) {
       stayEdits[sampleKey] = stay;
-      if (meta.deleted === '1') deletedStays.push(sampleKey);
-      else if (row.is_hidden) hiddenStays.push(sampleKey);
+      if (meta.deleted === '1' || row.is_hidden) deletedStays.push(sampleKey);
     } else {
       extraStays.push(stay);
     }

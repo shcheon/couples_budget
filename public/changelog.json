@@ -3,6 +3,16 @@
   "updated": "2026-12-19",
   "versions": [
     {
+      "version": "v1.18.86",
+      "date": "2026-12-19",
+      "title": "경비 삭제 즉시 확정",
+      "items": [
+        "[UI] 경비 항목을 삭제하면 최종 삭제 버튼이나 숨긴 샘플 항목 표시 없이 바로 삭제가 확정된다",
+        "[동기화] 삭제 표시를 DB 행에도 남겨 다른 기기에서도 삭제가 유지되고, 예전에 숨김으로 남은 항목도 삭제된 것으로 본다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.86 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.85",
       "date": "2026-12-19",
       "title": "경비 삭제 항목 최종 삭제",
