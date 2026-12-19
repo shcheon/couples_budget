@@ -3,6 +3,15 @@
   "updated": "2026-12-19",
   "versions": [
     {
+      "version": "v1.18.99",
+      "date": "2026-12-19",
+      "title": "정산 지출 내역 금액 글자 크기 조정",
+      "items": [
+        "[UI] 정산 화면 경비·일비 지출 내역의 항목 금액 글자를 15px에서 13.5px로 줄여 항목 이름·메모와 어울리게 한다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.99 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.98",
       "date": "2026-12-19",
       "title": "당겨서 새로고침 제거",
