@@ -1632,7 +1632,6 @@ export default function App() {
                     onDelete={(entry) => {
                       if (canWrite) setPendingDelete(entry);
                     }}
-                    onAdd={openAdd}
                   />
                 ) : null}
               </SummaryCard>

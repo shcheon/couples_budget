@@ -21,7 +21,7 @@ interface EntryFormProps {
 
 /**
  * 내역 입력 폼 — 추가 카드와 수정 시트가 같은 폼을 쓴다.
- * 지출/수입 · 금액 · 작성자 · 카테고리 · 날짜 · 메모(지난 메모 자동완성).
+ * 날짜 · 지출/수입 · 금액 · 작성자 · 카테고리 · 메모(지난 메모 자동완성).
  */
 export default function EntryForm({ initial, people, entries, submitLabel = '저장하기', onSave }: EntryFormProps) {
   const [draft, setDraft] = useState<EntryDraft>(initial);
@@ -70,6 +70,18 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
   return (
     <form className="entry-form" noValidate onSubmit={handleSubmit}>
       {error ? <p className="form-error">{error}</p> : null}
+
+      <div className="group">
+        <span className="g-label">날짜</span>
+        <DatePicker
+          id={dateId}
+          value={draft.tx_date}
+          onChange={(tx_date) => {
+            setDraft((current) => ({ ...current, tx_date }));
+            setError(null);
+          }}
+        />
+      </div>
 
       <div className="seg" role="group" aria-label="구분">
         <button
@@ -156,18 +168,6 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
             );
           })}
         </div>
-      </div>
-
-      <div className="group">
-        <span className="g-label">날짜</span>
-        <DatePicker
-          id={dateId}
-          value={draft.tx_date}
-          onChange={(tx_date) => {
-            setDraft((current) => ({ ...current, tx_date }));
-            setError(null);
-          }}
-        />
       </div>
 
       <div className="group">

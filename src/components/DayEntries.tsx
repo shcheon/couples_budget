@@ -1,5 +1,4 @@
 import EntryRow from './EntryRow';
-import { IconPlus } from './Icons';
 import { dayCore, formatAmount } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import type { BudgetEntry } from '../types';
@@ -9,12 +8,10 @@ interface DayEntriesProps {
   date: string;
   /** 그 날 내역 — 날짜가 같아 최근에 넣은 것이 위로 온다 */
   entries: readonly BudgetEntry[];
-  /** 읽기 전용 — 고치기·삭제·추가를 감춘다 (viewer) */
+  /** 읽기 전용 — 고치기·삭제를 감춘다 (viewer) */
   readOnly?: boolean;
   onSelect: (entry: BudgetEntry) => void;
   onDelete: (entry: BudgetEntry) => void;
-  /** 이 날 내역 추가 — + 시트를 그 날짜로 연다 */
-  onAdd: () => void;
 }
 
 /**
@@ -27,7 +24,6 @@ export default function DayEntries({
   readOnly = false,
   onSelect,
   onDelete,
-  onAdd,
 }: DayEntriesProps) {
   const expense = entries.reduce(
     (sum, entry) => (entry.tx_type === 'expense' ? sum + entry.amount : sum),
@@ -55,19 +51,13 @@ export default function DayEntries({
             {income ? ` · 수입 ${formatAmount(income)}원` : ''}
           </p>
         </div>
-        {readOnly ? (
-          <span className="view-badge">읽기 전용</span>
-        ) : (
-          <button className="head-pill dp-add" type="button" onClick={onAdd}>
-            <IconPlus className="btn-ico" /> 이 날 추가
-          </button>
-        )}
+        {readOnly ? <span className="view-badge">읽기 전용</span> : null}
       </div>
 
       {count === 0 ? (
         <div className="empty dp-empty">
           <div>이 날은 내역이 없어요.</div>
-          <div>{readOnly ? '읽기 전용으로 보고 있어요.' : '위 버튼이나 오른쪽 아래 + 로 남겨 보세요.'}</div>
+          <div>{readOnly ? '읽기 전용으로 보고 있어요.' : '오른쪽 아래 + 로 남겨 보세요.'}</div>
         </div>
       ) : (
         <div className="tx-group dp-list">

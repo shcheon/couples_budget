@@ -5463,13 +5463,6 @@ button.day-row:active {
   font-variant-numeric: tabular-nums;
 }
 
-.dp-add {
-  flex: none;
-  gap: 3px;
-  background: var(--terra-soft);
-  color: var(--terra-ink);
-}
-
 .dp-list {
   margin-top: 2px;
 }

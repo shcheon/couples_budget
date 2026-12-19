@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.93",
+      date: "2026-12-19",
+      title: "이 날 추가 버튼 제거, 내역 날짜 맨 위로",
+      items: [
+      "[UI] 가계부 달력에서 고른 날 패널의 '이 날 추가' 버튼을 없앤다 — 내역 추가는 오른쪽 아래 + 로 연다",
+      "[UI] 내역 추가·수정 폼에서 날짜 입력칸을 제일 위로 올린다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.93 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.92",
       date: "2026-12-19",
       title: "내역 추가·수정 화면 정리",
