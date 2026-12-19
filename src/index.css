@@ -891,21 +891,26 @@ html[data-theme='dark'] .brand-icon.is-cal {
   color: var(--terra-ink);
 }
 
+.entry-form .seg-btn {
+  font-size: 13.5px;
+  padding: 8px 4px;
+}
+
 .amount {
   position: relative;
   display: block;
-  margin-top: 12px;
+  margin-top: 10px;
 }
 
 .amount-input {
   width: 100%;
-  height: 68px;
+  height: 56px;
   border: 0;
-  border-radius: 16px;
+  border-radius: 14px;
   background: var(--paper-2);
   color: var(--ink);
   text-align: right;
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.03em;
   padding: 0 38px 0 14px;
@@ -921,15 +926,23 @@ html[data-theme='dark'] .brand-icon.is-cal {
 .amount-unit {
   position: absolute;
   right: 14px;
-  bottom: 22px;
+  top: 50%;
+  transform: translateY(-50%);
   font-size: 13px;
   color: var(--ink-3);
   pointer-events: none;
 }
 
 .group {
-  margin-top: 13px;
+  margin-top: 11px;
   min-width: 0;
+}
+
+.entry-form .g-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-3);
+  margin-bottom: 6px;
 }
 
 .g-label {
@@ -944,7 +957,7 @@ html[data-theme='dark'] .brand-icon.is-cal {
 .chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
 }
 
@@ -952,9 +965,9 @@ html[data-theme='dark'] .brand-icon.is-cal {
   border: 0;
   background: var(--paper-2);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 9px 14px;
+  padding: 7px 12px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -977,9 +990,9 @@ html[data-theme='dark'] .brand-icon.is-cal {
   border: 0;
   background: var(--paper-2);
   color: var(--ink-2);
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 600;
-  padding: 8px 12px;
+  padding: 7px 11px;
   border-radius: 999px;
   cursor: pointer;
   white-space: nowrap;
@@ -1019,6 +1032,13 @@ html[data-theme='dark'] .brand-icon.is-cal {
 .date-field {
   min-width: 0;
   max-width: 100%;
+}
+
+.entry-form .date-btn {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 12px;
+  font-size: 14px;
 }
 
 .date-btn {
@@ -1314,11 +1334,22 @@ button:focus-visible {
   background: var(--paper-2);
 }
 
+.entry-form .form-error {
+  margin: 0 0 10px;
+}
+
 .form-error {
   margin: 11px 0 0;
   font-size: 12.5px;
   color: var(--red);
   font-weight: 700;
+}
+
+.entry-form .save-btn {
+  margin-top: 14px;
+  border-radius: 14px;
+  font-size: 15px;
+  padding: 14px;
 }
 
 .save-btn {
@@ -10154,17 +10185,26 @@ html[data-theme='dark'] .tp-check-row.is-dragging {
 
 /* 가계부 내역 메모 — 여러 줄 · 글자수 (v1.18.0) */
 .memo-input {
-  min-height: 84px;
-  padding: 11px 12px;
+  min-height: 58px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 14px;
   font-family: inherit;
   line-height: 1.55;
   resize: vertical;
 }
 
+.g-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.g-head .g-label {
+  margin-bottom: 6px;
+}
+
 .memo-count {
-  display: block;
-  margin-top: 4px;
-  text-align: right;
   font-size: 10.5px;
   font-weight: 700;
   letter-spacing: -0.01em;

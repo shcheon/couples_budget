@@ -69,6 +69,8 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
 
   return (
     <form className="entry-form" noValidate onSubmit={handleSubmit}>
+      {error ? <p className="form-error">{error}</p> : null}
+
       <div className="seg" role="group" aria-label="구분">
         <button
           type="button"
@@ -169,14 +171,19 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
       </div>
 
       <div className="group">
-        <label className="g-label" htmlFor={memoId}>
-          메모
-        </label>
+        <div className="g-head">
+          <label className="g-label" htmlFor={memoId}>
+            메모
+          </label>
+          <span className="memo-count">
+            {draft.memo.length}/{MAX_MEMO_LENGTH}
+          </span>
+        </div>
         <textarea
           id={memoId}
           ref={memoRef}
           className="text-input memo-input"
-          rows={3}
+          rows={2}
           maxLength={MAX_MEMO_LENGTH}
           autoComplete="off"
           placeholder="예: 저녁 장보기"
@@ -189,9 +196,6 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           onFocus={() => setMemoOpen(true)}
           onBlur={() => window.setTimeout(() => setMemoOpen(false), 180)}
         />
-        <span className="memo-count">
-          {draft.memo.length}/{MAX_MEMO_LENGTH}
-        </span>
         {showSuggest ? (
           <div className="suggest">
             {suggestions.map((memo) => (
@@ -211,8 +215,6 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           </div>
         ) : null}
       </div>
-
-      {error ? <p className="form-error">{error}</p> : null}
 
       <button className="save-btn" type="submit" disabled={busy}>
         {busy ? '저장 중…' : submitLabel}

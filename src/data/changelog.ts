@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.92",
+      date: "2026-12-19",
+      title: "내역 추가·수정 화면 정리",
+      items: [
+      "[UI] 내역 추가·수정 시트를 간략하게 다듬는다 — 구분 토글·금액 칸·칩·메모 칸·저장 버튼 크기와 간격을 줄이고, 라벨·날짜·메모 입력칸 모양을 여행 시트와 통일한다",
+      "[UI] 메모 글자수를 메모 라벨 줄 오른쪽으로 옮기고, 입력 오류는 다른 시트처럼 위쪽에 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.92 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.91",
       date: "2026-12-19",
       title: "시트 끌어내려 닫기, 나가기 버튼 이동",
