@@ -53,6 +53,8 @@ export interface TripBookCard {
   title: string;
   state: string;
   rows: { label: string; lines: string[] }[];
+  /** 카드 머리 금액 — 렌트카처럼 편별 금액이 없는 카드의 총액 (v1.18.84) */
+  amount?: number;
   /** 항공편은 편별 블록으로 그린다 — `가는 편 · 항공사` / 구간 + 일시 / 메모 (v1.17.2) */
   legs?: {
     dir?: string;
@@ -423,6 +425,7 @@ export const TRIP_ITALY_TRANSPORT: TripTransportGroup[] = [
     emoji: '🚘',
     title: 'Sicily by Car',
     state: '예약완료',
+    amount: 1244437,
     rows: [
       { label: '차량', lines: ['쿠프라 포멘터 또는 동급 SUV · 9일'] },
       { label: '픽업', lines: ['6/8(일) 10:00 · 로마 테르미니역', 'Via G. Giolitti 34, Rent a Car Hall'] },

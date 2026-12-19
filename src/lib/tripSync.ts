@@ -484,17 +484,19 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
             sum + [...line.matchAll(/([0-9][0-9,]*)원/g)].reduce((acc, m) => acc + Number(m[1].replace(/,/g, '')), 0),
           0,
         );
-      const card: SyncTransportCard = edited ?? {
-        id: sample.key,
-        key: sample.key,
-        emoji: sample.emoji,
-        title: sample.title,
-        state: sample.state,
-        rows: sample.rows,
-        legs: sample.legs,
-        amount: legsAmount || rowAmount,
-        person: '공용',
-      };
+      const card: SyncTransportCard = edited
+        ? { ...edited, amount: edited.amount || legsAmount || sample.amount || rowAmount }
+        : {
+            id: sample.key,
+            key: sample.key,
+            emoji: sample.emoji,
+            title: sample.title,
+            state: sample.state,
+            rows: sample.rows,
+            legs: sample.legs,
+            amount: legsAmount || sample.amount || rowAmount,
+            person: '공용',
+          };
       transport.push(transportRow(sampleRid(sample.key), card, snap.hiddenTransport.includes(sample.key), sample.key, index));
     });
   }

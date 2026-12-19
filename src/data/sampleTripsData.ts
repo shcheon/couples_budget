@@ -2473,6 +2473,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "emoji": "🚘",
         "title": "렌트카 후쿠오카 ↔ 유후인",
         "state": "예약완료",
+        "amount": 89400,
         "rows": [
           {
             "label": "차종",
@@ -3875,6 +3876,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "emoji": "🚘",
         "title": "렌트카",
         "state": "예약완료",
+        "amount": 89300,
         "rows": [
           {
             "label": "KD 렌트카",
@@ -4240,6 +4242,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "emoji": "🚘",
         "title": "렌트카",
         "state": "예약완료",
+        "amount": 89900,
         "rows": [
           {
             "label": "렌트",
@@ -4852,6 +4855,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "emoji": "🚘",
         "title": "렌트카",
         "state": "예약완료",
+        "amount": 143317,
         "rows": [
           {
             "label": "IX RENTAL",

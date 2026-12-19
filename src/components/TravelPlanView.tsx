@@ -1478,6 +1478,8 @@ interface TripCostEntry {
   id: string;
   title: string;
   memo?: string;
+  /** 정산 내역 아래줄들 — 숙소는 숙박 시작일(박수) → 일자 → 메모 순서 (v1.18.84) */
+  detailLines?: string[];
   amount: number;
   /** 가계부와 같은 카테고리 이름 (EXPENSE_CATEGORIES) */
   category: string;
@@ -2219,7 +2221,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       return {
         id: `sample-t-${card.key}`,
         title: edited?.title ?? card.title,
-        amount: edited?.amount ?? (legsAmount || rowAmount),
+        amount: edited?.amount || legsAmount || card.amount || rowAmount,
         category: expenseSectionName(transportKindOf(card)),
         person: edited?.person ?? '공용',
         date: edited?.when ?? '날짜 미정',
@@ -2227,13 +2229,22 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         sourceId: card.key,
       };
     });
+  /* 숙소 정산 줄 아래 정보 — 숙박 시작일(박수) → 일자 → 메모 순서 (v1.18.84) */
+  const stayDetailLines = (stay: TripStayView): string[] => {
+    const start = (stay.dates ?? '').split('~')[0]?.trim() ?? '';
+    return [
+      start ? `${start}${stay.nights ? ` (${stay.nights})` : ''}` : '',
+      stay.dates ?? '',
+      stay.memo ?? '',
+    ].filter(Boolean);
+  };
   const sampleStayCosts: TripCostEntry[] = tripStays
     .map((stay, index) => ({ id: `stay-${index}`, stay: stayEdits[`stay-${index}`] ?? stay }))
     .filter((entry) => !hiddenStaySamples.includes(entry.id))
     .map((entry) => ({
       id: `sample-b-${entry.id}`,
       title: `${entry.stay.name} 숙소`,
-      memo: entry.stay.dates,
+      detailLines: stayDetailLines(entry.stay),
       amount: entry.stay.price,
       category: '숙소',
       person: '공용',
@@ -2258,7 +2269,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     ...extraStays.map((stay) => ({
       id: `b-${stay.id}`,
       title: `${stay.name} 숙소`,
-      memo: stay.dates,
+      detailLines: stayDetailLines(stay),
       amount: stay.price,
       category: '숙소',
       person: '공용',
@@ -3772,7 +3783,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           {/* v1.17.2 — 경비 탭 = 항공편 · 렌트카 · 현지 교통 · 숙소 네 영역. v1.17.3 — 항목이 1건 이상 있는 영역만 보여 준다 */}
           {(() => {
             const transportSamples = tripTransport.filter((card) => !hiddenTransportSamples.includes(card.key)).map(
-              (card) => transportEdits[card.key] ?? card,
+              (card) => {
+                const edited = transportEdits[card.key];
+                /* DB 에 금액 0 으로 올라간 옛 렌트 카드도 샘플 금액을 보여 준다 (v1.18.84) */
+                return edited ? { ...edited, amount: edited.amount || card.amount } : card;
+              },
             );
             const sections = TRANSPORT_SECTIONS.map((section) => {
               const samples = transportSamples.filter((card) => transportKindOf(card) === section.kind);
@@ -4296,6 +4311,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                         {entry.title}
                         {entry.memo ? ` · ${entry.memo}` : ''}
                       </div>
+                      {entry.detailLines?.map((line, index) => (
+                        <div className="tx-memo" key={index}>
+                          {line}
+                        </div>
+                      ))}
                     </div>
                     <div className="tx-side">
                       <span className="tx-amt">{won(entry.amount)}</span>

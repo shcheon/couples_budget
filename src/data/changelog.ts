@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.84",
+      date: "2026-12-19",
+      title: "렌트비 금액 표시, 정산 숙소 순서",
+      items: [
+      "[데이터] 렌트카 카드 금액을 채운다 — 이탈리아 1,244,437원, 후쿠오카 89,400원, 제주 89,300원, 제주 중문·서귀포 89,900원, 일본 143,317원. 경비 행에 이미 있는 금액이라 정산 총액은 이중 계산되지 않는다",
+      "[UI] 정산 경비 지출 내역의 숙소 항목을 숙박 시작일(박수) → 일자 → 메모 순서로 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.84 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.83",
       date: "2026-12-19",
       title: "정산 탭 유지·항공편 금액 표시",
