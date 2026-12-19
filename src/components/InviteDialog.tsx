@@ -48,11 +48,11 @@ interface InviteDialogProps {
  */
 export default function InviteDialog({
   title = '함께 쓰는 사람',
-  contextName,
+  contextName: _contextName,
   members,
   memberNoun = '함께 쓰는 사람',
-  description,
-  note = '초대한 주소로 처음 로그인하면 이 가계부가 바로 열려요.',
+  description: _description,
+  note: _note,
   footer,
   myRole,
   myEmail,
@@ -181,12 +181,8 @@ export default function InviteDialog({
             <IconClose />
           </button>
         </div>
-        <p>{description ?? `${contextName}에 초대하거나, 지금 ${memberNoun}의 권한을 봐요.`}</p>
 
         <form className="invite-form" onSubmit={submit}>
-          <label className="invite-label" htmlFor="inviteEmail">
-            이메일
-          </label>
           <input
             id="inviteEmail"
             className="dr-input"
@@ -225,14 +221,10 @@ export default function InviteDialog({
               ))}
             </ul>
           ) : null}
-          {looking ? <p className="invite-lookup">가입한 사람인지 찾아보는 중…</p> : null}
           {!looking && lookup ? (
             <p className="invite-lookup is-found">
               <IconCheck className="lookup-ico" /> 가입한 사용자 <b>{lookup.display_name || lookup.email}</b>
             </p>
-          ) : null}
-          {!looking && !lookup && !showSuggestions && email.trim().length > 0 && !already ? (
-            <p className="invite-lookup">가입한 이름을 찾지 못했어요. 이메일 앞부분을 이름으로 써요.</p>
           ) : null}
           {already ? <p className="invite-lookup is-warn">이미 {memberNoun}인 주소예요.</p> : null}
 
@@ -244,7 +236,6 @@ export default function InviteDialog({
               onClick={() => setRole('editor')}
             >
               <b>쓰기 가능</b>
-              <i>내역·일정을 넣고 고치기</i>
             </button>
             <button
               className={role === 'viewer' ? 'role-chip is-on' : 'role-chip'}
@@ -253,7 +244,6 @@ export default function InviteDialog({
               onClick={() => setRole('viewer')}
             >
               <b>읽기 전용</b>
-              <i>보기만, 바꾸기는 없음</i>
             </button>
           </div>
 
@@ -273,7 +263,6 @@ export default function InviteDialog({
               {busy ? '초대하는 중…' : '초대하기'}
             </button>
           </div>
-          <p className="invite-note">{note}</p>
           {footer}
         </form>
 
@@ -282,7 +271,6 @@ export default function InviteDialog({
             <b>
               {memberNoun} {members.length}명
             </b>
-            {isOwner ? <span>권한을 바꾸거나 내보낼 수 있어요</span> : null}
           </div>
           <ul>
             {members.map((member) => {
@@ -328,9 +316,6 @@ export default function InviteDialog({
               );
             })}
           </ul>
-          {!isOwner ? (
-            <p className="invite-note">권한 바꾸기·내보내기는 만든 사람만 할 수 있어요.</p>
-          ) : null}
         </div>
 
         {confirmRemove ? (

@@ -19,10 +19,10 @@
 
 ---
 
-## v1.18.88 (2026-12-19) — 가계부 푸시 알림 '기입완료' 문구 제거
+## v1.18.88 (2026-12-19) — 초대 화면 간략화
 
-- [UI] push-notify Edge Function(`supabase/functions/push-notify/index.ts`) — 가계부 내역 푸시 본문에서 '기입완료'를 빼고 `${who}, ${kind} : ${amount}`만 보낸다 (예: `승현, 지출 : 12,000원`). 제목·tag·url 페이로드는 그대로
-- [Docs] TECHNICAL_GUIDE.md 6.3 푸시 본문 예시를 `승현, 지출 : 12,000원`으로 맞추고 CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.88 로 동기화
+- [UI] 초대 팝업에서 설명 문구·안내·여백을 줄이고 이메일 입력·가입자 후보·권한 선택·함께 보는 사람 목록만 남긴다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.88 로 동기화
 
 ## v1.18.87 (2026-12-19) — 초대 팝업 재등장 수정
 

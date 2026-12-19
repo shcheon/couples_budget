@@ -3267,7 +3267,7 @@ button.dr-book.is-on {
   max-height: min(86vh, 700px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 18px 16px 16px;
+  padding: 14px 14px 12px;
 }
 
 .invite-head {
@@ -3278,7 +3278,7 @@ button.dr-book.is-on {
 }
 
 .invite-form {
-  margin-top: 12px;
+  margin-top: 10px;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -3347,17 +3347,17 @@ button.dr-book.is-on {
 .invite-roles {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 7px;
-  margin-top: 8px;
+  gap: 6px;
+  margin-top: 4px;
 }
 
 .role-chip {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  text-align: left;
-  padding: 12px;
-  border-radius: 14px;
+  text-align: center;
+  padding: 8px;
+  border-radius: 12px;
   border: 0;
   background: var(--paper-2);
   color: var(--ink-2);
@@ -3388,8 +3388,8 @@ button.dr-book.is-on {
 }
 
 .invite-members {
-  margin-top: 16px;
-  padding-top: 14px;
+  margin-top: 12px;
+  padding-top: 10px;
   border-top: 1px solid var(--line);
 }
 
@@ -3421,7 +3421,7 @@ button.dr-book.is-on {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 0;
+  padding: 6px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -3523,7 +3523,7 @@ button.dr-book.is-on {
 }
 
 .invite-dialog .dr-form-row {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 
 /* ---------- 일정 추가·수정 창 ---------- */
