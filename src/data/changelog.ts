@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.79",
+      date: "2026-12-19",
+      title: "설정 화면 로딩 실패 복구",
+      items: [
+      "[Fix] 설정·여행·일정·아기·공유 화면을 따로 받을 때 실패하면 빈 화면 대신 한 번 자동 새로고침하고, 그래도 안 되면 새로고침 버튼이 있는 안내 카드를 보여 준다. 로딩 중에는 로딩 표시를 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.79 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.78",
       date: "2026-12-19",
       title: "정산 달력 여행 주만 표시",

@@ -1,12 +1,12 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import AddSheet from './components/AddSheet';
 /* 첫 화면에 필요 없는 큰 화면은 눌렀을 때 따로 받는다 (로딩 최적화) */
-const BabyPlanView = lazy(() => import('./components/BabyPlanView'));
-const ScheduleView = lazy(() => import('./components/ScheduleView'));
-const SettingsView = lazy(() => import('./components/SettingsView'));
-const SharedView = lazy(() => import('./components/SharedView'));
-const TravelPlanView = lazy(() => import('./components/TravelPlanView'));
+const BabyPlanView = lazyWithRetry(() => import('./components/BabyPlanView'));
+const ScheduleView = lazyWithRetry(() => import('./components/ScheduleView'));
+const SettingsView = lazyWithRetry(() => import('./components/SettingsView'));
+const SharedView = lazyWithRetry(() => import('./components/SharedView'));
+const TravelPlanView = lazyWithRetry(() => import('./components/TravelPlanView'));
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus } from './components/Icons';
@@ -19,6 +19,7 @@ import EventDialog from './components/EventDialog';
 import ExpenseCalendar from './components/ExpenseCalendar';
 import InviteDialog from './components/InviteDialog';
 import LoadingScreen from './components/LoadingScreen';
+import LazyView, { lazyWithRetry } from './components/LazyView';
 import Login from './components/Login';
 import PiggyBank from './components/PiggyBank';
 import PullToRefresh from './components/PullToRefresh';
@@ -1249,9 +1250,9 @@ export default function App() {
   // 1시간 보기 링크로 들어온 화면 — 로그인 없이 읽기 전용.
   if (shareToken) {
     return (
-      <Suspense fallback={<LoadingScreen />}>
+      <LazyView>
         <SharedView token={shareToken} />
-      </Suspense>
+      </LazyView>
     );
   }
 
@@ -1499,9 +1500,9 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <Suspense fallback={null}><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></Suspense>
+            <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (
-            <Suspense fallback={null}><BabyPlanView /></Suspense>
+            <LazyView><BabyPlanView /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
@@ -1514,7 +1515,7 @@ export default function App() {
               </button>
             </section>
           ) : view === 'calendar' ? (
-            <Suspense fallback={null}><ScheduleView
+            <LazyView><ScheduleView
               month={schedulePeriod}
               events={scheduleEvents}
               selected={selectedDate}
@@ -1539,9 +1540,9 @@ export default function App() {
               }}
               onEdit={(event) => setEventDialog({ initial: event })}
               onConnectGoogle={() => void connectGoogleCalendar()}
-            /></Suspense>
+            /></LazyView>
           ) : view === 'settings' ? (
-            <Suspense fallback={null}><SettingsView
+            <LazyView><SettingsView
               myName={myName}
               email={email}
               google={{
@@ -1568,7 +1569,7 @@ export default function App() {
               onTogglePushPref={(key, next) => void togglePushPref(key, next)}
               onTestPush={() => void handleTestPush()}
               onSignOut={handleSignOut}
-            /></Suspense>
+            /></LazyView>
           ) : (
             <>
               <MonthBar
