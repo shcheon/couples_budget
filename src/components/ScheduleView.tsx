@@ -122,7 +122,6 @@ export default function ScheduleView({
   googleConnected,
   googleNote,
   syncNote,
-  calendars,
   needsReconnect,
   onPrev,
   onNext,
@@ -193,16 +192,6 @@ export default function ScheduleView({
             {googleConnected && !needsReconnect ? <span className="sched-gcal is-on">Google 연결됨</span> : null}
           </div>
         </div>
-
-        {googleConnected && calendars.length > 1 ? (
-          <div className="sched-cals" aria-label="함께 보는 캘린더">
-            {calendars.slice(0, 6).map((calendar) => (
-              <span key={calendar.id} className={calendar.primary ? 'sched-cal is-mine' : 'sched-cal'}>
-                {calendar.primary ? '내 캘린더' : calendar.summary}
-              </span>
-            ))}
-          </div>
-        ) : null}
 
         <div className="sc-wd" aria-hidden="true">
           {WEEKDAYS.map((name) => (

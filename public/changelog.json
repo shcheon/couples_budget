@@ -3,6 +3,15 @@
   "updated": "2026-12-19",
   "versions": [
     {
+      "version": "v1.18.81",
+      "date": "2026-12-19",
+      "title": "일정 달력 캘린더 이름 핀 제거",
+      "items": [
+        "[UI] 일정 달력 위의 캘린더 이름 칩(내 캘린더·Family·대한민국 공휴일 등)을 제거한다. 일정 표시 자체는 그대로",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.81 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.80",
       "date": "2026-12-19",
       "title": "일정관리 대시보드 핀 제거",
