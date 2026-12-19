@@ -1864,13 +1864,21 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /** 함께 보는 사람 — 여행마다 따로, 가계부 멤버와 별개 (rb_trip_mates_v2_<tripId>) */
   const [mates, setMates] = useState<TripMate[]>(() => readTripMates(trip.id, myName, myEmail));
   const [inviteOpen, setInviteOpen] = useState(false);
-  /* 머리 제목 옆 초대 아이콘(App) → 초대 창 열기 (v1.18.8) */
+  /* 머리 제목 옆 초대 아이콘(App) → 초대 창 열기 (v1.18.8).
+     여행을 바꿔 화면이 새로 열릴 때 옛 신호로 팝업이 다시 뜨지 않게,
+     처음 본 신호값은 무시하고 그 뒤에 바뀐 신호에만 연다. */
+  const seenInviteSignal = useRef(inviteSignal ?? 0);
   useEffect(() => {
-    if (inviteSignal) setInviteOpen(true);
+    if (!inviteSignal || inviteSignal === seenInviteSignal.current) return;
+    seenInviteSignal.current = inviteSignal;
+    setInviteOpen(true);
   }, [inviteSignal]);
   const [askLeaveTrip, setAskLeaveTrip] = useState(false);
+  const seenLeaveSignal = useRef(leaveSignal ?? 0);
   useEffect(() => {
-    if (leaveSignal) setAskLeaveTrip(true);
+    if (!leaveSignal || leaveSignal === seenLeaveSignal.current) return;
+    seenLeaveSignal.current = leaveSignal;
+    setAskLeaveTrip(true);
   }, [leaveSignal]);
   /** 추가 팝업 — null 이면 닫힘. edit 가 있으면 수정 팝업(기존 입력 칸에 지금 값을 채워 연다, v1.17.3) */
   const [addForm, setAddForm] = useState<{
