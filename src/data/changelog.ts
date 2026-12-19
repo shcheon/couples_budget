@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.88",
+      date: "2026-12-19",
+      title: "가계부 푸시 알림 '기입완료' 문구 제거",
+      items: [
+      "[UI] push-notify Edge Function(`supabase/functions/push-notify/index.ts`) — 가계부 내역 푸시 본문에서 '기입완료'를 빼고 `${who}, ${kind} : ${amount}`만 보낸다 (예: `승현, 지출 : 12,000원`). 제목·tag·url 페이로드는 그대로",
+      "[Docs] TECHNICAL_GUIDE.md 6.3 푸시 본문 예시를 `승현, 지출 : 12,000원`으로 맞추고 CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.88 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.87",
       date: "2026-12-19",
       title: "초대 팝업 재등장 수정",

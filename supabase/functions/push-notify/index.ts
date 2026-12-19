@@ -1,7 +1,7 @@
 // 부부 가계부 · 웹 푸시 발송 Edge Function
 //
 // ① Supabase Database Webhook 이 budget_entries 에 새 줄이 들어올 때(INSERT) 이 함수를 부릅니다.
-//    같은 가계부의 다른 멤버(push_subscriptions)에게 제목 `가계부명`, 본문 `작성자, 지출 : 12,000원 기입완료` 로 보냅니다.
+//    같은 가계부의 다른 멤버(push_subscriptions)에게 제목 `가계부명`, 본문 `작성자, 지출 : 12,000원` 로 보냅니다.
 //    (아이폰 배너에서 잘리지 않도록 제목은 가계부 이름만, 본문은 한 줄로 짧게 — 카테고리·메모는 넣지 않습니다)
 //    구독 행의 notify_budget 이 false 면 그 구독에는 보내지 않습니다(가계부 알림 끄기, v1.18.53).
 // ② My Page 의 '테스트 알림 보내기' 는 `{ "test": true, "email": "..." }` 로 부릅니다.
@@ -318,7 +318,7 @@ Deno.serve(async (request) => {
   const kind = record.tx_type === 'income' ? '수입' : '지출';
   const amount = won(Number(record.amount ?? 0));
   const title = ledgerName || '리치봉봉';
-  const text = `${who}, ${kind} : ${amount} 기입완료`;
+  const text = `${who}, ${kind} : ${amount}`;
   const payload = JSON.stringify({
     title,
     body: text,
