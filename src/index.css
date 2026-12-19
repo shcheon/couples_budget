@@ -252,9 +252,9 @@ input {
 
 /* ---------- 머리 ---------- */
 .top {
-  /* 고정된 ☰ 자리(단추 38 + 사이 20)만큼 왼쪽을 비운다 — 스크롤해도 겹치지 않게 */
+  /* 고정된 뒤로가기(왼쪽)·메뉴(오른쪽) 단추 자리(38 + 사이 20)만큼 양쪽을 비운다 — 스크롤해도 겹치지 않게 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
-  padding: calc(20px + env(safe-area-inset-top)) 2px 9px 58px;
+  padding: calc(20px + env(safe-area-inset-top)) 58px 9px 58px;
   background: transparent;
 }
 
@@ -379,12 +379,12 @@ html[data-theme='dark'] .brand-icon.is-cal {
   color: var(--terra-ink);
 }
 
-/* 머리: 메뉴 단추 · 함께 쓰는 사람
-   ☰ 는 머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리. */
+/* 머리: 메뉴 단추 — 오른쪽 위에 고정, 테두리·배경 없이 투명하게.
+   머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리. */
 .menu-btn {
   position: fixed;
   top: calc(30px + env(safe-area-inset-top));
-  left: 14px;
+  right: 14px;
   z-index: 45;
   width: 38px;
   height: 38px;
@@ -393,19 +393,18 @@ html[data-theme='dark'] .brand-icon.is-cal {
   padding: 0;
   cursor: pointer;
   border: 0;
-  background: var(--float-bg);
+  background: transparent;
   color: var(--ink);
   display: grid;
   place-items: center;
-  box-shadow: 0 2px 12px rgba(25, 31, 40, 0.1);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
-  transition: transform 0.16s ease, background 0.16s ease;
+  box-shadow: none;
+  transition: transform 0.16s ease, color 0.16s ease;
 }
 
 .menu-btn:active {
   transform: scale(0.94);
-  background: var(--paper-2);
+  background: transparent;
+  color: var(--terra-ink);
 }
 
 /* 서랍·시트·확인 창이 열리면 그 아래로 들어가 가려진다(z-index 45 < 58). */
@@ -2297,8 +2296,12 @@ body.is-locked .fab {
     max-height: 88vh;
   }
 
-  /* 넓은 화면에서도 ☰ 는 가운데 한 줄의 왼쪽 끝에 붙어 있게 */
+  /* 넓은 화면에서도 메뉴는 가운데 한 줄의 오른쪽 끝에, 뒤로가기는 왼쪽 끝에 붙어 있게 */
   .menu-btn {
+    right: calc(50vw - 260px);
+  }
+
+  .trip-back {
     left: calc(50vw - 260px);
   }
 }
@@ -2324,6 +2327,11 @@ body.is-locked .fab {
   }
 
   .menu-btn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .trip-back {
     width: 36px;
     height: 36px;
   }
@@ -4867,8 +4875,8 @@ button.day-row:active {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  border: 1px solid var(--line-2);
-  background: var(--card);
+  border: 0;
+  background: transparent;
   color: var(--ink-2);
   padding: 0;
   cursor: pointer;
@@ -4882,9 +4890,8 @@ button.day-row:active {
 }
 
 .head-icon:active {
-  background: var(--terra-soft);
+  background: transparent;
   color: var(--terra-ink);
-  border-color: var(--terra);
   transform: scale(0.94);
 }
 
@@ -5773,11 +5780,11 @@ button.day-row:active {
   margin-right: 3px;
 }
 
-/* 머리의 초대·나가기 — 회색 바탕 위에 흰 원 */
+/* 머리의 초대·나가기 — 테두리·배경 없이 투명하게 */
 .head-icon {
   border: 0;
-  background: var(--card);
-  box-shadow: 0 1px 3px rgba(25, 31, 40, 0.06);
+  background: transparent;
+  box-shadow: none;
 }
 
 /* 요약 숫자 위 여백을 조금 더 */
@@ -7792,10 +7799,10 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   align-items: center;
   gap: 5px;
   margin: 0 0 10px 2px;
-  padding: 7px 12px 7px 10px;
-  border: 1px solid var(--line);
+  padding: 7px 12px 7px 2px;
+  border: 0;
   border-radius: 999px;
-  background: var(--card);
+  background: transparent;
   color: var(--ink-2);
   font-family: inherit;
   font-size: 12.5px;
@@ -7804,22 +7811,34 @@ html[data-theme='dark'] .tp-link-badge.is-food {
 }
 
 .tp-back:active {
-  background: var(--trip-soft);
+  background: transparent;
   border-color: var(--trip-line);
   color: var(--trip-ink);
 }
 
-/* App 없이 이 화면만 띄웠을 때(미리보기) 우측 상단에 두는 자체 `목록으로` 단추 */
+/* App 없이 이 화면만 띄웠을 때(미리보기) 좌측 상단에 두는 자체 `목록으로` 단추 */
 .tp-back-top {
   display: flex;
   width: fit-content;
-  margin: 0 0 8px auto;
+  margin: 0 auto 8px 0;
 }
 
-/* 머리 제목 줄 오른쪽 끝 — 여행 상세에서만 뜨는 목록으로 돌아가기.
-   초대·나가기와 같은 .head-icon 원형 선 아이콘으로 통일하고 자리만 오른쪽 끝에 둔다 */
+/* 왼쪽 위 — 여행 상세에서만 뜨는 목록으로 돌아가기(뒤로가기).
+   메뉴 단추와 같은 높이로 화면에 고정하고, 테두리·배경 없이 투명하게 둔다.
+   머리 왼쪽 여백(58px)은 늘 비워 두므로 목록↔상세 전환 때 제목이 움직이지 않는다 */
 .trip-back {
-  margin-left: auto;
+  position: fixed;
+  top: calc(30px + env(safe-area-inset-top));
+  left: 14px;
+  z-index: 45;
+  width: 38px;
+  height: 38px;
+  color: var(--ink);
+}
+
+.trip-back svg {
+  width: 20px;
+  height: 20px;
 }
 
 .tp-hero {

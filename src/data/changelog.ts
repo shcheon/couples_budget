@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.95",
+      date: "2026-12-19",
+      title: "메뉴 오른쪽·뒤로가기 왼쪽 위, 상단 단추 투명하게",
+      items: [
+      "[UI] 메뉴(☰) 단추를 왼쪽 위에서 오른쪽 위로 옮기고, 여행 상세 뒤로가기(목록으로) 단추는 제목 줄 오른쪽 끝에서 왼쪽 위로 옮긴다 — 둘 다 화면에 고정돼 스크롤해도 같은 자리",
+      "[UI] 상단 아이콘 단추(메뉴·뒤로가기·초대·나가기)의 테두리·배경·그림자를 없애 투명하게 보여 준다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.95 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.94",
       date: "2026-12-19",
       title: "여행계획 목록·상세 상단 높이 통일",

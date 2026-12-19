@@ -224,7 +224,7 @@ export default function App() {
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
 
   const [view, setView] = useState<AppView>(readView);
-  /** 여행계획 상세를 열었는지 — 머리 오른쪽 끝 `목록으로` 단추를 그리려고 App 이 함께 든다 */
+  /** 여행계획 상세를 열었는지 — 머리 왼쪽 위 `목록으로` 단추를 그리려고 App 이 함께 든다 */
   const [tripDetailOpen, setTripDetailOpen] = useState(false);
   /** 머리 `여행계획` 제목 옆 초대 아이콘 → TravelPlanView 초대 창 열기 신호 (v1.18.8) */
   const [tripInviteSignal, setTripInviteSignal] = useState(0);
@@ -1366,6 +1366,20 @@ export default function App() {
                 <path d="M3 5.5h14M3 10h14M3 14.5h14" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" fill="none" />
               </svg>
             </button>
+            {/* 뒤로가기(여행 목록으로) — 왼쪽 위에 고정, 테두리 없이 투명하게 */}
+            {view === 'trip' && tripDetailOpen ? (
+              <button
+                className="head-icon trip-back"
+                type="button"
+                aria-label="여행 목록으로 돌아가기"
+                title="목록으로"
+                onClick={() => setTripDetailOpen(false)}
+              >
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="M12.4 4.4 6.8 10l5.6 5.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ) : null}
             <span
               className={
                 'brand-icon' +
@@ -1468,19 +1482,6 @@ export default function App() {
                         {initialOf(member.display_name)}
                       </span>
                     ))}
-                  </button>
-                ) : null}
-                {view === 'trip' && tripDetailOpen ? (
-                  <button
-                    className="head-icon trip-back"
-                    type="button"
-                    aria-label="여행 목록으로 돌아가기"
-                    title="목록으로"
-                    onClick={() => setTripDetailOpen(false)}
-                  >
-                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                      <path d="M12.4 4.4 6.8 10l5.6 5.6" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
                   </button>
                 ) : null}
               </div>
