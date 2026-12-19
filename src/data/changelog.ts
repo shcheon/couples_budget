@@ -16,8 +16,9 @@ export const CHANGELOG: ChangelogEntry[] = [
     {
       version: "v1.18.88",
       date: "2026-12-19",
-      title: "초대 화면 간략화",
+      title: "초대 화면 간략화, 푸시 문구 정리",
       items: [
+      "[UI] 가계부 푸시 알림 본문에서 '기입완료' 문구를 뺀다 (예: `승현, 지출 : 12,000원`)",
       "[UI] 초대 팝업에서 설명 문구·안내·여백을 줄이고 이메일 입력·가입자 후보·권한 선택·함께 보는 사람 목록만 남긴다",
       "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.88 로 동기화",
       ],
