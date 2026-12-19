@@ -3,6 +3,15 @@
   "updated": "2026-12-19",
   "versions": [
     {
+      "version": "v1.18.97",
+      "date": "2026-12-19",
+      "title": "메뉴·뒤로가기 단추 패딩 조정",
+      "items": [
+        "[UI] 메뉴(오른쪽 위)·뒤로가기(왼쪽 위) 단추에 패딩을 줘 가장자리 10px·안전 영역 아래 12px로 안쪽에 두고, 머리 양쪽 여백을 맞춰 제목·초대/나가기와 겹치지 않게 한다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.97 로 동기화"
+      ]
+    },
+    {
       "version": "v1.18.96",
       "date": "2026-12-19",
       "title": "메뉴·뒤로가기 단추를 화면 코너에 붙이기",

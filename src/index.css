@@ -252,10 +252,10 @@ input {
 
 /* ---------- 머리 ---------- */
 .top {
-  /* 코너에 붙은 뒤로가기(왼쪽)·메뉴(오른쪽) 단추(가장자리 2 + 너비 38)만큼만 양쪽을 비운다
-     — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 46px에서 시작해 단추와 6px 떨어진다 */
+  /* 코너 단추(가장자리 10 + 너비 38)만큼 양쪽을 비운다
+     — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 6px 떨어진다 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
-  padding: calc(20px + env(safe-area-inset-top)) 32px 9px 32px;
+  padding: calc(20px + env(safe-area-inset-top)) 40px 9px 40px;
   background: transparent;
 }
 
@@ -384,8 +384,8 @@ html[data-theme='dark'] .brand-icon.is-cal {
    머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리. */
 .menu-btn {
   position: fixed;
-  top: calc(4px + env(safe-area-inset-top));
-  right: 2px;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 10px;
   z-index: 45;
   width: 38px;
   height: 38px;
@@ -2299,11 +2299,11 @@ body.is-locked .fab {
 
   /* 넓은 화면에서도 메뉴는 가운데 한 줄의 오른쪽 끝에, 뒤로가기는 왼쪽 끝에 붙어 있게 */
   .menu-btn {
-    right: calc(50vw - 278px);
+    right: calc(50vw - 270px);
   }
 
   .trip-back {
-    left: calc(50vw - 278px);
+    left: calc(50vw - 270px);
   }
 }
 
@@ -7829,8 +7829,8 @@ html[data-theme='dark'] .tp-link-badge.is-food {
    머리 왼쪽 여백은 늘 비워 두므로 목록↔상세 전환 때 제목이 움직이지 않는다 */
 .trip-back {
   position: fixed;
-  top: calc(4px + env(safe-area-inset-top));
-  left: 2px;
+  top: calc(12px + env(safe-area-inset-top));
+  left: 10px;
   z-index: 45;
   width: 38px;
   height: 38px;
