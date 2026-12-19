@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.0",
+      date: "2026-12-19",
+      title: "여행 상세 왼쪽 가장자리 스와이프로 목록 돌아가기",
+      items: [
+      "[Feat] 여행 상세에서 화면 왼쪽 가장자리부터 오른쪽으로 밀면 여행 목록으로 돌아간다 (EdgeSwipeBack). 미는 동안 화면이 따라 움직이고 덜 밀면 제자리로 돌아오며, 시트·확인 창이 열려 있거나 세로 스크롤이면 동작하지 않는다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.0 으로 동기화",
+      ],
+    },
+    {
       version: "v1.18.99",
       date: "2026-12-19",
       title: "정산 지출 내역 금액 글자 크기 조정",

@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ConfirmDialog from './ConfirmDialog';
 import DragSheet from './DragSheet';
+import EdgeSwipeBack from './EdgeSwipeBack';
 import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
 import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
@@ -3633,7 +3634,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   /* ───────────── 화면 2 — 여행 상세 ───────────── */
   return (
-    <div className="tp tp-detail">
+    <EdgeSwipeBack className="tp tp-detail" onBack={() => setTripOpen(false)}>
       {ownBackButton && tripOpen ? (
         <button
           className="tp-back tp-back-top"
@@ -4385,7 +4386,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         />
       ) : null}
       {toastNode}
-    </div>
+    </EdgeSwipeBack>
   );
 }
 
