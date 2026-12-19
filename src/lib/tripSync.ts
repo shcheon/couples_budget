@@ -200,9 +200,11 @@ export interface TripSnapshot {
   extraTransport: SyncTransportCard[];
   transportEdits: Record<string, SyncTransportCard>;
   hiddenTransport: string[];
+  deletedTransport: string[];
   extraStays: SyncStay[];
   stayEdits: Record<string, SyncStay>;
   hiddenStays: string[];
+  deletedStays: string[];
   extraDays: SyncSchedule[];
   schedEdits: Record<string, SyncSchedule>;
   hiddenSched: string[];
@@ -303,9 +305,11 @@ export function readLocalSnapshot(trip: SyncTrip, myName: string, myEmail: strin
     extraTransport: readList(k('rb_trip_transport_add')),
     transportEdits: readMap(k('rb_trip_transport_edit')),
     hiddenTransport: readList(k('rb_trip_transport_hide')),
+    deletedTransport: readList(k('rb_trip_transport_deleted')),
     extraStays: readList(k('rb_trip_stay_add')),
     stayEdits: readMap(k('rb_trip_stay_edit')),
     hiddenStays: readList(k('rb_trip_stay_hide')),
+    deletedStays: readList(k('rb_trip_stay_deleted')),
     extraDays: readList(k('rb_trip_sched_add')),
     schedEdits: readMap(k('rb_trip_sched_edit')),
     hiddenSched: readList(k('rb_trip_sched_hide')),
@@ -451,6 +455,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     hidden: boolean,
     orderKey: string,
     index: number,
+    deleted = false,
   ): Row => ({
     id: rowId,
     trip_id: remoteId,
@@ -466,7 +471,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     rows: card.rows ?? [],
     form: {
       ...(card.form ?? {}),
-      _sync: { emoji: card.emoji, key: card.key, when: card.when ?? '', state: card.state ?? '' },
+      _sync: { emoji: card.emoji, key: card.key, when: card.when ?? '', state: card.state ?? '', deleted: deleted ? '1' : '' },
     },
     sort_order: sortOf(snap.orderMap[transportKindOf(card)], orderKey, index),
     is_hidden: hidden,
@@ -497,7 +502,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
             amount: legsAmount || sample.amount || rowAmount,
             person: '공용',
           };
-      transport.push(transportRow(sampleRid(sample.key), card, snap.hiddenTransport.includes(sample.key), sample.key, index));
+      transport.push(transportRow(sampleRid(sample.key), card, snap.hiddenTransport.includes(sample.key) || snap.deletedTransport.includes(sample.key), sample.key, index, snap.deletedTransport.includes(sample.key)));
     });
   }
   snap.extraTransport.forEach((card, index) => {
@@ -505,7 +510,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
   });
 
   /* 경비 — 숙소 */
-  const stayRow = (rowId: string, stay: SyncStay, hidden: boolean, orderKey: string, index: number): Row => {
+  const stayRow = (rowId: string, stay: SyncStay, hidden: boolean, orderKey: string, index: number, deleted = false): Row => {
     const startDate =
       (stay.form?.startDate && /^\d{4}-\d{2}-\d{2}/.test(stay.form.startDate)
         ? stay.form.startDate.slice(0, 10)
@@ -523,7 +528,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       memo: stay.memo ?? '',
       price: intOf(stay.price),
       person: '공용',
-      form: { ...(stay.form ?? {}), _sync: { nights: stay.nights ?? '', dates: stay.dates ?? '' } },
+      form: { ...(stay.form ?? {}), _sync: { nights: stay.nights ?? '', dates: stay.dates ?? '', deleted: deleted ? '1' : '' } },
       sort_order: sortOf(snap.orderMap.stay, orderKey, index),
       is_hidden: hidden,
     };
@@ -533,7 +538,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
     sample.stays.forEach((sample, index) => {
       const key = `stay-${index}`;
       const stay = snap.stayEdits[key] ?? { id: key, ...sample };
-      stays.push(stayRow(sampleRid(key), stay, snap.hiddenStays.includes(key), key, index));
+      stays.push(stayRow(sampleRid(key), stay, snap.hiddenStays.includes(key) || snap.deletedStays.includes(key), key, index, snap.deletedStays.includes(key)));
     });
   }
   snap.extraStays.forEach((stay, index) => {
@@ -1067,6 +1072,7 @@ function writeSnapshotLocal(
   const extraTransport: SyncTransportCard[] = [];
   const transportEdits: Record<string, SyncTransportCard> = {};
   const hiddenTransport: string[] = [];
+  const deletedTransport: string[] = [];
   const orderMap: Record<string, string[]> = {};
   bySort(children.trip_transport ?? []).forEach((row) => {
     const localId = strip(String(row.id));
@@ -1092,7 +1098,8 @@ function writeSnapshotLocal(
     (orderMap[kind] ??= []).push(card.key);
     if (sampleKey) {
       transportEdits[sampleKey] = card;
-      if (row.is_hidden) hiddenTransport.push(sampleKey);
+      if (meta.deleted === '1') deletedTransport.push(sampleKey);
+      else if (row.is_hidden) hiddenTransport.push(sampleKey);
     } else {
       extraTransport.push(card);
     }
@@ -1100,11 +1107,13 @@ function writeSnapshotLocal(
   writeLocal(k('rb_trip_transport_add'), extraTransport);
   writeLocal(k('rb_trip_transport_edit'), transportEdits);
   writeLocal(k('rb_trip_transport_hide'), hiddenTransport);
+  writeLocal(k('rb_trip_transport_deleted'), deletedTransport);
 
   /* 경비 — 숙소 */
   const extraStays: SyncStay[] = [];
   const stayEdits: Record<string, SyncStay> = {};
   const hiddenStays: string[] = [];
+  const deletedStays: string[] = [];
   bySort(children.trip_stays ?? []).forEach((row) => {
     const localId = strip(String(row.id));
     const meta = syncMeta(row.form);
@@ -1124,7 +1133,8 @@ function writeSnapshotLocal(
     (orderMap.stay ??= []).push(stay.id);
     if (sampleKey) {
       stayEdits[sampleKey] = stay;
-      if (row.is_hidden) hiddenStays.push(sampleKey);
+      if (meta.deleted === '1') deletedStays.push(sampleKey);
+      else if (row.is_hidden) hiddenStays.push(sampleKey);
     } else {
       extraStays.push(stay);
     }
@@ -1132,6 +1142,7 @@ function writeSnapshotLocal(
   writeLocal(k('rb_trip_stay_add'), extraStays);
   writeLocal(k('rb_trip_stay_edit'), stayEdits);
   writeLocal(k('rb_trip_stay_hide'), hiddenStays);
+  writeLocal(k('rb_trip_stay_deleted'), deletedStays);
 
   /* 일비 — 샘플 행(sample:food-)은 고친 값·숨김으로, 나머지는 직접 추가분으로 */
   const extraFoods: SyncFood[] = [];

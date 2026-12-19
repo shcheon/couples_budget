@@ -1413,9 +1413,11 @@ const EXTRA_KEYS = {
   /** 샘플 항공편·렌트카 고친 값(키 → 카드)과 숨긴 샘플 키 (v1.17.3) */
   transportEdit: 'rb_trip_transport_edit',
   transportHide: 'rb_trip_transport_hide',
+  transportDeleted: 'rb_trip_transport_deleted',
   /** 샘플 숙소 고친 값(`stay-0` …)과 숨긴 샘플 키 (v1.17.3) */
   stayEdit: 'rb_trip_stay_edit',
   stayHide: 'rb_trip_stay_hide',
+  stayDeleted: 'rb_trip_stay_deleted',
   /** 샘플 일비(노션 환전·충전) 고친 값과 숨긴 샘플 키 (v1.18.69) */
   foodEdit: 'rb_trip_food_edit',
   foodHide: 'rb_trip_food_hide',
@@ -1852,6 +1854,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   );
   const [stayEdits, setStayEdits] = useState<Record<string, TripExtraStay>>(() => readMap<TripExtraStay>(k(EXTRA_KEYS.stayEdit)));
   const [hiddenStaySamples, setHiddenStaySamples] = useState<string[]>(() => readList<string>(k(EXTRA_KEYS.stayHide)));
+  const [deletedTransportSamples, setDeletedTransportSamples] = useState<string[]>(() =>
+    readList<string>(k(EXTRA_KEYS.transportDeleted)),
+  );
+  const [deletedStaySamples, setDeletedStaySamples] = useState<string[]>(() =>
+    readList<string>(k(EXTRA_KEYS.stayDeleted)),
+  );
   const [foodEdits, setFoodEdits] = useState<Record<string, TripExtraFood>>(() =>
     readMap<TripExtraFood>(k(EXTRA_KEYS.foodEdit)),
   );
@@ -1950,6 +1958,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   useEffect(() => saveList(k(EXTRA_KEYS.transportHide), hiddenTransportSamples), [hiddenTransportSamples]);
   useEffect(() => saveList(k(EXTRA_KEYS.stayEdit), stayEdits), [stayEdits]);
   useEffect(() => saveList(k(EXTRA_KEYS.stayHide), hiddenStaySamples), [hiddenStaySamples]);
+  useEffect(() => saveList(k(EXTRA_KEYS.transportDeleted), deletedTransportSamples), [deletedTransportSamples]);
+  useEffect(() => saveList(k(EXTRA_KEYS.stayDeleted), deletedStaySamples), [deletedStaySamples]);
   useEffect(() => saveList(k(EXTRA_KEYS.foodEdit), foodEdits), [foodEdits]);
   useEffect(() => saveList(k(EXTRA_KEYS.foodHide), hiddenFoodSamples), [hiddenFoodSamples]);
   useEffect(() => saveList(k(ORDER_KEY), orderMap), [orderMap]);
@@ -1971,9 +1981,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     extraTransport,
     transportEdits,
     hiddenTransport: hiddenTransportSamples,
+    deletedTransport: deletedTransportSamples,
     extraStays,
     stayEdits,
     hiddenStays: hiddenStaySamples,
+    deletedStays: deletedStaySamples,
     extraDays,
     schedEdits,
     hiddenSched,
@@ -2210,7 +2222,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const expenseSectionName = (kind: string) =>
     kind === 'flight' ? '항공편' : kind === 'car' ? '렌트카' : kind === 'transit' ? '현지 교통' : '숙소';
   const sampleTransportCosts: TripCostEntry[] = tripTransport
-    .filter((card) => !hiddenTransportSamples.includes(card.key))
+    .filter((card) => !hiddenTransportSamples.includes(card.key) && !deletedTransportSamples.includes(card.key))
     .map((card) => {
       const edited = transportEdits[card.key];
       const legsAmount = (card.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
@@ -2240,7 +2252,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   };
   const sampleStayCosts: TripCostEntry[] = tripStays
     .map((stay, index) => ({ id: `stay-${index}`, stay: stayEdits[`stay-${index}`] ?? stay }))
-    .filter((entry) => !hiddenStaySamples.includes(entry.id))
+    .filter((entry) => !hiddenStaySamples.includes(entry.id) && !deletedStaySamples.includes(entry.id))
     .map((entry) => ({
       id: `sample-b-${entry.id}`,
       title: `${entry.stay.name} 숙소`,
@@ -3782,7 +3794,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         <div className="tp-panel" role="tabpanel" aria-label="경비">
           {/* v1.17.2 — 경비 탭 = 항공편 · 렌트카 · 현지 교통 · 숙소 네 영역. v1.17.3 — 항목이 1건 이상 있는 영역만 보여 준다 */}
           {(() => {
-            const transportSamples = tripTransport.filter((card) => !hiddenTransportSamples.includes(card.key)).map(
+            const transportSamples = tripTransport.filter((card) => !hiddenTransportSamples.includes(card.key) && !deletedTransportSamples.includes(card.key)).map(
               (card) => {
                 const edited = transportEdits[card.key];
                 /* DB 에 금액 0 으로 올라간 옛 렌트 카드도 샘플 금액을 보여 준다 (v1.18.84) */
@@ -3806,7 +3818,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             const staySamples = tripStays.map((stay, index) => ({
               id: `stay-${index}`,
               stay: stayEdits[`stay-${index}`] ?? stay,
-            })).filter((entry) => !hiddenStaySamples.includes(entry.id));
+            })).filter((entry) => !hiddenStaySamples.includes(entry.id) && !deletedStaySamples.includes(entry.id));
             const stayRows = orderedBy(
               [
                 ...staySamples.map((entry) => ({ id: entry.id, stay: entry.stay, source: 'sample' as const })),
@@ -3824,6 +3836,21 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             const hiddenSamples = hiddenTransportSamples.length + hiddenStaySamples.length;
             return (
               <>
+                {hiddenSamples > 0 ? (
+                  <button
+                    className="tp-tl-restore"
+                    type="button"
+                    onClick={() => {
+                      setDeletedTransportSamples((cur) => [...new Set([...cur, ...hiddenTransportSamples])]);
+                      setDeletedStaySamples((cur) => [...new Set([...cur, ...hiddenStaySamples])]);
+                      setHiddenTransportSamples([]);
+                      setHiddenStaySamples([]);
+                      notify('삭제된 항목을 최종 삭제했어요');
+                    }}
+                  >
+                    삭제된 항목 {hiddenSamples}개 최종 삭제
+                  </button>
+                ) : null}
                 {hasAny ? null : emptyGuide('경비', '항공·이동')}
                 <div className="tp-sections" data-drag-list="sections">
                   {orderedKinds.map((kind) => {
@@ -3888,19 +3915,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   })}
                 </div>
 
-                {hiddenSamples > 0 ? (
-                  <button
-                    className="tp-tl-restore"
-                    type="button"
-                    onClick={() => {
-                      setHiddenTransportSamples([]);
-                      setHiddenStaySamples([]);
-                      notify('숨긴 샘플 항목을 되살렸어요');
-                    }}
-                  >
-                    숨긴 샘플 항목 {hiddenSamples}개 되살리기
-                  </button>
-                ) : null}
               </>
             );
           })()}
