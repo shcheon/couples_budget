@@ -4354,15 +4354,15 @@ button.day-row:active {
 }
 
 .set-signout {
-  margin-top: 14px;
-  width: 100%;
+  margin-left: auto;
+  flex: none;
   border: 0;
   background: var(--paper-2);
   color: var(--ink-3);
-  border-radius: 14px;
-  padding: 13px;
+  border-radius: 10px;
+  padding: 8px 12px;
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
 }

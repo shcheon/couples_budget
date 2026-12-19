@@ -540,6 +540,9 @@ export default function SettingsView({
             <b>{myName}</b>
             <i>{shortEmail(email)}</i>
           </span>
+          <button className="set-signout" type="button" onClick={onSignOut}>
+            로그아웃
+          </button>
         </div>
       </section>
 
@@ -578,10 +581,6 @@ export default function SettingsView({
           </span>
         </button>
       </section>
-
-      <button className="set-signout" type="button" onClick={onSignOut}>
-        로그아웃
-      </button>
 
       {dialog === 'google' ? (
         <SettingsDialog title="구글 캘린더" onClose={closeGoogle}>

@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.82",
+      date: "2026-12-19",
+      title: "설정 로그아웃 위치 이동",
+      items: [
+      "[UI] 설정 로그아웃 버튼을 상단 계정 카드 오른쪽으로 옮긴다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.82 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.81",
       date: "2026-12-19",
       title: "일정 달력 캘린더 이름 핀 제거",
