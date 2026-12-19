@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.1",
+      date: "2026-12-19",
+      title: "여행 상세 스와이프 시 메뉴 서랍이 먼저 열리는 문제 수정",
+      items: [
+      "[Fix] 여행 상세에서는 왼쪽 가장자리 스와이프가 메뉴 서랍 대신 목록으로 돌아가기를 먼저 받는다. 뒤로가기 띠를 화면 왼쪽 36px로 넓히고 인식 거리를 64px로 줄인다 (다른 화면 메뉴 제스처는 그대로)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.1 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.0",
       date: "2026-12-19",
       title: "여행 상세 왼쪽 가장자리 스와이프로 목록 돌아가기",

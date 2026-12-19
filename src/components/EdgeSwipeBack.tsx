@@ -8,7 +8,7 @@ interface EdgeSwipeBackProps {
 }
 
 /** 이만큼(px) 넘게 밀면 뒤로 간다 */
-const BACK_DISTANCE = 90;
+const BACK_DISTANCE = 64;
 /** 짧게 밀었어도 빠르게 튕기면 뒤로 간다 (px/ms) */
 const BACK_VELOCITY = 0.5;
 
@@ -89,7 +89,7 @@ export default function EdgeSwipeBack({ className, onBack, children }: EdgeSwipe
     if (!cur || event.pointerId !== cur.pointerId) return;
     drag.current = null;
     if (cur.aborted) return;
-    const shouldBack = cur.dx > BACK_DISTANCE || (cur.dx > 40 && cur.velocity > BACK_VELOCITY);
+    const shouldBack = cur.dx > BACK_DISTANCE || (cur.dx > 32 && cur.velocity > BACK_VELOCITY);
     if (shouldBack) {
       // 화면 너비만큼 밀어낸 뒤 목록으로 바꾼다
       setOffset(window.innerWidth, true);

@@ -7799,15 +7799,16 @@ html[data-theme='dark'] .tp-link-badge.is-food {
 }
 
 /* 왼쪽 가장자리 스와이프로 목록 돌아가기 (EdgeSwipeBack) — 화면 왼쪽 끝 띠에서만 받는다.
-   앱 좌우 여백 14px까지 덮어 화면 끝에서 시작해도 잡히고, 머리 높이만큼 위로 늘려
-   머리 쪽에서 밀어도 된다. 고정 단추(z 45)·시트(z 58+)·+ 단추(z 30)보다 아래에 둔다.
+   앱 좌우 여백 14px를 포함해 화면 왼쪽 36px(메뉴 가장자리 제스처와 같은 폭)까지 덮어
+   끝에서 조금 떨어져 시작해도 잡히고, 머리 높이만큼 위로 늘려 머리 쪽에서 밀어도 된다.
+   고정 단추(z 45)·시트(z 58+)·+ 단추(z 30)보다 아래에 둔다.
    pan-y 라 세로 스크롤은 브라우저가 그대로 맡고 가로 끌기만 코드로 온다. */
 .edge-swipe {
   position: absolute;
   left: -14px;
   top: -140px;
   bottom: -100px;
-  width: 26px;
+  width: 50px;
   z-index: 20;
   touch-action: pan-y;
 }

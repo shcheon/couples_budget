@@ -315,6 +315,7 @@ export default function App() {
   }, [email]);
 
   // 왼쪽 가장자리에서 오른쪽으로 쓸면(fade) 사이드 메뉴를 연다.
+  // 단, 여행 상세에서는 같은 제스처가 목록으로 돌아가기(EdgeSwipeBack)라 메뉴를 열지 않는다.
   useEffect(() => {
     if (shareToken) return;
     let startX = 0;
@@ -322,7 +323,7 @@ export default function App() {
     let tracking = false;
     const onStart = (event: TouchEvent) => {
       // 메뉴·모달이 열려 있거나(바디 잠금) 화면이 잠겨 있으면 건드리지 않는다.
-      if (sideOpen || document.body.classList.contains('is-locked')) {
+      if (sideOpen || (view === 'trip' && tripDetailOpen) || document.body.classList.contains('is-locked')) {
         tracking = false;
         return;
       }
@@ -348,7 +349,7 @@ export default function App() {
       window.removeEventListener('touchstart', onStart);
       window.removeEventListener('touchend', onEnd);
     };
-  }, [sideOpen, shareToken]);
+  }, [sideOpen, shareToken, view, tripDetailOpen]);
 
   const showToast = useCallback((text: string) => setToast(text), []);
 
