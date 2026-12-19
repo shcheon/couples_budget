@@ -1,4 +1,4 @@
-import { Component, Suspense, lazy, type ComponentType, type ReactNode } from 'react';
+import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 
 /**
  * 따로 받는 화면(설정·여행·일정·아기·공유)의 로딩 복구.
@@ -87,8 +87,18 @@ class ViewBoundary extends Component<{ children: ReactNode }, ViewBoundaryState>
   }
 }
 
-/** 로딩 중 빈 화면 대신 보여 주는 카드 */
+/**
+ * 로딩 중 빈 화면 대신 보여 주는 카드.
+ * 청크가 금방 오면 카드가 한순간 떴다 사라져 화면이 깜빡여 보이므로,
+ * 0.35초 넘게 걸릴 때만 보여 준다 (v1.18.89).
+ */
 function ViewLoading() {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShow(true), 350);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!show) return null;
   return (
     <section className="card empty-book" role="status" aria-live="polite">
       <p>로딩중</p>

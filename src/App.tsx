@@ -1,12 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import AddSheet from './components/AddSheet';
-/* 첫 화면에 필요 없는 큰 화면은 눌렀을 때 따로 받는다 (로딩 최적화) */
-const BabyPlanView = lazyWithRetry(() => import('./components/BabyPlanView'));
-const ScheduleView = lazyWithRetry(() => import('./components/ScheduleView'));
-const SettingsView = lazyWithRetry(() => import('./components/SettingsView'));
-const SharedView = lazyWithRetry(() => import('./components/SharedView'));
-const TravelPlanView = lazyWithRetry(() => import('./components/TravelPlanView'));
+/* 첫 화면에 필요 없는 큰 화면은 따로 받는다 (로딩 최적화).
+   다만 메뉴를 눌렀을 때 받기 시작하면 '로딩중' 카드가 잠깐 떴다 사라져 보이므로,
+   첫 화면이 뜬 뒤 한가할 때 미리 받아 둔다 (v1.18.89). */
+const loadBabyPlanView = () => import('./components/BabyPlanView');
+const loadScheduleView = () => import('./components/ScheduleView');
+const loadSettingsView = () => import('./components/SettingsView');
+const loadSharedView = () => import('./components/SharedView');
+const loadTravelPlanView = () => import('./components/TravelPlanView');
+const BabyPlanView = lazyWithRetry(loadBabyPlanView);
+const ScheduleView = lazyWithRetry(loadScheduleView);
+const SettingsView = lazyWithRetry(loadSettingsView);
+const SharedView = lazyWithRetry(loadSharedView);
+const TravelPlanView = lazyWithRetry(loadTravelPlanView);
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus } from './components/Icons';
@@ -1246,6 +1253,23 @@ export default function App() {
       window.clearTimeout(timer);
     };
   }, [loading, shareToken]);
+
+  // 첫 화면이 뜬 뒤 한가할 때 메뉴 화면들을 미리 받아, 눌렀을 때 로딩 카드가 깜빡이지 않게 한다.
+  useEffect(() => {
+    if (shareToken || showBoot || !session) return;
+    const preload = () => {
+      void loadScheduleView().catch(() => undefined);
+      void loadTravelPlanView().catch(() => undefined);
+      void loadSettingsView().catch(() => undefined);
+      void loadBabyPlanView().catch(() => undefined);
+    };
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(preload, { timeout: 2000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const timer = window.setTimeout(preload, 800);
+    return () => window.clearTimeout(timer);
+  }, [shareToken, showBoot, session]);
 
   // 1시간 보기 링크로 들어온 화면 — 로그인 없이 읽기 전용.
   if (shareToken) {
