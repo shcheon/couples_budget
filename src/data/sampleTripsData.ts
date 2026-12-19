@@ -354,7 +354,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
             "departAt": "2023-04-27 11:25",
             "arriveAt": "2023-04-27 17:35",
             "memo": "",
-            "amount": 0
+            "amount": 3097278
           },
           {
             "dir": "출발",
@@ -2455,7 +2455,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
             "departAt": "2024-10-17T13:05",
             "arriveAt": "2024-10-17T14:05",
             "memo": "",
-            "amount": 0
+            "amount": 700300
           },
           {
             "dir": "오는 편",
@@ -3043,7 +3043,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
             "departAt": "2025-11-28 16:00",
             "arriveAt": "2025-11-28 21:10",
             "memo": "메인 일정표에는 21:30 도착으로 적혀 있음",
-            "amount": 0
+            "amount": 857800
           },
           {
             "dir": "오는편",
@@ -3857,7 +3857,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
             "departAt": "2026-03-12 13:40",
             "arriveAt": "2026-03-12 14:55",
             "memo": "",
-            "amount": 0
+            "amount": 163100
           },
           {
             "dir": "오는편",
@@ -4222,7 +4222,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
             "departAt": "2026-08-29 12:25",
             "arriveAt": "2026-08-29 13:40",
             "memo": "메인 일정표에는 13:45 출발·14:10 도착으로 적혀 있어 항공편 페이지 기준 사용",
-            "amount": 0
+            "amount": 81000
           },
           {
             "dir": "오는편",
@@ -4834,7 +4834,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
             "departAt": "2026-10-31 07:25",
             "arriveAt": "2026-10-31 08:55",
             "memo": "",
-            "amount": 0
+            "amount": 743000
           },
           {
             "dir": "오는편",

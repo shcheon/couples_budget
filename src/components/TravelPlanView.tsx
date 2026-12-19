@@ -977,6 +977,9 @@ interface TravelPlanViewProps {
   onAddTrip: (trip: UserTrip) => void;
   onUpdateTrip: (trip: UserTrip) => void;
   onLeaveTrip: (trip: UserTrip) => void;
+  /** 상세 탭 — 동기화 remount에도 유지되게 바깥 껍데기가 들고 있다 */
+  tab: TripTabKey;
+  onTabChange: (tab: TripTabKey) => void;
 }
 
 /* ───────────── `+` 팝업으로 직접 추가하는 항목 ─────────────
@@ -1757,7 +1760,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, onLeaveTrip }: TravelPlanViewProps) {
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, onLeaveTrip, tab, onTabChange: setTab }: TravelPlanViewProps) {
   const sample = sampleTripOf(trip.id);
   const isItaly = trip.id === 'italy-2025';
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
@@ -1795,7 +1798,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   );
   /** App 이 `목록으로` 단추를 머리로 가져가지 않았을 때(단독 미리보기 등)를 위한 자체 단추 */
   const ownBackButton = onDetailOpenChange === undefined;
-  const [tab, setTab] = useState<TripTabKey>('plan');
   /** 정산 달력에서 고른 날(MM.DD) — 아래 내역이 그날 일비로 바뀐다 (v1.18.11) */
   const [settleDay, setSettleDay] = useState<string | null>(null);
   const [settleListTab, setSettleListTab] = useState<'expense' | 'food'>('expense');
@@ -4397,7 +4399,8 @@ function initialTrips(): { trips: UserTrip[]; hidden: string[] } {
   return { trips, hidden };
 }
 
-export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'onLeaveTrip' | 'syncReady'> = {}) {
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'onLeaveTrip' | 'syncReady' | 'tab' | 'onTabChange'> = {}) {
+  const [tab, setTab] = useState<TripTabKey>('plan');
   const myEmail = props.myEmail ?? '';
   const myName = props.myName ?? '나';
   const [initial] = useState(initialTrips);
@@ -4455,6 +4458,8 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       key={`${activeTrip.id}:${syncEpoch}`}
       {...props}
       syncReady={syncReady}
+      tab={tab}
+      onTabChange={setTab}
       trip={activeTrip}
       userTrips={userTrips}
       onSelectTrip={setActiveTrip}
