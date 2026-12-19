@@ -1390,7 +1390,26 @@ export default function App() {
             <div className="brand-txt">
               <p className="brand-kicker">리치봉봉</p>
               <div className="title-row">
-                <h1 title={title}>{title}</h1>
+                {view === 'budget' && currentLedger && canWrite ? (
+                  <h1
+                    className="title-editable"
+                    title="가계부 이름 바꾸기"
+                    role="button"
+                    tabIndex={0}
+                    aria-label="가계부 이름 바꾸기"
+                    onClick={() => setRenaming(true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setRenaming(true);
+                      }
+                    }}
+                  >
+                    {title}
+                  </h1>
+                ) : (
+                  <h1 title={title}>{title}</h1>
+                )}
                 {!noLedger && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen)) ? (
                   <button
                     className="head-icon"
@@ -1411,26 +1430,6 @@ export default function App() {
                         strokeLinecap="round"
                       />
                       <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
-                    </svg>
-                  </button>
-                ) : null}
-                {view === 'budget' && currentLedger && canWrite ? (
-                  <button
-                    className="name-edit"
-                    type="button"
-                    aria-label="가계부 이름 바꾸기"
-                    title="가계부 이름 바꾸기"
-                    onClick={() => setRenaming(true)}
-                  >
-                    <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                      <path
-                        d="M4 16h3.2l7.3-7.3-3.2-3.2L4 12.8V16Z"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinejoin="round"
-                      />
-                      <path d="m12.4 5.9 1.7-1.7 3.2 3.2-1.7 1.7-3.2-3.2Z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
                     </svg>
                   </button>
                 ) : null}

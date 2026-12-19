@@ -3497,14 +3497,14 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           <label className="tp-field">
             <span>개요</span>
             <textarea
-              className="tp-input tp-overview-input"
+              className="tp-input tp-textarea"
               value={tripForm.overview}
               maxLength={500}
               rows={4}
-              placeholder="여행 개요를 적어 주세요 (최대 500자)"
+              placeholder="여행 개요를 적어 주세요"
               onChange={(event) => setTripForm({ ...tripForm, overview: event.target.value.slice(0, 500) })}
             />
-            <span className="tp-overview-count">{tripForm.overview.length}/500</span>
+            <span className="tp-charcount">{tripForm.overview.length}/500</span>
           </label>
           <div className="tp-field">
             <span>카드 색상</span>

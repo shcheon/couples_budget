@@ -4715,30 +4715,9 @@ button.day-row:active {
   color: var(--terra-ink);
 }
 
-/* ---------- 가계부 이름 바꾸기 연필 ---------- */
-.name-edit {
-  flex: none;
-  width: 26px;
-  height: 26px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--line-2);
-  background: var(--card);
-  color: var(--ink-2);
-  border-radius: 8px;
+/* 가계부 화면 제목을 누르면 이름 바꾸기 */
+.title-editable {
   cursor: pointer;
-  padding: 0;
-}
-
-.name-edit svg {
-  width: 15px;
-  height: 15px;
-}
-
-.name-edit:active {
-  background: var(--terra-soft);
-  color: var(--terra-ink);
-  border-color: var(--terra);
 }
 
 .rename-dialog {
@@ -5766,19 +5745,6 @@ button.day-row:active {
   border: 0;
   background: var(--card);
   box-shadow: 0 1px 3px rgba(25, 31, 40, 0.06);
-}
-
-/* 제목 옆 이름 바꾸기 연필 — 글자에 붙는 조용한 단추 */
-.name-edit {
-  border: 0;
-  background: transparent;
-  color: var(--ink-3);
-  box-shadow: none;
-}
-
-.name-edit:active {
-  background: var(--terra-soft);
-  color: var(--terra-ink);
 }
 
 /* 요약 숫자 위 여백을 조금 더 */
@@ -10727,8 +10693,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
 
 
 /* 여행 개요 (v1.18.58) */
-.tp-overview-input { resize: vertical; min-height: 84px; line-height: 1.5; }
-.tp-overview-count { align-self: flex-end; font-size: 11px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
 .tp-hero-overview { margin: 8px 0 0; font-size: 13px; line-height: 1.55; font-weight: 600; color: rgba(255,255,255,0.92); white-space: pre-wrap; word-break: break-word; }
 
 

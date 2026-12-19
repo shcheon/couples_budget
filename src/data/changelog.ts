@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.18.90",
+      date: "2026-12-19",
+      title: "가계부 이름은 제목을 눌러 바꾸기",
+      items: [
+      "[UI] 가계부 화면의 이름 수정(연필) 버튼을 없애고, 상단 가계부 이름 제목을 누르면 이름 바꾸기 화면이 열리게 한다 (다른 화면 제목은 그대로)",
+      "[UI] 전체일정 수정 개요 입력칸을 다른 메모 칸과 같은 모양·여백·글자 크기로 맞추고 글자수 표시(최대 500자)는 그대로 둔다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.18.90 로 동기화",
+      ],
+    },
+    {
       version: "v1.18.89",
       date: "2026-12-19",
       title: "메뉴 이동 시 로딩 카드 깜빡임 제거",
