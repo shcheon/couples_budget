@@ -18,7 +18,7 @@ const TravelPlanView = lazyWithRetry(loadTravelPlanView);
 const RecurringView = lazyWithRetry(loadRecurringView);
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
-import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus, IconRepeat } from './components/Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus, IconBanknote } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import DayEntries from './components/DayEntries';
@@ -1521,7 +1521,8 @@ export default function App() {
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
-  else if (view === 'settings') subtitle = '내 계정과 알림';
+  // 설정은 부제를 두지 않는다 (예전 '내 계정과 알림')
+  else if (view === 'settings') subtitle = '';
   else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
   // 여행계획은 부제를 두지 않는다 (예전 '노션 스타일 일정 · 경비' — v1.17.0 에서 제거)
   else if (view === 'trip') subtitle = '';
@@ -1598,7 +1599,7 @@ export default function App() {
               ) : view === 'settings' ? (
                 <IconGear className="brand-line is-settings" />
               ) : view === 'recurring' ? (
-                <IconRepeat className="brand-line is-recurring" />
+                <IconBanknote className="brand-line is-recurring" />
               ) : (
                 <PiggyBank />
               )}

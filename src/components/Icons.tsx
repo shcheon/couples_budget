@@ -157,11 +157,35 @@ export function IconBaby({ className }: IconProps) {
   );
 }
 
+export function IconBanknote({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <rect x="2.8" y="6" width="18.4" height="12" rx="2.2" fill="currentColor" fillOpacity=".12" />
+      <rect x="2.8" y="6" width="18.4" height="12" rx="2.2" />
+      <circle cx="12" cy="12" r="3" />
+      <circle cx="6.2" cy="9.4" r="1" fill="currentColor" stroke="none" />
+      <circle cx="17.8" cy="14.6" r="1" fill="currentColor" stroke="none" />
+    </Svg>
+  );
+}
+
 export function IconGear({ className }: IconProps) {
   return (
     <Svg className={className}>
-      <circle cx="12" cy="12" r="3.2" />
-      <path d="M12 3.8v2.6M12 17.6v2.6M3.8 12h2.6M17.6 12h2.6M6.2 6.2l1.8 1.8M16 16l1.8 1.8M17.8 6.2 16 8M8 16l-1.8 1.8" />
+      {[0, 45, 90, 135, 180, 225, 270, 315].map((deg) => (
+        <rect
+          key={deg}
+          x="10.7"
+          y="2.9"
+          width="2.6"
+          height="4.4"
+          rx="1"
+          transform={`rotate(${deg} 12 12)`}
+        />
+      ))}
+      <circle cx="12" cy="12" r="5.6" fill="currentColor" fillOpacity=".12" />
+      <circle cx="12" cy="12" r="5.6" />
+      <circle cx="12" cy="12" r="2.4" />
     </Svg>
   );
 }

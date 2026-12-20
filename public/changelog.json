@@ -3,6 +3,16 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.39",
+      "date": "2026-12-20",
+      "title": "재무결산 지폐·설정 톱니바퀴 아이콘",
+      "items": [
+        "[UI] 사이드 메뉴와 상단 제목의 재무결산 아이콘을 지폐 모양으로 바꾸고, 설정 아이콘을 톱니바퀴 모양으로 또렷하게 표시",
+        "[UI] 설정 타이틀 밑 '내 계정과 알림' 부제 제거",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.39 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.38",
       "date": "2026-12-20",
       "title": "재무결산 추이 그래프 눈금 200·2000 단위",

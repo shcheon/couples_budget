@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconGear, IconPlus, IconRepeat, IconWallet } from './Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconGear, IconPlus, IconBanknote, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
@@ -316,7 +316,7 @@ export default function SidePanel({
             onClick={() => goView('recurring')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconRepeat /></span>재무결산</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconBanknote /></span>재무결산</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
