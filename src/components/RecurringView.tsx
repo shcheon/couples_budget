@@ -349,15 +349,22 @@ export default function RecurringView({
   };
   const monthlyRows =
     person === '전체' ? [monthlyFor(null), ...people.map((name) => monthlyFor(name))] : [monthlyFor(person)];
-  /* 비정기 상단 대시보드 — 이름별 총 수입, 사람을 고르면 그 사람만 (v1.19.23) */
-  const bonusByPerson = people
-    .filter((name) => person === '전체' || name === person)
-    .map((name) => ({
-      name,
-      total: items
-        .filter((item) => item.year === year && !item.regular && matchesPerson(item.name, name))
-        .reduce((sum, item) => sum + item.amount, 0),
-    }));
+  /* 비정기 상단 대시보드 — 전체 합계 줄 아래 이름별 총 수입,
+     사람을 고르면 그 사람 줄만 보여 준다 (v1.19.25) */
+  const bonusFor = (name: string | null) => ({
+    name: name ?? '전체',
+    total: items
+      .filter(
+        (item) =>
+          item.year === year &&
+          !item.regular &&
+          item.name !== '공용' &&
+          (name === null || matchesPerson(item.name, name)),
+      )
+      .reduce((sum, item) => sum + item.amount, 0),
+  });
+  const bonusRows =
+    person === '전체' ? [bonusFor(null), ...people.map((name) => bonusFor(name))] : [bonusFor(person)];
 
   /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
   const annualFor = (name: string | null) => {
@@ -392,7 +399,7 @@ export default function RecurringView({
           (value) => Math.abs(value) >= 100_000_000,
         )
       : mode === 'bonus'
-        ? bonusByPerson.some(({ total }) => Math.abs(total) >= 100_000_000)
+        ? bonusRows.some(({ total }) => Math.abs(total) >= 100_000_000)
         : monthlyRows.some((row) =>
             [row.income, row.expense, row.balance].some((value) => Math.abs(value) >= 100_000_000),
           ));
@@ -607,13 +614,9 @@ export default function RecurringView({
           </div>
           </>
         ) : mode === 'bonus' ? (
-          <div aria-label={`${year}년 이름별 비정기 총 수입`}>
-            <div className="rc-bonus-head">
-              <span>총수입</span>
-              <span>금액</span>
-            </div>
-            {bonusByPerson.map(({ name, total }) => (
-              <div className="rc-bonus-row" key={name}>
+          <div aria-label={`${year}년 비정기 전체 합계와 이름별 총 수입`}>
+            {bonusRows.map(({ name, total }) => (
+              <div className={`rc-bonus-row${name === '전체' ? ' is-total' : ''}`} key={name}>
                 <span>{name}</span>
                 <span className="m-value inc"><b>{amt('summary', total)}</b><i>원</i></span>
               </div>
