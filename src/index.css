@@ -11013,6 +11013,16 @@ html[data-theme='dark'] .brand-icon.is-settings {
   display: flex; flex-wrap: wrap; gap: 6px 14px;
   font-size: 11.5px; font-weight: 700; color: var(--ink-2);
 }
+.rc-trend-ctrls { flex: none; display: inline-flex; align-items: center; gap: 10px; }
+.rc-trend-kind {
+  display: inline-flex; gap: 2px; padding: 2px;
+  border: 1px solid var(--line-2); border-radius: 999px;
+}
+.rc-trend-kind button {
+  border: 0; background: transparent; cursor: pointer; border-radius: 999px;
+  padding: 2px 8px; font-size: 11.5px; font-weight: 700; color: var(--ink-3);
+}
+.rc-trend-kind button.is-on { background: var(--terra); color: #ffffff; }
 .rc-trend-unit {
   flex: none; display: inline-flex; align-items: center; gap: 4px;
   font-size: 11.5px; font-weight: 700; color: var(--ink-3);
@@ -11026,6 +11036,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-trend-legend i { width: 9px; height: 9px; border-radius: 3px; }
 .rc-trend-svg { display: block; width: 100%; height: auto; }
 .rc-trend-axis { stroke: var(--line-2); stroke-width: 1; }
+.rc-trend-grid { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.55; }
+.rc-trend-tick { font-size: 8.5px; font-weight: 700; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
 .rc-trend-val { font-size: 8.5px; font-weight: 700; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .rc-trend-year { font-size: 10.5px; font-weight: 700; fill: var(--ink-3); }
 .rc-trend-year.is-now { fill: var(--terra-ink); font-weight: 800; }

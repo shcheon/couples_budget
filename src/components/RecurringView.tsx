@@ -83,6 +83,18 @@ const trendAmount = (value: number, unit: TrendUnit) => {
   return `${scaled < 0 ? '-' : ''}${formatAmount(Number(int))}${trimmed ? `.${trimmed}` : ''}`;
 };
 
+/* 추이 그래프 종류 — 막대/꺾은선 중 사용자가 고른다 */
+type TrendChart = 'bar' | 'line';
+const TREND_CHART_STORE = 'rb_trend_chart';
+const loadTrendChart = (): TrendChart => {
+  try {
+    if (localStorage.getItem(TREND_CHART_STORE) === 'line') return 'line';
+  } catch {
+    /* localStorage 가 막히면 기본값 */
+  }
+  return 'bar';
+};
+
 interface Draft {
   id: string | null;
   regular: boolean;
@@ -270,6 +282,15 @@ export default function RecurringView({
       localStorage.setItem(TREND_UNIT_STORE, unit);
     } catch {
       /* 저장 못 해도 이번 화면에서는 바뀐 단위를 쓴다 */
+    }
+  };
+  const [trendChart, setTrendChart] = useState<TrendChart>(loadTrendChart);
+  const changeTrendChart = (chart: TrendChart) => {
+    setTrendChart(chart);
+    try {
+      localStorage.setItem(TREND_CHART_STORE, chart);
+    } catch {
+      /* 저장 못 해도 이번 화면에서는 바뀐 종류를 쓴다 */
     }
   };
   const [error, setError] = useState('');
@@ -591,21 +612,42 @@ export default function RecurringView({
                   </span>
                 ))}
               </div>
-              <label className="rc-trend-unit" onClick={(event) => event.stopPropagation()}>
-                단위
-                <select
-                  value={trendUnit}
-                  aria-label="그래프 단위"
-                  onClick={(event) => event.stopPropagation()}
-                  onChange={(event) => changeTrendUnit(event.target.value as TrendUnit)}
-                >
-                  {TREND_UNITS.map((unit) => (
-                    <option key={unit.value} value={unit.value}>
-                      {unit.label}
-                    </option>
+              <div className="rc-trend-ctrls" onClick={(event) => event.stopPropagation()}>
+                <div className="rc-trend-kind" role="tablist" aria-label="그래프 종류">
+                  {(
+                    [
+                      ['bar', '막대'],
+                      ['line', '꺾은선'],
+                    ] as [TrendChart, string][]
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="tab"
+                      aria-selected={trendChart === value}
+                      className={trendChart === value ? 'is-on' : ''}
+                      onClick={() => changeTrendChart(value)}
+                    >
+                      {label}
+                    </button>
                   ))}
-                </select>
-              </label>
+                </div>
+                <label className="rc-trend-unit">
+                  단위
+                  <select
+                    value={trendUnit}
+                    aria-label="그래프 단위"
+                    onClick={(event) => event.stopPropagation()}
+                    onChange={(event) => changeTrendUnit(event.target.value as TrendUnit)}
+                  >
+                    {TREND_UNITS.map((unit) => (
+                      <option key={unit.value} value={unit.value}>
+                        {unit.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
             </div>
             {(() => {
               const W = 340;
@@ -616,10 +658,29 @@ export default function RecurringView({
               const all = trendSeries.flatMap((series) => series.values);
               const max = Math.max(0, ...all);
               const min = Math.min(0, ...all);
-              const range = max - min || 1;
-              const yOf = (value: number) => top + ((max - value) / range) * plotH;
+              /* 세로 축 눈금 — 보기 좋은 간격(1·2·2.5·5 × 10^n)으로 약 4칸 */
+              const rawStep = (max - min || 1) / 4;
+              const mag = 10 ** Math.floor(Math.log10(rawStep));
+              const norm = rawStep / mag;
+              const step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+              const axisMin = Math.floor(min / step) * step;
+              let axisMax = Math.ceil(max / step) * step;
+              if (axisMax <= axisMin) axisMax = axisMin + step;
+              const ticks: number[] = [];
+              for (let tick = axisMin; tick <= axisMax + step / 2; tick += step) ticks.push(tick);
+              const tickLabels = ticks.map((tick) =>
+                trendMasked ? '***' : trendAmount(tick, trendUnit),
+              );
+              /* 눈금 금액이 들어갈 만큼 왼쪽 여백을 잡는다 */
+              const left = Math.min(
+                82,
+                Math.max(36, Math.max(...tickLabels.map((label) => label.length)) * 5 + 10),
+              );
+              const range = axisMax - axisMin || 1;
+              const yOf = (value: number) => top + ((axisMax - value) / range) * plotH;
               const zeroY = yOf(0);
-              const groupW = (W - 12) / trendYears.length;
+              const groupW = (W - left - 6) / trendYears.length;
+              const centerX = (groupIndex: number) => left + groupIndex * groupW + groupW / 2;
               const barW = Math.min(20, (groupW * 0.74) / trendSeries.length - 2);
               return (
                 <svg
@@ -628,44 +689,71 @@ export default function RecurringView({
                   role="img"
                   aria-label={`${trendYears[0]}년부터 ${trendYears[trendYears.length - 1]}년까지 연도별 추이`}
                 >
-                  <line x1={6} x2={W - 6} y1={zeroY} y2={zeroY} className="rc-trend-axis" />
-                  {trendYears.map((trendYear, groupIndex) => {
-                    const groupX = 6 + groupIndex * groupW;
-                    const barsW = trendSeries.length * (barW + 2) - 2;
-                    const startX = groupX + (groupW - barsW) / 2;
-                    return (
-                      <g
-                        key={trendYear}
-                        className="rc-trend-group"
-                        role="button"
-                        tabIndex={0}
-                        aria-label={`${trendYear}년 데이터 보기`}
-                        aria-pressed={trendYear === year}
-                        onClick={(event) => {
-                          /* 연도를 누르면 그 연도 데이터로 바꾼다. 금액 가리기 토글은 실행하지 않는다 */
-                          event.stopPropagation();
-                          setYear(trendYear);
-                        }}
-                        onKeyDown={(event) => {
-                          if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            setYear(trendYear);
-                          }
-                        }}
+                  {/* 세로 축 눈금 — 눈금마다 금액과 옅은 가로선 */}
+                  {ticks.map((tick, tickIndex) => (
+                    <g key={tick}>
+                      <line
+                        x1={left}
+                        x2={W - 6}
+                        y1={yOf(tick)}
+                        y2={yOf(tick)}
+                        className={tick === 0 ? 'rc-trend-axis' : 'rc-trend-grid'}
+                      />
+                      <text
+                        x={left - 5}
+                        y={yOf(tick) + 3}
+                        textAnchor="end"
+                        className="rc-trend-tick"
                       >
-                        <rect
-                          x={groupX}
-                          y={0}
-                          width={groupW}
-                          height={H}
-                          className="rc-trend-hit"
-                        />
-                        {trendSeries.map((series, seriesIndex) => {
+                        {tickLabels[tickIndex]}
+                      </text>
+                    </g>
+                  ))}
+                  <line x1={left} x2={left} y1={top - 6} y2={H - bottom} className="rc-trend-axis" />
+                  {trendChart === 'line'
+                    ? trendSeries.map((series) => (
+                        <g key={series.label}>
+                          {trendYears.length > 1 ? (
+                            <polyline
+                              points={series.values
+                                .map((value, groupIndex) => `${centerX(groupIndex)},${yOf(value)}`)
+                                .join(' ')}
+                              fill="none"
+                              strokeWidth={2}
+                              strokeLinejoin="round"
+                              strokeLinecap="round"
+                              style={{ stroke: series.color }}
+                            />
+                          ) : null}
+                          {series.values.map((value, groupIndex) => (
+                            <g key={trendYears[groupIndex]}>
+                              <circle
+                                cx={centerX(groupIndex)}
+                                cy={yOf(value)}
+                                r={3}
+                                style={{ fill: series.color }}
+                              />
+                              <text
+                                x={centerX(groupIndex)}
+                                y={value >= 0 ? yOf(value) - 6 : yOf(value) + 13}
+                                textAnchor="middle"
+                                className="rc-trend-val"
+                              >
+                                {trendMasked ? '***' : trendAmount(value, trendUnit)}
+                              </text>
+                            </g>
+                          ))}
+                        </g>
+                      ))
+                    : trendYears.map((trendYear, groupIndex) => {
+                        const barsW = trendSeries.length * (barW + 2) - 2;
+                        const startX = centerX(groupIndex) - barsW / 2;
+                        return trendSeries.map((series, seriesIndex) => {
                           const value = series.values[groupIndex];
                           const x = startX + seriesIndex * (barW + 2);
                           const y = yOf(value);
                           return (
-                            <g key={series.label}>
+                            <g key={`${trendYear}-${series.label}`}>
                               <rect
                                 x={x}
                                 y={Math.min(y, zeroY)}
@@ -684,18 +772,46 @@ export default function RecurringView({
                               </text>
                             </g>
                           );
-                        })}
-                        <text
-                          x={groupX + groupW / 2}
-                          y={H - 6}
-                          textAnchor="middle"
-                          className={trendYear === year ? 'rc-trend-year is-now' : 'rc-trend-year'}
-                        >
-                          {trendYear}
-                        </text>
-                      </g>
-                    );
-                  })}
+                        });
+                      })}
+                  {/* 연도 누름 영역 — 막대·꺾은선 위에 투명하게 얹는다 */}
+                  {trendYears.map((trendYear, groupIndex) => (
+                    <g
+                      key={trendYear}
+                      className="rc-trend-group"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${trendYear}년 데이터 보기`}
+                      aria-pressed={trendYear === year}
+                      onClick={(event) => {
+                        /* 연도를 누르면 그 연도 데이터로 바꾼다. 금액 가리기 토글은 실행하지 않는다 */
+                        event.stopPropagation();
+                        setYear(trendYear);
+                      }}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter' || event.key === ' ') {
+                          event.preventDefault();
+                          setYear(trendYear);
+                        }
+                      }}
+                    >
+                      <rect
+                        x={left + groupIndex * groupW}
+                        y={0}
+                        width={groupW}
+                        height={H}
+                        className="rc-trend-hit"
+                      />
+                      <text
+                        x={centerX(groupIndex)}
+                        y={H - 6}
+                        textAnchor="middle"
+                        className={trendYear === year ? 'rc-trend-year is-now' : 'rc-trend-year'}
+                      >
+                        {trendYear}
+                      </text>
+                    </g>
+                  ))}
                 </svg>
               );
             })()}

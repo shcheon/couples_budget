@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.33",
+      date: "2026-12-20",
+      title: "재무결산 추이 그래프 세로 축 눈금·꺾은선 선택",
+      items: [
+        "[UI] 재무결산 연도별 추이 그래프 세로 축에 눈금별 금액과 가로선을 표시하고, 막대/꺾은선 그래프를 골라 볼 수 있게 종류 선택 추가 (선택은 기기에 저장)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.33 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.32",
       date: "2026-12-20",
       title: "재무결산 사람 순서 고정",
