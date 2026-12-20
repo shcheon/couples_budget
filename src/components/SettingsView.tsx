@@ -5,6 +5,7 @@ import type { PushPrefKey } from '../lib/push';
 import { clearGeminiKey, readGeminiKey, saveGeminiKey } from '../lib/gemini';
 import { updatePassword } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
+import { useMaskRecurring } from '../lib/maskRecurring';
 
 interface SettingsViewProps {
   myName: string;
@@ -490,8 +491,62 @@ function ThemeRow() {
 }
 
 /**
- * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄 네 개
- * (화면 모드 · 비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
+ * 재무결산 금액 가리기 — 켜면 재무결산 숫자가 별표(***)로 보이고,
+ * 카드 영역을 누르면 그 카드의 숫자가 보인다. 고른 값은 이 기기에 저장된다.
+ */
+function MaskRecurringRow() {
+  const [mask, setMask] = useMaskRecurring();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <>
+      <button
+        className="set-row"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="재무결산 금액 가리기"
+        onClick={() => setOpen(true)}
+      >
+        <span className="set-row-name">재무결산 금액 가리기</span>
+        <span className={mask ? 'set-badge is-on' : 'set-badge'}>{mask ? '켜짐' : '꺼짐'}</span>
+        <span className="chev" aria-hidden="true">
+          <IconChevron />
+        </span>
+      </button>
+
+      {open ? (
+        <SettingsDialog title="재무결산 금액 가리기" onClose={() => setOpen(false)}>
+          <div className="set-switch-row">
+            <span className="set-pref-txt">
+              <span className="set-row-name">금액 가리기</span>
+              <i className="set-pref-desc">재무결산 숫자를 별표로 보여요</i>
+            </span>
+            <label className={mask ? 'switch is-on' : 'switch'}>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="재무결산 금액 가리기"
+                checked={mask}
+                onChange={(event) => setMask(event.target.checked)}
+              />
+              <span className="switch-track" aria-hidden="true">
+                <span className="switch-knob" />
+              </span>
+            </label>
+          </div>
+          <p className="set-note">
+            켜면 재무결산 금액이 별표(***)로 보여요. 카드 영역을 누르면 그 카드의 숫자가 보이고,
+            다시 누르면 가려져요. 고른 값은 이 기기에 저장돼요.
+          </p>
+        </SettingsDialog>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄
+ * (화면 모드 · 재무결산 금액 가리기 · 비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,
  * 서비스 소개·약관·변경이력은 사이드 패널 맨 아래에 있습니다.
  */
@@ -550,6 +605,8 @@ export default function SettingsView({
 
       <section className="card set-card set-list" aria-label="설정 항목">
         <ThemeRow />
+
+        <MaskRecurringRow />
 
         <PasswordRow />
 

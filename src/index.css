@@ -10897,10 +10897,12 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-amt.is-inc { color: var(--terra-ink); }
 .rc-amt.is-exp { color: var(--ink-2); }
 .rc-form .text-input { font-size: 11.5px; padding: 10px 12px; }
-.rc-delete {
-  width: 100%; margin-top: 8px; border: 0; background: transparent;
-  color: var(--terra-ink); font-size: 12.5px; font-weight: 700; padding: 10px; cursor: pointer;
-}
+/* 추가·수정 폼 입력 항목은 다 좌측 정렬 (v1.19.22) — 금액 칸도 왼쪽부터, 원 단위는 앞에 */
+.rc-form { text-align: left; }
+.rc-form .g-label, .rc-form .text-input { text-align: left; }
+.rc-form .chips { justify-content: flex-start; }
+.rc-form .amount-input { text-align: left; padding: 0 12px 0 34px; }
+.rc-form .amount-unit { left: 12px; right: auto; }
 /* 여행 상세(.tp-stepper·.tp-panel)와 같은 상단 구성 — 탭 맨 위, 카드 12px 간격 */
 .rc-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rc-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
@@ -10920,3 +10922,5 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .brand-line.is-recurring { color: #2f7fc1; }
 .rc-spacebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 2px 8px; }
 .rc-space-label select { border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; max-width: 240px; }
+/* 금액 가리기(설정) — 카드를 누르면 그 카드 숫자가 보인다 (v1.19.22) */
+.rc.is-masked .rc-tools, .rc.is-masked .rc-list, .rc.is-masked .rc-annual { cursor: pointer; }
