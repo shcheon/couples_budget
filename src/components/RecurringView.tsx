@@ -731,13 +731,16 @@ export default function RecurringView({
               const all = trendVisibleSeries.flatMap((series) => series.values);
               const max = Math.max(0, ...all);
               const min = Math.min(0, ...all);
-              /* 세로 축 눈금 — 선택한 단위 기준 200·2000처럼 2 단위 간격으로,
-                 눈금이 10칸을 넘지 않게 자릿수를 고른다 (억원이면 0.2·2처럼 같은 2 단위) */
+              /* 세로 축 눈금 — 선택한 단위 기준 200·2000처럼 2 단위 간격으로 자릿수를 고른다
+                 (억원이면 0.2·2처럼 같은 2 단위). 비정기는 총수입 규모가 작아
+                 2000 간격이면 눈금이 두세 개뿐이라 한 단계 촘촘하게 잡는다. */
               const divisor =
                 TREND_UNITS.find((unit) => unit.value === trendUnit)?.divisor ?? 1;
               const scaledRange = (max - min || divisor) / divisor;
               const step =
-                2 * 10 ** Math.ceil(Math.log10(scaledRange / 20)) * divisor;
+                2 *
+                10 ** Math.ceil(Math.log10(scaledRange / (mode === 'bonus' ? 40 : 20))) *
+                divisor;
               const axisMin = Math.floor(min / step) * step;
               let axisMax = Math.ceil(max / step) * step;
               if (axisMax <= axisMin) axisMax = axisMin + step;

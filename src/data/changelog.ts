@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.46",
+      date: "2026-12-20",
+      title: "비정기 추이 눈금 간격 축소",
+      items: [
+        "[UI] 재무결산 비정기 탭 연도별 추이 세로 축 눈금을 한 단계 촘촘하게 조정 (만원 단위 기준 2,000 간격 → 200 간격, 200·2000 단위 원칙 유지)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.46 로 동기화"
+      ]
+    },
+    {
       version: "v1.19.45",
       date: "2026-12-20",
       title: "연간 추이 기준 텍스트 제거",
