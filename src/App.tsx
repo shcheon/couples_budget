@@ -1473,8 +1473,9 @@ export default function App() {
                     </svg>
                   </button>
                 ) : null}
-                {/* 가계부·일정관리·여행계획은 함께 쓰는 사람을 제목 아래 줄에 둔다 (v1.18.17) */}
-                {!noLedger && view !== 'budget' && view !== 'calendar' && view !== 'trip' ? (
+                {/* 가계부·일정관리·여행계획은 함께 쓰는 사람을 제목 아래 줄에 둔다 (v1.18.17).
+                    설정 화면에는 함께 쓰는 사람 아바타를 두지 않는다 */}
+                {!noLedger && view === 'baby' ? (
                   <button
                     className="who who-btn"
                     type="button"
@@ -1619,7 +1620,19 @@ export default function App() {
                 <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
               ) : null}
 
-              <SummaryCard totals={totals} people={peopleForMonth}>
+              <SummaryCard
+                totals={totals}
+                people={peopleForMonth}
+                month={period}
+                entries={monthEntries}
+                readOnly={!canWrite}
+                onSelectEntry={(entry) => {
+                  if (canWrite) setEditing(entry);
+                }}
+                onDeleteEntry={(entry) => {
+                  if (canWrite) setPendingDelete(entry);
+                }}
+              >
                 <ExpenseCalendar
                   month={period}
                   entries={monthEntries}

@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.9",
+      date: "2026-12-20",
+      title: "카테고리별 지출 내역 펼치기, 설정 화면 아바타 숨기기",
+      items: [
+      "[Feat] 가계부 카테고리별 지출에서 카테고리 줄을 누르면 이번 달 그 카테고리 내역이 아래로 펼쳐진다 (날짜·메모 표시, 내역을 누르면 수정 시트, 달을 바꾸면 닫힘)",
+      "[UI] 설정 화면 상단 타이틀 옆 함께 쓰는 사람 아바타를 숨긴다 (다른 화면은 그대로)",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.9 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.8",
       date: "2026-12-20",
       title: "새 가계부 만들기 단계별 오류 표시, 여행 카드 화살표 제거",

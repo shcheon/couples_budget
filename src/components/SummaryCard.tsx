@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { formatAmount, won } from '../lib/format';
 import { personTone } from '../lib/people';
-import type { Totals } from '../types';
+import type { BudgetEntry, Totals } from '../types';
 import CategoryBar from './CategoryBar';
 
 interface SummaryCardProps {
@@ -10,13 +10,30 @@ interface SummaryCardProps {
   people: readonly string[];
   /** 개인별 지출과 카테고리 사이에 들어갈 것 (지출 달력) */
   children?: ReactNode;
+  /** 보고 있는 달 (YYYY-MM) — 카테고리 펼침을 달마다 닫는다 */
+  month?: string;
+  /** 이 달 내역 — 카테고리를 누르면 그 카테고리 내역을 펼친다 */
+  entries?: readonly BudgetEntry[];
+  /** 읽기 전용 — 펼친 내역의 수정·삭제를 감춘다 */
+  readOnly?: boolean;
+  onSelectEntry?: (entry: BudgetEntry) => void;
+  onDeleteEntry?: (entry: BudgetEntry) => void;
 }
 
 /**
  * 이번 달 대시보드 — 수입·지출·잔액 → 수입 대비 지출 진행률 → 개인별 지출 → 카테고리별 도넛까지
  * 한 카드 안에 담고, 사이는 얇은 점선으로만 나눈다.
  */
-export default function SummaryCard({ totals, people, children }: SummaryCardProps) {
+export default function SummaryCard({
+  totals,
+  people,
+  children,
+  month,
+  entries,
+  readOnly,
+  onSelectEntry,
+  onDeleteEntry,
+}: SummaryCardProps) {
   const used = totals.expense;
   const left = totals.income - used;
   const percent = totals.income > 0 ? Math.round((used / totals.income) * 100) : 0;
@@ -85,7 +102,15 @@ export default function SummaryCard({ totals, people, children }: SummaryCardPro
       {children ? <div className="dash-extra">{children}</div> : null}
 
       <div className="cat-sec">
-        <CategoryBar items={totals.byCategory} total={totals.expense} />
+        <CategoryBar
+          items={totals.byCategory}
+          total={totals.expense}
+          month={month}
+          entries={entries}
+          readOnly={readOnly}
+          onSelectEntry={onSelectEntry}
+          onDeleteEntry={onDeleteEntry}
+        />
       </div>
     </section>
   );

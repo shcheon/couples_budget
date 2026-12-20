@@ -5759,6 +5759,67 @@ button.day-row:active {
   background: var(--paper-2);
 }
 
+/* 카테고리 줄 — 누르면 그 카테고리 내역이 아래로 펼쳐진다 */
+.legend li.cat-item {
+  display: block;
+  padding: 0;
+}
+
+.cat-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cat-row:active {
+  background: var(--paper-2);
+}
+
+.cat-row .cat-chev {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--ink-3);
+  transition: transform 0.18s ease;
+}
+
+.cat-row.is-open .cat-chev {
+  transform: rotate(90deg);
+}
+
+.cat-entries {
+  margin: 2px 0 8px;
+  padding: 2px 10px;
+  border-radius: 12px;
+  background: var(--paper-2);
+}
+
+.cat-entries .tx {
+  padding: 8px 0;
+}
+
+.cat-entries .tx:active {
+  background: transparent;
+}
+
+.cat-entries-empty {
+  margin: 0;
+  padding: 10px 0;
+  font-size: 12.5px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
 /* ==========================================================================
    토스 모던 — 아이콘 크기와 마무리 손질 (v1.5.0)
    ========================================================================== */

@@ -164,7 +164,7 @@ export default function SharedView({ token }: SharedViewProps) {
           onNext={() => setPeriod((current) => shiftMonth(current, 1))}
         />
 
-        <SummaryCard totals={totals} people={peopleForMonth} />
+        <SummaryCard totals={totals} people={peopleForMonth} month={period} entries={monthEntries} readOnly />
 
         <EntryList
           entries={visible}

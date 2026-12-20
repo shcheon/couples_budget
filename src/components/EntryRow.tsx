@@ -1,6 +1,6 @@
 import { CategoryIcon, IconTrash } from './Icons';
 import { categoryMeta } from '../lib/categories';
-import { oneLine, won } from '../lib/format';
+import { dayCore, oneLine, won } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry } from '../types';
 
@@ -10,10 +10,12 @@ interface EntryRowProps {
   onDelete: (entry: BudgetEntry) => void;
   /** 읽기 전용 — 누르기·삭제를 감춘다 (viewer·공유 링크) */
   readOnly?: boolean;
+  /** 메모 앞에 날짜를 붙인다 — 카테고리별 내역처럼 날짜가 섞인 목록용 */
+  showDate?: boolean;
 }
 
 /** 내역 한 줄 — 카테고리 아이콘·이름, 작성자, 메모, 금액, 삭제. 목록과 그 날 세부 내역이 함께 쓴다. */
-export default function EntryRow({ entry, onSelect, onDelete, readOnly }: EntryRowProps) {
+export default function EntryRow({ entry, onSelect, onDelete, readOnly, showDate }: EntryRowProps) {
   const income = entry.tx_type === 'income';
   const meta = categoryMeta(entry.category);
   const tone = personTone(entry.person);
@@ -22,6 +24,7 @@ export default function EntryRow({ entry, onSelect, onDelete, readOnly }: EntryR
     won(entry.amount),
     entry.person,
     entry.category,
+    showDate ? dayCore(entry.tx_date) : null,
     entry.memo || null,
     readOnly ? null : '눌러서 수정',
   ]
@@ -58,8 +61,8 @@ export default function EntryRow({ entry, onSelect, onDelete, readOnly }: EntryR
           <span className="tx-cat">{entry.category}</span>
           <span className={`badge ${tone}`}>{entry.person}</span>
         </div>
-        <div className={entry.memo ? 'tx-memo' : 'tx-memo is-empty'}>
-          {entry.memo ? oneLine(entry.memo, 44) : '메모 없음'}
+        <div className={entry.memo || showDate ? 'tx-memo' : 'tx-memo is-empty'}>
+          {showDate ? `${dayCore(entry.tx_date)}${entry.memo ? ` · ${oneLine(entry.memo, 36)}` : ''}` : entry.memo ? oneLine(entry.memo, 44) : '메모 없음'}
         </div>
       </div>
       <div className="tx-side">
