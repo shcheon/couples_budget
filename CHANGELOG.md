@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.3 (2026-12-20) — 날짜 달력 팝업, 새 가계부 만들기 수정
+
+- [UI] 내역 추가·수정에서 날짜를 누르면 아래로 펼쳐지던 달력이 여행 날짜 칸과 같은 가운데 팝업으로 뜬다. 날짜를 고르면 닫히고 반영된다
+- [Fix] 새 가계부 만들기 — 로그인 이메일이 비어 잡히던 경우 identity 이메일로 채우고, owner·멤버 이메일을 소문자로 맞춰 DB 정책에 막히지 않게 한다. 성공하면 서랍을 닫아 새 가계부가 바로 보이고, 실패하면 DB 오류 문구를 함께 보여 준다
+- [Infra] supabase/phase3.sql 에 빠져 있던 ledgers insert·delete 정책을 채우고, 같은 내용을 supabase/ledger_create_policy.sql 로 따로 둔다
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.3 로 동기화
+
 ## v1.19.2 (2026-12-20) — 내역 입력 폼 간격·금액·메모 칸 조정
 
 - [UI] 내역 추가·수정 폼에서 날짜 칸과 지출/수입 구분 칸 사이 여백을 다른 칸 간격에 맞춰 넓힌다

@@ -68,7 +68,8 @@ function cellsOf(month: string): Cell[] {
 
 /**
  * 날짜 고르기 — 평소엔 '2026. 12. 13. 일' 단추 하나로 보이고,
- * 누르면 그 아래에 달력이 펼쳐진다(달을 넘기거나 '오늘'로 바로 고를 수 있다).
+ * 누르면 여행 날짜 칸과 같은 가운데 팝업 달력이 뜬다(달을 넘기거나 '오늘'로 바로 고를 수 있다).
+ * 날짜를 고르면 팝업이 닫히고 값이 반영된다. (v1.19.3)
  * iOS 의 <input type="date"> 가 좁은 화면을 넘어가던 문제도 이걸로 없앴다.
  */
 export default function DatePicker({ value, onChange, id, events = [] }: DatePickerProps) {
@@ -149,8 +150,17 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
       </button>
 
       {open ? (
-        <div className="cal" role="dialog" aria-label="날짜 선택">
-          <div className="cal-head">
+        <>
+          <button
+            className="tp-cal-backdrop"
+            type="button"
+            tabIndex={-1}
+            aria-label="날짜 달력 닫기"
+            onClick={close}
+          />
+          <div className="cal tp-cal" role="dialog" aria-modal="true" aria-label="날짜 선택">
+            <span className="tp-cal-title">날짜</span>
+            <div className="cal-head">
             <button className="cal-nav" type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
               <IconChevron className="flip" />
             </button>
@@ -202,7 +212,8 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
               {selectedTitles.length > 3 ? <li>외 {selectedTitles.length - 3}개</li> : null}
             </ul>
           ) : null}
-        </div>
+          </div>
+        </>
       ) : null}
     </div>
   );

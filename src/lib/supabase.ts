@@ -181,7 +181,11 @@ export async function signOutNow(): Promise<void> {
 }
 
 export function myEmail(session: Session | null): string {
-  return (session?.user?.email ?? '').trim();
+  const user = session?.user;
+  // 로그인 방식에 따라 user.email 이 비어 있고 identity 쪽에만 이메일이 있을 수 있다.
+  // 그때 빈 값으로 가면 새 가계부 만들기(owner_email)가 DB 정책에 막힌다. (v1.19.3)
+  const fromIdentity = user?.identities?.find((identity) => identity.identity_data?.email)?.identity_data?.email;
+  return (user?.email ?? fromIdentity ?? '').trim().toLowerCase();
 }
 
 /* ------------------------------------------------------------------ 가계부 */
@@ -209,9 +213,12 @@ export async function fetchMembers(ledgerIds: readonly string[]): Promise<Ledger
 }
 
 export async function createLedger(name: string, email: string, displayName: string): Promise<Ledger> {
+  // 초대(addMember)와 같은 소문자 표기로 맞춘다 — DB 정책·멤버 비교가 이메일 표기에 기대기 때문. (v1.19.3)
+  const owner = email.trim().toLowerCase();
+  if (!owner) throw new Error('createLedger: 로그인 이메일을 확인하지 못했어요.');
   const { data, error } = await supabase
     .from(LEDGERS)
-    .insert({ name: name.trim().slice(0, 40), owner_email: email.trim() })
+    .insert({ name: name.trim().slice(0, 40), owner_email: owner })
     .select(LEDGER_COLUMNS)
     .single();
   if (error) throw new Error(`createLedger: ${error.message}`);
@@ -219,7 +226,7 @@ export async function createLedger(name: string, email: string, displayName: str
   const ledger = data as Ledger;
   const { error: memberError } = await supabase.from(MEMBERS).insert({
     ledger_id: ledger.id,
-    email: email.trim(),
+    email: owner,
     display_name: displayName.trim().slice(0, 12) || '나',
     role: 'owner',
   });
