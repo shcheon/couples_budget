@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.38",
+      date: "2026-12-20",
+      title: "재무결산 추이 그래프 눈금 200·2000 단위",
+      items: [
+        "[UI] 재무결산 연도별 추이 그래프 세로 축 눈금 간격을 선택한 단위 기준 200·2000처럼 2 단위로 표시",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.38 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.37",
       date: "2026-12-20",
       title: "재무결산 연간 대시보드 수입 구성 메모 제거",
