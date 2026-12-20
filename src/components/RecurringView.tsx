@@ -30,7 +30,7 @@ import {
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
 import InviteDialog, { type InviteMember } from './InviteDialog';
-import { IconClose, IconPlus, IconTrash } from './Icons';
+import { IconChevron, IconClose, IconPlus, IconTrash } from './Icons';
 
 interface RecurringViewProps {
   ledgerId: string;
@@ -54,6 +54,16 @@ interface RecurringViewProps {
    멤버를 아직 못 읽었으면 기존 항목에 적힌 이름, 그것도 없으면 아래 기본값을 쓴다. */
 const FALLBACK_PEOPLE = ['승현', '세린'];
 type Mode = 'regular' | 'bonus' | 'annual';
+
+/* 추이 그래프 막대 위 금액 — 좁은 자리에 들어가게 억·만 단위로 줄인다 */
+const trendAmount = (value: number) => {
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  if (abs >= 100_000_000)
+    return `${sign}${(abs / 100_000_000).toFixed(2).replace(/\.?0+$/, '')}억`;
+  if (abs >= 10_000) return `${sign}${formatAmount(Math.round(abs / 10_000))}만`;
+  return formatAmount(value);
+};
 
 interface Draft {
   id: string | null;
@@ -231,6 +241,8 @@ export default function RecurringView({
   const [copyYear, setCopyYear] = useState<number | null>(null);
   const [copyPicked, setCopyPicked] = useState<ReadonlySet<string> | null>(null);
   const [mode, setMode] = useState<Mode>('regular');
+  /* 연도별 추이 그래프 — 기본은 접혀 있고 제목 줄을 누르면 펼쳐진다 */
+  const [trendOpen, setTrendOpen] = useState(false);
   const [error, setError] = useState('');
   /* 설정에서 켜는 금액 가리기 — 켜면 숫자가 별표로 보이고, 카드를 누르면 그 카드만 보인다.
      보여 준 카드는 화면을 떠나거나 탭을 바꾸면 다시 가려진다. */
@@ -341,10 +353,10 @@ export default function RecurringView({
   const bonuses = visible.filter((item) => !item.regular);
   /* 월간 상단 대시보드 — 전체 금액의 수입·지출·잔액.
      전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 보여 준다. */
-  const monthlyFor = (name: string | null) => {
+  const monthlyFor = (name: string | null, forYear: number = year) => {
     const rows = items.filter(
       (item) =>
-        item.year === year &&
+        item.year === forYear &&
         item.regular &&
         item.name !== '공용' &&
         (name === null || matchesPerson(item.name, name)),
@@ -357,12 +369,12 @@ export default function RecurringView({
     person === '전체' ? [monthlyFor(null), ...people.map((name) => monthlyFor(name))] : [monthlyFor(person)];
   /* 비정기 상단 대시보드 — 전체 합계 줄 아래 이름별 총 수입,
      사람을 고르면 그 사람 줄만 보여 준다 (v1.19.25) */
-  const bonusFor = (name: string | null) => ({
+  const bonusFor = (name: string | null, forYear: number = year) => ({
     name: name ?? '전체',
     total: items
       .filter(
         (item) =>
-          item.year === year &&
+          item.year === forYear &&
           !item.regular &&
           item.name !== '공용' &&
           (name === null || matchesPerson(item.name, name)),
@@ -373,10 +385,10 @@ export default function RecurringView({
     person === '전체' ? [bonusFor(null), ...people.map((name) => bonusFor(name))] : [bonusFor(person)];
 
   /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
-  const annualFor = (name: string | null) => {
+  const annualFor = (name: string | null, forYear: number = year) => {
     const rows = items.filter(
       (item) =>
-        item.year === year &&
+        item.year === forYear &&
         item.name !== '공용' &&
         (name === null || matchesPerson(item.name, name)),
     );
@@ -409,6 +421,176 @@ export default function RecurringView({
         : monthlyRows.some((row) =>
             [row.income, row.expense, row.balance].some((value) => Math.abs(value) >= 100_000_000),
           ));
+
+  /* 연도별 추이 — 지금 탭 기준으로, 사람을 골랐으면 그 사람 금액만.
+     월간은 월 합계, 비정기는 그해 총수입, 연간은 수입·지출·저축액이다. */
+  const trendPerson = person === '전체' ? null : person;
+  const trendYears = [
+    ...new Set(
+      items
+        .filter(
+          (item) =>
+            item.name !== '공용' &&
+            (trendPerson === null || matchesPerson(item.name, trendPerson)) &&
+            (mode === 'annual' || item.regular === (mode === 'regular')),
+        )
+        .map((item) => item.year),
+    ),
+  ].sort((a, b) => a - b);
+  const trendSeries: { label: string; color: string; values: number[] }[] =
+    mode === 'bonus'
+      ? [
+          {
+            label: '총수입',
+            color: 'var(--terra)',
+            values: trendYears.map((y) => bonusFor(trendPerson, y).total),
+          },
+        ]
+      : mode === 'annual'
+        ? [
+            {
+              label: '수입',
+              color: 'var(--terra)',
+              values: trendYears.map((y) => annualFor(trendPerson, y).incomeTotal),
+            },
+            {
+              label: '지출',
+              color: 'var(--ink-3)',
+              values: trendYears.map((y) => annualFor(trendPerson, y).expenseTotal),
+            },
+            {
+              label: '저축액',
+              color: 'var(--green)',
+              values: trendYears.map((y) => annualFor(trendPerson, y).saving),
+            },
+          ]
+        : [
+            {
+              label: '수입',
+              color: 'var(--terra)',
+              values: trendYears.map((y) => monthlyFor(trendPerson, y).income),
+            },
+            {
+              label: '지출',
+              color: 'var(--ink-3)',
+              values: trendYears.map((y) => monthlyFor(trendPerson, y).expense),
+            },
+            {
+              label: '잔액',
+              color: 'var(--green)',
+              values: trendYears.map((y) => monthlyFor(trendPerson, y).balance),
+            },
+          ];
+  const trendMasked = maskOn && !revealed.has('trend');
+  const trendCard = (
+    <section className="card rc-trend" aria-label="연도별 추이 그래프">
+      <button
+        type="button"
+        className="rc-trend-head"
+        aria-expanded={trendOpen}
+        onClick={() => setTrendOpen(!trendOpen)}
+      >
+        <span className="rc-list-title">
+          연도별 추이
+          {trendPerson ? <small className="rc-trend-who">{trendPerson} 기준</small> : null}
+        </span>
+        <IconChevron className={trendOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
+      </button>
+      {trendOpen ? (
+        trendYears.length === 0 ? (
+          <p className="rc-none">보여 줄 연도별 데이터가 없어요.</p>
+        ) : (
+          <div
+            className="rc-trend-body"
+            onClick={() => {
+              /* 금액 가리기가 켜져 있으면 그래프를 눌러 숫자만 보여 주고 다시 누르면 가린다 */
+              if (!maskOn) return;
+              const next = new Set(revealed);
+              if (next.has('trend')) next.delete('trend');
+              else next.add('trend');
+              setRevealed(next);
+            }}
+          >
+            <div className="rc-trend-legend" aria-hidden="true">
+              {trendSeries.map((series) => (
+                <span key={series.label}>
+                  <i style={{ background: series.color }} />
+                  {series.label}
+                </span>
+              ))}
+            </div>
+            {(() => {
+              const W = 340;
+              const H = 190;
+              const top = 24;
+              const bottom = 22;
+              const plotH = H - top - bottom;
+              const all = trendSeries.flatMap((series) => series.values);
+              const max = Math.max(0, ...all);
+              const min = Math.min(0, ...all);
+              const range = max - min || 1;
+              const yOf = (value: number) => top + ((max - value) / range) * plotH;
+              const zeroY = yOf(0);
+              const groupW = (W - 12) / trendYears.length;
+              const barW = Math.min(20, (groupW * 0.74) / trendSeries.length - 2);
+              return (
+                <svg
+                  className="rc-trend-svg"
+                  viewBox={`0 0 ${W} ${H}`}
+                  role="img"
+                  aria-label={`${trendYears[0]}년부터 ${trendYears[trendYears.length - 1]}년까지 연도별 추이`}
+                >
+                  <line x1={6} x2={W - 6} y1={zeroY} y2={zeroY} className="rc-trend-axis" />
+                  {trendYears.map((trendYear, groupIndex) => {
+                    const groupX = 6 + groupIndex * groupW;
+                    const barsW = trendSeries.length * (barW + 2) - 2;
+                    const startX = groupX + (groupW - barsW) / 2;
+                    return (
+                      <g key={trendYear}>
+                        {trendSeries.map((series, seriesIndex) => {
+                          const value = series.values[groupIndex];
+                          const x = startX + seriesIndex * (barW + 2);
+                          const y = yOf(value);
+                          return (
+                            <g key={series.label}>
+                              <rect
+                                x={x}
+                                y={Math.min(y, zeroY)}
+                                width={barW}
+                                height={Math.max(1.5, Math.abs(zeroY - y))}
+                                rx={3}
+                                style={{ fill: series.color }}
+                              />
+                              <text
+                                x={x + barW / 2}
+                                y={value >= 0 ? y - 4 : y + 11}
+                                textAnchor="middle"
+                                className="rc-trend-val"
+                              >
+                                {trendMasked ? '***' : trendAmount(value)}
+                              </text>
+                            </g>
+                          );
+                        })}
+                        <text
+                          x={groupX + groupW / 2}
+                          y={H - 6}
+                          textAnchor="middle"
+                          className={trendYear === year ? 'rc-trend-year is-now' : 'rc-trend-year'}
+                        >
+                          {trendYear}
+                        </text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              );
+            })()}
+          </div>
+        )
+      ) : null}
+    </section>
+  );
 
   const openAdd = (regular = true) => {
     setError('');
@@ -726,6 +908,8 @@ export default function RecurringView({
         )}
         </div>
       </section>
+
+      {trendCard}
 
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>

@@ -10988,6 +10988,33 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-annual-row small { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
 .dr-nav-ico.is-recurring { color: #2f7fc1; background: rgba(47, 127, 193, 0.12); }
 .brand-line.is-recurring { color: #2f7fc1; }
+/* 연도별 추이 그래프 — 기본 접힘, 제목 줄을 누르면 펼침 (v1.19.28) */
+.rc-trend { padding: 6px 15px; }
+.rc-trend-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; border: 0; background: transparent; cursor: pointer;
+  padding: 8px 0; text-align: left; color: var(--ink);
+}
+.rc-trend-head .rc-list-title { margin: 0; }
+.rc-trend-who { margin-left: 6px; font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
+.rc-trend-chev {
+  flex: none; width: 18px; height: 18px; color: var(--ink-3);
+  transform: rotate(90deg); transition: transform 0.18s ease;
+}
+.rc-trend-chev.is-open { transform: rotate(-90deg); }
+.rc-trend-body { padding: 2px 0 8px; }
+.rc.is-masked .rc-trend-body { cursor: pointer; }
+.rc-trend-legend {
+  display: flex; flex-wrap: wrap; gap: 6px 14px; margin-bottom: 4px;
+  font-size: 11.5px; font-weight: 700; color: var(--ink-2);
+}
+.rc-trend-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.rc-trend-legend i { width: 9px; height: 9px; border-radius: 3px; }
+.rc-trend-svg { display: block; width: 100%; height: auto; }
+.rc-trend-axis { stroke: var(--line-2); stroke-width: 1; }
+.rc-trend-val { font-size: 8.5px; font-weight: 700; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rc-trend-year { font-size: 10.5px; font-weight: 700; fill: var(--ink-3); }
+.rc-trend-year.is-now { fill: var(--terra-ink); font-weight: 800; }
 .rc-spacebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 2px 8px; }
 .rc-space-label select { border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; max-width: 240px; }
 /* 금액 가리기(설정) — 카드를 누르면 그 카드 숫자가 보인다 (v1.19.22) */
