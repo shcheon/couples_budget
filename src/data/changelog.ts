@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.29",
+      date: "2026-12-20",
+      title: "재무결산 추이 그래프 단위 선택",
+      items: [
+        "[UI] 재무결산 연도별 추이 그래프 우측 상단에 단위(원·만원·억원) 선택 추가 — 고른 단위로 막대 위 숫자가 바뀌고, 단위는 그래프 우측 상단에 표기",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.29 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.28",
       date: "2026-12-20",
       title: "재무결산 연도별 추이 그래프 카드 추가",

@@ -55,14 +55,32 @@ interface RecurringViewProps {
 const FALLBACK_PEOPLE = ['승현', '세린'];
 type Mode = 'regular' | 'bonus' | 'annual';
 
-/* 추이 그래프 막대 위 금액 — 좁은 자리에 들어가게 억·만 단위로 줄인다 */
-const trendAmount = (value: number) => {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
-  if (abs >= 100_000_000)
-    return `${sign}${(abs / 100_000_000).toFixed(2).replace(/\.?0+$/, '')}억`;
-  if (abs >= 10_000) return `${sign}${formatAmount(Math.round(abs / 10_000))}만`;
-  return formatAmount(value);
+/* 추이 그래프 단위 — 우측 상단에 표기하고 사용자가 고른다. 막대 위 숫자는 단위 없이 숫자만. */
+type TrendUnit = 'won' | 'man' | 'eok';
+const TREND_UNITS: { value: TrendUnit; label: string; divisor: number }[] = [
+  { value: 'won', label: '원', divisor: 1 },
+  { value: 'man', label: '만원', divisor: 10_000 },
+  { value: 'eok', label: '억원', divisor: 100_000_000 },
+];
+const TREND_UNIT_STORE = 'rb_trend_unit';
+const loadTrendUnit = (): TrendUnit => {
+  try {
+    const saved = localStorage.getItem(TREND_UNIT_STORE);
+    if (saved === 'won' || saved === 'man' || saved === 'eok') return saved;
+  } catch {
+    /* localStorage 가 막히면 기본값 */
+  }
+  return 'man';
+};
+const trendAmount = (value: number, unit: TrendUnit) => {
+  const divisor = TREND_UNITS.find((u) => u.value === unit)?.divisor ?? 1;
+  if (divisor === 1) return formatAmount(value);
+  const scaled = value / divisor;
+  const abs = Math.abs(scaled);
+  const digits = abs >= 1000 ? 0 : abs >= 100 ? 1 : 2;
+  const [int, frac = ''] = Math.abs(scaled).toFixed(digits).split('.');
+  const trimmed = frac.replace(/0+$/, '');
+  return `${scaled < 0 ? '-' : ''}${formatAmount(Number(int))}${trimmed ? `.${trimmed}` : ''}`;
 };
 
 interface Draft {
@@ -243,6 +261,15 @@ export default function RecurringView({
   const [mode, setMode] = useState<Mode>('regular');
   /* 연도별 추이 그래프 — 기본은 접혀 있고 제목 줄을 누르면 펼쳐진다 */
   const [trendOpen, setTrendOpen] = useState(false);
+  const [trendUnit, setTrendUnit] = useState<TrendUnit>(loadTrendUnit);
+  const changeTrendUnit = (unit: TrendUnit) => {
+    setTrendUnit(unit);
+    try {
+      localStorage.setItem(TREND_UNIT_STORE, unit);
+    } catch {
+      /* 저장 못 해도 이번 화면에서는 바뀐 단위를 쓴다 */
+    }
+  };
   const [error, setError] = useState('');
   /* 설정에서 켜는 금액 가리기 — 켜면 숫자가 별표로 보이고, 카드를 누르면 그 카드만 보인다.
      보여 준 카드는 화면을 떠나거나 탭을 바꾸면 다시 가려진다. */
@@ -511,13 +538,30 @@ export default function RecurringView({
               setRevealed(next);
             }}
           >
-            <div className="rc-trend-legend" aria-hidden="true">
-              {trendSeries.map((series) => (
-                <span key={series.label}>
-                  <i style={{ background: series.color }} />
-                  {series.label}
-                </span>
-              ))}
+            <div className="rc-trend-top">
+              <div className="rc-trend-legend" aria-hidden="true">
+                {trendSeries.map((series) => (
+                  <span key={series.label}>
+                    <i style={{ background: series.color }} />
+                    {series.label}
+                  </span>
+                ))}
+              </div>
+              <label className="rc-trend-unit" onClick={(event) => event.stopPropagation()}>
+                단위
+                <select
+                  value={trendUnit}
+                  aria-label="그래프 단위"
+                  onClick={(event) => event.stopPropagation()}
+                  onChange={(event) => changeTrendUnit(event.target.value as TrendUnit)}
+                >
+                  {TREND_UNITS.map((unit) => (
+                    <option key={unit.value} value={unit.value}>
+                      {unit.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
             </div>
             {(() => {
               const W = 340;
@@ -567,7 +611,7 @@ export default function RecurringView({
                                 textAnchor="middle"
                                 className="rc-trend-val"
                               >
-                                {trendMasked ? '***' : trendAmount(value)}
+                                {trendMasked ? '***' : trendAmount(value, trendUnit)}
                               </text>
                             </g>
                           );
