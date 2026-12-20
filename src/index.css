@@ -10860,6 +10860,10 @@ html[data-theme='dark'] .brand-icon.is-settings {
 /* 연도 선택 + 월 합계를 한 카드로 (v1.19.17) — 합계는 얇은 선으로만 나눈다 */
 .card.rc-tools.dash { padding: 10px 15px 13px; }
 .rc-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+/* 연간 결산 숫자는 대시보드·사람별 카드 모두 같은 크기 (v1.19.20) */
+.rc-summary.is-annual .m-value b { font-size: 15px; }
+/* 상단 숫자가 1억 단위(9자리)면 세 숫자를 함께 줄여 다 보이게 (v1.19.20) */
+.rc-summary.is-long .m-value b { font-size: 12.5px; }
 .rc-year { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
 .rc-year-label { text-align: center; }
 .rc-year-label select {
@@ -10902,21 +10906,15 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
 .rc-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-bottom: 20px; }
 .rc-panel .card { margin-top: 0; }
-.rc-list-head { display: flex; align-items: center; justify-content: space-between; }
-.rc-add-bonus {
-  border: 0; background: transparent; color: var(--terra-ink);
-  font-size: 12.5px; font-weight: 700; padding: 4px 2px; cursor: pointer;
-}
 .rc-none { color: var(--ink-3); font-size: 12.5px; padding: 8px 0 12px; margin: 0; }
 .rc-annual { padding: 13px 15px 10px; }
 .rc-annual-row {
   display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
   padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink-2);
 }
-.rc-annual-row b { font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }
+.rc-annual-row b { font-size: 15px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--ink); }
 .rc-annual-row b.is-inc { color: var(--terra-ink); }
 .rc-annual-row.is-total { font-weight: 800; color: var(--ink); }
-.rc-annual-row.is-total b { font-size: 16px; }
 .rc-annual-row small { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
 .dr-nav-ico.is-recurring { color: #2f7fc1; background: rgba(47, 127, 193, 0.12); }
 .brand-line.is-recurring { color: #2f7fc1; }

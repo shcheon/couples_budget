@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.20",
+      date: "2026-12-20",
+      title: "재무결산 연간 결산 숫자 크기 통일 · 상단 1억 단위 자동 축소 · 비정기 수입 추가 텍스트 버튼 제거 · 탭 이름 월간/비정기/연간",
+      items: [
+        "[Style] 연간 결산 화면의 수입·지출·저축액 숫자를 대시보드·사람별 카드 모두 같은 크기로 통일",
+        "[Style] 재무결산 상단 숫자가 1억 단위(9자리)가 되면 세 숫자를 함께 줄여 다 보이게 함",
+        "[UI] 비정기 수입 목록의 '+ 추가' 텍스트 버튼 제거 — 추가는 아래 + 버튼으로",
+        "[UI] 재무결산 탭 이름 변경 — 정기수입/지출 → 월간, 비정기 수입 → 비정기, 연간 결산 → 연간",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.20 로 동기화",
+      ]
+    },
+    {
       version: "v1.19.19",
       date: "2026-12-20",
       title: "재무결산 항목 폼 이름은 함께 보는 사람에서 선택 · 매월 며칠 입력 제거",

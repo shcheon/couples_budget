@@ -331,6 +331,13 @@ export default function RecurringView({
   };
   const annualAll = annualFor(null);
   const annualPeople = person === '전체' ? people : [person];
+  /* 상단 숫자가 1억 단위(9자리)면 세 숫자 크기를 함께 줄여 다 보이게 한다 */
+  const summaryLong =
+    mode === 'annual'
+      ? [annualAll.incomeTotal, annualAll.expenseTotal, annualAll.saving].some(
+          (value) => Math.abs(value) >= 100_000_000,
+        )
+      : [income, expense, income - expense].some((value) => Math.abs(value) >= 100_000_000);
 
   const openAdd = (regular = true) => {
     setError('');
@@ -447,12 +454,12 @@ export default function RecurringView({
       ) : null}
 
       {/* 여행 상세처럼 탭을 맨 위에 둔다 */}
-      <ol className="tp-stepper rc-stepper" role="tablist" aria-label="정기수입/지출·비정기 수입·연간 결산 고르기">
+      <ol className="tp-stepper rc-stepper" role="tablist" aria-label="월간·비정기·연간 고르기">
         {(
           [
-            ['regular', '정기수입/지출'],
-            ['bonus', '비정기 수입'],
-            ['annual', '연간 결산'],
+            ['regular', '월간'],
+            ['bonus', '비정기'],
+            ['annual', '연간'],
           ] as [Mode, string][]
         ).map(([value, label]) => (
           <li key={value} className={`tp-step-unit${mode === value ? ' is-now' : ''}`}>
@@ -517,7 +524,9 @@ export default function RecurringView({
         </div>
 
         {/* 월 정기수입/지출 합계 — 연도 선택과 같은 카드, 연간 결산에서는 전체 대시보드 */}
-        <div className="rc-summary">
+        <div
+          className={`rc-summary${mode === 'annual' ? ' is-annual' : ''}${summaryLong ? ' is-long' : ''}`}
+        >
         {mode === 'annual' ? (
           <>
           <h2 className="rc-dash-title">{year}년 전체</h2>
@@ -599,16 +608,9 @@ export default function RecurringView({
         </section>
       ) : (
         <section className="card rc-list" aria-label="비정기 수입 목록">
-          <div className="rc-list-head">
-            <h2 className="rc-list-title">
-              비정기 수입 {bonuses.length}건 · {formatAmount(bonusTotal)}원
-            </h2>
-            {canWrite ? (
-              <button type="button" className="rc-add-bonus" onClick={() => openAdd(false)}>
-                + 추가
-              </button>
-            ) : null}
-          </div>
+          <h2 className="rc-list-title">
+            비정기 수입 {bonuses.length}건 · {formatAmount(bonusTotal)}원
+          </h2>
           {bonuses.length > 0 ? (
             bonuses.map(row)
           ) : (
