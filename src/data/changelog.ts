@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.24",
+      date: "2026-12-20",
+      title: "재무결산 월간 대시보드 사람별 수입·지출·잔액, 불필요한 스크롤 수정",
+      items: [
+        "[UI] 재무결산 월간 탭 상단 대시보드 카드를 구분·수입·지출·잔액 표로 변경 — 전체를 고르면 전체 줄 아래 사람별 수입·지출·잔액을 보여 주고, 사람을 고르면 그 사람 금액만 표시",
+        "[Fix] 내용이 화면에 다 들어가도 위아래 스크롤이 생기던 문제 수정 — 앱 아래 여백(+ 버튼 자리 112px 고정 padding)을 줄어들 수 있는 빈 칸으로 바꾸고, #root 높이를 100vh에서 100dvh로 변경",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.24 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.23",
       date: "2026-12-20",
       title: "재무결산 비정기 대시보드 사람별 한 줄 표시",

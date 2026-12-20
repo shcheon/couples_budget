@@ -333,12 +333,22 @@ export default function RecurringView({
   );
   const regularVisible = visible.filter((item) => item.regular);
   const bonuses = visible.filter((item) => !item.regular);
-  const income = regularVisible
-    .filter((item) => item.kind === 'income')
-    .reduce((sum, item) => sum + item.amount, 0);
-  const expense = regularVisible
-    .filter((item) => item.kind === 'expense')
-    .reduce((sum, item) => sum + item.amount, 0);
+  /* 월간 상단 대시보드 — 전체 금액의 수입·지출·잔액.
+     전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 보여 준다. */
+  const monthlyFor = (name: string | null) => {
+    const rows = items.filter(
+      (item) =>
+        item.year === year &&
+        item.regular &&
+        item.name !== '공용' &&
+        (name === null || matchesPerson(item.name, name)),
+    );
+    const inc = rows.filter((i) => i.kind === 'income').reduce((sum, i) => sum + i.amount, 0);
+    const exp = rows.filter((i) => i.kind === 'expense').reduce((sum, i) => sum + i.amount, 0);
+    return { name: name ?? '전체', income: inc, expense: exp, balance: inc - exp };
+  };
+  const monthlyRows =
+    person === '전체' ? [monthlyFor(null), ...people.map((name) => monthlyFor(name))] : [monthlyFor(person)];
   /* 비정기 상단 대시보드 — 이름별 총 수입, 사람을 고르면 그 사람만 (v1.19.23) */
   const bonusByPerson = people
     .filter((name) => person === '전체' || name === person)
@@ -383,7 +393,9 @@ export default function RecurringView({
         )
       : mode === 'bonus'
         ? bonusByPerson.some(({ total }) => Math.abs(total) >= 100_000_000)
-        : [income, expense, income - expense].some((value) => Math.abs(value) >= 100_000_000));
+        : monthlyRows.some((row) =>
+            [row.income, row.expense, row.balance].some((value) => Math.abs(value) >= 100_000_000),
+          ));
 
   const openAdd = (regular = true) => {
     setError('');
@@ -608,19 +620,26 @@ export default function RecurringView({
             ))}
           </div>
         ) : (
-          <div className="metrics" aria-label={`${year}년 정기수입·정기지출 요약`}>
-            <div className="metric">
-              <span className="m-label">월 정기수입</span>
-              <span className="m-value inc"><b>{amt('summary', income)}</b><i>원</i></span>
+          <div aria-label={`${year}년 월 정기수입·정기지출·잔액`}>
+            <div className="rc-month-head">
+              <span>구분</span>
+              <span>수입</span>
+              <span>지출</span>
+              <span>잔액</span>
             </div>
-            <div className="metric">
-              <span className="m-label">월 정기지출</span>
-              <span className="m-value exp"><b>{amt('summary', expense)}</b><i>원</i></span>
-            </div>
-            <div className={income - expense < 0 ? 'metric is-neg' : 'metric'}>
-              <span className="m-label">차액</span>
-              <span className="m-value inc"><b>{amt('summary', income - expense)}</b><i>원</i></span>
-            </div>
+            {monthlyRows.map((row) => (
+              <div
+                className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
+                key={row.name}
+              >
+                <span>{row.name}</span>
+                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>원</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>원</i></span>
+                <span className={`m-value${row.balance < 0 ? ' is-neg' : ' inc'}`}>
+                  <b>{amt('summary', row.balance)}</b><i>원</i>
+                </span>
+              </div>
+            ))}
           </div>
         )}
         </div>
