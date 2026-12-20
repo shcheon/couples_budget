@@ -119,6 +119,8 @@ html {
   /* 보라 판 위 흰 알약(연결 단추·D-day 추가)의 글씨 — 다크에서도 흰 바탕 위라 같은 색을 쓴다 */
   --cal-on-white: #5b3fb5;
   --radius: 22px;
+  /* 표시 숫자 크기 — 재무결산 상단 숫자가 1억 단위일 때 줄어드는 크기가 기준 (v1.19.50) */
+  --num-size: 11.5px;
   --font: 'NanumSquareRound', 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', system-ui, sans-serif;
 }
 
@@ -11038,3 +11040,46 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-space-label select { border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; max-width: 240px; }
 /* 금액 가리기(설정) — 카드를 누르면 그 카드 숫자가 보인다 (v1.19.22) */
 .rc.is-masked .rc-tools, .rc.is-masked .rc-list { cursor: pointer; }
+
+/* 표시 숫자 크기 통일 (v1.19.50)
+   재무결산 상단 숫자가 1억 단위일 때 줄어드는 11.5px가 알맞아, 모든 화면의
+   금액·합계·비율처럼 숫자가 주인공인 표시를 이 크기로 맞춘다.
+   입력 칸 숫자(.amount-input 등), 달력 칸 안 작은 금액, 그래프 눈금·막대 위 숫자,
+   날짜·시간처럼 문장 속 숫자는 자리 제약이 있어 그대로 둔다. */
+.m-value b,
+.m-value i,
+.mine-amt,
+.budget-left,
+.legend .camt,
+.legend .cpct,
+.tx-amt,
+.tp-food-rows .tx-amt,
+.tp-settle-list .tx-amt,
+.ec-foot,
+.sched-hero-nums b,
+.bp-hero-pct b,
+.bp-hero-pct i,
+.bp-hero-meta b,
+.bp-due-nums b,
+.bp-badges .bp-amt,
+.bp-step-n,
+.tp-sum-cell b,
+.tp-cost-total,
+.tp-cost-amt,
+.tp-stay-price,
+.tp-panel .tp-stay-price,
+.tp-ct-amt,
+.tp-expense-rows b,
+.tp-settle-meta b,
+.tp-ready-num,
+.tp-acc-count,
+.tp-count,
+.rc-amt,
+.rc-bonus-row .m-value b,
+.rc-month-row .m-value b,
+.rc-summary.is-annual .rc-month-row .m-value b,
+.rc-summary.is-long .m-value b,
+.rc-summary.is-long .rc-bonus-row .m-value b,
+.rc-summary.is-long .rc-month-row .m-value b {
+  font-size: var(--num-size);
+}

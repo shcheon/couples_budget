@@ -138,17 +138,6 @@ function tagClassOf(tag: string): string {
  * `0930` → `09:30`, `1405` → `14:05` (이미 `09:30` 이면 그대로 둔다).
  */
 
-/** 정산 상단 금액 — 자리수가 늘면 글자를 줄여 칸 안에 다 들어오게 (v1.18.46) */
-function metricFontSize(amount: number): number {
-  const len = formatAmount(amount).length;
-  if (len <= 7) return 20;
-  if (len === 8) return 18;
-  if (len === 9) return 16;
-  if (len === 10) return 14;
-  if (len === 11) return 13;
-  return 12;
-}
-
 function formatClock(raw: string): string {
   const text = String(raw ?? '');
   const parts = text.split(':');
@@ -4225,21 +4214,21 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <div className="metric">
                 <span className="m-label">총 지출</span>
                 <span className="m-value exp">
-                  <b style={{ fontSize: metricFontSize(costTotal) }}>{formatAmount(costTotal)}</b>
+                  <b>{formatAmount(costTotal)}</b>
                   <i>원</i>
                 </span>
               </div>
               <div className="metric">
                 <span className="m-label">1인당</span>
                 <span className="m-value inc">
-                  <b style={{ fontSize: metricFontSize(costPerPerson) }}>{formatAmount(costPerPerson)}</b>
+                  <b>{formatAmount(costPerPerson)}</b>
                   <i>원</i>
                 </span>
               </div>
               <div className="metric">
                 <span className="m-label">경비 지출</span>
                 <span className="m-value exp">
-                  <b style={{ fontSize: metricFontSize(expenseTotal) }}>{formatAmount(expenseTotal)}</b>
+                  <b>{formatAmount(expenseTotal)}</b>
                   <i>원</i>
                 </span>
               </div>

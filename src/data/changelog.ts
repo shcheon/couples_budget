@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.50",
+      date: "2026-12-20",
+      title: "표시 숫자 크기 통일, 개인별 지출·잔액 텍스트 제거",
+      items: [
+        "[Style] 모든 화면 표시 숫자 크기를 재무결산 상단 숫자가 1억 단위일 때 줄어드는 11.5px로 통일 — 가계부·여행 정산·재무결산 금액·합계와 일정·2세 계획 주요 숫자 포함, 입력 칸·달력 칸·그래프 숫자는 제외",
+        "[UI] 가계부 화면 '개인별 지출·잔액' 텍스트 제거",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.50 으로 동기화",
+      ]
+    },
+    {
       version: "v1.19.49",
       date: "2026-12-20",
       title: "재무결산 추이 기준 텍스트 제거",
