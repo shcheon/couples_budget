@@ -293,6 +293,16 @@ export default function RecurringView({
       /* 저장 못 해도 이번 화면에서는 바뀐 종류를 쓴다 */
     }
   };
+  /* 추이 그래프 연도 창 — 월간·연간은 3개 연도, 비정기는 5개 연도씩 보여 주고
+     그래프를 좌우로 스와이프하면 한 해씩 넘어간다. null 이면 고른 연도가 보이는
+     마지막 구간을 기본으로 잡는다. 탭·사람이 바뀌면 기본 구간으로 되돌린다. */
+  const [trendStart, setTrendStart] = useState<number | null>(null);
+  useEffect(() => {
+    setTrendStart(null);
+  }, [mode, person, annualTrendPerson]);
+  const trendTouch = useRef<{ x: number; y: number } | null>(null);
+  const trendSwipedAt = useRef(0);
+  const trendPrevYear = useRef(year);
   const [error, setError] = useState('');
   /* 설정에서 켜는 금액 가리기 — 켜면 숫자가 별표로 보이고, 카드를 누르면 그 카드만 보인다.
      보여 준 카드는 화면을 떠나거나 탭을 바꾸면 다시 가려진다. */
@@ -556,6 +566,36 @@ export default function RecurringView({
               values: trendYears.map((y) => monthlyFor(trendPerson, y).balance),
             },
           ];
+  /* 보이는 연도 구간만 그린다 — 월간·연간 3개, 비정기 5개 연도.
+     기본 구간은 고른 연도가 오른쪽 끝에 오게 잡고, 스와이프로 한 해씩 옮긴다. */
+  const trendWindowSize = mode === 'bonus' ? 5 : 3;
+  const trendMaxStart = Math.max(0, trendYears.length - trendWindowSize);
+  const trendYearIndex = trendYears.indexOf(year);
+  const trendDefaultStart = Math.min(
+    trendMaxStart,
+    Math.max(0, (trendYearIndex >= 0 ? trendYearIndex : trendYears.length - 1) - trendWindowSize + 1),
+  );
+  const trendStartIndex = Math.min(trendMaxStart, Math.max(0, trendStart ?? trendDefaultStart));
+  const trendVisibleYears = trendYears.slice(trendStartIndex, trendStartIndex + trendWindowSize);
+  const trendVisibleSeries = trendSeries.map((series) => ({
+    ...series,
+    values: series.values.slice(trendStartIndex, trendStartIndex + trendWindowSize),
+  }));
+  /* 위쪽 연도 선택으로 연도를 바꿨는데 그 연도가 구간 밖에 있으면 구간을 따라 옮긴다.
+     스와이프로 구간만 옮긴 경우는 고른 연도가 밖에 있어도 되돌리지 않는다. */
+  useEffect(() => {
+    if (trendPrevYear.current === year) return;
+    trendPrevYear.current = year;
+    const index = trendYears.indexOf(year);
+    if (index < 0) return;
+    setTrendStart((start) => {
+      const current = Math.min(trendMaxStart, Math.max(0, start ?? trendDefaultStart));
+      if (index >= current && index < current + trendWindowSize) return start;
+      return Math.min(trendMaxStart, Math.max(0, index - trendWindowSize + 1));
+    });
+    // trendYears·구간 값은 연도가 바뀐 그 렌더의 값을 쓴다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [year]);
   const trendMasked = maskOn && !revealed.has('trend');
   const trendCard = (
     <section className="card rc-trend" aria-label="연도별 추이 그래프">
@@ -599,6 +639,32 @@ export default function RecurringView({
           ) : (
           <div
             className="rc-trend-body"
+            onTouchStart={(event) => {
+              const touch = event.touches[0];
+              trendTouch.current = { x: touch.clientX, y: touch.clientY };
+            }}
+            onTouchEnd={(event) => {
+              /* 좌우 스와이프 — 왼쪽으로 밀면 다음 연도 구간, 오른쪽으로 밀면 이전 구간.
+                 세로 스크롤과 헷갈리지 않게 가로 움직임이 더 클 때만 넘긴다. */
+              const start = trendTouch.current;
+              trendTouch.current = null;
+              if (!start) return;
+              const touch = event.changedTouches[0];
+              const dx = touch.clientX - start.x;
+              const dy = touch.clientY - start.y;
+              if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+              trendSwipedAt.current = Date.now();
+              setTrendStart(
+                Math.min(trendMaxStart, Math.max(0, trendStartIndex + (dx < 0 ? 1 : -1))),
+              );
+            }}
+            onClickCapture={(event) => {
+              /* 스와이프 직후 따라오는 누름은 연도 선택·금액 가리기 토글로 실행하지 않는다 */
+              if (Date.now() - trendSwipedAt.current < 350) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }}
             onClick={() => {
               /* 금액 가리기가 켜져 있으면 그래프를 눌러 숫자만 보여 주고 다시 누르면 가린다 */
               if (!maskOn) return;
@@ -660,7 +726,7 @@ export default function RecurringView({
               const top = 30;
               const bottom = 22;
               const plotH = H - top - bottom;
-              const all = trendSeries.flatMap((series) => series.values);
+              const all = trendVisibleSeries.flatMap((series) => series.values);
               const max = Math.max(0, ...all);
               const min = Math.min(0, ...all);
               /* 세로 축 눈금 — 보기 좋은 간격(1·2·2.5·5 × 10^n)으로 약 4칸 */
@@ -684,15 +750,24 @@ export default function RecurringView({
               const range = axisMax - axisMin || 1;
               const yOf = (value: number) => top + ((axisMax - value) / range) * plotH;
               const zeroY = yOf(0);
-              const groupW = (W - left - 6) / trendYears.length;
+              const groupW = (W - left - 6) / trendVisibleYears.length;
               const centerX = (groupIndex: number) => left + groupIndex * groupW + groupW / 2;
-              const barW = Math.min(20, (groupW * 0.74) / trendSeries.length - 2);
+              /* 3개 연도씩만 보여 주니 막대 사이 간격을 넓게 잡는다 (비정기는 막대 하나라 넓게) */
+              const barGap = trendVisibleSeries.length > 1 ? 6 : 4;
+              const barW = Math.max(
+                6,
+                Math.min(
+                  trendVisibleSeries.length > 1 ? 19 : 28,
+                  (groupW * 0.78 - barGap * (trendVisibleSeries.length - 1)) /
+                    trendVisibleSeries.length,
+                ),
+              );
               /* 막대·꺾은선 위 금액 숫자 — 같은 연도 항목끼리 값이 비슷하면 겹치므로,
                  글자 폭을 어림해 겹치는 숫자를 위아래로 밀어 떼어 놓는다 */
-              const trendLabels = trendYears.flatMap((trendYear, groupIndex) => {
-                const barsW = trendSeries.length * (barW + 2) - 2;
+              const trendLabels = trendVisibleYears.flatMap((trendYear, groupIndex) => {
+                const barsW = trendVisibleSeries.length * barW + barGap * (trendVisibleSeries.length - 1);
                 const startX = centerX(groupIndex) - barsW / 2;
-                return trendSeries.map((series, seriesIndex) => {
+                return trendVisibleSeries.map((series, seriesIndex) => {
                   const value = series.values[groupIndex];
                   const text = trendMasked ? '***' : trendAmount(value, trendUnit);
                   return {
@@ -702,7 +777,7 @@ export default function RecurringView({
                     x:
                       trendChart === 'line'
                         ? centerX(groupIndex)
-                        : startX + seriesIndex * (barW + 2) + barW / 2,
+                        : startX + seriesIndex * (barW + barGap) + barW / 2,
                     y: value >= 0 ? yOf(value) - 5 : yOf(value) + 13,
                     width: text.length * 4.8 + 2,
                   };
@@ -737,7 +812,7 @@ export default function RecurringView({
                   className="rc-trend-svg"
                   viewBox={`0 0 ${W} ${H}`}
                   role="img"
-                  aria-label={`${trendYears[0]}년부터 ${trendYears[trendYears.length - 1]}년까지 연도별 추이`}
+                  aria-label={`${trendVisibleYears[0]}년부터 ${trendVisibleYears[trendVisibleYears.length - 1]}년까지 연도별 추이`}
                 >
                   {/* 세로 축 눈금 — 눈금마다 금액과 옅은 가로선 */}
                   {ticks.map((tick, tickIndex) => (
@@ -761,9 +836,9 @@ export default function RecurringView({
                   ))}
                   <line x1={left} x2={left} y1={top - 6} y2={H - bottom} className="rc-trend-axis" />
                   {trendChart === 'line'
-                    ? trendSeries.map((series) => (
+                    ? trendVisibleSeries.map((series) => (
                         <g key={series.label}>
-                          {trendYears.length > 1 ? (
+                          {trendVisibleYears.length > 1 ? (
                             <polyline
                               points={series.values
                                 .map((value, groupIndex) => `${centerX(groupIndex)},${yOf(value)}`)
@@ -776,7 +851,7 @@ export default function RecurringView({
                             />
                           ) : null}
                           {series.values.map((value, groupIndex) => (
-                            <g key={trendYears[groupIndex]}>
+                            <g key={trendVisibleYears[groupIndex]}>
                               <circle
                                 cx={centerX(groupIndex)}
                                 cy={yOf(value)}
@@ -787,12 +862,12 @@ export default function RecurringView({
                           ))}
                         </g>
                       ))
-                    : trendYears.map((trendYear, groupIndex) => {
-                        const barsW = trendSeries.length * (barW + 2) - 2;
+                    : trendVisibleYears.map((trendYear, groupIndex) => {
+                        const barsW = trendVisibleSeries.length * barW + barGap * (trendVisibleSeries.length - 1);
                         const startX = centerX(groupIndex) - barsW / 2;
-                        return trendSeries.map((series, seriesIndex) => {
+                        return trendVisibleSeries.map((series, seriesIndex) => {
                           const value = series.values[groupIndex];
-                          const x = startX + seriesIndex * (barW + 2);
+                          const x = startX + seriesIndex * (barW + barGap);
                           const y = yOf(value);
                           return (
                             <g key={`${trendYear}-${series.label}`}>
@@ -822,7 +897,7 @@ export default function RecurringView({
                     </text>
                   ))}
                   {/* 연도 누름 영역 — 막대·꺾은선 위에 투명하게 얹는다 */}
-                  {trendYears.map((trendYear, groupIndex) => (
+                  {trendVisibleYears.map((trendYear, groupIndex) => (
                     <g
                       key={trendYear}
                       className="rc-trend-group"

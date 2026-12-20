@@ -10997,7 +10997,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 .rc-trend-chev.is-open { transform: rotate(-90deg); }
 .rc-trend-people { margin: 2px 0 6px; }
-.rc-trend-body { padding: 2px 0 8px; }
+/* 좌우 스와이프로 연도 구간을 넘긴다 — 세로 스크롤은 그대로 둔다 */
+.rc-trend-body { padding: 2px 0 8px; touch-action: pan-y; }
 .rc.is-masked .rc-trend-body { cursor: pointer; }
 .rc-trend-top {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
