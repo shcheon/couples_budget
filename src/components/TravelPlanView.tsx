@@ -325,8 +325,11 @@ function won(value: number): string {
 /** `06.05(목) 12:20` 같은 카드 일시 → `<input type="datetime-local">` 값 `2025-06-05T12:20` (v1.17.3) */
 function toDatetimeInput(text?: string, yearText = '2025'): string {
   const raw = String(text ?? '').trim();
-  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(raw)) return raw.slice(0, 16);
-  const match = /^(\d{1,2})\.(\d{1,2})(?:\(.\))?\s+(\d{1,2}):(\d{2})/.exec(raw);
+  /* 샘플·DB 값은 `2026-03-12 13:40`(공백) · `2026-03-12T13:40` · 날짜만(`2024-06-04`)이 섞여 있다.
+     공백 구분을 못 읽어 수정 팝업 일시 칸이 비던 문제 (v1.19.5) */
+  const iso = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(raw);
+  if (iso) return `${iso[1]}T${iso[2] ?? '00'}:${iso[3] ?? '00'}`;
+  const match = /^(\d{1,2})[./](\d{1,2})(?:\([^)]*\))?\s+(\d{1,2}):(\d{2})/.exec(raw);
   if (!match) return '';
   const year = yearText.slice(0, 4);
   const hh = match[3].padStart(2, '0');
@@ -385,16 +388,24 @@ function parseStayDates(dates?: string, nights?: string, yearText = '2025'): [st
   return [`${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`, count];
 }
 
+/**
+ * 저장해 둔 form 값을 카드에서 거꾸로 만든 값 위에 얹는다 (v1.19.5).
+ * DB에서 받아온 샘플 카드는 form 이 빈 객체(`_sync`만 있던 값)라, form 이 있으면
+ * 그대로 쓰던 예전 방식에서는 수정 팝업이 통째로 비었다. 빈 칸은 카드 값으로 채운다.
+ */
+function mergeFormValues(
+  base: Record<string, string>,
+  form?: Record<string, string>,
+): Record<string, string> {
+  const values = { ...base };
+  Object.entries(form ?? {}).forEach(([key, value]) => {
+    if (typeof value === 'string' && value.trim()) values[key] = value;
+  });
+  return values;
+}
+
 /** 교통 카드 한 개를 수정 팝업의 입력값으로 — 저장해 둔 form 이 있으면 그것, 없으면(샘플·예전 추가분) 카드에서 거꾸로 만든다 (v1.17.3) */
 function transportFormValues(card: TripMoveCard & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
-  if (card.form) {
-    const values = { ...card.form };
-    /* 편도인데 가는 편/오는 편 선택이 없던 예전 값은 카드의 편 이름에서 되살린다 (v1.18.4) */
-    if (values.flightType === 'oneway' && !values.onewayDir) {
-      values.onewayDir = card.legs?.[0]?.dir === '오는 편' ? 'in' : 'out';
-    }
-    return values;
-  }
   if (card.legs && card.legs.length > 0) {
     const [out, inn] = card.legs;
     const values: Record<string, string> = {
@@ -414,7 +425,8 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
       values.inArriveAt = toDatetimeInput(inn.arriveAt, yearText);
       values.inMemo = inn.memo ?? '';
     }
-    return values;
+    /* 저장된 form(직접 입력값)이 있으면 그 값을 우선하고, 빈 칸은 카드 값으로 채운다 */
+    return mergeFormValues(values, card.form);
   }
   const linesOf = (label: string) => card.rows.find((row) => row.label === label)?.lines ?? [];
   if (card.emoji === '🚘') {
@@ -425,53 +437,63 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
       .filter(Boolean)
       .join(' / ');
     const amount = card.amount || numberFrom(linesOf('요금').join(' '));
-    return {
-      company: card.title,
-      model: linesOf('차량')[0] ?? '',
-      pickupAt,
-      pickupPlace,
-      returnAt,
-      returnMode: card.returnMode ?? (pickupPlace && returnPlace && pickupPlace !== returnPlace ? 'diff' : 'same'),
-      returnPlace,
-      amount: amount ? String(amount) : '',
-      memo: linesOf('메모')[0] || extra,
-    };
+    return mergeFormValues(
+      {
+        company: card.title,
+        model: linesOf('차량')[0] ?? '',
+        pickupAt,
+        pickupPlace,
+        returnAt,
+        returnMode: card.returnMode ?? (pickupPlace && returnPlace && pickupPlace !== returnPlace ? 'diff' : 'same'),
+        returnPlace,
+        amount: amount ? String(amount) : '',
+        memo: linesOf('메모')[0] || extra,
+      },
+      card.form,
+    );
   }
-  return {
-    mode: (TRANSIT_MODES as readonly string[]).includes(card.title) ? card.title : TRANSIT_MODES[0],
-    fare: card.amount ? String(card.amount) : linesOf('요금')[0] ?? '',
-    memo: linesOf('메모')[0] ?? '',
-  };
+  return mergeFormValues(
+    {
+      mode: (TRANSIT_MODES as readonly string[]).includes(card.title) ? card.title : TRANSIT_MODES[0],
+      fare: card.amount ? String(card.amount) : linesOf('요금')[0] ?? '',
+      memo: linesOf('메모')[0] ?? '',
+    },
+    card.form,
+  );
 }
 
 /** 숙소 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
 function stayFormValues(stay: TripStayView & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
-  if (stay.form) return { ...stay.form };
   const [startDate, nights] = parseStayDates(stay.dates, stay.nights, yearText);
-  return {
-    name: stay.name,
-    startDate,
-    nights,
-    checkIn: stay.checkIn ?? '',
-    checkOut: stay.checkOut ?? '',
-    price: stay.price ? String(stay.price) : '',
-    area: stay.area ?? '',
-    memo: stay.memo ?? '',
-  };
+  return mergeFormValues(
+    {
+      name: stay.name,
+      startDate,
+      nights,
+      checkIn: stay.checkIn ?? '',
+      checkOut: stay.checkOut ?? '',
+      price: stay.price ? String(stay.price) : '',
+      area: stay.area ?? '',
+      memo: stay.memo ?? '',
+    },
+    stay.form,
+  );
 }
 
 /** 일비 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
 function foodFormValues(food: TripExtraFood & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
   const category = food.category ?? '식비';
-  if (food.form) return { ...food.form, category: food.form.category ?? category };
-  return {
-    date: toDateInput(food.date, yearText),
-    name: food.name,
-    category,
-    person: food.person || '공용',
-    amount: food.amount ? String(food.amount) : '',
-    memo: food.memo ?? '',
-  };
+  return mergeFormValues(
+    {
+      date: toDateInput(food.date, yearText),
+      name: food.name,
+      category,
+      person: food.person || '공용',
+      amount: food.amount ? String(food.amount) : '',
+      memo: food.memo ?? '',
+    },
+    food.form,
+  );
 }
 
 /** 일정 한 줄 — 세 줄 템플릿: ① `12:20 - 18:30`(비면 생략) ② `[이동]` 일정내용 ③ 메모(있을 때만).
