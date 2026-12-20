@@ -1,7 +1,17 @@
 {
   "app": "리치봉봉",
-  "updated": "2026-12-20",
+  "updated": "2026-12-21",
   "versions": [
+    {
+      "version": "v1.19.53",
+      "date": "2026-12-21",
+      "title": "소개(about) 페이지 최신 기능·검색 메타 갱신",
+      "items": [
+        "[Docs] public/about.html 갱신 — 여행 계획·경비 정산, 재무결산(정기·비정기·연간 저축액·추이 그래프), 게스트 모드, 개인별 잔액 소개 추가",
+        "[Infra] 검색 노출 메타 추가 — about·앱 첫 화면에 canonical·Open Graph·설명 메타와 WebApplication 구조화 데이터, public/sitemap.xml·robots.txt 추가",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.53 으로 동기화"
+      ]
+    },
     {
       "version": "v1.19.52",
       "date": "2026-12-20",
