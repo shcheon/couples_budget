@@ -893,6 +893,10 @@ html[data-theme='dark'] .brand-icon.is-cal {
   color: var(--terra-ink);
 }
 
+.entry-form .seg {
+  margin-top: 12px;
+}
+
 .entry-form .seg-btn {
   font-size: 13.5px;
   padding: 8px 4px;
@@ -906,16 +910,16 @@ html[data-theme='dark'] .brand-icon.is-cal {
 
 .amount-input {
   width: 100%;
-  height: 56px;
+  height: 46px;
   border: 0;
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--paper-2);
   color: var(--ink);
   text-align: right;
-  font-size: 24px;
+  font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.03em;
-  padding: 0 38px 0 14px;
+  padding: 0 34px 0 12px;
   min-width: 0;
   font-variant-numeric: tabular-nums;
 }
@@ -927,10 +931,10 @@ html[data-theme='dark'] .brand-icon.is-cal {
 
 .amount-unit {
   position: absolute;
-  right: 14px;
+  right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ink-3);
   pointer-events: none;
 }
@@ -10217,12 +10221,14 @@ html[data-theme='dark'] .tp-check-row.is-dragging {
 
 /* 가계부 내역 메모 — 여러 줄 · 글자수 (v1.18.0) */
 .memo-input {
-  min-height: 58px;
+  min-height: 56px;
   padding: 10px 12px;
   border-radius: 12px;
   font-size: 14px;
+  font-weight: 600;
   font-family: inherit;
-  line-height: 1.55;
+  letter-spacing: -0.01em;
+  line-height: 1.45;
   resize: vertical;
 }
 
