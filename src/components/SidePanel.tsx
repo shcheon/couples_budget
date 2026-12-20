@@ -16,6 +16,8 @@ interface SidePanelProps {
   onCreateLedger: (name: string) => Promise<string | null>;
   onOpenChangelog: () => void;
   onOpenInfo: (kind: InfoKind) => void;
+  /** 서랍 안 텍스트 대신 토스트로 알릴 때 쓴다 */
+  onToast: (text: string) => void;
 }
 
 type Inline = 'newBook' | null;
@@ -47,6 +49,7 @@ export default function SidePanel({
   onCreateLedger,
   onOpenChangelog,
   onOpenInfo,
+  onToast,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
   const [inline, setInline] = useState<Inline>(null);
@@ -115,7 +118,7 @@ export default function SidePanel({
       /* 기억하지 못해도 이번 서랍에서는 그대로 보인다 */
     }
     setError(null);
-    setNote(next ? '2세 계획 준비 메뉴를 열었어요.' : '2세 계획 준비 메뉴를 숨겼어요.');
+    onToast(next ? '2세 계획 준비 메뉴를 열었어요.' : '2세 계획 준비 메뉴를 숨겼어요.');
   };
 
   const submitBook = async (event: FormEvent<HTMLFormElement>) => {

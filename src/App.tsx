@@ -1951,6 +1951,7 @@ export default function App() {
           onCreateLedger={handleCreateLedger}
           onOpenChangelog={() => setChangelogOpen(true)}
           onOpenInfo={(kind) => setInfoKind(kind)}
+          onToast={showToast}
         />
       ) : null}
 

@@ -731,16 +731,25 @@ export default function RecurringView({
               const all = trendVisibleSeries.flatMap((series) => series.values);
               const max = Math.max(0, ...all);
               const min = Math.min(0, ...all);
-              /* 세로 축 눈금 — 선택한 단위 기준 200·2000처럼 2 단위 간격으로 자릿수를 고른다
-                 (억원이면 0.2·2처럼 같은 2 단위). 비정기는 총수입 규모가 작아
-                 2000 간격이면 눈금이 두세 개뿐이라 한 단계 촘촘하게 잡는다. */
+              /* 세로 축 눈금 — 보여 줄 데이터 범위에 맞춰 간격을 유동적으로 고른다.
+                 200·500·1000·2000처럼 2·5·10 단위 간격 중에서 눈금이 최대 8개
+                 (구간 7개)가 되는 가장 촘촘한 간격을 쓴다. 비정기 전체처럼
+                 200이면 눈금 16개로 촘촘하고 2000이면 두세 개뿐인 범위에서는
+                 그 사이인 500 간격이 골라진다. */
               const divisor =
                 TREND_UNITS.find((unit) => unit.value === trendUnit)?.divisor ?? 1;
-              const scaledRange = (max - min || divisor) / divisor;
-              const step =
-                2 *
-                10 ** Math.ceil(Math.log10(scaledRange / (mode === 'bonus' ? 40 : 20))) *
-                divisor;
+              const scaledMin = min / divisor;
+              const scaledMax = max / divisor;
+              const scaledRange = scaledMax - scaledMin || 1;
+              let scaledStep = 2 * 10 ** Math.floor(Math.log10(scaledRange / 7));
+              while (
+                Math.ceil(scaledMax / scaledStep) - Math.floor(scaledMin / scaledStep) >
+                7
+              ) {
+                const mantissa = scaledStep / 10 ** Math.floor(Math.log10(scaledStep));
+                scaledStep *= mantissa < 3 ? 2.5 : 2;
+              }
+              const step = scaledStep * divisor;
               const axisMin = Math.floor(min / step) * step;
               let axisMax = Math.ceil(max / step) * step;
               if (axisMax <= axisMin) axisMax = axisMin + step;
@@ -749,7 +758,7 @@ export default function RecurringView({
               const tickLabels = ticks.map((tick) =>
                 trendMasked ? '***' : trendAmount(tick, trendUnit),
               );
-              /* 눈금이 많으면(비정기 200 간격 등) 눈금 금액이 겹치지 않게 그래프를 높인다 */
+              /* 눈금이 많으면 눈금 금액이 겹치지 않게 그래프를 높인다 */
               const plotH = Math.max(156, (ticks.length - 1) * 13);
               const H = top + bottom + plotH;
               /* 눈금 금액이 들어갈 만큼 왼쪽 여백을 잡는다 */
