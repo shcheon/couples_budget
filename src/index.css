@@ -10891,6 +10891,16 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-pin.is-serin { background: var(--serin-bg); color: var(--serin-ink); }
 .rc-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .rc-dash-title { font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 0 0 8px; }
+/* 비정기 대시보드 — 사람마다 한 줄, 이름 왼쪽·금액 오른쪽 (v1.19.23) */
+.rc-bonus-head, .rc-bonus-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+}
+.rc-bonus-head { font-size: 11.5px; font-weight: 700; color: var(--ink-3); margin-bottom: 2px; }
+.rc-bonus-row { padding: 5px 0; font-size: 13.5px; font-weight: 700; color: var(--ink); }
+.rc-bonus-row + .rc-bonus-row { border-top: 1px solid var(--line); }
+.rc-bonus-row .m-value { margin-top: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rc-bonus-row .m-value b { font-size: 15px; }
+.rc-summary.is-long .rc-bonus-row .m-value b { font-size: 12.5px; }
 .rc-row-main b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
 .rc-row-main small { font-size: 11.5px; color: var(--ink-3); }
 .rc-amt { font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }

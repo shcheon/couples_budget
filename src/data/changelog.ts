@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.23",
+      date: "2026-12-20",
+      title: "재무결산 비정기 대시보드 사람별 한 줄 표시",
+      items: [
+        "[UI] 비정기 탭 상단 대시보드 카드를 한 줄 두 칸에서 사람마다 한 줄(이름 왼쪽·금액 오른쪽)로 변경 — '총수입 / 금액' 제목 줄 아래 사람별 총 수입 표시",
+        "[UI] 비정기 탭에서 사람 이름을 고르면 대시보드 카드에 그 사람 총합만 표시 — 전체를 고르면 전원 표시",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.23 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.22",
       date: "2026-12-20",
       title: "재무결산 금액 가리기 설정 추가",

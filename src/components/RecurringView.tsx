@@ -339,13 +339,15 @@ export default function RecurringView({
   const expense = regularVisible
     .filter((item) => item.kind === 'expense')
     .reduce((sum, item) => sum + item.amount, 0);
-  /* 비정기 상단 대시보드 — 이름별 총 수입 (선택한 사람과 상관없이 전원) */
-  const bonusByPerson = people.map((name) => ({
-    name,
-    total: items
-      .filter((item) => item.year === year && !item.regular && matchesPerson(item.name, name))
-      .reduce((sum, item) => sum + item.amount, 0),
-  }));
+  /* 비정기 상단 대시보드 — 이름별 총 수입, 사람을 고르면 그 사람만 (v1.19.23) */
+  const bonusByPerson = people
+    .filter((name) => person === '전체' || name === person)
+    .map((name) => ({
+      name,
+      total: items
+        .filter((item) => item.year === year && !item.regular && matchesPerson(item.name, name))
+        .reduce((sum, item) => sum + item.amount, 0),
+    }));
 
   /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
   const annualFor = (name: string | null) => {
@@ -593,14 +595,14 @@ export default function RecurringView({
           </div>
           </>
         ) : mode === 'bonus' ? (
-          <div
-            className="metrics"
-            style={{ gridTemplateColumns: `repeat(${Math.max(bonusByPerson.length, 1)}, minmax(0, 1fr))` }}
-            aria-label={`${year}년 이름별 비정기 총 수입`}
-          >
+          <div aria-label={`${year}년 이름별 비정기 총 수입`}>
+            <div className="rc-bonus-head">
+              <span>총수입</span>
+              <span>금액</span>
+            </div>
             {bonusByPerson.map(({ name, total }) => (
-              <div className="metric" key={name}>
-                <span className="m-label">{name} 총 수입</span>
+              <div className="rc-bonus-row" key={name}>
+                <span>{name}</span>
                 <span className="m-value inc"><b>{amt('summary', total)}</b><i>원</i></span>
               </div>
             ))}
