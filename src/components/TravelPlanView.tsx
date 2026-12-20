@@ -1021,7 +1021,7 @@ function readExtraChecks(key = EXTRA_CHECK_KEY): TripExtraCheck[] {
 }
 
 interface TravelPlanViewProps {
-  /** 상세 화면을 열었는지 — App 이 머리 오른쪽 끝에 `목록으로` 단추를 그리려고 함께 본다 */
+  /** 상세 화면을 열었는지 — App 이 머리 초대·나가기 아이콘을 가리려고 함께 본다 */
   detailOpen?: boolean;
   onDetailOpenChange?: (open: boolean) => void;
   /** App 머리 `여행계획` 제목 옆 초대 아이콘을 누를 때마다 값이 커진다 — 초대 창을 연다 (v1.18.8) */
@@ -1871,7 +1871,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     },
     [onDetailOpenChange],
   );
-  /** App 이 `목록으로` 단추를 머리로 가져가지 않았을 때(단독 미리보기 등)를 위한 자체 단추 */
+  /** App 없이 단독으로 띄웠을 때(미리보기 등)를 위한 자체 `목록으로` 단추 — 앱 안에서는 왼쪽 가장자리 스와이프로 돌아간다 */
   const ownBackButton = onDetailOpenChange === undefined;
   /** 정산 달력에서 고른 날(MM.DD) — 아래 내역이 그날 일비로 바뀐다 (v1.18.11) */
   const [settleDay, setSettleDay] = useState<string | null>(null);

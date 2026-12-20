@@ -269,10 +269,10 @@ input {
 
 /* ---------- 머리 ---------- */
 .top {
-  /* 코너 단추(가장자리 10 + 너비 38)만큼 양쪽을 비운다
-     — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 6px 떨어진다 */
+  /* 왼쪽 플로팅 메뉴 단추(가장자리 10 + 너비 40)만큼 왼쪽을 비운다
+     — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 4px 떨어진다 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
-  padding: calc(20px + env(safe-area-inset-top)) 40px 9px 40px;
+  padding: calc(20px + env(safe-area-inset-top)) 0 9px 40px;
   background: transparent;
 }
 
@@ -397,31 +397,33 @@ html[data-theme='dark'] .brand-icon.is-cal {
   color: var(--terra-ink);
 }
 
-/* 머리: 메뉴 단추 — 오른쪽 위에 고정, 테두리·배경 없이 투명하게.
-   머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리. */
+/* 머리: 메뉴 단추 — 왼쪽 위에 떠 있는 원형 플로팅 단추.
+   머리 흐름에서 빼고 화면에 고정해 둔다 — 스크롤해도 늘 같은 자리.
+   여행 상세의 왼쪽 가장자리 스와이프 띠(z 20)보다 위에 있어 단추를 누르는 동안은 메뉴가 열린다. */
 .menu-btn {
   position: fixed;
   top: calc(12px + env(safe-area-inset-top));
-  right: 10px;
+  left: 10px;
   z-index: 45;
-  width: 38px;
-  height: 38px;
+  width: 40px;
+  height: 40px;
   flex: none;
   border-radius: 50%;
   padding: 0;
   cursor: pointer;
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--line);
+  background: var(--float-bg);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
   color: var(--ink);
   display: grid;
   place-items: center;
-  box-shadow: none;
+  box-shadow: 0 6px 16px -6px rgba(23, 37, 63, 0.35);
   transition: transform 0.16s ease, color 0.16s ease;
 }
 
 .menu-btn:active {
   transform: scale(0.94);
-  background: transparent;
   color: var(--terra-ink);
 }
 
@@ -2333,12 +2335,8 @@ body.is-locked .fab {
     max-height: 88vh;
   }
 
-  /* 넓은 화면에서도 메뉴는 가운데 한 줄의 오른쪽 끝에, 뒤로가기는 왼쪽 끝에 붙어 있게 */
+  /* 넓은 화면에서도 메뉴는 가운데 한 줄의 왼쪽 끝에 붙어 있게 */
   .menu-btn {
-    right: calc(50vw - 270px);
-  }
-
-  .trip-back {
     left: calc(50vw - 270px);
   }
 }
@@ -2364,11 +2362,6 @@ body.is-locked .fab {
   }
 
   .menu-btn {
-    width: 36px;
-    height: 36px;
-  }
-
-  .trip-back {
     width: 36px;
     height: 36px;
   }
@@ -7955,24 +7948,6 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   margin: 0 auto 8px 0;
 }
 
-/* 왼쪽 위 — 여행 상세에서만 뜨는 목록으로 돌아가기(뒤로가기).
-   메뉴 단추와 같은 높이로 화면에 고정하고, 테두리·배경 없이 투명하게 둔다.
-   머리 왼쪽 여백은 늘 비워 두므로 목록↔상세 전환 때 제목이 움직이지 않는다 */
-.trip-back {
-  position: fixed;
-  top: calc(12px + env(safe-area-inset-top));
-  left: 10px;
-  z-index: 45;
-  width: 38px;
-  height: 38px;
-  color: var(--ink);
-}
-
-.trip-back svg {
-  width: 20px;
-  height: 20px;
-}
-
 .tp-hero {
   position: relative;
   overflow: hidden;
@@ -8133,7 +8108,7 @@ html[data-theme='dark'] .tp-link-badge.is-food {
   color: var(--trip-ink);
 }
 
-/* 일정 탭이 아닐 때 — 뒤로가기 단추는 머리(.trip-back)로 올렸으므로 스텝퍼 바로 아래에 내용이 온다 */
+/* 일정 탭이 아닐 때 — 스텝퍼 바로 아래에 내용이 온다 */
 
 /* 일정 탭 대시보드 안 핵심 요약 — 일정 · 예약 · 체크 · 총 지출 네 칸 */
 .tp-sum {

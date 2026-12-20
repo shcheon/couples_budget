@@ -77,7 +77,9 @@ const trendAmount = (value: number, unit: TrendUnit) => {
   if (divisor === 1) return formatAmount(value);
   const scaled = value / divisor;
   const abs = Math.abs(scaled);
-  const digits = abs >= 1000 ? 0 : abs >= 100 ? 1 : 2;
+  /* 자릿수는 크기에 맞춘다 — 억원 단위 작은 금액(예: 269,220원 = 0.0027억)이
+     0 으로 보이거나 0.09·0.1처럼 자릿수가 들쭉날쭉하지 않게 한다 */
+  const digits = abs >= 1000 ? 0 : abs >= 10 ? 1 : abs >= 1 ? 2 : abs >= 0.1 ? 3 : 4;
   const [int, frac = ''] = Math.abs(scaled).toFixed(digits).split('.');
   const trimmed = frac.replace(/0+$/, '');
   return `${scaled < 0 ? '-' : ''}${formatAmount(Number(int))}${trimmed ? `.${trimmed}` : ''}`;
@@ -724,10 +726,8 @@ export default function RecurringView({
             </div>
             {(() => {
               const W = 340;
-              const H = 208;
               const top = 30;
               const bottom = 22;
-              const plotH = H - top - bottom;
               const all = trendVisibleSeries.flatMap((series) => series.values);
               const max = Math.max(0, ...all);
               const min = Math.min(0, ...all);
@@ -749,6 +749,9 @@ export default function RecurringView({
               const tickLabels = ticks.map((tick) =>
                 trendMasked ? '***' : trendAmount(tick, trendUnit),
               );
+              /* 눈금이 많으면(비정기 200 간격 등) 눈금 금액이 겹치지 않게 그래프를 높인다 */
+              const plotH = Math.max(156, (ticks.length - 1) * 13);
+              const H = top + bottom + plotH;
               /* 눈금 금액이 들어갈 만큼 왼쪽 여백을 잡는다 */
               const left = Math.min(
                 82,
