@@ -5,7 +5,7 @@
  * 초기 데이터는 노션 `정기수입/정기지출`·`인센티브` DB에서 가져온 2022~2026년 목록.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatAmount } from '../lib/format';
 import {
   deleteRecurringItem,
@@ -44,6 +44,8 @@ interface RecurringViewProps {
   inviteSignal?: number;
   /** 초대 가능 여부(주인장)를 App 머리에 알려 초대 아이콘 표시를 정한다 */
   onCanInviteChange?: (canInvite: boolean) => void;
+  /** 지금 재무결산을 함께 보는 사람 이름 — App 머리 아바타 표시용 */
+  onMembersChange?: (names: string[]) => void;
 }
 
 const PEOPLE = ['승현', '세린'] as const;
@@ -73,6 +75,7 @@ export default function RecurringView({
   ledgerRole = null,
   inviteSignal = 0,
   onCanInviteChange,
+  onMembersChange,
 }: RecurringViewProps) {
   /* 재무결산 공간 — 내 가계부의 재무결산이 기본, 초대받은 공간으로 바꿔 볼 수 있다.
      멤버십은 가계부와 따로 관리한다 (초대해도 가계부 멤버십에 영향 없음). */
@@ -112,13 +115,39 @@ export default function RecurringView({
     }
   };
 
+  /* 머리 타이틀에 함께 보는 사람을 띄우려면 초대 창을 열기 전에도 멤버를 읽어 둔다 */
+  useEffect(() => {
+    if (localOnly) return;
+    let alive = true;
+    fetchRecurringMembers(spaceId)
+      .then((members) => {
+        if (alive) setSpaceMembers(members);
+      })
+      .catch(() => {
+        if (alive) setSpaceMembers([]);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [localOnly, spaceId]);
+
+  useEffect(() => {
+    const names = spaceMembers.map((member) => member.displayName || member.email.split('@')[0]);
+    onMembersChange?.(names.length > 0 ? names : myName ? [myName] : []);
+  }, [spaceMembers, myName, onMembersChange]);
+
   /* 초대 단추는 다른 메뉴처럼 머리 제목 옆(App)에 둔다 — 가능 여부만 알려 준다 */
   const canInvite = !localOnly && mySpaceRole === 'owner';
   useEffect(() => {
     onCanInviteChange?.(canInvite);
   }, [canInvite, onCanInviteChange]);
+  /* 화면이 새로 열릴 때 옛 신호로 초대 팝업이 다시 뜨지 않게, 처음 본 신호값은 무시한다
+     (여행 상세와 같은 방식) */
+  const seenInviteSignal = useRef(inviteSignal);
   useEffect(() => {
-    if (inviteSignal > 0 && canInvite) {
+    if (!inviteSignal || inviteSignal === seenInviteSignal.current) return;
+    seenInviteSignal.current = inviteSignal;
+    if (canInvite) {
       setInviting(true);
       void reloadSpaceMembers();
     }

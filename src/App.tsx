@@ -290,6 +290,8 @@ export default function App() {
   const [recurringInviteSignal, setRecurringInviteSignal] = useState(0);
   /** 재무결산 초대 가능 여부(주인장) — RecurringView가 알려 준다 */
   const [recurringCanInvite, setRecurringCanInvite] = useState(false);
+  /** 재무결산을 함께 보는 사람 이름 — RecurringView가 알려 준다 (머리 아바타) */
+  const [recurringMateNames, setRecurringMateNames] = useState<string[]>([]);
   const [tripLeaveSignal, setTripLeaveSignal] = useState(0);
   const [tripMateNames, setTripMateNames] = useState<string[]>([]);
   useEffect(() => {
@@ -1724,6 +1726,21 @@ export default function App() {
                     ))}
                   </button>
                 ) : null}
+                {view === 'recurring' && !guestMode && recurringMateNames.length > 0 ? (
+                  <button
+                    className="who who-btn"
+                    type="button"
+                    title={`재무결산 함께 보는 사람 · ${recurringMateNames.join(', ')}`}
+                    aria-label="재무결산 함께 보는 사람 보기"
+                    onClick={() => setRecurringInviteSignal((cur) => cur + 1)}
+                  >
+                    {recurringMateNames.slice(0, 3).map((name) => (
+                      <span key={name} className={`av av-${personTone(name)}`} aria-hidden="true">
+                        {initialOf(name)}
+                      </span>
+                    ))}
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
@@ -1744,7 +1761,7 @@ export default function App() {
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>
           ) : view === 'recurring' && !noLedger ? (
-            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} inviteSignal={recurringInviteSignal} onCanInviteChange={setRecurringCanInvite} /></LazyView>
+            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} inviteSignal={recurringInviteSignal} onCanInviteChange={setRecurringCanInvite} onMembersChange={setRecurringMateNames} /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
