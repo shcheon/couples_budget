@@ -3,6 +3,16 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.41",
+      "date": "2026-12-20",
+      "title": "가계부 개인별 지출·잔액, 월간 추이 저축액 표기",
+      "items": [
+        "[UI] 가계부 이번 달 개인별 칸에 지출과 잔액(수입-지출)을 함께 표시, 잔액이 음수면 빨간색",
+        "[UI] 재무결산 월간 연도별 추이 그래프의 '잔액' 범례를 '저축액'으로 변경",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.41 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.40",
       "date": "2026-12-20",
       "title": "가계부 달력 수입 +금액 파란색 표기",

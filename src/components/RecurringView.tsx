@@ -561,7 +561,7 @@ export default function RecurringView({
               values: trendYears.map((y) => monthlyFor(trendPerson, y).expense),
             },
             {
-              label: '잔액',
+              label: '저축액',
               color: 'var(--green)',
               values: trendYears.map((y) => monthlyFor(trendPerson, y).balance),
             },

@@ -732,16 +732,34 @@ html[data-theme='dark'] .brand-icon.is-cal {
   background: var(--shared-ink);
 }
 
+.mine-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--ink-3);
+}
+
 .mine-amt {
   display: block;
-  margin-top: 4px;
   font-size: 12px;
   font-weight: 800;
+  color: var(--ink);
   letter-spacing: -0.03em;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.mine-amt.is-neg {
+  color: var(--red);
+}
+
+.mine-cell > .mine-amt {
+  margin-top: 4px;
 }
 
 /* ---------- 카테고리 ---------- */

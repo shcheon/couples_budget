@@ -83,18 +83,29 @@ export default function SummaryCard({
       {people.length > 0 ? (
         <div className="mine">
           <div className="mine-head">
-            <span>개인별 지출</span>
+            <span>개인별 지출·잔액</span>
           </div>
           <div className={people.length > 2 ? 'mine-grid is-many' : 'mine-grid'}>
-            {people.map((name) => (
-              <div className="mine-cell" key={name}>
-                <span className="mine-who">
-                  <span className={`dot ${personTone(name)}`} />
-                  {name}
-                </span>
-                <b className="mine-amt">{won(totals.byPerson[name]?.expense ?? 0)}</b>
-              </div>
-            ))}
+            {people.map((name) => {
+              const person = totals.byPerson[name] ?? { income: 0, expense: 0 };
+              const balance = person.income - person.expense;
+              return (
+                <div className="mine-cell" key={name}>
+                  <span className="mine-who">
+                    <span className={`dot ${personTone(name)}`} />
+                    {name}
+                  </span>
+                  <span className="mine-row">
+                    <span>지출</span>
+                    <b className="mine-amt">{won(person.expense)}</b>
+                  </span>
+                  <span className="mine-row">
+                    <span>잔액</span>
+                    <b className={`mine-amt${balance < 0 ? ' is-neg' : ''}`}>{won(balance)}</b>
+                  </span>
+                </div>
+              );
+            })}
           </div>
         </div>
       ) : null}
