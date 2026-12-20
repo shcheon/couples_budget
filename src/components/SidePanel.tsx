@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconGear, IconPlus, IconWallet } from './Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconGear, IconPlus, IconRepeat, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
@@ -303,6 +303,20 @@ export default function SidePanel({
           >
             <span>
               <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-trip" aria-hidden="true"><CategoryIcon name="항공·이동" /></span>여행계획</b>
+            </span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </button>
+
+          <button
+            className={view === 'recurring' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'recurring' ? 'page' : undefined}
+            onClick={() => goView('recurring')}
+          >
+            <span>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconRepeat /></span>정기수입/정기지출</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

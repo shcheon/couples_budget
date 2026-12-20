@@ -138,6 +138,15 @@ export function IconWallet({ className }: IconProps) {
   );
 }
 
+export function IconRepeat({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M17.5 6.2A7 7 0 0 0 5.6 8.4M6.5 17.8a7 7 0 0 0 11.9-2.2" />
+      <path d="M18 3v3.6h-3.6M6 21v-3.6h3.6" />
+    </Svg>
+  );
+}
+
 export function IconBaby({ className }: IconProps) {
   return (
     <Svg className={className}>

@@ -311,6 +311,15 @@ function stayDatesText(text?: string, yearText = '2025'): string {
   const raw = String(text ?? '').trim();
   if (!raw) return '';
   const year = Number(yearText.slice(0, 4)) || 2025;
+  /* 샘플 숙소 날짜는 ISO 범위(`2026-03-12 ~ 2026-03-15`)로 들어 있다 (v1.19.11) */
+  const isoRange = /^(\d{4})-(\d{2})-(\d{2})(?:\s*~\s*(\d{4})-(\d{2})-(\d{2}))?/.exec(raw);
+  if (isoRange) {
+    const head = new Date(Number(isoRange[1]), Number(isoRange[2]) - 1, Number(isoRange[3]));
+    const headText = `${isoRange[2]}.${isoRange[3]}(${WEEKDAYS[head.getDay()]})`;
+    if (!isoRange[4]) return headText;
+    const tail = new Date(Number(isoRange[4]), Number(isoRange[5]) - 1, Number(isoRange[6]));
+    return `${headText} ~ ${isoRange[5]}.${isoRange[6]}(${WEEKDAYS[tail.getDay()]})`;
+  }
   const sample = /^(\d{1,2})\.(\d{1,2})(?:\s*\([^)]*\))?\s*[~-]\s*(\d{1,2})\.(\d{1,2})/.exec(raw);
   if (sample) {
     const head = new Date(year, Number(sample[1]) - 1, Number(sample[2]));
@@ -390,9 +399,17 @@ function parseCarStop(text?: string, yearText = '2025'): [string, string] {
 /** `06.05~06.08` · `3박` → [숙박 시작일 `2025-06-05`, 숙박일 `3`] (샘플 숙소 수정 값) */
 function parseStayDates(dates?: string, nights?: string, yearText = '2025'): [string, string] {
   const count = String(nights ?? '').replace(/\D/g, '');
-  const match = /^(\d{1,2})\.(\d{1,2})/.exec(String(dates ?? '').trim());
+  const raw = String(dates ?? '').trim();
+  /* 샘플 숙소 날짜는 ISO 범위(`2026-03-12 ~ 2026-03-15`)라 앞 날짜를 그대로 쓴다.
+     예전에는 `MM.DD` 만 읽어 이탈리아 외 숙소 수정 폼의 숙박 시작일이 비었다 (v1.19.11) */
+  const iso = /^(\d{4}-\d{2}-\d{2})/.exec(raw);
+  if (iso) return [iso[1], count];
+  const match = /^(\d{1,2})\.(\d{1,2})/.exec(raw);
   if (!match) return ['', count];
-  const year = yearText.slice(0, 4);
+  const startYear = Number(yearText.slice(0, 4)) || 2025;
+  const startMonth = Number(yearText.slice(5, 7)) || 1;
+  const month = Number(match[1]);
+  const year = month < startMonth && startMonth >= 11 ? startYear + 1 : startYear;
   return [`${year}-${match[1].padStart(2, '0')}-${match[2].padStart(2, '0')}`, count];
 }
 
@@ -441,7 +458,12 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
     const [pickupAt, pickupPlace] = parseCarStop(linesOf('픽업')[0], yearText);
     const returnLines = linesOf('반납');
     const [returnAt, returnPlace] = parseCarStop(returnLines[0], yearText);
-    const extra = [...returnLines.slice(1), linesOf('픽업')[1], ...linesOf('준비물'), ...linesOf('요금')]
+    const known = new Set(['차량', '픽업', '반납', '메모']);
+    const extra = [
+      ...returnLines.slice(1),
+      linesOf('픽업')[1],
+      ...card.rows.filter((row) => !known.has(row.label)).flatMap((row) => row.lines),
+    ]
       .filter(Boolean)
       .join(' / ');
     const amount = card.amount || numberFrom(linesOf('요금').join(' '));
@@ -460,11 +482,17 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
       card.form,
     );
   }
+  /* 현지 교통 폼은 수단·금액·메모뿐이라, 카드의 다른 줄(노선·예산 등)은 메모로 옮겨
+     수정 후 저장해도 사라지지 않게 한다 (v1.19.11) */
+  const transitMemo = card.rows
+    .flatMap((row) => row.lines.map((line) => (row.label === '메모' ? line : `${row.label} · ${line}`)))
+    .filter(Boolean)
+    .join('\n');
   return mergeFormValues(
     {
       mode: (TRANSIT_MODES as readonly string[]).includes(card.title) ? card.title : TRANSIT_MODES[0],
       fare: card.amount ? String(card.amount) : linesOf('요금')[0] ?? '',
-      memo: linesOf('메모')[0] ?? '',
+      memo: transitMemo,
     },
     card.form,
   );
@@ -487,7 +515,7 @@ function stayFormValues(stay: TripStayView & { form?: Record<string, string> }, 
     stay.form,
   );
   /* 체크인 시간은 앞 시간 하나만 폼에 보이게 (범위·`이후` 표기 정리) */
-  return { ...values, checkIn: firstClock(values.checkIn ?? '') };
+  return { ...values, checkIn: firstClock(values.checkIn ?? ''), checkOut: firstClock(values.checkOut ?? '') };
 }
 
 /** 일비 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
@@ -611,7 +639,8 @@ function routeEnds(route?: string): [string, string] {
 /** 항공편 한 편의 둘째 줄 — `06.05(목) 12:20 → 06.05(목) 18:30`
     (출발·도착 구간은 편 이름 줄에 따로 보여 준다, v1.17.4) */
 function legWhenText(leg: TripFlightLeg): string {
-  return [leg.departAt, leg.arriveAt].filter(Boolean).join(' → ');
+  /* 저장값은 ISO 일시(`2026-03-12 13:40`) — 카드에는 `03.12(목) 13:40` 으로 (v1.19.11) */
+  return [leg.departAt, leg.arriveAt].filter(Boolean).map((text) => formatWhen(text as string)).join(' → ');
 }
 
 /** `ICN → FCO` 를 뒤집어 `FCO → ICN` — 오는 편 구간이 비었을 때 쓴다 (v1.17.4) */
@@ -626,8 +655,8 @@ type TransportKind = 'flight' | 'car' | 'transit';
 
 /** 카드가 어느 영역인지 — 아이콘(emoji)으로 가른다(샘플·직접 추가 모두) */
 function transportKindOf(card: { emoji?: string }): TransportKind {
-  if (['🚘', '🚗', '🚐'].includes(card.emoji ?? '')) return 'car';
-  if (['🚆', '🚊', '🚕', '🚌', '🅿️'].includes(card.emoji ?? '')) return 'transit';
+  if (['🚘', '🚗'].includes(card.emoji ?? '')) return 'car';
+  if (['🚆', '🚊', '🚄', '🚕', '🚌', '🚐', '🅿️'].includes(card.emoji ?? '')) return 'transit';
   return 'flight';
 }
 
@@ -1709,7 +1738,7 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
       costCategory: '교통·차량',
       person: '공용',
       when: undefined,
-      rows: rowsOf([['메모', pick(values, 'memo')]]),
+      rows: pick(values, 'memo') ? [{ label: '메모', lines: pick(values, 'memo').split('\n').map((line) => line.trim()).filter(Boolean) }] : [],
       form: { ...values },
     };
   }
@@ -1717,14 +1746,14 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
      금액은 v1.17.2 부터 팝업의 `금액` 한 칸(왕복은 총액)을 그대로 쓰고, 카드에는 편별 블록(legs)으로 그린다. */
   const round = (values.flightType ?? 'round') === 'round';
   const amount = numberFrom(pick(values, 'amount'));
-  const outDepartAt = formatWhen(pick(values, 'outDepartAt'));
+  const outDepartAt = pick(values, 'outDepartAt').replace('T', ' ');
   const outLeg: TripFlightLeg = {
     /* 편도는 고른 쪽(가는 편/오는 편) 이름으로 카드에 적는다 (v1.18.4) */
     dir: round || values.onewayDir !== 'in' ? '가는 편' : '오는 편',
     carrier: pick(values, 'outCarrier'),
     route: pick(values, 'outRoute'),
     departAt: outDepartAt,
-    arriveAt: formatWhen(pick(values, 'outArriveAt')),
+    arriveAt: pick(values, 'outArriveAt').replace('T', ' '),
     memo: pick(values, 'outMemo'),
     amount: amount || undefined,
   };
@@ -1735,8 +1764,8 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
           dir: '오는 편',
           carrier: pick(values, 'inCarrier'),
           route: pick(values, 'inRoute') || reverseRoute(pick(values, 'outRoute')),
-          departAt: formatWhen(pick(values, 'inDepartAt')),
-          arriveAt: formatWhen(pick(values, 'inArriveAt')),
+          departAt: pick(values, 'inDepartAt').replace('T', ' '),
+          arriveAt: pick(values, 'inArriveAt').replace('T', ' '),
           memo: pick(values, 'inMemo'),
           amountNote: '(가는편 요금 포함)',
         },
@@ -1751,7 +1780,7 @@ function buildTransportCard(kind: 'flight' | 'car' | 'transit', values: Record<s
     amount,
     costCategory: '항공·이동',
     person: '공용',
-    when: outDepartAt || undefined,
+    when: outDepartAt ? formatWhen(outDepartAt) : undefined,
     flightType: round ? 'round' : 'oneway',
     legs,
     rows: [],
@@ -1770,10 +1799,10 @@ function buildStay(values: Record<string, string>, id: string): TripExtraStay {
     nights: nights ? `${nights}박` : '',
     dates: stayRange(pick(values, 'startDate'), nights),
     checkIn: clockValue(firstClock(pick(values, 'checkIn'))),
-    checkOut: clockValue(pick(values, 'checkOut')),
+    checkOut: clockValue(firstClock(pick(values, 'checkOut'))),
     memo: pick(values, 'memo') || undefined,
     price: numberFrom(pick(values, 'price')),
-    form: { ...values, checkIn: firstClock(pick(values, 'checkIn')) },
+    form: { ...values, checkIn: firstClock(pick(values, 'checkIn')), checkOut: firstClock(pick(values, 'checkOut')) },
   };
 }
 
@@ -2289,7 +2318,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const stayDetailLines = (stay: TripStayView): string[] => {
     const start = (stay.dates ?? '').split('~')[0]?.trim() ?? '';
     return [
-      start ? `${start}${stay.nights ? ` (${stay.nights})` : ''}` : '',
+      start ? `${stayDatesText(start, trip.start)}${stay.nights ? ` (${stay.nights})` : ''}` : '',
       stay.memo ?? '',
     ].filter(Boolean);
   };
@@ -2334,8 +2363,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     })),
   ];
   /* 경비 항목별 합계 + 경비 전체 합계 — 일비 지출내역 달력 위에 보여 준다 (v1.18.14) */
-  const expenseTotal = expenseEntries.reduce((sum, entry) => sum + entry.amount, 0);
-  const expenseByCategory = [...expenseEntries.reduce((map, entry) => {
+  /* 금액이 없는(계획·미정) 경비 카드는 지출 내역에 0원으로 띄우지 않는다 (v1.19.11) */
+  const expenseEntriesShown = expenseEntries.filter((entry) => entry.amount > 0);
+  const expenseTotal = expenseEntriesShown.reduce((sum, entry) => sum + entry.amount, 0);
+  const expenseByCategory = [...expenseEntriesShown.reduce((map, entry) => {
     map.set(entry.category, (map.get(entry.category) ?? 0) + entry.amount);
     return map;
   }, new Map<string, number>()).entries()]
@@ -2348,7 +2379,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ? settleDay
         ? foodEntries.filter((entry) => entry.date === settleDay)
         : foodEntries
-      : expenseEntries;
+      : expenseEntriesShown;
 
   const toggleCheckGroupFold = (key: string) =>
     setFoldedGroups((cur) => (cur.includes(key) ? cur.filter((item) => item !== key) : [...cur, key]));
@@ -3012,8 +3043,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           <TripDateField
             value={value}
             onChange={(next) => setAddValue(field.key, next)}
-            min={field.min ?? trip.start}
-            max={field.max ?? trip.end}
+            min={field.min ?? (value && value.slice(0, 10) < trip.start ? value.slice(0, 10) : trip.start)}
+            max={
+              field.max ??
+              (value && value.slice(0, 10) > addIsoDays(trip.end, 1) ? value.slice(0, 10) : addIsoDays(trip.end, 1))
+            }
             time={Boolean(field.datetime)}
             invalid={invalid}
             ariaLabel={field.label}
@@ -3081,7 +3115,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             value={value}
             onChange={(event) => onChange(event.target.value)}
           >
-            {field.options.map((option) => (
+            {(value && !field.options.some((option) => option.value === value)
+              ? [...field.options, { value, label: value }]
+              : field.options
+            ).map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -3093,7 +3130,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             type="text"
             inputMode={field.clock ? 'numeric' : undefined}
             value={value}
-            maxLength={field.clock ? 5 : field.key === 'dayTitle' ? 10 : 60}
+            maxLength={field.clock ? 5 : field.key === 'dayTitle' ? 50 : 60}
             onChange={(event) => onChange(event.target.value)}
           />
         )}

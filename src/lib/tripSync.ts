@@ -374,10 +374,16 @@ function addDays(iso: string, days: number): string {
 }
 
 function transportKindOf(card: { emoji?: string }): 'flight' | 'car' | 'transit' {
-  if (['🚘', '🚗', '🚐'].includes(card.emoji ?? '')) return 'car';
-  if (['🚆', '🚊', '🚕', '🚌', '🅿️'].includes(card.emoji ?? '')) return 'transit';
+  if (['🚘', '🚗'].includes(card.emoji ?? '')) return 'car';
+  if (['🚆', '🚊', '🚄', '🚕', '🚌', '🚐', '🅿️'].includes(card.emoji ?? '')) return 'transit';
   return 'flight';
 }
+
+/** 체크인·아웃 시간은 `HH:MM` 하나만 DB에 남긴다 (`10:00 이전` 같은 표기 정리, v1.19.11) */
+const clockOf = (raw?: string): string => {
+  const match = /(\d{1,2}):(\d{2})/.exec(String(raw ?? ''));
+  return match ? `${match[1].padStart(2, '0')}:${match[2]}` : '';
+};
 
 const intOf = (value: number | undefined): number =>
   Number.isFinite(value) ? Math.round(value as number) : 0;
@@ -523,8 +529,8 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       area: stay.area ?? '',
       check_in_date: startDate,
       check_out_date: startDate && nights > 0 ? addDays(startDate, nights) : startDate,
-      check_in_time: stay.checkIn ?? '',
-      check_out_time: stay.checkOut ?? '',
+      check_in_time: clockOf(stay.checkIn),
+      check_out_time: clockOf(stay.checkOut),
       memo: stay.memo ?? '',
       price: intOf(stay.price),
       person: '공용',
@@ -1058,7 +1064,19 @@ function writeSnapshotLocal(
     };
     if (localId.startsWith('sample:')) {
       const key = localId.slice('sample:'.length);
-      schedEdits[key] = values;
+      /* 샘플 원본과 같은 행은 고친 값으로 남기지 않는다 — 앱 업데이트로 샘플이
+         바로잡히면 옛 DB 행이 그 값을 덮지 않게 (v1.19.11) */
+      const [dayNo, itemIndex] = key.split('-').map(Number);
+      const orig = sample?.days.find((d) => d.day === dayNo)?.items[itemIndex];
+      const sameAsSample =
+        orig &&
+        values.day === dayNo &&
+        (values.time ?? '') === (orig.time ?? '') &&
+        (values.endTime ?? '') === (orig.endTime ?? '') &&
+        values.tag === orig.tag &&
+        values.title === orig.title &&
+        (values.memo ?? '') === (orig.memo ?? '');
+      if (!sameAsSample) schedEdits[key] = values;
       if (row.is_hidden) hiddenSched.push(key);
     } else {
       extraDays.push({ id: localId, ...values });
@@ -1097,7 +1115,10 @@ function writeSnapshotLocal(
     const kind = String(row.kind ?? 'flight');
     (orderMap[kind] ??= []).push(card.key);
     if (sampleKey) {
-      transportEdits[sampleKey] = card;
+      /* 수정 폼을 거치지 않은 샘플 행(form 이 비어 있음)은 고친 값으로 남기지 않는다.
+         그래야 앱 업데이트로 바로잡은 샘플 데이터가 옛 DB 행에 덮이지 않고,
+         다음 push 때 DB 행도 새 샘플 값으로 맞춰진다 (v1.19.11) */
+      if (Object.keys(card.form ?? {}).length > 0) transportEdits[sampleKey] = card;
       if (meta.deleted === '1' || row.is_hidden) deletedTransport.push(sampleKey);
     } else {
       extraTransport.push(card);
@@ -1131,7 +1152,7 @@ function writeSnapshotLocal(
     };
     (orderMap.stay ??= []).push(stay.id);
     if (sampleKey) {
-      stayEdits[sampleKey] = stay;
+      if (Object.keys(stay.form ?? {}).length > 0) stayEdits[sampleKey] = stay;
       if (meta.deleted === '1' || row.is_hidden) deletedStays.push(sampleKey);
     } else {
       extraStays.push(stay);
@@ -1162,7 +1183,16 @@ function writeSnapshotLocal(
     };
     (orderMap.food ??= []).push(food.id);
     if (sampleKey) {
-      foodEdits[sampleKey] = food;
+      const orig = sample?.dailyItems.find((item) => item.id === sampleKey);
+      const sameAsSample =
+        orig &&
+        food.name === orig.name &&
+        food.category === orig.category &&
+        food.person === orig.person &&
+        food.amount === orig.amount &&
+        (food.memo ?? '') === (orig.memo ?? '') &&
+        (food.form?.date ?? orig.isoDate) === orig.isoDate;
+      if (!sameAsSample) foodEdits[sampleKey] = food;
       if (meta.hidden === '1') hiddenFoods.push(sampleKey);
     } else {
       extraFoods.push(food);

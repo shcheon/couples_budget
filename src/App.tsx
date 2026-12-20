@@ -9,14 +9,16 @@ const loadScheduleView = () => import('./components/ScheduleView');
 const loadSettingsView = () => import('./components/SettingsView');
 const loadSharedView = () => import('./components/SharedView');
 const loadTravelPlanView = () => import('./components/TravelPlanView');
+const loadRecurringView = () => import('./components/RecurringView');
 const BabyPlanView = lazyWithRetry(loadBabyPlanView);
 const ScheduleView = lazyWithRetry(loadScheduleView);
 const SettingsView = lazyWithRetry(loadSettingsView);
 const SharedView = lazyWithRetry(loadSharedView);
 const TravelPlanView = lazyWithRetry(loadTravelPlanView);
+const RecurringView = lazyWithRetry(loadRecurringView);
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
-import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus } from './components/Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus, IconRepeat } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import DayEntries from './components/DayEntries';
@@ -173,7 +175,7 @@ function readLedgerId(): string {
 
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
-  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' ? saved : 'budget';
+  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' ? saved : 'budget';
 }
 
 /** 주소의 ?share=<token> — 있으면 로그인 없이 보기 전용 화면으로 간다. */
@@ -1268,6 +1270,7 @@ export default function App() {
       void loadTravelPlanView().catch(() => undefined);
       void loadSettingsView().catch(() => undefined);
       void loadBabyPlanView().catch(() => undefined);
+      void loadRecurringView().catch(() => undefined);
     };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(preload, { timeout: 2000 });
@@ -1325,6 +1328,7 @@ export default function App() {
   else if (view === 'settings') title = '설정';
   else if (view === 'baby') title = '2세 계획 준비';
   else if (view === 'trip') title = '여행계획';
+  else if (view === 'recurring') title = '정기수입/정기지출';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
@@ -1332,6 +1336,7 @@ export default function App() {
   else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
   // 여행계획은 부제를 두지 않는다 (예전 '노션 스타일 일정 · 경비' — v1.17.0 에서 제거)
   else if (view === 'trip') subtitle = '';
+  else if (view === 'recurring') subtitle = '매달 들어오고 나가는 돈';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
   /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
   const bareSubRow = view === 'budget' || view === 'calendar' || !subtitle;
@@ -1391,7 +1396,8 @@ export default function App() {
                 (view === 'calendar' ? ' is-cal' : '') +
                 (view === 'baby' ? ' is-baby' : '') +
                 (view === 'trip' ? ' is-trip' : '') +
-                (view === 'settings' ? ' is-settings' : '')
+                (view === 'settings' ? ' is-settings' : '') +
+                (view === 'recurring' ? ' is-recurring' : '')
               }
             >
               {view === 'calendar' ? (
@@ -1402,6 +1408,8 @@ export default function App() {
                 <CategoryIcon name="항공·이동" className="brand-line is-trip" />
               ) : view === 'settings' ? (
                 <IconGear className="brand-line is-settings" />
+              ) : view === 'recurring' ? (
+                <IconRepeat className="brand-line is-recurring" />
               ) : (
                 <PiggyBank />
               )}
@@ -1535,6 +1543,8 @@ export default function App() {
             <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>
+          ) : view === 'recurring' && !noLedger ? (
+            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>

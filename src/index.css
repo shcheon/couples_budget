@@ -10826,3 +10826,39 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .event-dialog .date-btn { font-size: 11.5px; }
 .event-dialog .date-wd { font-size: 11.5px; }
 .event-dialog .seg-btn { font-size: 11.5px; }
+
+/* ---------- 정기수입/정기지출 (v1.19.11) ---------- */
+.rc-tools { padding: 10px 15px 13px; }
+.rc-year { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
+.rc-year-label { text-align: center; }
+.rc-year-label select {
+  border: 0; background: transparent; color: var(--ink);
+  font-size: 16px; font-weight: 700; text-align: center; cursor: pointer;
+}
+.rc-people { margin-top: 8px; }
+.rc-people .seg-btn { font-size: 11.5px; padding: 8px 4px; }
+.rc-empty { text-align: center; color: var(--ink-3); font-size: 13px; padding: 22px 15px; }
+.rc-list { padding: 13px 15px 7px; }
+.rc-list-title { font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 0 0 4px; }
+.rc-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  width: 100%; border: 0; background: transparent; text-align: left; cursor: pointer;
+  padding: 10px 0; border-top: 1px solid var(--line); color: var(--ink);
+}
+.rc-row:first-of-type { border-top: 0; }
+.rc-row:disabled { cursor: default; opacity: 1; }
+.rc-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-row-main b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
+.rc-row-main small { font-size: 11.5px; color: var(--ink-3); }
+.rc-amt { font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rc-amt.is-inc { color: var(--terra-ink); }
+.rc-amt.is-exp { color: var(--ink-2); }
+.rc-form .text-input { font-size: 11.5px; padding: 10px 12px; }
+.rc-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.rc-day { appearance: none; cursor: pointer; }
+.rc-delete {
+  width: 100%; margin-top: 8px; border: 0; background: transparent;
+  color: var(--terra-ink); font-size: 12.5px; font-weight: 700; padding: 10px; cursor: pointer;
+}
+.dr-nav-ico.is-recurring { color: #2f7fc1; background: rgba(47, 127, 193, 0.12); }
+.brand-line.is-recurring { color: #2f7fc1; }
