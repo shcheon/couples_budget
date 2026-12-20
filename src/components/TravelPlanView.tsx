@@ -1143,6 +1143,13 @@ const SECTION_CATEGORY: Record<string, string> = {
   transit: '교통·차량',
   stay: '숙박',
 };
+/* 정산 경비 종류 이름 → 경비 탭 아이콘 분류 (항공편·렌트카·현지 교통·숙소) */
+const EXPENSE_ICON_CATEGORY: Record<string, string> = {
+  항공편: '항공·이동',
+  렌트카: '교통·차량',
+  '현지 교통': '교통·차량',
+  숙소: '숙박',
+};
 const CHECK_CATEGORY: Record<string, string> = {
   book: '투어·입장권',
   money: '급여',
@@ -1482,7 +1489,7 @@ interface TripCostEntry {
   id: string;
   title: string;
   memo?: string;
-  /** 정산 내역 아래줄들 — 숙소는 숙박 시작일(박수) → 일자 → 메모 순서 (v1.18.84) */
+  /** 정산 내역 아래줄들 — 숙소는 숙박 시작일(박수) → 메모 순서 (v1.19.4) */
   detailLines?: string[];
   amount: number;
   /** 가계부와 같은 카테고리 이름 (EXPENSE_CATEGORIES) */
@@ -2246,12 +2253,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         sourceId: card.key,
       };
     });
-  /* 숙소 정산 줄 아래 정보 — 숙박 시작일(박수) → 일자 → 메모 순서 (v1.18.84) */
+  /* 숙소 정산 줄 아래 정보 — 숙박 시작일(박수) → 메모 순서, 날짜 기간은 빼고 보여 준다 (v1.19.4) */
   const stayDetailLines = (stay: TripStayView): string[] => {
     const start = (stay.dates ?? '').split('~')[0]?.trim() ?? '';
     return [
       start ? `${start}${stay.nights ? ` (${stay.nights})` : ''}` : '',
-      stay.dates ?? '',
       stay.memo ?? '',
     ].filter(Boolean);
   };
@@ -4198,7 +4204,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <ul className="tp-expense-rows">
                 {expenseByCategory.map((item) => (
                   <li key={item.name}>
-                    <SectionIcon category={{ 항공편: '항공·이동', 렌트카: '교통·차량', '현지 교통': '교통·차량', 숙소: '숙박' }[item.name] ?? item.name} />
+                    <SectionIcon category={EXPENSE_ICON_CATEGORY[item.name] ?? item.name} />
                     <span>{item.name}</span>
                     <b>{won(item.amount)}</b>
                   </li>
@@ -4300,7 +4306,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 <p className="tp-settle-empty">{settleListTab === 'food' ? '추가된 일비가 없어요' : '추가된 경비가 없어요'}</p>
               ) : null}
               {settleDayEntries.map((entry) => {
-                const meta = categoryMeta(entry.category);
+                const iconCategory = EXPENSE_ICON_CATEGORY[entry.category] ?? entry.category;
+                const meta = categoryMeta(iconCategory);
                 return (
                   <div className="tx" key={entry.id}>
                     <span
@@ -4308,7 +4315,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                       aria-hidden="true"
                       style={{ color: meta.color, background: `${meta.color}1f` }}
                     >
-                      <CategoryIcon name={entry.category} />
+                      <CategoryIcon name={iconCategory} />
                     </span>
                     <div className="tx-main">
                       <div className="tx-top">

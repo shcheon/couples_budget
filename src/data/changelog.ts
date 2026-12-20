@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.4",
+      date: "2026-12-20",
+      title: "정산 숙소 카드 금액 위치·날짜 기간 정리, 경비 아이콘 통일",
+      items: [
+      "[UI] 정산 경비 지출 내역에서 숙소 카드 금액을 다른 카드와 같이 우측 상단에 붙이고, 날짜 기간 줄은 빼고 숙박 시작일(박수)·메모만 보여 준다",
+      "[UI] 정산 경비 지출 내역 아이콘을 경비 탭과 같은 분류(항공·이동·교통·차량·숙박)로 맞춰 같은 종류는 같은 아이콘·색으로 보이게 한다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.4 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.3",
       date: "2026-12-20",
       title: "날짜 달력 팝업, 새 가계부 만들기 수정",

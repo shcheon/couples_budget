@@ -10742,6 +10742,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-settle-meta b { font-size: 13.5px; font-weight: 800; color: var(--ink); }
 .tp-settle-list .tx { padding: 11px 2px; }
 .tp-settle-list .tx-amt { font-size: 13.5px; }
+/* 금액·연동 단추는 다른 카드와 같이 우측 상단에 붙인다 — 아래줄이 많은 숙소 카드도 가운데로 밀리지 않게 (v1.19.4) */
+.tp-settle-list .tx-side { align-self: start; }
 .tp-settle-list .tx + .tx { border-top: 1px solid var(--line); }
 .tp-settle-empty { margin: 0; padding: 18px 0 16px; text-align: center; font-size: 13px; font-weight: 700; color: var(--ink-3); }
 
