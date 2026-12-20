@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.31",
+      date: "2026-12-20",
+      title: "재무결산 연간 추이 전체·사람별 선택",
+      items: [
+        "[UI] 재무결산 연간 탭 연도별 추이 그래프에서 전체·사람별을 골라 추이를 볼 수 있게 사람 선택 칩 추가",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.31 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.30",
       date: "2026-12-20",
       title: "재무결산 추이 그래프 연도 선택",

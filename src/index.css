@@ -11002,6 +11002,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
   transform: rotate(90deg); transition: transform 0.18s ease;
 }
 .rc-trend-chev.is-open { transform: rotate(-90deg); }
+.rc-trend-people { margin: 2px 0 6px; }
 .rc-trend-body { padding: 2px 0 8px; }
 .rc.is-masked .rc-trend-body { cursor: pointer; }
 .rc-trend-top {

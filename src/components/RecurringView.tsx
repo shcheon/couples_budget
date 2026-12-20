@@ -261,6 +261,8 @@ export default function RecurringView({
   const [mode, setMode] = useState<Mode>('regular');
   /* 연도별 추이 그래프 — 기본은 접혀 있고 제목 줄을 누르면 펼쳐진다 */
   const [trendOpen, setTrendOpen] = useState(false);
+  /* 연간 탭은 사람 선택이 따로 없어 추이 그래프 안에서 전체/사람별을 고른다 */
+  const [annualTrendPerson, setAnnualTrendPerson] = useState<string>('전체');
   const [trendUnit, setTrendUnit] = useState<TrendUnit>(loadTrendUnit);
   const changeTrendUnit = (unit: TrendUnit) => {
     setTrendUnit(unit);
@@ -363,6 +365,11 @@ export default function RecurringView({
   useEffect(() => {
     if (person !== '전체' && !people.includes(person)) setPerson('전체');
   }, [people, person]);
+  useEffect(() => {
+    if (annualTrendPerson !== '전체' && !people.includes(annualTrendPerson)) {
+      setAnnualTrendPerson('전체');
+    }
+  }, [people, annualTrendPerson]);
 
   const visible = useMemo(
     () =>
@@ -450,8 +457,16 @@ export default function RecurringView({
           ));
 
   /* 연도별 추이 — 지금 탭 기준으로, 사람을 골랐으면 그 사람 금액만.
-     월간은 월 합계, 비정기는 그해 총수입, 연간은 수입·지출·저축액이다. */
-  const trendPerson = person === '전체' ? null : person;
+     월간은 월 합계, 비정기는 그해 총수입, 연간은 수입·지출·저축액이다.
+     연간 탭은 목록 사람 선택이 없어 추이 카드 안에서 고른 사람을 쓴다. */
+  const trendPerson =
+    mode === 'annual'
+      ? annualTrendPerson === '전체'
+        ? null
+        : annualTrendPerson
+      : person === '전체'
+        ? null
+        : person;
   const trendYears = [
     ...new Set(
       items
@@ -524,9 +539,31 @@ export default function RecurringView({
         <IconChevron className={trendOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
       </button>
       {trendOpen ? (
-        trendYears.length === 0 ? (
-          <p className="rc-none">보여 줄 연도별 데이터가 없어요.</p>
-        ) : (
+        <>
+          {mode === 'annual' ? (
+            <div
+              className="chips rc-trend-people"
+              role="tablist"
+              aria-label="연간 추이 사람 고르기"
+              onClick={(event) => event.stopPropagation()}
+            >
+              {['전체', ...people].map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  role="tab"
+                  aria-selected={annualTrendPerson === tab}
+                  className={annualTrendPerson === tab ? 'p-chip is-on' : 'p-chip'}
+                  onClick={() => setAnnualTrendPerson(tab)}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {trendYears.length === 0 ? (
+            <p className="rc-none">보여 줄 연도별 데이터가 없어요.</p>
+          ) : (
           <div
             className="rc-trend-body"
             onClick={() => {
@@ -655,8 +692,9 @@ export default function RecurringView({
                 </svg>
               );
             })()}
-          </div>
-        )
+            </div>
+          )}
+        </>
       ) : null}
     </section>
   );
