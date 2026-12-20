@@ -9740,6 +9740,11 @@ html[data-theme='dark'] .tp-tl-tag.is-shop {
 /* 서랍 머리 — 리치봉봉 아이콘을 세 번 누르는 자리 (누를 때 글자가 잡히지 않게) */
 .drawer-head h2.dr-title {
   cursor: pointer;
+  /* 세 번 누르는 자리라 손가락이 닿는 범위를 넓힌다 (머리 높이는 음수 여백으로 유지) */
+  padding: 8px 10px 8px 2px;
+  margin: -8px 0 -8px -2px;
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;

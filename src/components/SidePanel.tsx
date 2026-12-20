@@ -52,7 +52,7 @@ export default function SidePanel({
   const [inline, setInline] = useState<Inline>(null);
   /** 리치봉봉 아이콘을 세 번 누르면 켜지는 `2세 계획 준비` 메뉴 (기본은 숨김) */
   const [babyMenu, setBabyMenu] = useState<boolean>(readBabyMenu);
-  /** 연속으로 누른 횟수 — 마지막 누름에서 0.8초가 지나면 처음부터 센다. */
+  /** 연속으로 누른 횟수 — 마지막 누름에서 1.2초가 지나면 처음부터 센다. */
   const tapsRef = useRef({ count: 0, last: 0 });
   const [bookName, setBookName] = useState('');
   const [busy, setBusy] = useState(false);
@@ -103,7 +103,7 @@ export default function SidePanel({
   const tapBrand = () => {
     const now = Date.now();
     const prev = tapsRef.current;
-    const count = now - prev.last <= 800 ? prev.count + 1 : 1;
+    const count = now - prev.last <= 1200 ? prev.count + 1 : 1;
     tapsRef.current = { count, last: now };
     if (count < 3) return;
     tapsRef.current = { count: 0, last: 0 };
@@ -169,7 +169,8 @@ export default function SidePanel({
         }}
       >
         <div className="drawer-head">
-          <h2 id="drawerTitle" className="dr-title" onClick={tapBrand}>
+          {/* click 은 빠른 연속 누름에서 아이폰이 놓칠 수 있어 누르는 순간(pointerdown)에 센다 */}
+          <h2 id="drawerTitle" className="dr-title" onPointerDown={tapBrand}>
             <span className="dr-brand" aria-hidden="true">
               <PiggyBank className="dr-brand-svg" />
             </span>
@@ -283,8 +284,8 @@ export default function SidePanel({
             </span>
           </button>
 
-          {/* 🍼 2세 계획 준비 — 서랍 머리 아이콘을 세 번 누를 때만 나타난다 (지금 그 화면이면 늘 보인다) */}
-          {babyMenu || view === 'baby' ? (
+          {/* 🍼 2세 계획 준비 — 서랍 머리 아이콘을 세 번 누를 때만 나타난다 (숨기면 그 화면에 있어도 사라진다) */}
+          {babyMenu ? (
             <button
               className={view === 'baby' ? 'dr-quick is-on' : 'dr-quick'}
               type="button"

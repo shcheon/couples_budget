@@ -3,6 +3,16 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.44",
+      "date": "2026-12-20",
+      "title": "2세 계획 메뉴 숨기기/열기 수정",
+      "items": [
+        "[Fix] 2세 계획 준비 메뉴 숨기기/열기 — 서랍 머리 세 번 누르기를 click 대신 누르는 순간(pointerdown)에 세고 간격을 0.8초에서 1.2초로 늘리고 누르는 범위를 넓혀 아이폰에서 놓치지 않게 수정",
+        "[Fix] 2세 계획 준비 화면에 있을 때 메뉴를 숨겨도 계속 보이던 것을 숨기면 바로 사라지게 수정",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.44 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.43",
       "date": "2026-12-20",
       "title": "사이드 패널 가계부 추가 작은 버튼",
