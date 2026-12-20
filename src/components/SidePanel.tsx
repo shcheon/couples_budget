@@ -182,7 +182,26 @@ export default function SidePanel({
 
         {/* ① 가계부 */}
         <section className={`dr-sec${view === 'budget' ? ' is-now' : ''}`} aria-label="가계부">
-          <h3 className="dr-label">가계부</h3>
+          <div className="dr-label-row">
+            <h3 className="dr-label">가계부</h3>
+            <button
+              className="dr-add-small"
+              type="button"
+              aria-label="새 가계부 추가"
+              title="새 가계부 추가"
+              aria-expanded={inline === 'newBook'}
+              onClick={() => {
+                if (inline === 'newBook') {
+                  resetForms();
+                } else {
+                  resetForms();
+                  setInline('newBook');
+                }
+              }}
+            >
+              <IconPlus />
+            </button>
+          </div>
 
           <div className="dr-books">
             {ledgers.map((ledger) => {
@@ -234,21 +253,7 @@ export default function SidePanel({
                 </button>
               </div>
             </form>
-          ) : (
-            <button
-              className="dr-add"
-              type="button"
-              aria-expanded={false}
-              onClick={() => {
-                resetForms();
-                setInline('newBook');
-              }}
-            >
-              <b>
-                <IconPlus />
-              </b> 새 가계부 만들기
-            </button>
-          )}
+          ) : null}
 
           {error ? (
             <p className="dr-error" role="alert">

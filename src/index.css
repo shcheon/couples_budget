@@ -2143,41 +2143,38 @@ body.is-locked .fab {
   letter-spacing: -0.01em;
 }
 
-.dr-add {
-  width: 100%;
-  margin-top: 8px;
+.dr-label-row {
   display: flex;
   align-items: center;
-  gap: 7px;
-  text-align: left;
-  border: 1px dashed var(--line-2);
-  background: transparent;
-  color: var(--ink-2);
-  border-radius: 15px;
-  padding: 12px 13px;
-  font-size: 12.5px;
-  font-weight: 700;
-  cursor: pointer;
-  letter-spacing: -0.01em;
-  min-width: 0;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
 }
 
-.dr-add b {
-  color: var(--terra-ink);
-  font-size: 15px;
-  font-weight: 800;
-  line-height: 1;
+.dr-label-row .dr-label {
+  margin-bottom: 0;
+}
+
+.dr-add-small {
   flex: none;
+  width: 28px;
+  height: 28px;
   display: grid;
   place-items: center;
+  border: 1px solid var(--line-2);
+  background: transparent;
+  color: var(--terra-ink);
+  border-radius: 50%;
+  padding: 0;
+  cursor: pointer;
 }
 
-.dr-add b svg {
+.dr-add-small svg {
   width: 15px;
   height: 15px;
 }
 
-.dr-add:active {
+.dr-add-small:active {
   background: var(--paper-2);
 }
 

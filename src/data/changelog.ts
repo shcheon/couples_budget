@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.43",
+      date: "2026-12-20",
+      title: "사이드 패널 가계부 추가 작은 버튼",
+      items: [
+        "[UI] 사이드 패널의 큰 '새 가계부 만들기' 버튼을 없애고 '가계부' 제목 옆 작은 + 버튼으로 변경",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.43 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.42",
       date: "2026-12-20",
       title: "달력·월간 표기 통일",
