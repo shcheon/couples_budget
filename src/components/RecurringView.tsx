@@ -590,7 +590,32 @@ export default function RecurringView({
                     const barsW = trendSeries.length * (barW + 2) - 2;
                     const startX = groupX + (groupW - barsW) / 2;
                     return (
-                      <g key={trendYear}>
+                      <g
+                        key={trendYear}
+                        className="rc-trend-group"
+                        role="button"
+                        tabIndex={0}
+                        aria-label={`${trendYear}년 데이터 보기`}
+                        aria-pressed={trendYear === year}
+                        onClick={(event) => {
+                          /* 연도를 누르면 그 연도 데이터로 바꾼다. 금액 가리기 토글은 실행하지 않는다 */
+                          event.stopPropagation();
+                          setYear(trendYear);
+                        }}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setYear(trendYear);
+                          }
+                        }}
+                      >
+                        <rect
+                          x={groupX}
+                          y={0}
+                          width={groupW}
+                          height={H}
+                          className="rc-trend-hit"
+                        />
                         {trendSeries.map((series, seriesIndex) => {
                           const value = series.values[groupIndex];
                           const x = startX + seriesIndex * (barW + 2);

@@ -10874,7 +10874,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-tools { padding: 10px 15px 13px; }
 /* 연도 선택 + 월 합계를 한 카드로 (v1.19.17) — 합계는 얇은 선으로만 나눈다 */
 .card.rc-tools.dash { padding: 10px 15px 13px; }
-.rc-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
+.rc-summary { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); min-width: 0; }
 /* 연간 결산 숫자는 대시보드·사람별 카드 모두 같은 크기 (v1.19.20) */
 .rc-summary.is-annual .m-value b { font-size: 15px; }
 /* 상단 숫자가 1억 단위(9자리)면 세 숫자를 함께 줄여 다 보이게 (v1.19.20) */
@@ -11028,6 +11028,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-trend-val { font-size: 8.5px; font-weight: 700; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
 .rc-trend-year { font-size: 10.5px; font-weight: 700; fill: var(--ink-3); }
 .rc-trend-year.is-now { fill: var(--terra-ink); font-weight: 800; }
+.rc-trend-group { cursor: pointer; outline: none; }
+.rc-trend-hit { fill: transparent; }
+.rc-trend-group:hover .rc-trend-year, .rc-trend-group:focus .rc-trend-year { fill: var(--terra-ink); }
 .rc-spacebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 2px 8px; }
 .rc-space-label select { border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; max-width: 240px; }
 /* 금액 가리기(설정) — 카드를 누르면 그 카드 숫자가 보인다 (v1.19.22) */
