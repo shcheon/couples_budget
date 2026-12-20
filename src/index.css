@@ -7030,10 +7030,7 @@ html[data-theme='dark'] .brand-icon.is-baby {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 2px;
-  margin-top: 4px;
-  font-size: 12px;
-  font-weight: 800;
+  margin-top: 2px;
 }
 
 .tp-go-chev {

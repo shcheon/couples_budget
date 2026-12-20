@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.7",
+      date: "2026-12-20",
+      title: "여행 카드 '여행 상세 보기' 텍스트 제거",
+      items: [
+      "[UI] 여행 목록 카드 아래 '여행 상세 보기' 텍스트를 없애고 화살표만 남긴다",
+      "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.7 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.6",
       date: "2026-12-20",
       title: "숙소 체크아웃 시간 검증 제거, 체크인 시간 앞 시간만",
