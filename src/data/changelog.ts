@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.54",
+      date: "2026-12-21",
+      title: "소개(about) 페이지 간소화 — 핵심·화면 소개 중심",
+      items: [
+        "[Docs] public/about.html 간소화 — 긴 줄글·권한표·단계·보안 설명 제거, 가계부·여행 정산·재무결산 화면 미리보기와 핵심 한 줄 소개로 축소",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.54 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.53",
       date: "2026-12-21",
       title: "소개(about) 페이지 최신 기능·검색 메타 갱신",
