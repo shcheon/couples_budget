@@ -10921,5 +10921,3 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .brand-line.is-recurring { color: #2f7fc1; }
 .rc-spacebar { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 2px 2px 8px; }
 .rc-space-label select { border: 0; background: transparent; color: var(--ink); font-size: 13px; font-weight: 800; cursor: pointer; max-width: 240px; }
-.rc-invite-btn { display: inline-flex; align-items: center; gap: 5px; border: 0; background: transparent; color: var(--ink-2); font-size: 12.5px; font-weight: 800; padding: 6px 4px; cursor: pointer; }
-.rc-invite-btn svg { width: 18px; height: 18px; }

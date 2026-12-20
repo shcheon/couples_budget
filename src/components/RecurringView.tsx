@@ -40,6 +40,10 @@ interface RecurringViewProps {
   ledgerName?: string;
   /** 가계부에서의 내 역할 — 재무결산 초대 주인장 판별에 쓴다 */
   ledgerRole?: MemberRole | null;
+  /** 머리 제목 옆 초대 아이콘(App)을 누를 때마다 값이 커진다 — 초대 창을 연다 */
+  inviteSignal?: number;
+  /** 초대 가능 여부(주인장)를 App 머리에 알려 초대 아이콘 표시를 정한다 */
+  onCanInviteChange?: (canInvite: boolean) => void;
 }
 
 const PEOPLE = ['승현', '세린'] as const;
@@ -67,6 +71,8 @@ export default function RecurringView({
   myName = '',
   ledgerName = '',
   ledgerRole = null,
+  inviteSignal = 0,
+  onCanInviteChange,
 }: RecurringViewProps) {
   /* 재무결산 공간 — 내 가계부의 재무결산이 기본, 초대받은 공간으로 바꿔 볼 수 있다.
      멤버십은 가계부와 따로 관리한다 (초대해도 가계부 멤버십에 영향 없음). */
@@ -105,6 +111,19 @@ export default function RecurringView({
       setSpaceMembers([]);
     }
   };
+
+  /* 초대 단추는 다른 메뉴처럼 머리 제목 옆(App)에 둔다 — 가능 여부만 알려 준다 */
+  const canInvite = !localOnly && mySpaceRole === 'owner';
+  useEffect(() => {
+    onCanInviteChange?.(canInvite);
+  }, [canInvite, onCanInviteChange]);
+  useEffect(() => {
+    if (inviteSignal > 0 && canInvite) {
+      setInviting(true);
+      void reloadSpaceMembers();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteSignal]);
 
   const inviteMembers: InviteMember[] = (
     spaceMembers.length > 0
@@ -366,42 +385,19 @@ export default function RecurringView({
 
   return (
     <div className="rc">
-      {!localOnly && (invitedSpaces.length > 0 || mySpaceRole === 'owner') ? (
+      {!localOnly && invitedSpaces.length > 0 ? (
         <div className="rc-spacebar">
-          {invitedSpaces.length > 0 ? (
-            <label className="rc-space-label">
-              <span className="sr-only">재무결산 공간 고르기</span>
-              <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)}>
-                <option value={ledgerId}>{ledgerName || '내 가계부'} 재무결산</option>
-                {invitedSpaces.map((space) => (
-                  <option key={space.ledgerId} value={space.ledgerId}>
-                    {space.spaceName || '초대받은 재무결산'}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <span />
-          )}
-          {mySpaceRole === 'owner' ? (
-            <button
-              type="button"
-              className="rc-invite-btn"
-              aria-label="재무결산 함께 볼 사람 초대"
-              title="초대"
-              onClick={() => {
-                setInviting(true);
-                void reloadSpaceMembers();
-              }}
-            >
-              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-                <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
-                <path d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-                <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
-              </svg>
-              초대
-            </button>
-          ) : null}
+          <label className="rc-space-label">
+            <span className="sr-only">재무결산 공간 고르기</span>
+            <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)}>
+              <option value={ledgerId}>{ledgerName || '내 가계부'} 재무결산</option>
+              {invitedSpaces.map((space) => (
+                <option key={space.ledgerId} value={space.ledgerId}>
+                  {space.spaceName || '초대받은 재무결산'}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       ) : null}
 

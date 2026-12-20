@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.16",
+      date: "2026-12-20",
+      title: "재무결산 초대 버튼을 머리 제목 옆으로 이동 · 타이틀 밑 힌트 제거",
+      items: [
+        "[UI] 재무결산 초대 버튼을 화면 안 공간 줄에서 다른 메뉴(가계부·여행 상세)와 같은 머리 제목 옆 초대 아이콘으로 이동 (주인장에게만 표시, 게스트 숨김 유지)",
+        "[UI] 재무결산 타이틀 밑 힌트 텍스트('매달 들어오고 나가는 돈') 제거",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.16 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.15",
       date: "2026-12-20",
       title: "재무결산 레이아웃 — 여행 상세처럼 탭 맨 위 · 대시보드는 연도 선택 밑",

@@ -286,6 +286,10 @@ export default function App() {
   const [tripDetailOpen, setTripDetailOpen] = useState(false);
   /** 머리 `여행계획` 제목 옆 초대 아이콘 → TravelPlanView 초대 창 열기 신호 (v1.18.8) */
   const [tripInviteSignal, setTripInviteSignal] = useState(0);
+  /** 머리 `재무결산` 제목 옆 초대 아이콘 → RecurringView 초대 창 열기 신호 */
+  const [recurringInviteSignal, setRecurringInviteSignal] = useState(0);
+  /** 재무결산 초대 가능 여부(주인장) — RecurringView가 알려 준다 */
+  const [recurringCanInvite, setRecurringCanInvite] = useState(false);
   const [tripLeaveSignal, setTripLeaveSignal] = useState(0);
   const [tripMateNames, setTripMateNames] = useState<string[]>([]);
   useEffect(() => {
@@ -1519,7 +1523,7 @@ export default function App() {
   else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
   // 여행계획은 부제를 두지 않는다 (예전 '노션 스타일 일정 · 경비' — v1.17.0 에서 제거)
   else if (view === 'trip') subtitle = '';
-  else if (view === 'recurring') subtitle = '매달 들어오고 나가는 돈';
+  else if (view === 'recurring') subtitle = '';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
   /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
   const bareSubRow = view === 'budget' || view === 'calendar' || !subtitle;
@@ -1620,14 +1624,18 @@ export default function App() {
                 ) : (
                   <h1 title={title}>{title}</h1>
                 )}
-                {!noLedger && !guestMode && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen)) ? (
+                {!noLedger && !guestMode && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen) || (view === 'recurring' && recurringCanInvite)) ? (
                   <button
                     className="head-icon"
                     type="button"
                     aria-label="함께 볼 사람 초대"
                     title="초대"
                     onClick={() =>
-                      view === 'trip' ? setTripInviteSignal((cur) => cur + 1) : setInviting(true)
+                      view === 'trip'
+                        ? setTripInviteSignal((cur) => cur + 1)
+                        : view === 'recurring'
+                          ? setRecurringInviteSignal((cur) => cur + 1)
+                          : setInviting(true)
                     }
                   >
                     <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -1736,7 +1744,7 @@ export default function App() {
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>
           ) : view === 'recurring' && !noLedger ? (
-            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} /></LazyView>
+            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} inviteSignal={recurringInviteSignal} onCanInviteChange={setRecurringCanInvite} /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
