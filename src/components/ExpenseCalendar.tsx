@@ -42,25 +42,27 @@ function cellsOf(month: string): Cell[] {
 }
 
 /** 달력 금액 — 만 단위로 줄이지 않고 숫자로 다 보여 준다. */
-function compactWon(value: number): string {
-  return `-${formatAmount(value)}`;
+function compactWon(value: number, sign: '+' | '-'): string {
+  return `${sign}${formatAmount(value)}`;
 }
 
 /**
  * 이번 달 지출 달력 — 카테고리별 지출 바로 아래에 놓는다.
- * 지출이 있는 날은 날짜 아래에 그날 합계를 작게 적고, 날짜를 누르면 그 날 내역만 걸러 본다.
+ * 수입·지출이 있는 날은 날짜 아래에 그날 합계를 작게 적고(수입은 파란 +금액),
+ * 날짜를 누르면 그 날 내역만 걸러 본다.
  */
 export default function ExpenseCalendar({ month, entries, selected, onSelect, embedded }: ExpenseCalendarProps) {
   const cells = useMemo(() => cellsOf(month), [month]);
   const today = todayISO();
 
   const daily = useMemo(() => {
-    const map = new Map<string, number>();
+    const expense = new Map<string, number>();
+    const income = new Map<string, number>();
     entries.forEach((entry) => {
-      if (entry.tx_type !== 'expense') return;
+      const map = entry.tx_type === 'income' ? income : expense;
       map.set(entry.tx_date, (map.get(entry.tx_date) ?? 0) + entry.amount);
     });
-    return map;
+    return { expense, income };
   }, [entries]);
 
   const spent = useMemo(
@@ -83,9 +85,10 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
       <div className="ec-grid" role="grid" aria-label="이번 달 지출 달력">
         {cells.map((cell) => {
           const tone = dateTone(cell.date);
-          const amount = daily.get(cell.date) ?? 0;
+          const amount = daily.expense.get(cell.date) ?? 0;
+          const income = daily.income.get(cell.date) ?? 0;
           const isOn = cell.date === selected;
-          const label = `${cell.date.slice(5).replace('-', '월 ')}일${holidayName(cell.date) ? ` ${holidayName(cell.date)}` : ''}${amount ? ` 지출 ${formatAmount(amount)}원` : ''}`;
+          const label = `${cell.date.slice(5).replace('-', '월 ')}일${holidayName(cell.date) ? ` ${holidayName(cell.date)}` : ''}${income ? ` 수입 ${formatAmount(income)}원` : ''}${amount ? ` 지출 ${formatAmount(amount)}원` : ''}`;
           return (
             <button
               key={cell.date}
@@ -97,7 +100,7 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
                 tone ? `is-${tone}` : '',
                 cell.date === today ? 'is-today' : '',
                 isOn ? 'is-on' : '',
-                amount ? 'has-spend' : '',
+                amount || income ? 'has-spend' : '',
               ]
                 .filter(Boolean)
                 .join(' ')}
@@ -107,7 +110,8 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
               onClick={() => onSelect(isOn ? null : cell.date)}
             >
               <span className="ec-num">{cell.day}</span>
-              {amount ? <span className="ec-amt">{compactWon(amount)}</span> : null}
+              {income ? <span className="ec-amt is-income">{compactWon(income, '+')}</span> : null}
+              {amount ? <span className="ec-amt">{compactWon(amount, '-')}</span> : null}
             </button>
           );
         })}

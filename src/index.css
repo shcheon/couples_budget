@@ -5067,6 +5067,10 @@ button.day-row:active {
   white-space: nowrap;
 }
 
+.ec-amt.is-income {
+  color: var(--blue);
+}
+
 .ec-day.is-on .ec-amt {
   color: #ffffff;
   opacity: 0.95;
