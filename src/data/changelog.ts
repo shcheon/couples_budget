@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.34",
+      date: "2026-12-20",
+      title: "재무결산 연간 대시보드 사람별 표시",
+      items: [
+        "[UI] 재무결산 연간 탭 대시보드 카드를 전체 줄 아래 사람별 수입·지출·저축액 표로 바꾸고, 아래 중복되던 사람별 카드를 정리 (수입 구성은 사람 줄 아래 작은 글씨로 유지)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.34 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.33",
       date: "2026-12-20",
       title: "재무결산 추이 그래프 세로 축 눈금·꺾은선 선택",

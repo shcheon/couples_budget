@@ -469,14 +469,19 @@ export default function RecurringView({
       saving: incomeTotal - regExpense,
     };
   };
-  const annualAll = annualFor(null);
-  const annualPeople = people;
+  /* 연간 상단 대시보드 — 전체 줄 아래 사람별 수입·지출·저축액 (월간 표와 같은 모양) */
+  const annualRows = [
+    { name: '전체', ...annualFor(null) },
+    ...people.map((name) => ({ name, ...annualFor(name) })),
+  ];
   /* 상단 숫자가 1억 단위(9자리)면 세 숫자 크기를 함께 줄여 다 보이게 한다 */
   const summaryLong =
     (!maskOn || revealed.has('summary')) &&
     (mode === 'annual'
-      ? [annualAll.incomeTotal, annualAll.expenseTotal, annualAll.saving].some(
-          (value) => Math.abs(value) >= 100_000_000,
+      ? annualRows.some((row) =>
+          [row.incomeTotal, row.expenseTotal, row.saving].some(
+            (value) => Math.abs(value) >= 100_000_000,
+          ),
         )
       : mode === 'bonus'
         ? bonusRows.some(({ total }) => Math.abs(total) >= 100_000_000)
@@ -1082,28 +1087,37 @@ export default function RecurringView({
             ›
           </button>
         </div>
-        {/* 월 정기수입/지출 합계 — 연도 선택과 같은 카드, 연간 결산에서는 전체 대시보드 */}
+        {/* 월 정기수입/지출 합계 — 연도 선택과 같은 카드, 연간에서는 전체·사람별 대시보드 */}
         <div
           className={`rc-summary${mode === 'annual' ? ' is-annual' : ''}${summaryLong ? ' is-long' : ''}`}
         >
         {mode === 'annual' ? (
-          <>
-          <h2 className="rc-dash-title">전체</h2>
-          <div className="metrics">
-            <div className="metric">
-              <span className="m-label">수입</span>
-              <span className="m-value inc"><b>{amt('summary', annualAll.incomeTotal)}</b><i>원</i></span>
+          <div aria-label={`${year}년 연간 전체·사람별 수입·지출·저축액`}>
+            <div className="rc-month-head">
+              <span>구분</span>
+              <span>수입</span>
+              <span>지출</span>
+              <span>저축액</span>
             </div>
-            <div className="metric">
-              <span className="m-label">지출</span>
-              <span className="m-value exp"><b>{amt('summary', annualAll.expenseTotal)}</b><i>원</i></span>
-            </div>
-            <div className={annualAll.saving < 0 ? 'metric is-neg' : 'metric'}>
-              <span className="m-label">저축액</span>
-              <span className="m-value inc"><b>{amt('summary', annualAll.saving)}</b><i>원</i></span>
-            </div>
+            {annualRows.map((row) => (
+              <div className="rc-annual-dash" key={row.name}>
+                <div className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}>
+                  <span>{row.name}</span>
+                  <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>원</i></span>
+                  <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>원</i></span>
+                  <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
+                    <b>{amt('summary', row.saving)}</b><i>원</i>
+                  </span>
+                </div>
+                {row.name !== '전체' ? (
+                  <small className="rc-annual-break">
+                    수입 구성 · 정기수입 연액 {amt('summary', row.regIncome)}원 · 비정기 수입{' '}
+                    {amt('summary', row.bonus)}원
+                  </small>
+                ) : null}
+              </div>
+            ))}
           </div>
-          </>
         ) : mode === 'bonus' ? (
           <div aria-label={`${year}년 비정기 전체 합계와 이름별 총 수입`}>
             {bonusRows.map(({ name, total }) => (
@@ -1143,36 +1157,7 @@ export default function RecurringView({
 
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
-      ) : mode === 'annual' ? (
-        <>
-          {annualPeople.map((name) => {
-            const own = annualFor(name);
-            return (
-              <section className="card rc-annual" key={name} aria-label={`${year}년 ${name} 연간 결산`} onClickCapture={cardClick(`annual-${name}`)}>
-                <h2 className="rc-list-title">{name}</h2>
-                <div className="rc-annual-row">
-                  <span>
-                    수입
-                    <small>
-                      정기수입 연액 {amt(`annual-${name}`, own.regIncome)}원 · 비정기 수입{' '}
-                      {amt(`annual-${name}`, own.bonus)}원
-                    </small>
-                  </span>
-                  <b className="is-inc">+{amt(`annual-${name}`, own.incomeTotal)}원</b>
-                </div>
-                <div className="rc-annual-row">
-                  <span>지출</span>
-                  <b>-{amt(`annual-${name}`, own.expenseTotal)}원</b>
-                </div>
-                <div className="rc-annual-row is-total">
-                  <span>저축액</span>
-                  <b>{amt(`annual-${name}`, own.saving)}원</b>
-                </div>
-              </section>
-            );
-          })}
-        </>
-      ) : mode === 'regular' ? (
+      ) : mode === 'annual' ? null : mode === 'regular' ? (
         <section className="card rc-list" aria-label="정기수입/지출 목록" onClickCapture={cardClick('list')}>
           <h2 className="rc-list-title">정기수입/지출</h2>
           {personChips}
