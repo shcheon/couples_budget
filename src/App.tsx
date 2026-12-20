@@ -180,6 +180,47 @@ function readLedgerId(): string {
   }
 }
 
+/* 기기 저장 캐시 — DB 응답을 기다리는 동안 숫자가 비어 보이지 않게,
+   지난번 가계부 목록·내역을 먼저 보여 주고 DB 값이 오면 갈아 끼운다. */
+const K_LEDGERS_CACHE = 'rb_ledgers_cache';
+const entriesCacheKey = (ledgerId: string) => `rb_entries:${ledgerId}`;
+
+function readLedgersCache(): { ledgers: Ledger[]; members: LedgerMember[] } {
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(K_LEDGERS_CACHE) ?? 'null');
+    const row = (parsed ?? {}) as { ledgers?: unknown; members?: unknown };
+    return {
+      ledgers: Array.isArray(row.ledgers) ? (row.ledgers as Ledger[]) : [],
+      members: Array.isArray(row.members) ? (row.members as LedgerMember[]) : [],
+    };
+  } catch {
+    return { ledgers: [], members: [] };
+  }
+}
+
+function writeLedgersCache(ledgers: Ledger[], members: LedgerMember[]): void {
+  try {
+    localStorage.setItem(K_LEDGERS_CACHE, JSON.stringify({ ledgers, members }));
+  } catch { /* 무시 */ }
+}
+
+function readEntriesCache(ledgerId: string): BudgetEntry[] {
+  if (!ledgerId) return [];
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(entriesCacheKey(ledgerId)) ?? 'null');
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as BudgetEntry[]).filter((entry) => entry && entry.ledger_id === ledgerId);
+  } catch {
+    return [];
+  }
+}
+
+function writeEntriesCache(ledgerId: string, list: BudgetEntry[]): void {
+  try {
+    localStorage.setItem(entriesCacheKey(ledgerId), JSON.stringify(list));
+  } catch { /* 무시 */ }
+}
+
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
   return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' ? saved : 'budget';
@@ -218,8 +259,12 @@ export default function App() {
   const guestMode = guest && session === null;
   const [urlError] = useState<string | null>(readUrlError);
 
-  const [ledgers, setLedgers] = useState<Ledger[]>([]);
-  const [members, setMembers] = useState<LedgerMember[]>([]);
+  const [ledgers, setLedgers] = useState<Ledger[]>(() =>
+    isGuestMode() ? [] : readLedgersCache().ledgers,
+  );
+  const [members, setMembers] = useState<LedgerMember[]>(() =>
+    isGuestMode() ? [] : readLedgersCache().members,
+  );
   const [currentLedgerId, setCurrentLedgerId] = useState<string>(readLedgerId);
   /** 가계부 목록을 다 불러왔는지 — 그 전에는 로딩 화면만 보여 준다. */
   const [workspaceReady, setWorkspaceReady] = useState(false);
@@ -228,7 +273,9 @@ export default function App() {
   /** 지난번에 가계부 목록을 그린 계정 — 세션 객체만 새로 와도 화면을 다시 그리지 않는다. */
   const workspaceOwnerRef = useRef('');
 
-  const [entries, setEntries] = useState<BudgetEntry[]>([]);
+  const [entries, setEntries] = useState<BudgetEntry[]>(() =>
+    isGuestMode() ? [] : readEntriesCache(readLedgerId()),
+  );
   const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncState>('loading');
@@ -309,7 +356,13 @@ export default function App() {
 
   useEffect(() => {
     entriesRef.current = entries;
-  }, [entries]);
+    /* 추가·삭제 직후 값도 기기 캐시에 남긴다 (다음에 열 때 바로 보이게).
+       아직 DB를 못 읽은 빈 목록으로 캐시를 덮지 않는다. */
+    if (!guestMode && currentLedgerId && entries.length > 0 &&
+        entries.every((entry) => entry.ledger_id === currentLedgerId)) {
+      writeEntriesCache(currentLedgerId, entries);
+    }
+  }, [entries, currentLedgerId, guestMode]);
 
   useEffect(() => {
     gcalTokenRef.current = gcalToken;
@@ -402,6 +455,7 @@ export default function App() {
       const rows = await fetchMembers(list.map((ledger) => ledger.id));
       setLedgers(list);
       setMembers(rows);
+      writeLedgersCache(list, rows);
 
       const lower = address.trim().toLowerCase();
       const mine = list.filter(
@@ -496,6 +550,7 @@ export default function App() {
         previous.length !== list.length ||
         previous.some((entry, index) => entrySignature(entry) !== entrySignature(list[index]));
       if (changed) setEntries(list);
+      writeEntriesCache(ledgerId, list);
       setSync('ok');
       setSyncedAt(Date.now());
     } catch {
@@ -627,8 +682,9 @@ export default function App() {
       setCalendar([]);
       return;
     }
-    setEntries([]);
-    entriesRef.current = [];
+    const cached = guestMode ? [] : readEntriesCache(currentLedgerId);
+    setEntries(cached);
+    entriesRef.current = cached;
     setSync('loading');
     void refresh(false);
     void loadCalendar(currentLedgerId, schedulePeriod);
@@ -1680,7 +1736,7 @@ export default function App() {
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>
           ) : view === 'recurring' && !noLedger ? (
-            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} /></LazyView>
+            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>

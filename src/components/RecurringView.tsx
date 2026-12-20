@@ -1,5 +1,5 @@
 /**
- * 재무결산 — 정기수입/지출 · 비정기 수입 · 연간 결산 (v1.19.11, 개편 v1.19.14).
+ * 재무결산 — 정기수입/지출 · 비정기 수입 · 연간 결산 (v1.19.11, 개편 v1.19.14, 레이아웃 v1.19.15).
  * 자동 등록은 하지 않는다. 연도·사람(승현·세린)으로 걸러 보고, 항목을 눌러 고친다.
  * 공용 항목은 데이터는 남기되 이 화면 표시·합계에서 뺀다.
  * 초기 데이터는 노션 `정기수입/정기지출`·`인센티브` DB에서 가져온 2022~2026년 목록.
@@ -11,19 +11,35 @@ import {
   deleteRecurringItem,
   loadRecurring,
   newRecurringId,
+  peekRecurringLocal,
   saveRecurringItem,
   sortRecurring,
   type RecurringItem,
   type RecurringKind,
 } from '../lib/recurring';
+import {
+  addRecurringMember,
+  fetchMyRecurringSpaces,
+  fetchRecurringMembers,
+  removeRecurringMember,
+  updateRecurringMemberRole,
+  type RecurringMember,
+} from '../lib/recurringMembers';
+import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
+import InviteDialog, { type InviteMember } from './InviteDialog';
 import { IconClose, IconPlus } from './Icons';
 
 interface RecurringViewProps {
   ledgerId: string;
   canWrite: boolean;
-  /** 게스트 모드 — DB 없이 이 기기에만 저장 */
+  /** 게스트 모드 — DB 없이 이 기기에만 저장, 초대 숨김 */
   localOnly?: boolean;
+  myEmail?: string;
+  myName?: string;
+  ledgerName?: string;
+  /** 가계부에서의 내 역할 — 재무결산 초대 주인장 판별에 쓴다 */
+  ledgerRole?: MemberRole | null;
 }
 
 const PEOPLE = ['승현', '세린'] as const;
@@ -43,9 +59,120 @@ interface Draft {
 
 const PERSON_TABS: PersonFilter[] = ['전체', ...PEOPLE];
 
-export default function RecurringView({ ledgerId, canWrite, localOnly = false }: RecurringViewProps) {
-  const [items, setItems] = useState<RecurringItem[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function RecurringView({
+  ledgerId,
+  canWrite: ledgerCanWrite,
+  localOnly = false,
+  myEmail = '',
+  myName = '',
+  ledgerName = '',
+  ledgerRole = null,
+}: RecurringViewProps) {
+  /* 재무결산 공간 — 내 가계부의 재무결산이 기본, 초대받은 공간으로 바꿔 볼 수 있다.
+     멤버십은 가계부와 따로 관리한다 (초대해도 가계부 멤버십에 영향 없음). */
+  const [spaceId, setSpaceId] = useState(ledgerId);
+  const [invitedSpaces, setInvitedSpaces] = useState<RecurringMember[]>([]);
+  const [inviting, setInviting] = useState(false);
+  const [spaceMembers, setSpaceMembers] = useState<RecurringMember[]>([]);
+  const isOwnSpace = spaceId === ledgerId;
+  const mySpaceRole: MemberRole | null = isOwnSpace
+    ? ledgerRole
+    : (invitedSpaces.find((space) => space.ledgerId === spaceId)?.role ?? null);
+  const canWrite = isOwnSpace ? ledgerCanWrite : mySpaceRole !== 'viewer';
+  const spaceName = isOwnSpace
+    ? `${ledgerName || '내 가계부'} 재무결산`
+    : invitedSpaces.find((space) => space.ledgerId === spaceId)?.spaceName || '초대받은 재무결산';
+
+  useEffect(() => {
+    setSpaceId(ledgerId);
+  }, [ledgerId]);
+
+  useEffect(() => {
+    if (localOnly || !myEmail) return;
+    let alive = true;
+    void fetchMyRecurringSpaces(myEmail).then((spaces) => {
+      if (alive) setInvitedSpaces(spaces.filter((space) => space.ledgerId !== ledgerId));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [localOnly, myEmail, ledgerId]);
+
+  const reloadSpaceMembers = async () => {
+    try {
+      setSpaceMembers(await fetchRecurringMembers(spaceId));
+    } catch {
+      setSpaceMembers([]);
+    }
+  };
+
+  const inviteMembers: InviteMember[] = (
+    spaceMembers.length > 0
+      ? spaceMembers
+      : myEmail
+        ? [{ ledgerId: spaceId, email: myEmail, displayName: myName || myEmail.split('@')[0], role: 'owner' as const, spaceName }]
+        : []
+  ).map((member) => ({
+    id: member.email,
+    email: member.email,
+    displayName: member.displayName,
+    role: member.role,
+  }));
+
+  const handleInvite = async (
+    address: string,
+    displayName: string,
+    role: 'editor' | 'viewer',
+  ): Promise<string | null> => {
+    if (localOnly) return '게스트 모드에서는 초대할 수 없어요. 로그인하면 함께 쓸 수 있어요.';
+    try {
+      /* 주인장 자기 행이 아직 없으면 먼저 넣는다 (이미 있으면 넘어간다) */
+      if (!spaceMembers.some((member) => member.email.toLowerCase() === myEmail.toLowerCase())) {
+        await addRecurringMember(spaceId, myEmail, myName, 'owner', spaceName).catch(() => undefined);
+      }
+      await addRecurringMember(spaceId, address, displayName, role, spaceName);
+      await reloadSpaceMembers();
+      return null;
+    } catch (failure) {
+      const text = failure instanceof Error ? failure.message : '';
+      if (text.includes('duplicate') || text.includes('23505') || text.includes('unique')) {
+        return '이미 이 재무결산에 있는 주소예요.';
+      }
+      if (/recurring_members|does not exist|schema cache/i.test(text)) {
+        return '초대 표가 아직 없어요. supabase/recurring_members.sql 실행이 필요해요.';
+      }
+      return '초대하지 못했어요. 이메일 주소를 확인해 주세요.';
+    }
+  };
+
+  const handleChangeRole = async (
+    member: InviteMember,
+    role: 'editor' | 'viewer',
+  ): Promise<string | null> => {
+    try {
+      await updateRecurringMemberRole(spaceId, member.email, role);
+      await reloadSpaceMembers();
+      return null;
+    } catch {
+      return '권한을 바꾸지 못했어요.';
+    }
+  };
+
+  const handleRemove = async (member: InviteMember): Promise<string | null> => {
+    try {
+      await removeRecurringMember(spaceId, member.email);
+      await reloadSpaceMembers();
+      return null;
+    } catch {
+      return '내보내지 못했어요. 잠시 뒤 다시 해 주세요.';
+    }
+  };
+
+  /* 기기 저장값을 먼저 바로 보여 주고 DB 값이 오면 갈아 끼운다 (숫자 늦게 뜨지 않게) */
+  const [items, setItems] = useState<RecurringItem[]>(
+    () => peekRecurringLocal(spaceId, localOnly) ?? [],
+  );
+  const [loading, setLoading] = useState(() => peekRecurringLocal(spaceId, localOnly) === null);
   const [synced, setSynced] = useState(true);
   const [person, setPerson] = useState<PersonFilter>('전체');
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
@@ -55,8 +182,14 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
 
   useEffect(() => {
     let alive = true;
-    setLoading(true);
-    loadRecurring(ledgerId, canWrite, localOnly)
+    const cached = peekRecurringLocal(spaceId, localOnly);
+    if (cached !== null) {
+      setItems(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
+    loadRecurring(spaceId, canWrite, localOnly)
       .then((loaded) => {
         if (!alive) return;
         setItems(loaded.items);
@@ -75,7 +208,7 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
     return () => {
       alive = false;
     };
-  }, [ledgerId, canWrite, localOnly]);
+  }, [spaceId, canWrite, localOnly]);
 
   const years = useMemo(() => {
     const set = new Set(items.map((item) => item.year));
@@ -191,7 +324,7 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
     setDraft(null);
     setYear(draftYear);
     setMode(item.regular ? 'regular' : 'bonus');
-    setSynced(await saveRecurringItem(ledgerId, next, item, localOnly));
+    setSynced(await saveRecurringItem(spaceId, next, item, localOnly));
   };
 
   const remove = async () => {
@@ -199,7 +332,7 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
     const next = items.filter((item) => item.id !== draft.id);
     setItems(next);
     setDraft(null);
-    setSynced(await deleteRecurringItem(ledgerId, next, draft.id, localOnly));
+    setSynced(await deleteRecurringItem(spaceId, next, draft.id, localOnly));
   };
 
   const row = (item: RecurringItem) => (
@@ -233,44 +366,70 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
 
   return (
     <div className="rc">
-      {/* 상단 요약 — 연간 결산에서는 전체 대시보드 카드로 바뀐다 */}
-      {mode === 'annual' ? (
-        <section className="card dash" aria-label={`${year}년 전체 수입·지출·저축액`}>
-          <h2 className="rc-dash-title">{year}년 전체</h2>
-          <div className="metrics">
-            <div className="metric">
-              <span className="m-label">수입</span>
-              <span className="m-value inc"><b>{formatAmount(annualAll.incomeTotal)}</b><i>원</i></span>
-            </div>
-            <div className="metric">
-              <span className="m-label">지출</span>
-              <span className="m-value exp"><b>{formatAmount(annualAll.expenseTotal)}</b><i>원</i></span>
-            </div>
-            <div className={annualAll.saving < 0 ? 'metric is-neg' : 'metric'}>
-              <span className="m-label">저축액</span>
-              <span className="m-value inc"><b>{formatAmount(annualAll.saving)}</b><i>원</i></span>
-            </div>
-          </div>
-        </section>
-      ) : (
-        <section className="card dash" aria-label={`${year}년 정기수입·정기지출 요약`}>
-          <div className="metrics">
-            <div className="metric">
-              <span className="m-label">월 정기수입</span>
-              <span className="m-value inc"><b>{formatAmount(income)}</b><i>원</i></span>
-            </div>
-            <div className="metric">
-              <span className="m-label">월 정기지출</span>
-              <span className="m-value exp"><b>{formatAmount(expense)}</b><i>원</i></span>
-            </div>
-            <div className={income - expense < 0 ? 'metric is-neg' : 'metric'}>
-              <span className="m-label">차액</span>
-              <span className="m-value inc"><b>{formatAmount(income - expense)}</b><i>원</i></span>
-            </div>
-          </div>
-        </section>
-      )}
+      {!localOnly && (invitedSpaces.length > 0 || mySpaceRole === 'owner') ? (
+        <div className="rc-spacebar">
+          {invitedSpaces.length > 0 ? (
+            <label className="rc-space-label">
+              <span className="sr-only">재무결산 공간 고르기</span>
+              <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)}>
+                <option value={ledgerId}>{ledgerName || '내 가계부'} 재무결산</option>
+                {invitedSpaces.map((space) => (
+                  <option key={space.ledgerId} value={space.ledgerId}>
+                    {space.spaceName || '초대받은 재무결산'}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span />
+          )}
+          {mySpaceRole === 'owner' ? (
+            <button
+              type="button"
+              className="rc-invite-btn"
+              aria-label="재무결산 함께 볼 사람 초대"
+              title="초대"
+              onClick={() => {
+                setInviting(true);
+                void reloadSpaceMembers();
+              }}
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <circle cx="7.6" cy="7" r="2.6" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                <path d="M2.7 16.4c0-2.9 2.2-4.8 4.9-4.8s4.9 1.9 4.9 4.8" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+                <path d="M15.9 6.3v5M13.4 8.8h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+              </svg>
+              초대
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
+      {/* 여행 상세처럼 탭을 맨 위에 둔다 */}
+      <ol className="tp-stepper rc-stepper" role="tablist" aria-label="정기수입/지출·비정기 수입·연간 결산 고르기">
+        {(
+          [
+            ['regular', '정기수입/지출'],
+            ['bonus', '비정기 수입'],
+            ['annual', '연간 결산'],
+          ] as [Mode, string][]
+        ).map(([value, label]) => (
+          <li key={value} className={`tp-step-unit${mode === value ? ' is-now' : ''}`}>
+            <button
+              className="tp-step-btn"
+              role="tab"
+              type="button"
+              aria-selected={mode === value}
+              aria-current={mode === value ? 'step' : undefined}
+              onClick={() => setMode(value)}
+            >
+              <span className="tp-step-lb">{label}</span>
+            </button>
+          </li>
+        ))}
+      </ol>
+
+      <div className="rc-panel">
       {/* 연도 바꾸기 · 사람별 보기 */}
       <section className="card rc-tools" aria-label="연도와 사람 고르기">
         <div className="rc-year">
@@ -317,26 +476,43 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
         </div>
       </section>
 
-      <div className="seg rc-mode" role="tablist" aria-label="정기수입/지출·비정기 수입·연간 결산 고르기">
-        {(
-          [
-            ['regular', '정기수입/지출'],
-            ['bonus', '비정기 수입'],
-            ['annual', '연간 결산'],
-          ] as [Mode, string][]
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            role="tab"
-            aria-selected={mode === value}
-            className={mode === value ? 'seg-btn is-on' : 'seg-btn'}
-            onClick={() => setMode(value)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {/* 대시보드 카드 — 연도 선택 밑, 연간 결산에서는 전체 대시보드로 바뀐다 */}
+      {mode === 'annual' ? (
+        <section className="card dash" aria-label={`${year}년 전체 수입·지출·저축액`}>
+          <h2 className="rc-dash-title">{year}년 전체</h2>
+          <div className="metrics">
+            <div className="metric">
+              <span className="m-label">수입</span>
+              <span className="m-value inc"><b>{formatAmount(annualAll.incomeTotal)}</b><i>원</i></span>
+            </div>
+            <div className="metric">
+              <span className="m-label">지출</span>
+              <span className="m-value exp"><b>{formatAmount(annualAll.expenseTotal)}</b><i>원</i></span>
+            </div>
+            <div className={annualAll.saving < 0 ? 'metric is-neg' : 'metric'}>
+              <span className="m-label">저축액</span>
+              <span className="m-value inc"><b>{formatAmount(annualAll.saving)}</b><i>원</i></span>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="card dash" aria-label={`${year}년 정기수입·정기지출 요약`}>
+          <div className="metrics">
+            <div className="metric">
+              <span className="m-label">월 정기수입</span>
+              <span className="m-value inc"><b>{formatAmount(income)}</b><i>원</i></span>
+            </div>
+            <div className="metric">
+              <span className="m-label">월 정기지출</span>
+              <span className="m-value exp"><b>{formatAmount(expense)}</b><i>원</i></span>
+            </div>
+            <div className={income - expense < 0 ? 'metric is-neg' : 'metric'}>
+              <span className="m-label">차액</span>
+              <span className="m-value inc"><b>{formatAmount(income - expense)}</b><i>원</i></span>
+            </div>
+          </div>
+        </section>
+      )}
 
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
@@ -400,6 +576,8 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
         </section>
       )}
 
+      </div>
+
       {!synced ? (
         <p className="sync warn">지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요</p>
       ) : null}
@@ -413,6 +591,23 @@ export default function RecurringView({ ledgerId, canWrite, localOnly = false }:
         >
           <IconPlus />
         </button>
+      ) : null}
+
+      {inviting && !localOnly ? (
+        <InviteDialog
+          title="재무결산 함께 보기"
+          contextName={spaceName}
+          members={inviteMembers}
+          memberNoun="함께 보는 사람"
+          description={`${spaceName}에 초대하거나, 지금 함께 보는 사람의 권한을 봐요. 재무결산에만 따로 저장되고 가계부 함께 쓰는 사람과는 연동되지 않아요.`}
+          note="초대한 주소로 로그인하면 재무결산에서 이 공간을 골라 볼 수 있어요."
+          myRole={mySpaceRole}
+          myEmail={myEmail}
+          onClose={() => setInviting(false)}
+          onInvite={handleInvite}
+          onChangeRole={handleChangeRole}
+          onRemove={handleRemove}
+        />
       ) : null}
 
       {draft ? (

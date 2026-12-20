@@ -102,6 +102,18 @@ const toRow = (ledgerId: string, item: RecurringItem) => ({
   regular: item.regular,
 });
 
+/**
+ * 기기 저장(localStorage)에 남아 있는 목록을 기다리지 않고 바로 꺼낸다.
+ * 화면이 이걸 먼저 보여 주고, DB 값은 loadRecurring 이 오면 갈아 끼운다 —
+ * DB 응답을 기다리는 동안 숫자가 0으로 늦게 뜨지 않게.
+ * 남아 있는 게 없으면 null (게스트는 초기 데이터가 곧바로 기준이라 그걸 준다).
+ */
+export function peekRecurringLocal(ledgerId: string, localOnly = false): RecurringItem[] | null {
+  const local = readLocal(ledgerId);
+  if (local !== null) return sortRecurring(local);
+  return localOnly ? sortRecurring([...RECURRING_SEED, ...BONUS_SEED]) : null;
+}
+
 export interface RecurringLoad {
   items: RecurringItem[];
   /** DB 표와 맞췄는지 — false 면 이 기기에만 저장 중(SQL 미실행·오프라인 등) */
