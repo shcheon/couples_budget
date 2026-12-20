@@ -10911,16 +10911,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-pin.is-hyun { background: var(--hyun-bg); color: var(--hyun-ink); }
 .rc-pin.is-serin { background: var(--serin-bg); color: var(--serin-ink); }
 .rc-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-/* 비정기 대시보드 — 전체 합계 줄 아래 사람마다 한 줄, 이름 왼쪽·금액 오른쪽 (v1.19.25) */
-.rc-bonus-row {
-  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
-  padding: 5px 0; font-size: 13.5px; font-weight: 700; color: var(--ink);
-}
-.rc-bonus-row.is-total { font-weight: 800; }
-.rc-bonus-row + .rc-bonus-row { border-top: 1px solid var(--line); }
-.rc-bonus-row .m-value { margin-top: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.rc-bonus-row .m-value b { font-size: 15px; }
-.rc-summary.is-long .rc-bonus-row .m-value b { font-size: 12.5px; }
 /* 월간 대시보드 — 구분·수입·지출·잔액 표, 전체일 때 전체 줄 아래 사람별 (v1.19.24) */
 .rc-month-head, .rc-month-row {
   display: grid; grid-template-columns: 44px repeat(3, minmax(0, 1fr));
@@ -11077,11 +11067,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-acc-count,
 .tp-count,
 .rc-amt,
-.rc-bonus-row .m-value b,
 .rc-month-row .m-value b,
 .rc-summary.is-annual .rc-month-row .m-value b,
 .rc-summary.is-long .m-value b,
-.rc-summary.is-long .rc-bonus-row .m-value b,
-.rc-summary.is-long .rc-month-row .m-value b {
+.rc-summary.is-long .rc-summary.is-long .rc-month-row .m-value b {
   font-size: var(--num-size);
 }

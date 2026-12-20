@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.52",
+      date: "2026-12-20",
+      title: "재무결산 복사 입력 생략, 비정기 지출·대시보드 표",
+      items: [
+        "[UI] 재무결산 항목 추가에서 다른 연도 항목 복사를 열면 용도·금액 입력 칸과 저장 버튼을 숨겨 복사만으로 추가 — 월간·비정기 모두",
+        "[Feat] 비정기 탭에 지출 추가 — 추가·수정 폼에서 수입/지출 선택, 목록에 -금액 표시, 대시보드·연간 합계·연도별 추이에 지출과 저축액(수입-지출) 반영",
+        "[UI] 비정기 대시보드 카드를 월간·연간 표처럼 구분·수입·지출·저축액으로 표시",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.52 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.51",
       date: "2026-12-20",
       title: "숫자 폰트 크기 설정",

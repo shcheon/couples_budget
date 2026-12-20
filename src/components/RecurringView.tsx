@@ -441,20 +441,20 @@ export default function RecurringView({
   };
   const monthlyRows =
     person === '전체' ? [monthlyFor(null), ...people.map((name) => monthlyFor(name))] : [monthlyFor(person)];
-  /* 비정기 상단 대시보드 — 전체 합계 줄 아래 이름별 총 수입,
-     사람을 고르면 그 사람 줄만 보여 준다 (v1.19.25) */
-  const bonusFor = (name: string | null, forYear: number = year) => ({
-    name: name ?? '전체',
-    total: items
-      .filter(
-        (item) =>
-          item.year === forYear &&
-          !item.regular &&
-          item.name !== '공용' &&
-          (name === null || matchesPerson(item.name, name)),
-      )
-      .reduce((sum, item) => sum + item.amount, 0),
-  });
+  /* 비정기 상단 대시보드 — 월간·연간 표처럼 구분·수입·지출·저축액.
+     전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 (v1.19.52) */
+  const bonusFor = (name: string | null, forYear: number = year) => {
+    const rows = items.filter(
+      (item) =>
+        item.year === forYear &&
+        !item.regular &&
+        item.name !== '공용' &&
+        (name === null || matchesPerson(item.name, name)),
+    );
+    const income = rows.filter((i) => i.kind === 'income').reduce((sum, i) => sum + i.amount, 0);
+    const expense = rows.filter((i) => i.kind === 'expense').reduce((sum, i) => sum + i.amount, 0);
+    return { name: name ?? '전체', income, expense, saving: income - expense };
+  };
   const bonusRows =
     person === '전체' ? [bonusFor(null), ...people.map((name) => bonusFor(name))] : [bonusFor(person)];
 
@@ -470,15 +470,21 @@ export default function RecurringView({
       rows.filter((item) => item.regular && item.kind === 'income').reduce((sum, i) => sum + i.amount, 0) * 12;
     const regExpense =
       rows.filter((item) => item.regular && item.kind === 'expense').reduce((sum, i) => sum + i.amount, 0) * 12;
-    const bonus = rows.filter((item) => !item.regular).reduce((sum, i) => sum + i.amount, 0);
+    const bonus = rows
+      .filter((item) => !item.regular && item.kind === 'income')
+      .reduce((sum, i) => sum + i.amount, 0);
+    const bonusExpense = rows
+      .filter((item) => !item.regular && item.kind === 'expense')
+      .reduce((sum, i) => sum + i.amount, 0);
     const incomeTotal = regIncome + bonus;
+    const expenseTotal = regExpense + bonusExpense;
     return {
       regIncome,
       regExpense,
       bonus,
       incomeTotal,
-      expenseTotal: regExpense,
-      saving: incomeTotal - regExpense,
+      expenseTotal,
+      saving: incomeTotal - expenseTotal,
     };
   };
   /* 연간 상단 대시보드 — 전체 줄 아래 사람별 수입·지출·저축액 (월간 표와 같은 모양) */
@@ -496,7 +502,9 @@ export default function RecurringView({
           ),
         )
       : mode === 'bonus'
-        ? bonusRows.some(({ total }) => Math.abs(total) >= 100_000_000)
+        ? bonusRows.some((row) =>
+            [row.income, row.expense, row.saving].some((value) => Math.abs(value) >= 100_000_000),
+          )
         : monthlyRows.some((row) =>
             [row.income, row.expense, row.balance].some((value) => Math.abs(value) >= 100_000_000),
           ));
@@ -528,9 +536,19 @@ export default function RecurringView({
     mode === 'bonus'
       ? [
           {
-            label: '총수입',
+            label: '수입',
             color: 'var(--terra)',
-            values: trendYears.map((y) => bonusFor(trendPerson, y).total),
+            values: trendYears.map((y) => bonusFor(trendPerson, y).income),
+          },
+          {
+            label: '지출',
+            color: 'var(--ink-3)',
+            values: trendYears.map((y) => bonusFor(trendPerson, y).expense),
+          },
+          {
+            label: '저축액',
+            color: 'var(--blue)',
+            values: trendYears.map((y) => bonusFor(trendPerson, y).saving),
           },
         ]
       : mode === 'annual'
@@ -1003,7 +1021,7 @@ export default function RecurringView({
       id: draft.id ?? newRecurringId(),
       name,
       purpose,
-      kind: draft.regular ? draft.kind : 'income',
+      kind: draft.kind,
       amount,
       year: draftYear,
       /* 매월 며칠 입력은 없앴다 — 기존 항목에 있던 값은 지우지 않고 그대로 둔다 */
@@ -1245,11 +1263,24 @@ export default function RecurringView({
             ))}
           </div>
         ) : mode === 'bonus' ? (
-          <div aria-label={`${year}년 비정기 전체 합계와 이름별 총 수입`}>
-            {bonusRows.map(({ name, total }) => (
-              <div className={`rc-bonus-row${name === '전체' ? ' is-total' : ''}`} key={name}>
-                <span>{name}</span>
-                <span className="m-value inc"><b>{amt('summary', total)}</b><i>원</i></span>
+          <div aria-label={`${year}년 비정기 전체·이름별 수입·지출·저축액`}>
+            <div className="rc-month-head">
+              <span>구분</span>
+              <span>수입</span>
+              <span>지출</span>
+              <span>저축액</span>
+            </div>
+            {bonusRows.map((row) => (
+              <div
+                className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
+                key={row.name}
+              >
+                <span>{row.name}</span>
+                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>원</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>원</i></span>
+                <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
+                  <b>{amt('summary', row.saving)}</b><i>원</i>
+                </span>
               </div>
             ))}
           </div>
@@ -1296,14 +1327,14 @@ export default function RecurringView({
           )}
         </section>
       ) : (
-        <section className="card rc-list" aria-label="비정기 수입 목록" onClickCapture={cardClick('list')}>
-          <h2 className="rc-list-title">비정기 수입</h2>
+        <section className="card rc-list" aria-label="비정기 수입/지출 목록" onClickCapture={cardClick('list')}>
+          <h2 className="rc-list-title">비정기 수입/지출</h2>
           {personChips}
           {bonuses.length > 0 ? (
             bonuses.map(row)
           ) : (
             <p className="rc-none">
-              {year}년{person === '전체' ? '' : ` ${person}`} 비정기 수입이 없어요.
+              {year}년{person === '전체' ? '' : ` ${person}`} 비정기 수입·지출이 없어요.
             </p>
           )}
         </section>
@@ -1319,7 +1350,7 @@ export default function RecurringView({
         <button
           className="fab"
           type="button"
-          aria-label={mode === 'regular' ? '정기 항목 추가' : '비정기 수입 추가'}
+          aria-label={mode === 'regular' ? '정기 항목 추가' : '비정기 항목 추가'}
           onClick={() => openAdd(mode === 'regular')}
         >
           <IconPlus />
@@ -1360,7 +1391,7 @@ export default function RecurringView({
           >
             <div className="grip" />
             <div className="sheet-head">
-              <h3 id="rcTitle">{draft.regular ? '정기 항목' : '비정기 수입'} {draft.id ? '수정' : '추가'}</h3>
+              <h3 id="rcTitle">{draft.regular ? '정기 항목' : '비정기 항목'} {draft.id ? '수정' : '추가'}</h3>
               {/* 다른 수정 팝업처럼 글자 단추 대신 우상단 휴지통 하나로 */}
               <div className="tp-sheet-acts">
                 {draft.id ? (
@@ -1393,8 +1424,10 @@ export default function RecurringView({
                   void save();
                 }}
               >
+                {/* 다른 연도 항목을 복사할 때는 용도·금액을 입력하지 않는다 — 복사 목록만 보여 준다 */}
+                {copyOpen ? null : (
+                <>
                 {/* 정기/비정기는 탭에서 정해진다 — 폼에서 바꾸지 않는다 */}
-                {draft.regular ? (
                 <div className="seg" role="tablist" aria-label="수입·지출 고르기">
                   {(
                     [
@@ -1413,7 +1446,6 @@ export default function RecurringView({
                     </button>
                   ))}
                 </div>
-                ) : null}
 
                 <div className="group">
                   <span className="g-label">이름</span>
@@ -1466,6 +1498,9 @@ export default function RecurringView({
                   />
                 </div>
 
+                </>
+                )}
+
                 <div className="group">
                   <label className="g-label" htmlFor="rcYear">
                     연도
@@ -1489,7 +1524,7 @@ export default function RecurringView({
                       type="button"
                       className="rc-copy-toggle"
                       aria-expanded={copyOpen}
-                      onClick={() => setCopyOpen(!copyOpen)}
+                      onClick={() => { setCopyOpen(!copyOpen); setError(''); }}
                     >
                       다른 연도 항목 복사 {copyOpen ? '접기' : ''}
                     </button>
@@ -1580,9 +1615,11 @@ export default function RecurringView({
                   </p>
                 ) : null}
 
-                <button className="save-btn" type="submit">
-                  저장
-                </button>
+                {copyOpen ? null : (
+                  <button className="save-btn" type="submit">
+                    저장
+                  </button>
+                )}
               </form>
             </div>
           </DragSheet>
