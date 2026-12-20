@@ -6,6 +6,7 @@ import { clearGeminiKey, readGeminiKey, saveGeminiKey } from '../lib/gemini';
 import { updatePassword } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { useMaskRecurring } from '../lib/maskRecurring';
+import { NUM_SIZES, useNumSize, type NumSize } from '../lib/numSize';
 
 interface SettingsViewProps {
   myName: string;
@@ -491,6 +492,72 @@ function ThemeRow() {
 }
 
 /**
+ * 숫자 폰트 크기 — 모든 화면 표시 숫자(--num-size)를 단계로 고른다.
+ * 보통이 기존 11.5px이고, 고른 값은 이 기기에 저장된다.
+ */
+function NumSizeRow() {
+  const [size, setSize] = useNumSize();
+  const [open, setOpen] = useState(false);
+  const current = NUM_SIZES.find((item) => item.key === size) ?? NUM_SIZES[1];
+
+  const pick = (next: NumSize) => {
+    setSize(next);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        className="set-row"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label="숫자 폰트 크기"
+        onClick={() => setOpen(true)}
+      >
+        <span className="set-row-name">숫자 폰트 크기</span>
+        <span className="set-badge">{current.label}</span>
+        <span className="chev" aria-hidden="true">
+          <IconChevron />
+        </span>
+      </button>
+
+      {open ? (
+        <SettingsDialog title="숫자 폰트 크기" onClose={() => setOpen(false)}>
+          <div className="set-modes" role="radiogroup" aria-label="숫자 폰트 크기">
+            {NUM_SIZES.map((item) => (
+              <button
+                key={item.key}
+                className={size === item.key ? 'set-mode is-on' : 'set-mode'}
+                type="button"
+                role="radio"
+                aria-checked={size === item.key}
+                onClick={() => pick(item.key)}
+              >
+                <span className="set-mode-txt">
+                  <b>{item.label}</b>
+                  <i className="set-num-preview" style={{ fontSize: item.px }}>
+                    123,456,789원
+                  </i>
+                </span>
+                <span
+                  className={size === item.key ? 'set-mode-check is-on' : 'set-mode-check'}
+                  aria-hidden="true"
+                >
+                  {size === item.key ? <IconCheck /> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="set-note">
+            모든 화면에 보이는 금액·합계 숫자 크기가 바뀌어요. 고른 값은 이 기기에 저장돼요.
+          </p>
+        </SettingsDialog>
+      ) : null}
+    </>
+  );
+}
+
+/**
  * 재무결산 금액 가리기 — 켜면 재무결산 숫자가 별표(***)로 보이고,
  * 카드 영역을 누르면 그 카드의 숫자가 보인다. 고른 값은 이 기기에 저장된다.
  */
@@ -546,7 +613,7 @@ function MaskRecurringRow() {
 
 /**
  * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄
- * (화면 모드 · 재무결산 금액 가리기 · 비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
+ * (화면 모드 · 숫자 폰트 크기 · 재무결산 금액 가리기 · 비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,
  * 서비스 소개·약관·변경이력은 사이드 패널 맨 아래에 있습니다.
  */
@@ -605,6 +672,8 @@ export default function SettingsView({
 
       <section className="card set-card set-list" aria-label="설정 항목">
         <ThemeRow />
+
+        <NumSizeRow />
 
         <MaskRecurringRow />
 

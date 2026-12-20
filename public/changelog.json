@@ -3,6 +3,15 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.51",
+      "date": "2026-12-20",
+      "title": "숫자 폰트 크기 설정",
+      "items": [
+        "[Feat] 설정에 '숫자 폰트 크기' 추가 — 작게(10.5px)·보통(11.5px)·크게(13px)·더 크게(14.5px) 단계 선택, 모든 화면 표시 숫자(--num-size)에 바로 적용되고 이 기기에 저장",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.51 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.50",
       "date": "2026-12-20",
       "title": "표시 숫자 크기 통일, 개인별 지출·잔액 텍스트 제거",
