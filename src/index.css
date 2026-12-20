@@ -10857,6 +10857,9 @@ html[data-theme='dark'] .brand-icon.is-settings {
 
 /* ---------- 정기수입/정기지출 (v1.19.11) ---------- */
 .rc-tools { padding: 10px 15px 13px; }
+/* 연도 선택 + 월 합계를 한 카드로 (v1.19.17) — 합계는 얇은 선으로만 나눈다 */
+.card.rc-tools.dash { padding: 10px 15px 13px; }
+.rc-summary { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); min-width: 0; }
 .rc-year { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; }
 .rc-year-label { text-align: center; }
 .rc-year-label select {

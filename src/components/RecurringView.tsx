@@ -426,8 +426,8 @@ export default function RecurringView({
       </ol>
 
       <div className="rc-panel">
-      {/* 연도 바꾸기 · 사람별 보기 */}
-      <section className="card rc-tools" aria-label="연도와 사람 고르기">
+      {/* 연도 바꾸기 · 사람별 보기 · 월 합계 — 한 카드 안에 */}
+      <section className="card rc-tools dash" aria-label="연도와 사람 고르기, 합계">
         <div className="rc-year">
           <button
             type="button"
@@ -470,11 +470,11 @@ export default function RecurringView({
             </button>
           ))}
         </div>
-      </section>
 
-      {/* 대시보드 카드 — 연도 선택 밑, 연간 결산에서는 전체 대시보드로 바뀐다 */}
-      {mode === 'annual' ? (
-        <section className="card dash" aria-label={`${year}년 전체 수입·지출·저축액`}>
+        {/* 월 정기수입/지출 합계 — 연도 선택과 같은 카드, 연간 결산에서는 전체 대시보드 */}
+        <div className="rc-summary">
+        {mode === 'annual' ? (
+          <>
           <h2 className="rc-dash-title">{year}년 전체</h2>
           <div className="metrics">
             <div className="metric">
@@ -490,10 +490,9 @@ export default function RecurringView({
               <span className="m-value inc"><b>{formatAmount(annualAll.saving)}</b><i>원</i></span>
             </div>
           </div>
-        </section>
-      ) : (
-        <section className="card dash" aria-label={`${year}년 정기수입·정기지출 요약`}>
-          <div className="metrics">
+          </>
+        ) : (
+          <div className="metrics" aria-label={`${year}년 정기수입·정기지출 요약`}>
             <div className="metric">
               <span className="m-label">월 정기수입</span>
               <span className="m-value inc"><b>{formatAmount(income)}</b><i>원</i></span>
@@ -507,8 +506,9 @@ export default function RecurringView({
               <span className="m-value inc"><b>{formatAmount(income - expense)}</b><i>원</i></span>
             </div>
           </div>
-        </section>
-      )}
+        )}
+        </div>
+      </section>
 
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
@@ -642,24 +642,7 @@ export default function RecurringView({
                   void save();
                 }}
               >
-                <div className="seg" role="tablist" aria-label="정기·비정기 고르기">
-                  {(
-                    [
-                      [true, '정기'],
-                      [false, '비정기 수입'],
-                    ] as [boolean, string][]
-                  ).map(([regular, label]) => (
-                    <button
-                      key={label}
-                      type="button"
-                      className={draft.regular === regular ? 'seg-btn is-on' : 'seg-btn'}
-                      onClick={() => setDraft({ ...draft, regular })}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-
+                {/* 정기/비정기는 탭에서 정해진다 — 폼에서 바꾸지 않는다 */}
                 {draft.regular ? (
                 <div className="seg" role="tablist" aria-label="수입·지출 고르기">
                   {(
