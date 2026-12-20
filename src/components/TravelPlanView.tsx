@@ -20,6 +20,7 @@ import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
 import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
+import { guestKey } from '../lib/guest';
 import InviteDialog from './InviteDialog';
 import {
   checkDoneKeyOf,
@@ -969,7 +970,7 @@ type TripCheckGroup = { key: string; emoji: string; title: string };
 
 function readScheduleEdits(key = SCHED_EDIT_KEY): TripScheduleEditMap {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(guestKey(key));
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as TripScheduleEditMap) : {};
   } catch {
@@ -979,7 +980,7 @@ function readScheduleEdits(key = SCHED_EDIT_KEY): TripScheduleEditMap {
 
 function readDayTitles(key = DAY_TITLE_KEY): Record<string, string> {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(guestKey(key));
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const titles: Record<string, string> = {};
@@ -994,7 +995,7 @@ function readDayTitles(key = DAY_TITLE_KEY): Record<string, string> {
 
 function readHiddenSchedule(key = SCHED_HIDE_KEY): string[] {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(guestKey(key));
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     return Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [];
   } catch {
@@ -1004,7 +1005,7 @@ function readHiddenSchedule(key = SCHED_HIDE_KEY): string[] {
 
 function readExtraChecks(key = EXTRA_CHECK_KEY): TripExtraCheck[] {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(guestKey(key));
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed.filter(
@@ -1596,7 +1597,7 @@ function tripCostBaseOf(items: TripCostItem[]): TripCostEntry[] {
 
 function readList<T>(key: string): T[] {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(guestKey(key));
     const parsed = raw ? (JSON.parse(raw) as unknown) : [];
     return Array.isArray(parsed) ? (parsed as T[]) : [];
   } catch {
@@ -1607,7 +1608,7 @@ function readList<T>(key: string): T[] {
 /** `키 → 값` 객체로 저장한 것(샘플 고친 값) — 없거나 깨졌으면 빈 객체 (v1.17.3) */
 function readMap<T>(key: string): Record<string, T> {
   try {
-    const raw = window.localStorage.getItem(key);
+    const raw = window.localStorage.getItem(guestKey(key));
     const parsed = raw ? (JSON.parse(raw) as unknown) : null;
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, T>) : {};
   } catch {
@@ -1687,7 +1688,7 @@ function addKindTabs(kind: AddKind): { key: AddKind; label: string; emoji: strin
 
 function saveList(key: string, value: unknown): void {
   try {
-    window.localStorage.setItem(key, JSON.stringify(value));
+    window.localStorage.setItem(guestKey(key), JSON.stringify(value));
   } catch {
     /* 저장 공간이 막힌 브라우저는 이번 화면에서만 유지 */
   }
@@ -2014,7 +2015,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* 직접 추가한 체크 항목은 기기에 남긴다 — 다음에 열어도 목록과 준비율이 그대로 */
   useEffect(() => {
     try {
-      window.localStorage.setItem(k(EXTRA_CHECK_KEY), JSON.stringify(extraChecks));
+      window.localStorage.setItem(guestKey(k(EXTRA_CHECK_KEY)), JSON.stringify(extraChecks));
     } catch {
       /* 저장 공간이 막힌 브라우저는 이번 화면에서만 유지 */
     }
@@ -4528,7 +4529,7 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       Object.keys(window.localStorage)
         .filter((key) => key.startsWith('rb_trip'))
         .sort()
-        .map((key) => [key, window.localStorage.getItem(key)]),
+        .map((key) => [key, window.localStorage.getItem(guestKey(key))]),
     );
     void syncTripsOnEnter({ myEmail, myName, userTrips, hiddenSampleIds }).then((result) => {
       if (cancelled) return;
@@ -4540,7 +4541,7 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
           Object.keys(window.localStorage)
             .filter((key) => key.startsWith('rb_trip'))
             .sort()
-            .map((key) => [key, window.localStorage.getItem(key)]),
+            .map((key) => [key, window.localStorage.getItem(guestKey(key))]),
         );
         if (localAfter !== localBefore) setSyncEpoch((cur) => cur + 1);
       }

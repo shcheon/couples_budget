@@ -39,6 +39,7 @@ interface SettingsViewProps {
   onTogglePushPref: (key: PushPrefKey, next: boolean) => void;
   onTestPush: () => void;
   onSignOut: () => void;
+  guest?: boolean;
 }
 
 /**
@@ -505,6 +506,7 @@ export default function SettingsView({
   onTogglePushPref,
   onTestPush,
   onSignOut,
+  guest = false,
 }: SettingsViewProps) {
   const pushDisabled = push.busy || !push.supported || !push.hasKey;
   const prefDisabled = !push.on || push.busy || push.prefsBusy;
@@ -541,7 +543,7 @@ export default function SettingsView({
             <i>{shortEmail(email)}</i>
           </span>
           <button className="set-signout" type="button" onClick={onSignOut}>
-            로그아웃
+            {guest ? '로그인으로' : '로그아웃'}
           </button>
         </div>
       </section>

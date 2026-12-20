@@ -8,6 +8,8 @@ import { googleLoginEnabled, sendLoginCode, signInWithGoogle, verifyLoginCode } 
 interface LoginProps {
   /** 구글 로그인·매직링크로 돌아왔는데 문제가 있었을 때 보여 줄 한 줄 */
   notice?: string;
+  /** 로그인 없이 게스트 모드로 시작 */
+  onGuest?: () => void;
 }
 
 type Step = 'email' | 'code';
@@ -58,7 +60,7 @@ const GOOGLE_OFF = 'Google 로그인이 아직 설정되지 않았어요. 잠시
  * Google 로그인이 막힌 곳(설정 전·회사 계정 등)을 위해 이메일 링크·6자리 코드
  * 로그인도 작은 글씨로 남겨 둔다. 처음 보는 주소여도(초대받은 사람) 계정이 만들어진다.
  */
-export default function Login({ notice }: LoginProps) {
+export default function Login({ notice, onGuest }: LoginProps) {
   const [mode, setMode] = useState<'google' | 'email'>('google');
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -202,6 +204,14 @@ export default function Login({ notice }: LoginProps) {
               평소 쓰는 <b>Google 계정</b>으로 한 번에 들어와요. 비밀번호를 새로 만들지 않아요.
               <br />
               초대받은 가계부는 초대한 그 주소의 Google 계정으로 들어오면 바로 열려요.
+            </p>
+            {onGuest ? (
+              <button className="login-guest" type="button" onClick={onGuest} disabled={busy !== null}>
+                게스트로 시작하기
+              </button>
+            ) : null}
+            <p className="login-help login-guest-help">
+              게스트 모드는 로그인 없이 이 기기에만 저장돼요.
             </p>
             <p className="login-alt">
               Google 로그인이 안 되나요?{' '}

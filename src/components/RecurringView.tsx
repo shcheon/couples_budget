@@ -22,12 +22,15 @@ import { IconClose, IconPlus } from './Icons';
 interface RecurringViewProps {
   ledgerId: string;
   canWrite: boolean;
+  /** 게스트 모드 — DB 없이 이 기기에만 저장 */
+  localOnly?: boolean;
 }
 
 type PersonFilter = '전체' | (typeof RECURRING_PEOPLE)[number];
 
 interface Draft {
   id: string | null;
+  regular: boolean;
   name: string;
   purpose: string;
   kind: RecurringKind;
@@ -38,19 +41,20 @@ interface Draft {
 
 const PERSON_TABS: PersonFilter[] = ['전체', ...RECURRING_PEOPLE];
 
-export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps) {
+export default function RecurringView({ ledgerId, canWrite, localOnly = false }: RecurringViewProps) {
   const [items, setItems] = useState<RecurringItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [synced, setSynced] = useState(true);
   const [person, setPerson] = useState<PersonFilter>('전체');
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [mode, setMode] = useState<'list' | 'annual'>('list');
   const [error, setError] = useState('');
 
   useEffect(() => {
     let alive = true;
     setLoading(true);
-    loadRecurring(ledgerId, canWrite)
+    loadRecurring(ledgerId, canWrite, localOnly)
       .then((loaded) => {
         if (!alive) return;
         setItems(loaded.items);
@@ -69,7 +73,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
     return () => {
       alive = false;
     };
-  }, [ledgerId, canWrite]);
+  }, [ledgerId, canWrite, localOnly]);
 
   const years = useMemo(() => {
     const set = new Set(items.map((item) => item.year));
@@ -86,22 +90,40 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
       ),
     [items, year, person],
   );
-  const income = visible
+  const regularVisible = visible.filter((item) => item.regular);
+  const bonuses = visible.filter((item) => !item.regular);
+  const income = regularVisible
     .filter((item) => item.kind === 'income')
     .reduce((sum, item) => sum + item.amount, 0);
-  const expense = visible
+  const expense = regularVisible
     .filter((item) => item.kind === 'expense')
     .reduce((sum, item) => sum + item.amount, 0);
-  const incomes = visible.filter((item) => item.kind === 'income');
-  const expenses = visible.filter((item) => item.kind === 'expense');
+  const bonusTotal = bonuses.reduce((sum, item) => sum + item.amount, 0);
+  const incomes = regularVisible.filter((item) => item.kind === 'income');
+  const expenses = regularVisible.filter((item) => item.kind === 'expense');
 
-  const openAdd = () => {
+  /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
+  const annualFor = (name: string | null) => {
+    const rows = items.filter(
+      (item) => item.year === year && (name === null || item.name === name),
+    );
+    const regIncome =
+      rows.filter((item) => item.regular && item.kind === 'income').reduce((sum, i) => sum + i.amount, 0) * 12;
+    const regExpense =
+      rows.filter((item) => item.regular && item.kind === 'expense').reduce((sum, i) => sum + i.amount, 0) * 12;
+    const bonus = rows.filter((item) => !item.regular).reduce((sum, i) => sum + i.amount, 0);
+    return { regIncome, regExpense, bonus, total: regIncome - regExpense + bonus };
+  };
+  const annual = annualFor(person === '전체' ? null : person);
+
+  const openAdd = (regular = true) => {
     setError('');
     setDraft({
       id: null,
+      regular,
       name: person === '전체' ? '공용' : person,
       purpose: '',
-      kind: 'expense',
+      kind: regular ? 'expense' : 'income',
       amount: '',
       year: String(year),
       day: '',
@@ -113,6 +135,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
     setError('');
     setDraft({
       id: item.id,
+      regular: item.regular,
       name: item.name,
       purpose: item.purpose,
       kind: item.kind,
@@ -140,10 +163,11 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
       id: draft.id ?? newRecurringId(),
       name,
       purpose,
-      kind: draft.kind,
+      kind: draft.regular ? draft.kind : 'income',
       amount,
       year: draftYear,
-      day,
+      day: draft.regular ? day : null,
+      regular: draft.regular,
     };
     const next = sortRecurring(
       draft.id ? items.map((cur) => (cur.id === draft.id ? item : cur)) : [...items, item],
@@ -151,7 +175,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
     setItems(next);
     setDraft(null);
     setYear(draftYear);
-    setSynced(await saveRecurringItem(ledgerId, next, item));
+    setSynced(await saveRecurringItem(ledgerId, next, item, localOnly));
   };
 
   const remove = async () => {
@@ -159,7 +183,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
     const next = items.filter((item) => item.id !== draft.id);
     setItems(next);
     setDraft(null);
-    setSynced(await deleteRecurringItem(ledgerId, next, draft.id));
+    setSynced(await deleteRecurringItem(ledgerId, next, draft.id, localOnly));
   };
 
   const row = (item: RecurringItem) => (
@@ -173,7 +197,8 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
       <span className="rc-row-main">
         <b>{item.purpose}</b>
         <small>
-          {item.name} · {item.year}년{item.day ? ` · 매월 ${item.day}일` : ''}
+          {item.regular ? '' : '비정기 · '}
+          {item.name} · {item.year}년{item.regular && item.day ? ` · 매월 ${item.day}일` : ''}
         </small>
       </span>
       <span className={item.kind === 'income' ? 'rc-amt is-inc' : 'rc-amt is-exp'}>
@@ -249,8 +274,67 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
         </div>
       </section>
 
+      <div className="seg rc-mode" role="tablist" aria-label="목록·연간 결산 고르기">
+        {(
+          [
+            ['list', '목록'],
+            ['annual', '연간 결산'],
+          ] as ['list' | 'annual', string][]
+        ).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={mode === value}
+            className={mode === value ? 'seg-btn is-on' : 'seg-btn'}
+            onClick={() => setMode(value)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
+      ) : mode === 'annual' ? (
+        <section className="card rc-annual" aria-label={`${year}년 연간 결산`}>
+          <h2 className="rc-list-title">
+            {year}년 연간 결산{person === '전체' ? '' : ` · ${person}`}
+          </h2>
+          <div className="rc-annual-row">
+            <span>정기수입 연액 (월 {formatAmount(income)}원 × 12)</span>
+            <b className="is-inc">+{formatAmount(annual.regIncome)}원</b>
+          </div>
+          <div className="rc-annual-row">
+            <span>정기지출 연액 (월 {formatAmount(expense)}원 × 12)</span>
+            <b>-{formatAmount(annual.regExpense)}원</b>
+          </div>
+          <div className="rc-annual-row">
+            <span>비정기 수입 합계 ({bonuses.length}건)</span>
+            <b className="is-inc">+{formatAmount(annual.bonus)}원</b>
+          </div>
+          <div className="rc-annual-row is-total">
+            <span>연간 차액 · 모이는 돈</span>
+            <b>{formatAmount(annual.total)}원</b>
+          </div>
+          {person === '전체' ? (
+            <div className="rc-annual-people">
+              {RECURRING_PEOPLE.map((name) => {
+                const own = annualFor(name);
+                return (
+                  <div className="rc-annual-row" key={name}>
+                    <span>{name}</span>
+                    <small>
+                      정기 {formatAmount(own.regIncome - own.regExpense)}원 · 비정기{' '}
+                      {formatAmount(own.bonus)}원
+                    </small>
+                    <b>{formatAmount(own.total)}원</b>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
+        </section>
       ) : visible.length === 0 ? (
         <section className="card rc-empty">
           {year}년{person === '전체' ? '' : ` ${person}`} 정기수입·정기지출이 없어요.
@@ -269,6 +353,23 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
               {expenses.map(row)}
             </section>
           ) : null}
+          <section className="card rc-list" aria-label="비정기 수입 목록">
+            <div className="rc-list-head">
+              <h2 className="rc-list-title">
+                비정기 수입 {bonuses.length}건 · {formatAmount(bonusTotal)}원
+              </h2>
+              {canWrite ? (
+                <button type="button" className="rc-add-bonus" onClick={() => openAdd(false)}>
+                  + 추가
+                </button>
+              ) : null}
+            </div>
+            {bonuses.length > 0 ? (
+              bonuses.map(row)
+            ) : (
+              <p className="rc-none">보너스 같은 비정기 수입이 없어요.</p>
+            )}
+          </section>
         </>
       )}
 
@@ -277,7 +378,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
       ) : null}
 
       {canWrite ? (
-        <button className="fab" type="button" aria-label="정기 항목 추가" onClick={openAdd}>
+        <button className="fab" type="button" aria-label="정기 항목 추가" onClick={() => openAdd(true)}>
           <IconPlus />
         </button>
       ) : null}
@@ -299,7 +400,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
           >
             <div className="grip" />
             <div className="sheet-head">
-              <h3 id="rcTitle">{draft.id ? '정기 항목 수정' : '정기 항목 추가'}</h3>
+              <h3 id="rcTitle">{draft.regular ? '정기 항목' : '비정기 수입'} {draft.id ? '수정' : '추가'}</h3>
               <button
                 className="icon-btn sheet-close is-icon"
                 type="button"
@@ -318,6 +419,25 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
                   void save();
                 }}
               >
+                <div className="seg" role="tablist" aria-label="정기·비정기 고르기">
+                  {(
+                    [
+                      [true, '정기'],
+                      [false, '비정기 수입'],
+                    ] as [boolean, string][]
+                  ).map(([regular, label]) => (
+                    <button
+                      key={label}
+                      type="button"
+                      className={draft.regular === regular ? 'seg-btn is-on' : 'seg-btn'}
+                      onClick={() => setDraft({ ...draft, regular })}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                {draft.regular ? (
                 <div className="seg" role="tablist" aria-label="수입·지출 고르기">
                   {(
                     [
@@ -336,6 +456,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
                     </button>
                   ))}
                 </div>
+                ) : null}
 
                 <div className="group">
                   <span className="g-label">이름</span>
@@ -399,6 +520,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
                       onChange={(event) => setDraft({ ...draft, year: event.target.value })}
                     />
                   </div>
+                  {draft.regular ? (
                   <div className="group">
                     <label className="g-label" htmlFor="rcDay">
                       매월 며칠
@@ -417,6 +539,7 @@ export default function RecurringView({ ledgerId, canWrite }: RecurringViewProps
                       ))}
                     </select>
                   </div>
+                  ) : null}
                 </div>
 
                 {error ? (

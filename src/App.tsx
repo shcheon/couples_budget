@@ -38,6 +38,13 @@ import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
 import { downloadCsv } from './lib/csv';
 import { hasConsent, saveConsent } from './lib/consent';
+import {
+  isGuestMode,
+  loadGuestWorkspace,
+  newGuestId,
+  setGuestMode,
+  updateGuestWorkspace,
+} from './lib/guest';
 import { hasOnboarded, saveOnboarded } from './lib/onboarding';
 import type { InfoKind } from './data/info';
 import {
@@ -206,6 +213,9 @@ function inRange(event: CalendarEvent, from: string, to: string): boolean {
 export default function App() {
   const [shareToken] = useState<string>(readShareToken);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  /** 게스트 모드 — 로그인 없이 이 기기(localStorage)에만 저장한다 */
+  const [guest, setGuest] = useState<boolean>(() => isGuestMode());
+  const guestMode = guest && session === null;
   const [urlError] = useState<string | null>(readUrlError);
 
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
@@ -305,8 +315,12 @@ export default function App() {
     gcalTokenRef.current = gcalToken;
   }, [gcalToken]);
 
-  const email = myEmail(session ?? null);
+  const email = guestMode ? '' : myEmail(session ?? null);
   const ledgerIdRef = useRef(currentLedgerId);
+  const sessionRef = useRef<Session | null | undefined>(undefined);
+  useEffect(() => {
+    sessionRef.current = session;
+  }, [session]);
   useEffect(() => {
     ledgerIdRef.current = currentLedgerId;
   }, [currentLedgerId]);
@@ -415,6 +429,16 @@ export default function App() {
     if (shareToken) return;
     if (session === undefined) return;
     if (session === null) {
+      if (guest) {
+        const store = loadGuestWorkspace();
+        workspaceOwnerRef.current = 'guest';
+        setLedgers(store.ledgers);
+        setMembers(store.members);
+        setCurrentLedgerId(store.currentLedgerId);
+        setSync('ok');
+        setWorkspaceReady(true);
+        return;
+      }
       workspaceOwnerRef.current = '';
       setLedgers([]);
       setMembers([]);
@@ -423,6 +447,11 @@ export default function App() {
       setSync('loading');
       setWorkspaceReady(false);
       return;
+    }
+    if (guest) {
+      /* 로그인하면 게스트 모드는 끈다 — 게스트 데이터는 그대로 남고 계정과 섞이지 않는다 */
+      setGuestMode(false);
+      setGuest(false);
     }
     // 같은 계정의 세션 객체만 새로 온 경우(토큰 갱신·화면 복귀) — 이미 그린 화면을 그대로 두고
     // 가계부 목록만 조용히 맞춘다. 여기서 workspaceReady 를 내리면 '로딩중'이 매번 다시 뜬다.
@@ -435,21 +464,29 @@ export default function App() {
     setWorkspaceReady(false);
     setSync('loading');
     void loadWorkspace(email);
-  }, [session, email, loadWorkspace, shareToken]);
+  }, [session, email, loadWorkspace, shareToken, guest]);
 
   useEffect(() => {
+    if (guestMode) return;
     try {
       if (currentLedgerId) localStorage.setItem(K_LEDGER, currentLedgerId);
     } catch {
       /* 기억 못 해도 이번 화면은 그대로 돈다 */
     }
-  }, [currentLedgerId]);
+  }, [currentLedgerId, guestMode]);
 
   /* ---------------------------------------------------------------- 내역 */
 
   const refresh = useCallback(async (silent: boolean): Promise<void> => {
     const ledgerId = ledgerIdRef.current;
     if (!ledgerId) return;
+    if (isGuestMode() && !sessionRef.current) {
+      const store = loadGuestWorkspace();
+      setEntries(store.entries.filter((entry) => entry.ledger_id === ledgerId));
+      setSync('ok');
+      setSyncedAt(Date.now());
+      return;
+    }
     if (!silent) setSync('loading');
     try {
       const list = await fetchEntries(ledgerId);
@@ -480,6 +517,14 @@ export default function App() {
 
   const loadCalendar = useCallback(
     async (ledgerId: string, month: string): Promise<void> => {
+      if (isGuestMode() && !sessionRef.current) {
+        const store = loadGuestWorkspace();
+        setCalendar(store.calendar.filter((event) => event.ledger_id === ledgerId));
+        setGcalCalendars([]);
+        setGcalNeedsReconnect(false);
+        setCalendarNote(null);
+        return;
+      }
       const from = `${shiftMonth(month, -2)}-01`;
       const to = `${shiftMonth(month, 2)}-28`;
       let cached: CalendarEvent[] = [];
@@ -597,7 +642,7 @@ export default function App() {
 
   // 두 사람 이상이 같이 쓰므로, 다른 기기에서 넣은 내역이 바로 보이도록 실시간으로 받는다.
   useEffect(() => {
-    if (!currentLedgerId) return;
+    if (!currentLedgerId || guestMode) return;
     let timer = 0;
     const stop = subscribeLedger(currentLedgerId, () => {
       window.clearTimeout(timer);
@@ -610,7 +655,7 @@ export default function App() {
       window.clearTimeout(timer);
       stop();
     };
-  }, [currentLedgerId, refresh, loadWorkspace, email]);
+  }, [currentLedgerId, refresh, loadWorkspace, email, guestMode]);
 
   // 장부로 다시 돌아오면 최신 내역을 불러온다.
   useEffect(() => {
@@ -689,13 +734,13 @@ export default function App() {
   const people = useMemo(() => personNames(currentMembers, entries), [currentMembers, entries]);
 
   const myName = useMemo(
-    () => (email ? myDisplayName(currentMembers, email) : '나'),
-    [currentMembers, email],
+    () => (guestMode ? '게스트' : email ? myDisplayName(currentMembers, email) : '나'),
+    [currentMembers, email, guestMode],
   );
 
   const myRole = useMemo(
-    () => myRoleIn(currentMembers, currentLedger?.owner_email, email),
-    [currentMembers, currentLedger, email],
+    () => (guestMode ? 'owner' : myRoleIn(currentMembers, currentLedger?.owner_email, email)),
+    [currentMembers, currentLedger, email, guestMode],
   );
   const isOwner = myRole === 'owner';
   const canWrite = myRole !== 'viewer';
@@ -755,7 +800,16 @@ export default function App() {
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       if (!canWrite) return '읽기 전용이라 내역을 고칠 수 없어요.';
       try {
-        const saved = await upsertEntry(buildEntry(draft, currentLedgerId, base));
+        const built = buildEntry(draft, currentLedgerId, base);
+        const saved = guestMode
+          ? (() => {
+              const store = loadGuestWorkspace();
+              updateGuestWorkspace({
+                entries: [...store.entries.filter((item) => item.id !== built.id), built],
+              });
+              return built;
+            })()
+          : await upsertEntry(built);
         setEntries((prev) => sortEntries([...prev.filter((item) => item.id !== saved.id), saved]));
         setSync('ok');
         setSyncedAt(Date.now());
@@ -779,13 +833,18 @@ export default function App() {
         return '저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite, showToast],
+    [currentLedgerId, canWrite, showToast, guestMode],
   );
 
   const handleDelete = useCallback(
     async (entry: BudgetEntry): Promise<void> => {
       try {
-        await deleteEntry(entry.id);
+        if (guestMode) {
+          const store = loadGuestWorkspace();
+          updateGuestWorkspace({ entries: store.entries.filter((item) => item.id !== entry.id) });
+        } else {
+          await deleteEntry(entry.id);
+        }
         setEntries((prev) => prev.filter((item) => item.id !== entry.id));
         setSync('ok');
         setSyncedAt(Date.now());
@@ -796,7 +855,7 @@ export default function App() {
         setPendingDelete(null);
       }
     },
-    [],
+    [guestMode],
   );
 
   /* ------------------------------------------------------------ 일정 */
@@ -806,7 +865,7 @@ export default function App() {
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       if (!canWrite) return '읽기 전용이라 일정을 고칠 수 없어요.';
 
-      const token = gcalTokenRef.current;
+      const token = guestMode ? null : gcalTokenRef.current;
       const baseParts = base?.gcal_id ? splitGcalId(base.gcal_id) : null;
       // 고치는 일정은 원래 있던 캘린더에, 새 일정은 고른 캘린더(기본: 내 캘린더)에.
       const calendarId = baseParts?.calendarId ?? (draft.calendar_id || PRIMARY_CALENDAR);
@@ -858,7 +917,15 @@ export default function App() {
           : myName,
       };
       try {
-        const saved = await saveCalendarEvent(event);
+        const saved = guestMode
+          ? (() => {
+              const store = loadGuestWorkspace();
+              updateGuestWorkspace({
+                calendar: [...store.calendar.filter((item) => item.id !== event.id), event],
+              });
+              return event;
+            })()
+          : await saveCalendarEvent(event);
         const next = saved ?? event;
         setCalendar((prev) => [
           ...prev.filter(
@@ -877,13 +944,13 @@ export default function App() {
         return '일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite, myName, showToast, gcalCalendars],
+    [currentLedgerId, canWrite, myName, showToast, gcalCalendars, guestMode],
   );
 
   const handleDeleteEvent = useCallback(
     async (event: CalendarEvent): Promise<string | null> => {
       if (!canWrite) return '읽기 전용이라 일정을 지울 수 없어요.';
-      const token = gcalTokenRef.current;
+      const token = guestMode ? null : gcalTokenRef.current;
       if (token && event.gcal_id) {
         try {
           await deleteGcalEvent(token, event.gcal_id);
@@ -900,7 +967,12 @@ export default function App() {
         }
       }
       try {
-        await deleteCalendarEvent(event.id);
+        if (guestMode) {
+          const store = loadGuestWorkspace();
+          updateGuestWorkspace({ calendar: store.calendar.filter((item) => item.id !== event.id) });
+        } else {
+          await deleteCalendarEvent(event.id);
+        }
         setCalendar((prev) => prev.filter((item) => item.id !== event.id));
         setEventDialog(null);
         showToast('일정을 지웠어요.');
@@ -909,7 +981,7 @@ export default function App() {
         return '일정을 지우지 못했어요. 잠시 뒤 다시 해 주세요.';
       }
     },
-    [canWrite, showToast],
+    [canWrite, showToast, guestMode],
   );
 
   const connectGoogleCalendar = useCallback(async () => {
@@ -950,6 +1022,32 @@ export default function App() {
   const handleCreateLedger = useCallback(
     async (name: string): Promise<string | null> => {
       try {
+        if (guestMode) {
+          const now = new Date().toISOString();
+          const ledger = { id: newGuestId('guest-ledger'), name, owner_email: '', created_at: now };
+          const store = loadGuestWorkspace();
+          const next = updateGuestWorkspace({
+            ledgers: [...store.ledgers, ledger],
+            members: [
+              ...store.members,
+              {
+                id: newGuestId('guest-member'),
+                ledger_id: ledger.id,
+                email: '',
+                display_name: '게스트',
+                role: 'owner' as const,
+                created_at: now,
+              },
+            ],
+            currentLedgerId: ledger.id,
+          });
+          setLedgers(next.ledgers);
+          setMembers(next.members);
+          setCurrentLedgerId(ledger.id);
+          setView('budget');
+          setSideOpen(false);
+          return null;
+        }
         const ledger = await createLedger(name, email, myName);
         await loadWorkspace(email, ledger.id);
         setCurrentLedgerId(ledger.id);
@@ -966,7 +1064,7 @@ export default function App() {
           : '새 가계부를 만들지 못했어요. 잠시 뒤 다시 해 주세요.';
       }
     },
-    [email, myName, loadWorkspace, loadCalendar, schedulePeriod],
+    [email, myName, loadWorkspace, loadCalendar, schedulePeriod, guestMode],
   );
 
   const reloadMembers = useCallback(async () => {
@@ -976,6 +1074,7 @@ export default function App() {
 
   const handleInvite = useCallback(
     async (address: string, displayName: string, role: 'editor' | 'viewer'): Promise<string | null> => {
+      if (guestMode) return '게스트 모드에서는 초대할 수 없어요. 로그인하면 함께 쓸 수 있어요.';
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       try {
         await addMember(currentLedgerId, address, displayName, role);
@@ -989,7 +1088,7 @@ export default function App() {
         return '초대하지 못했어요. 이메일 주소를 확인해 주세요.';
       }
     },
-    [currentLedgerId, reloadMembers],
+    [currentLedgerId, reloadMembers, guestMode],
   );
 
   const handleChangeRole = useCallback(
@@ -1021,6 +1120,7 @@ export default function App() {
   );
 
   const handleLeaveLedger = useCallback(async (): Promise<string | null> => {
+    if (guestMode) return '게스트 모드에서는 나갈 수 없어요.';
     const lower = email.trim().toLowerCase();
     const mine = currentMembers.find((member) => member.email.trim().toLowerCase() === lower);
     if (!mine) return '이 가계부의 멤버가 아니에요.';
@@ -1032,16 +1132,22 @@ export default function App() {
     } catch {
       return '가계부에서 나가지 못했어요. 잠시 뒤 다시 해 주세요.';
     }
-  }, [email, currentMembers, loadWorkspace]);
+  }, [email, currentMembers, loadWorkspace, guestMode]);
 
   const handleSignOut = useCallback(() => {
     setSideOpen(false);
+    if (guestMode) {
+      setGuestMode(false);
+      setGuest(false);
+      setView('budget');
+      return;
+    }
     setWorkspaceReady(false);
     setView('budget');
     clearCachedGcalToken();
     setGcalToken(null);
     void signOutNow();
-  }, []);
+  }, [guestMode]);
 
   const handleExport = useCallback(() => {
     if (!monthVisible.length) return;
@@ -1053,7 +1159,16 @@ export default function App() {
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       if (!canWrite) return '읽기 전용이라 이름을 바꿀 수 없어요.';
       try {
-        await updateLedgerName(currentLedgerId, name);
+        if (guestMode) {
+          const store = loadGuestWorkspace();
+          updateGuestWorkspace({
+            ledgers: store.ledgers.map((ledger) =>
+              ledger.id === currentLedgerId ? { ...ledger, name } : ledger,
+            ),
+          });
+        } else {
+          await updateLedgerName(currentLedgerId, name);
+        }
         setLedgers((prev) =>
           prev.map((ledger) => (ledger.id === currentLedgerId ? { ...ledger, name } : ledger)),
         );
@@ -1063,10 +1178,14 @@ export default function App() {
         return '이름을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite, showToast],
+    [currentLedgerId, canWrite, showToast, guestMode],
   );
 
   const handleShare = useCallback(async () => {
+    if (guestMode) {
+      showToast('게스트 모드에서는 보기 링크를 만들 수 없어요. 로그인하면 만들 수 있어요.');
+      return;
+    }
     if (!currentLedgerId || shareBusy) return;
     setShareBusy(true);
     try {
@@ -1085,7 +1204,7 @@ export default function App() {
     } finally {
       setShareBusy(false);
     }
-  }, [currentLedgerId, email, currentLedger, shareBusy, showToast]);
+  }, [currentLedgerId, email, currentLedger, shareBusy, showToast, guestMode]);
 
   const closeSide = useCallback(() => {
     setSideOpen(false);
@@ -1108,9 +1227,9 @@ export default function App() {
   /* -------------------------------------------------------------- 푸시 */
 
   useEffect(() => {
-    if (shareToken || !calendar.length) return;
+    if (shareToken || guestMode || !calendar.length) return;
     void notifyTodayEvents(calendar);
-  }, [calendar, shareToken]);
+  }, [calendar, shareToken, guestMode]);
 
   useEffect(() => {
     if (shareToken) return;
@@ -1264,7 +1383,7 @@ export default function App() {
 
   // 첫 화면이 뜬 뒤 한가할 때 메뉴 화면들을 미리 받아, 눌렀을 때 로딩 카드가 깜빡이지 않게 한다.
   useEffect(() => {
-    if (shareToken || showBoot || !session) return;
+    if (shareToken || showBoot || (!session && !guestMode)) return;
     const preload = () => {
       void loadScheduleView().catch(() => undefined);
       void loadTravelPlanView().catch(() => undefined);
@@ -1278,7 +1397,7 @@ export default function App() {
     }
     const timer = window.setTimeout(preload, 800);
     return () => window.clearTimeout(timer);
-  }, [shareToken, showBoot, session]);
+  }, [shareToken, showBoot, session, guestMode]);
 
   // 1시간 보기 링크로 들어온 화면 — 로그인 없이 읽기 전용.
   if (shareToken) {
@@ -1293,8 +1412,16 @@ export default function App() {
     return <LoadingScreen leaving={bootLeaving} />;
   }
 
-  if (session === null) {
-    return <Login notice={urlError ?? undefined} />;
+  if (session === null && !guestMode) {
+    return (
+      <Login
+        notice={urlError ?? undefined}
+        onGuest={() => {
+          setGuestMode(true);
+          setGuest(true);
+        }}
+      />
+    );
   }
 
   // 로그인 성공 직후, 이 계정으로 처음이면 방침·약관 확인/동의 화면.
@@ -1437,7 +1564,7 @@ export default function App() {
                 ) : (
                   <h1 title={title}>{title}</h1>
                 )}
-                {!noLedger && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen)) ? (
+                {!noLedger && !guestMode && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen)) ? (
                   <button
                     className="head-icon"
                     type="button"
@@ -1461,7 +1588,7 @@ export default function App() {
                   </button>
                 ) : null}
                 {/* 나가기는 초대 단추 바로 오른쪽 (가계부·여행 상세) */}
-                {!noLedger && (view === 'budget' || (view === 'trip' && tripDetailOpen)) ? (
+                {!noLedger && (view === 'trip' && tripDetailOpen ? true : view === 'budget' && !guestMode) ? (
                   <button
                     className="head-icon"
                     type="button"
@@ -1538,13 +1665,22 @@ export default function App() {
           </div>
         </header>
 
+        {guestMode ? (
+          <p className="guest-banner" role="status">
+            <span>게스트 모드 · 이 기기에만 저장돼요</span>
+            <button type="button" onClick={handleSignOut}>
+              로그인으로 돌아가기
+            </button>
+          </p>
+        ) : null}
+
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
             <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>
           ) : view === 'recurring' && !noLedger ? (
-            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} /></LazyView>
+            <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
@@ -1586,7 +1722,8 @@ export default function App() {
           ) : view === 'settings' ? (
             <LazyView><SettingsView
               myName={myName}
-              email={email}
+              email={guestMode ? '게스트 모드 · 이 기기에만 저장' : email}
+              guest={guestMode}
               google={{
                 connected: Boolean(gcalToken),
                 needsReconnect: gcalNeedsReconnect,
@@ -1700,6 +1837,7 @@ export default function App() {
 
       {!noLedger && view === 'budget' ? (
         <>
+          {guestMode ? null : (
           <button
             className="fab fab-share"
             type="button"
@@ -1715,6 +1853,7 @@ export default function App() {
               <path d="M7 9 13 5.6M7 11l6 3.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
             </svg>
           </button>
+          )}
           {canWrite ? (
             <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
               <IconPlus />
@@ -1730,6 +1869,7 @@ export default function App() {
           view={view}
           onClose={closeSide}
           onSwitchLedger={(id) => {
+            if (guestMode) updateGuestWorkspace({ currentLedgerId: id });
             setSideOpen(false);
             setQuery('');
             setFilter(ALL_FILTER);

@@ -10,7 +10,7 @@
  * - DB 표가 아직 없으면(SQL 미실행) 이 기기 localStorage 만으로 동작한다.
  */
 
-import { RECURRING_SEED } from '../data/recurring';
+import { BONUS_SEED, RECURRING_SEED } from '../data/recurring';
 import { supabase } from './supabase';
 
 export type RecurringKind = 'income' | 'expense';
@@ -27,13 +27,17 @@ export interface RecurringItem {
   year: number;
   /** 매월 며칠 (1~31, 모르면 null) */
   day: number | null;
+  /** true=매월 정기 항목, false=비정기 수입(보너스) */
+  regular: boolean;
 }
 
 export const RECURRING_PEOPLE = ['승현', '세린', '공용'] as const;
 
 const TABLE = 'recurring_items';
 const SEED_MARKER = '__seeded__';
+const BONUS_MARKER = '__bonus_seeded__';
 const localKey = (ledgerId: string) => `rb_recurring:${ledgerId}`;
+const bonusLocalKey = (ledgerId: string) => `rb_recurring_bonus_seeded:${ledgerId}`;
 
 function normalize(raw: unknown): RecurringItem | null {
   const row = (raw ?? {}) as Record<string, unknown>;
@@ -41,7 +45,7 @@ function normalize(raw: unknown): RecurringItem | null {
   const name = String(row.name ?? '').trim();
   const purpose = String(row.purpose ?? '').trim();
   const year = Number(row.year);
-  if (!id || id === SEED_MARKER || !name || !purpose || !Number.isFinite(year)) return null;
+  if (!id || id.startsWith('__') || !name || !purpose || !Number.isFinite(year)) return null;
   const day = Number(row.day);
   return {
     id,
@@ -51,6 +55,7 @@ function normalize(raw: unknown): RecurringItem | null {
     amount: Math.max(0, Math.round(Number(row.amount) || 0)),
     year: Math.round(year),
     day: Number.isFinite(day) && day >= 1 && day <= 31 ? Math.round(day) : null,
+    regular: row.regular !== false,
   };
 }
 
@@ -58,6 +63,7 @@ function normalize(raw: unknown): RecurringItem | null {
 export function sortRecurring(items: readonly RecurringItem[]): RecurringItem[] {
   return [...items].sort(
     (a, b) =>
+      (a.regular === b.regular ? 0 : a.regular ? -1 : 1) ||
       (a.kind === b.kind ? 0 : a.kind === 'income' ? -1 : 1) ||
       a.name.localeCompare(b.name, 'ko') ||
       a.purpose.localeCompare(b.purpose, 'ko'),
@@ -93,6 +99,7 @@ const toRow = (ledgerId: string, item: RecurringItem) => ({
   amount: item.amount,
   year: item.year,
   day: item.day,
+  regular: item.regular,
 });
 
 export interface RecurringLoad {
@@ -101,47 +108,119 @@ export interface RecurringLoad {
   synced: boolean;
 }
 
+const markerRow = (ledgerId: string, id: string) => ({
+  ledger_id: ledgerId,
+  id,
+  name: '',
+  purpose: '',
+  kind: 'expense',
+  amount: 0,
+  year: 0,
+  day: null,
+  regular: true,
+});
+
+/** 비정기 수입 초기 데이터 중 아직 없는 것만 골라 붙인다 (이미 지운 건 표시 행이 막는다) */
+function withBonusSeed(items: RecurringItem[]): { items: RecurringItem[]; added: RecurringItem[] } {
+  const ids = new Set(items.map((item) => item.id));
+  const added = BONUS_SEED.filter((item) => !ids.has(item.id));
+  return { items: [...items, ...added], added };
+}
+
+function bonusSeededLocal(ledgerId: string): boolean {
+  try {
+    return window.localStorage.getItem(bonusLocalKey(ledgerId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markBonusSeededLocal(ledgerId: string): void {
+  try {
+    window.localStorage.setItem(bonusLocalKey(ledgerId), '1');
+  } catch {
+    /* 무시 */
+  }
+}
+
 /**
  * 목록 불러오기. DB 가 기준이고, DB 가 비어 있으면 초기 데이터(또는 이 기기에
- * 남아 있던 목록)를 DB 에 올려 맞춘다. 쓰기 권한이 없으면 올리지 않고 보기만 한다.
+ * 남아 있던 목록)를 DB 에 올려 맞춘다. 비정기 수입 초기 데이터는 표시 행
+ * (`__bonus_seeded__`)이 없을 때 한 번만 붙여, 기존 사용자에게도 들어가고
+ * 지운 뒤에는 다시 살아나지 않는다. 쓰기 권한이 없으면 올리지 않고 보기만 한다.
  */
-export async function loadRecurring(ledgerId: string, canWrite: boolean): Promise<RecurringLoad> {
+export async function loadRecurring(
+  ledgerId: string,
+  canWrite: boolean,
+  localOnly = false,
+): Promise<RecurringLoad> {
   const local = readLocal(ledgerId);
-  const { data, error } = await supabase
+  if (localOnly) {
+    /* 게스트 모드 — DB를 건드리지 않고 이 기기 저장만 쓴다 */
+    let items = local ?? [...RECURRING_SEED, ...BONUS_SEED];
+    if (local !== null && !bonusSeededLocal(ledgerId)) items = withBonusSeed(items).items;
+    writeLocal(ledgerId, items);
+    markBonusSeededLocal(ledgerId);
+    return { items: sortRecurring(items), synced: true };
+  }
+  let { data, error } = await supabase
     .from(TABLE)
-    .select('id,name,purpose,kind,amount,year,day')
+    .select('id,name,purpose,kind,amount,year,day,regular')
     .eq('ledger_id', ledgerId);
   if (error) {
-    const items = local ?? [...RECURRING_SEED];
-    if (local === null) writeLocal(ledgerId, items);
+    /* regular 칸이 없는 옛 표면 칸 없이 다시 읽는다 (저장은 SQL 갱신 뒤에 맞는다) */
+    const retry = await supabase
+      .from(TABLE)
+      .select('id,name,purpose,kind,amount,year,day')
+      .eq('ledger_id', ledgerId);
+    if (!retry.error) {
+      data = retry.data as typeof data;
+      error = null;
+    }
+  }
+  if (error) {
+    let items = local ?? [...RECURRING_SEED, ...BONUS_SEED];
+    if (local !== null && !bonusSeededLocal(ledgerId)) items = withBonusSeed(items).items;
+    writeLocal(ledgerId, items);
+    markBonusSeededLocal(ledgerId);
     return { items: sortRecurring(items), synced: false };
   }
   const rows = Array.isArray(data) ? data : [];
   const seeded = rows.some((row) => String((row as { id?: unknown }).id) === SEED_MARKER);
+  const bonusSeeded = rows.some((row) => String((row as { id?: unknown }).id) === BONUS_MARKER);
   const remote = rows.map(normalize).filter((item): item is RecurringItem => item !== null);
   if (seeded || remote.length > 0) {
-    writeLocal(ledgerId, remote);
-    return { items: sortRecurring(remote), synced: true };
+    let items = remote;
+    let synced = true;
+    if (!bonusSeeded) {
+      const merged = withBonusSeed(items);
+      items = merged.items;
+      if (canWrite) {
+        const { error: upsertError } = await supabase
+          .from(TABLE)
+          .upsert(
+            [markerRow(ledgerId, BONUS_MARKER), ...merged.added.map((item) => toRow(ledgerId, item))],
+            { onConflict: 'ledger_id,id' },
+          );
+        synced = !upsertError;
+      }
+    }
+    writeLocal(ledgerId, items);
+    markBonusSeededLocal(ledgerId);
+    return { items: sortRecurring(items), synced };
   }
   /* DB 가 비어 있는 첫 열기 — 이 기기 목록이 있으면 그걸, 없으면 초기 데이터를 올린다 */
-  const items = local ?? [...RECURRING_SEED];
+  let items = local ?? [...RECURRING_SEED, ...BONUS_SEED];
+  if (local !== null && !bonusSeededLocal(ledgerId)) items = withBonusSeed(items).items;
   writeLocal(ledgerId, items);
+  markBonusSeededLocal(ledgerId);
   if (canWrite) {
-    const marker = {
-      ledger_id: ledgerId,
-      id: SEED_MARKER,
-      name: '',
-      purpose: '',
-      kind: 'expense',
-      amount: 0,
-      year: 0,
-      day: null,
-    };
     const { error: upsertError } = await supabase
       .from(TABLE)
-      .upsert([marker, ...items.map((item) => toRow(ledgerId, item))], {
-        onConflict: 'ledger_id,id',
-      });
+      .upsert(
+        [markerRow(ledgerId, SEED_MARKER), markerRow(ledgerId, BONUS_MARKER), ...items.map((item) => toRow(ledgerId, item))],
+        { onConflict: 'ledger_id,id' },
+      );
     if (upsertError) return { items: sortRecurring(items), synced: false };
   }
   return { items: sortRecurring(items), synced: true };
@@ -152,8 +231,10 @@ export async function saveRecurringItem(
   ledgerId: string,
   items: readonly RecurringItem[],
   item: RecurringItem,
+  localOnly = false,
 ): Promise<boolean> {
   writeLocal(ledgerId, items);
+  if (localOnly) return true;
   const { error } = await supabase
     .from(TABLE)
     .upsert(toRow(ledgerId, item), { onConflict: 'ledger_id,id' });
@@ -164,8 +245,10 @@ export async function deleteRecurringItem(
   ledgerId: string,
   items: readonly RecurringItem[],
   id: string,
+  localOnly = false,
 ): Promise<boolean> {
   writeLocal(ledgerId, items);
+  if (localOnly) return true;
   const { error } = await supabase.from(TABLE).delete().eq('ledger_id', ledgerId).eq('id', id);
   return !error;
 }

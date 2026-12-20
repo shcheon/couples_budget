@@ -8,6 +8,7 @@
 
 import type { BabyStepKey } from '../data/babyPlan';
 import { BABY_STEPS } from '../data/babyPlan';
+import { guestKey } from './guest';
 
 const K_TICK = 'rb_baby_chk:';
 const K_DUE = 'rb_baby_due';
@@ -34,23 +35,23 @@ function safeSet(key: string, value: string, store: Storage): void {
 export function readBabyTicks(ids: readonly string[]): Record<string, boolean> {
   const out: Record<string, boolean> = {};
   for (const id of ids) {
-    if (safeGet(K_TICK + id, localStorage) === '1') out[id] = true;
+    if (safeGet(guestKey(K_TICK + id), localStorage) === '1') out[id] = true;
   }
   return out;
 }
 
 export function saveBabyTick(id: string, on: boolean): void {
-  safeSet(K_TICK + id, on ? '1' : '', localStorage);
+  safeSet(guestKey(K_TICK + id), on ? '1' : '', localStorage);
 }
 
 /** 출산예정일 YYYY-MM-DD (없으면 빈 문자열) */
 export function readBabyDue(): string {
-  const saved = safeGet(K_DUE, localStorage);
+  const saved = safeGet(guestKey(K_DUE), localStorage);
   return /^\d{4}-\d{2}-\d{2}$/.test(saved) ? saved : '';
 }
 
 export function saveBabyDue(value: string): void {
-  safeSet(K_DUE, value, localStorage);
+  safeSet(guestKey(K_DUE), value, localStorage);
 }
 
 /** 마지막으로 보던 단계 — 앱을 다시 열면 그 단계부터 */
