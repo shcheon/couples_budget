@@ -1217,21 +1217,16 @@ export default function RecurringView({
               <span>저축액</span>
             </div>
             {annualRows.map((row) => (
-              <div className="rc-annual-dash" key={row.name}>
-                <div className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}>
-                  <span>{row.name}</span>
-                  <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>원</i></span>
-                  <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>원</i></span>
-                  <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-                    <b>{amt('summary', row.saving)}</b><i>원</i>
-                  </span>
-                </div>
-                {row.name !== '전체' ? (
-                  <small className="rc-annual-break">
-                    수입 구성 · 정기수입 연액 {amt('summary', row.regIncome)}원 · 비정기 수입{' '}
-                    {amt('summary', row.bonus)}원
-                  </small>
-                ) : null}
+              <div
+                className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
+                key={row.name}
+              >
+                <span>{row.name}</span>
+                <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>원</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>원</i></span>
+                <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
+                  <b>{amt('summary', row.saving)}</b><i>원</i>
+                </span>
               </div>
             ))}
           </div>

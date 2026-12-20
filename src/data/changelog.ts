@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.37",
+      date: "2026-12-20",
+      title: "재무결산 연간 대시보드 수입 구성 메모 제거",
+      items: [
+        "[UI] 재무결산 연간 탭 대시보드 사람 줄 아래 수입 구성 작은 글씨(정기수입 연액·비정기 수입)를 없애고 전체·사람별 수입·지출·저축액 표만 표시",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.37 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.36",
       date: "2026-12-20",
       title: "재무결산 추이 그래프 연도 구간·스와이프",
