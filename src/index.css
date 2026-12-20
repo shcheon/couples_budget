@@ -10670,16 +10670,16 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-link-ico { width: 16px; height: 16px; }
 
 
-/* 입력 텍스트 크기 축소 (v1.18.35) */
-.tp-input { font-size: 12px; font-weight: 600; }
-.tp-sheet .tp-input, .tp-sheet input, .tp-sheet select, .tp-sheet textarea { font-size: 12px; }
-.tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11px; }
+/* 입력 텍스트 크기 — 레이블(.tp-field span 11.5px)과 동일하게 (v1.18.35 · v1.19.6) */
+.tp-input { font-size: 11.5px; font-weight: 600; }
+.tp-sheet .tp-input, .tp-sheet input, .tp-sheet select, .tp-sheet textarea { font-size: 11.5px; }
+.tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11.5px; }
 @supports (-webkit-touch-callout: none) {
   .tp-sheet .tp-field input:not([type='checkbox']):not([type='radio']),
   .tp-sheet .tp-field select,
   .tp-sheet .tp-field textarea,
-  .tp-sheet .tp-input { font-size: 12px; }
-  .tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11px; }
+  .tp-sheet .tp-input { font-size: 11.5px; }
+  .tp-sheet .tp-field-row .tp-input.tp-datetime { font-size: 11.5px; }
 }
 
 

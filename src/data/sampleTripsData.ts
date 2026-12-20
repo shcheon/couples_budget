@@ -436,7 +436,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "area": "Beatenberg (인터라켄 옆), Schorren 461",
         "nights": "4박",
         "dates": "2023-04-27 ~ 2023-05-01",
-        "checkIn": "16:00 이후",
+        "checkIn": "16:00",
         "checkOut": "10:00 이전",
         "memo": "호스트 맞이 체크인. 요리·야외 바비큐 가능. 게스트 카드로 PostBus 101 등 무료. 관광세 별도.",
         "price": 1022662
@@ -446,7 +446,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "area": "파리 75006",
         "nights": "5박",
         "dates": "2023-05-01 ~ 2023-05-06",
-        "checkIn": "14:00 이후",
+        "checkIn": "14:00",
         "checkOut": "11:00 이전",
         "memo": "열쇠 보관함 셀프 체크인, 정원 2명. 리옹역에서 택시 이동.",
         "price": 1096116
@@ -3090,7 +3090,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "area": "파통비치",
         "nights": "2박",
         "dates": "2025-11-28 ~ 2025-11-30",
-        "checkIn": "15:00 (24시간 체크인)",
+        "checkIn": "15:00",
         "checkOut": "12:00",
         "memo": "조식 포함, Agoda 예약 (승현)",
         "price": 284091
@@ -4876,7 +4876,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "area": "아소시",
         "nights": "2박",
         "dates": "2026-10-31 ~ 2026-11-02",
-        "checkIn": "15:00-18:00",
+        "checkIn": "15:00",
         "checkOut": "10:00 이전",
         "memo": "Airbnb, 셀프 체크인(열쇠 보관함), 전기 바베큐 그릴 무료 대여",
         "price": 485673
@@ -4886,7 +4886,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "area": "히타시",
         "nights": "1박",
         "dates": "2026-11-02 ~ 2026-11-03",
-        "checkIn": "15:00 이후",
+        "checkIn": "15:00",
         "checkOut": "10:00 이전",
         "memo": "Agoda, 조식·석식 포함, 온천, 예약 확인 완료",
         "price": 360366
@@ -4896,7 +4896,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "area": "후쿠오카 텐진",
         "nights": "2박",
         "dates": "2026-11-03 ~ 2026-11-05",
-        "checkIn": "15:00 이후",
+        "checkIn": "15:00",
         "checkOut": "11:00 이전",
         "memo": "Agoda, 조식 불포함, 키오스크 체크인, 숙박세 현장 별도",
         "price": 220270

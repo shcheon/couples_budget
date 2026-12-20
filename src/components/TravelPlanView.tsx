@@ -167,6 +167,13 @@ function clockValue(raw: string): string | undefined {
   return text || undefined;
 }
 
+/** 체크인 시간은 시간 하나만 — `15:00 - 18:00` · `16:00 이후` 같은 값은 앞 시간만 남긴다 (v1.19.6) */
+function firstClock(raw: string): string {
+  const match = /(\d{1,2}):(\d{2})/.exec(String(raw ?? ''));
+  if (!match) return '';
+  return `${match[1].padStart(2, '0')}:${match[2]}`;
+}
+
 /** 시간 범위 검증 — 비어 있으면 통과, 있으면 00:00~23:59 형식이어야 한다 (v1.18.45) */
 function isValidClock(raw: string): boolean {
   const text = formatClock(raw).trim();
@@ -192,12 +199,13 @@ function validateClockPair(
   endKey: string,
   startLabel: string,
   endLabel: string,
+  allowEndBeforeStart = false,
 ): { key: string; message: string } | null {
   if (!isValidClock(startRaw)) return { key: startKey, message: `${startLabel}은 00:00~23:59 사이로 입력해 주세요.` };
   if (!isValidClock(endRaw)) return { key: endKey, message: `${endLabel}은 00:00~23:59 사이로 입력해 주세요.` };
   const start = clockMinutes(startRaw);
   const end = clockMinutes(endRaw);
-  if (start !== null && end !== null && end < start) {
+  if (!allowEndBeforeStart && start !== null && end !== null && end < start) {
     return { key: endKey, message: `${endLabel}은 ${startLabel}보다 빠를 수 없어요.` };
   }
   return null;
@@ -465,7 +473,7 @@ function transportFormValues(card: TripMoveCard & { form?: Record<string, string
 /** 숙소 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
 function stayFormValues(stay: TripStayView & { form?: Record<string, string> }, yearText = '2025'): Record<string, string> {
   const [startDate, nights] = parseStayDates(stay.dates, stay.nights, yearText);
-  return mergeFormValues(
+  const values = mergeFormValues(
     {
       name: stay.name,
       startDate,
@@ -478,6 +486,8 @@ function stayFormValues(stay: TripStayView & { form?: Record<string, string> }, 
     },
     stay.form,
   );
+  /* 체크인 시간은 앞 시간 하나만 폼에 보이게 (범위·`이후` 표기 정리) */
+  return { ...values, checkIn: firstClock(values.checkIn ?? '') };
 }
 
 /** 일비 한 줄을 수정 팝업의 입력값으로 (v1.17.3) */
@@ -755,7 +765,7 @@ function TripStayItem({
             <span className="tp-stay-inout">
               {stay.checkIn ? (
                 <span>
-                  <i>IN</i> {stay.checkIn}
+                  <i>IN</i> {firstClock(stay.checkIn) || stay.checkIn}
                 </span>
               ) : null}
               {stay.checkOut ? (
@@ -1759,11 +1769,11 @@ function buildStay(values: Record<string, string>, id: string): TripExtraStay {
     area: pick(values, 'area'),
     nights: nights ? `${nights}박` : '',
     dates: stayRange(pick(values, 'startDate'), nights),
-    checkIn: clockValue(pick(values, 'checkIn')),
+    checkIn: clockValue(firstClock(pick(values, 'checkIn'))),
     checkOut: clockValue(pick(values, 'checkOut')),
     memo: pick(values, 'memo') || undefined,
     price: numberFrom(pick(values, 'price')),
-    form: { ...values },
+    form: { ...values, checkIn: firstClock(pick(values, 'checkIn')) },
   };
 }
 
@@ -2494,7 +2504,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       kind === 'schedule'
         ? validateClockPair(pick(values, 'time'), pick(values, 'endTime'), 'time', 'endTime', '시작 시간', '종료 시간')
         : kind === 'stay'
-          ? validateClockPair(pick(values, 'checkIn'), pick(values, 'checkOut'), 'checkIn', 'checkOut', '체크인 시간', '체크아웃 시간')
+          ? validateClockPair(pick(values, 'checkIn'), pick(values, 'checkOut'), 'checkIn', 'checkOut', '체크인 시간', '체크아웃 시간', true)
           : null;
     if (clockError) {
       setInvalidKeys([clockError.key]);
