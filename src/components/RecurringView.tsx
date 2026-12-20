@@ -771,7 +771,7 @@ export default function RecurringView({
                   </button>
                 ) : null}
                 <button
-                  className="icon-btn sheet-close is-icon"
+                  className="icon-btn sheet-close is-icon rc-sheet-close"
                   type="button"
                   aria-label="닫기"
                   title="닫기"
@@ -845,9 +845,12 @@ export default function RecurringView({
                   />
                 </div>
 
-                <label className="amount">
-                  <span className="sr-only">금액</span>
+                <div className="group">
+                  <label className="g-label" htmlFor="rcAmount">
+                    금액
+                  </label>
                   <input
+                    id="rcAmount"
                     className="amount-input"
                     type="text"
                     inputMode="numeric"
@@ -857,8 +860,7 @@ export default function RecurringView({
                       setDraft({ ...draft, amount: event.target.value.replace(/[^0-9]/g, '') })
                     }
                   />
-                  <span className="amount-unit">원</span>
-                </label>
+                </div>
 
                 <div className="group">
                   <label className="g-label" htmlFor="rcYear">

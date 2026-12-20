@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.26",
+      date: "2026-12-20",
+      title: "재무결산 입력·수정 폼 닫기 버튼 투명화, 금액 레이블 표시",
+      items: [
+        "[Style] 재무결산 항목 추가·수정 화면 닫기 X 버튼을 휴지통 버튼처럼 투명한 배경으로 변경",
+        "[UI] 재무결산 항목 추가·수정 화면 금액 입력에서 '원' 단위 표기를 없애고 용도처럼 '금액' 레이블을 달아 표시",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.26 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.25",
       date: "2026-12-20",
       title: "재무결산 비정기 대시보드 전체 합계 표시, 연도 위아래 표기 제거",

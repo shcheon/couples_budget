@@ -10938,12 +10938,18 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-amt.is-inc { color: var(--terra-ink); }
 .rc-amt.is-exp { color: var(--ink-2); }
 .rc-form .text-input { font-size: 11.5px; padding: 10px 12px; }
-/* 추가·수정 폼 입력 항목은 다 좌측 정렬 (v1.19.22) — 금액 칸도 왼쪽부터, 원 단위는 앞에 */
+/* 추가·수정 폼 입력 항목은 다 좌측 정렬 (v1.19.22) — 금액 칸도 왼쪽부터, '금액' 레이블로 표시 (v1.19.26) */
 .rc-form { text-align: left; }
 .rc-form .g-label, .rc-form .text-input { text-align: left; }
 .rc-form .chips { justify-content: flex-start; }
-.rc-form .amount-input { text-align: left; padding: 0 12px 0 34px; }
-.rc-form .amount-unit { left: 12px; right: auto; }
+.rc-form .amount-input { text-align: left; padding: 0 12px; }
+/* 닫기 X도 휴지통(.tp-sheet-del)처럼 투명하게 (v1.19.26) */
+.sheet-head .sheet-close.rc-sheet-close {
+  background: transparent;
+  color: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.sheet-head .sheet-close.rc-sheet-close:active { background: transparent; }
 /* 여행 상세(.tp-stepper·.tp-panel)와 같은 상단 구성 — 탭 맨 위, 카드 12px 간격 */
 .rc-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .rc-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
