@@ -10875,7 +10875,15 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 .rc-row:first-of-type { border-top: 0; }
 .rc-row:disabled { cursor: default; opacity: 1; }
-.rc-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rc-pin {
+  flex: none; font-size: 11.5px; font-weight: 700; line-height: 1.25;
+  padding: 4px 9px; border-radius: 999px;
+  background: var(--paper-2); color: var(--ink-2); white-space: nowrap;
+}
+.rc-pin.is-hyun { background: var(--hyun-bg); color: var(--hyun-ink); }
+.rc-pin.is-serin { background: var(--serin-bg); color: var(--serin-ink); }
+.rc-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.rc-dash-title { font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 0 0 8px; }
 .rc-row-main b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
 .rc-row-main small { font-size: 11.5px; color: var(--ink-3); }
 .rc-amt { font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -10905,7 +10913,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-annual-row b.is-inc { color: var(--terra-ink); }
 .rc-annual-row.is-total { font-weight: 800; color: var(--ink); }
 .rc-annual-row.is-total b { font-size: 16px; }
-.rc-annual-people { margin-top: 6px; }
-.rc-annual-people small { color: var(--ink-3); font-size: 11.5px; margin-left: auto; text-align: right; }
+.rc-annual-row small { display: block; color: var(--ink-3); font-size: 11.5px; margin-top: 2px; }
 .dr-nav-ico.is-recurring { color: #2f7fc1; background: rgba(47, 127, 193, 0.12); }
 .brand-line.is-recurring { color: #2f7fc1; }
