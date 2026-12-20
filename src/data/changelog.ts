@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.42",
+      date: "2026-12-20",
+      title: "달력·월간 표기 통일",
+      items: [
+        "[UI] 가계부 달력 제목을 '수입·지출 달력'으로 바꾸고 하단에 이번 달 수입 합계도 함께 표시",
+        "[UI] 재무결산 월간 대시보드 표의 '잔액'을 추이 그래프·연간과 같은 '저축액'으로 통일",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.42 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.41",
       date: "2026-12-20",
       title: "가계부 개인별 지출·잔액, 월간 추이 저축액 표기",

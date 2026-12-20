@@ -423,7 +423,7 @@ export default function RecurringView({
   );
   const regularVisible = visible.filter((item) => item.regular);
   const bonuses = visible.filter((item) => !item.regular);
-  /* 월간 상단 대시보드 — 전체 금액의 수입·지출·잔액.
+  /* 월간 상단 대시보드 — 전체 금액의 수입·지출·저축액.
      전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 보여 준다. */
   const monthlyFor = (name: string | null, forYear: number = year) => {
     const rows = items.filter(
@@ -1242,12 +1242,12 @@ export default function RecurringView({
             ))}
           </div>
         ) : (
-          <div aria-label={`${year}년 월 정기수입·정기지출·잔액`}>
+          <div aria-label={`${year}년 월 정기수입·정기지출·저축액`}>
             <div className="rc-month-head">
               <span>구분</span>
               <span>수입</span>
               <span>지출</span>
-              <span>잔액</span>
+              <span>저축액</span>
             </div>
             {monthlyRows.map((row) => (
               <div

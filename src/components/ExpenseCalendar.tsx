@@ -47,7 +47,7 @@ function compactWon(value: number, sign: '+' | '-'): string {
 }
 
 /**
- * 이번 달 지출 달력 — 카테고리별 지출 바로 아래에 놓는다.
+ * 이번 달 수입·지출 달력 — 카테고리별 지출 바로 아래에 놓는다.
  * 수입·지출이 있는 날은 날짜 아래에 그날 합계를 작게 적고(수입은 파란 +금액),
  * 날짜를 누르면 그 날 내역만 걸러 본다.
  */
@@ -69,11 +69,15 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
     () => entries.reduce((sum, entry) => (entry.tx_type === 'expense' ? sum + entry.amount : sum), 0),
     [entries],
   );
+  const earned = useMemo(
+    () => entries.reduce((sum, entry) => (entry.tx_type === 'income' ? sum + entry.amount : sum), 0),
+    [entries],
+  );
 
   return (
-    <section className={embedded ? 'exp-cal is-embedded' : 'card exp-cal'} aria-label="이번 달 지출 달력">
+    <section className={embedded ? 'exp-cal is-embedded' : 'card exp-cal'} aria-label="이번 달 수입·지출 달력">
       <div className="card-head">
-        <h2>지출 달력</h2>
+        <h2>수입·지출 달력</h2>
       </div>
 
       <div className="ec-wd" aria-hidden="true">
@@ -82,7 +86,7 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
         ))}
       </div>
 
-      <div className="ec-grid" role="grid" aria-label="이번 달 지출 달력">
+      <div className="ec-grid" role="grid" aria-label="이번 달 수입·지출 달력">
         {cells.map((cell) => {
           const tone = dateTone(cell.date);
           const amount = daily.expense.get(cell.date) ?? 0;
@@ -118,7 +122,7 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
       </div>
 
       <div className="ec-foot">
-        <span>이번 달 지출 {formatAmount(spent)}원</span>
+        <span>이번 달 수입 +{formatAmount(earned)}원 · 지출 {formatAmount(spent)}원</span>
         {selected ? (
           <button className="ec-clear" type="button" onClick={() => onSelect(null)}>
             전체 보기
