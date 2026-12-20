@@ -1455,7 +1455,7 @@ export default function App() {
   else if (view === 'settings') title = '설정';
   else if (view === 'baby') title = '2세 계획 준비';
   else if (view === 'trip') title = '여행계획';
-  else if (view === 'recurring') title = '정기수입/정기지출';
+  else if (view === 'recurring') title = '재무결산';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;

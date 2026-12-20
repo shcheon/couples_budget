@@ -3,6 +3,15 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.13",
+      "date": "2026-12-20",
+      "title": "메뉴 이름 재무결산",
+      "items": [
+        "[UI] 정기수입/정기지출 메뉴 이름을 재무결산으로 바꾼다 — 사이드 메뉴와 화면 제목에 재무결산으로 보인다",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.13 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.12",
       "date": "2026-12-20",
       "title": "비정기 수입(인센티브) · 연간 결산 · 게스트 모드",

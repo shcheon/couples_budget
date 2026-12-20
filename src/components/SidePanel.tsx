@@ -316,7 +316,7 @@ export default function SidePanel({
             onClick={() => goView('recurring')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconRepeat /></span>정기수입/정기지출</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconRepeat /></span>재무결산</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
