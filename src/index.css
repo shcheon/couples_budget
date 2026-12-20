@@ -10943,6 +10943,27 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-form .g-label, .rc-form .text-input { text-align: left; }
 .rc-form .chips { justify-content: flex-start; }
 .rc-form .amount-input { text-align: left; padding: 0 12px; }
+/* 다른 연도 항목 복사 — 추가 화면 안에서만 (v1.19.27) */
+.rc-copy-toggle {
+  border: 0; background: transparent; padding: 0; cursor: pointer;
+  font-size: 11.5px; font-weight: 800; color: var(--terra-ink); text-align: left;
+}
+.rc-copy-years { margin-top: 8px; }
+.rc-copy-note { font-size: 11.5px; color: var(--ink-3); margin: 8px 0 2px; line-height: 1.45; }
+.rc-copy-list { max-height: 248px; overflow-y: auto; margin-top: 4px; }
+.rc-copy-row {
+  display: flex; align-items: center; gap: 10px; padding: 9px 0;
+  border-top: 1px solid var(--line); cursor: pointer; color: var(--ink);
+}
+.rc-copy-row:first-child { border-top: 0; }
+.rc-copy-row input { flex: none; width: 17px; height: 17px; margin: 0; accent-color: var(--terra); }
+.rc-copy-row.is-dup { opacity: 0.45; cursor: default; }
+.rc-copy-btn {
+  width: 100%; margin-top: 10px; border: 0; border-radius: 14px; padding: 13px 14px;
+  background: var(--paper-2); color: var(--ink); font-size: 14px; font-weight: 700; cursor: pointer;
+}
+.rc-copy-btn:active { opacity: 0.9; }
+.rc-copy-btn[disabled] { opacity: 0.5; cursor: default; }
 /* 닫기 X도 휴지통(.tp-sheet-del)처럼 투명하게 (v1.19.26) */
 .sheet-head .sheet-close.rc-sheet-close {
   background: transparent;

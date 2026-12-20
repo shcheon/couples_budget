@@ -253,6 +253,21 @@ export async function saveRecurringItem(
   return !error;
 }
 
+/** 여러 건 한 번에 저장 — 다른 연도 항목 복사처럼 한꺼번에 추가할 때 쓴다 */
+export async function saveRecurringItems(
+  ledgerId: string,
+  items: readonly RecurringItem[],
+  added: readonly RecurringItem[],
+  localOnly = false,
+): Promise<boolean> {
+  writeLocal(ledgerId, items);
+  if (localOnly || added.length === 0) return true;
+  const { error } = await supabase
+    .from(TABLE)
+    .upsert(added.map((item) => toRow(ledgerId, item)), { onConflict: 'ledger_id,id' });
+  return !error;
+}
+
 export async function deleteRecurringItem(
   ledgerId: string,
   items: readonly RecurringItem[],

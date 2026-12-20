@@ -3,6 +3,15 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.27",
+      "date": "2026-12-20",
+      "title": "재무결산 다른 연도 항목 복사",
+      "items": [
+        "[Feat] 재무결산 월간·비정기 항목 추가 화면에 다른 연도 항목 복사 추가 — 원본 연도를 고르고 항목을 골라 추가 화면 연도로 복사, 이미 있는 항목(이름·용도·수입/지출 같음)은 빼고 복사",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.27 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.26",
       "date": "2026-12-20",
       "title": "재무결산 입력·수정 폼 닫기 버튼 투명화, 금액 레이블 표시",

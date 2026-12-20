@@ -14,6 +14,7 @@ import {
   newRecurringId,
   peekRecurringLocal,
   saveRecurringItem,
+  saveRecurringItems,
   sortRecurring,
   type RecurringItem,
   type RecurringKind,
@@ -224,6 +225,11 @@ export default function RecurringView({
   const [person, setPerson] = useState<string>('전체');
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [draft, setDraft] = useState<Draft | null>(null);
+  /* 다른 연도 항목 복사 — 추가 화면 안에서 원본 연도를 골라 항목을 골라 복사한다.
+     copyPicked 가 null 이면 중복 아닌 항목 전체가 기본 선택이다. */
+  const [copyOpen, setCopyOpen] = useState(false);
+  const [copyYear, setCopyYear] = useState<number | null>(null);
+  const [copyPicked, setCopyPicked] = useState<ReadonlySet<string> | null>(null);
   const [mode, setMode] = useState<Mode>('regular');
   const [error, setError] = useState('');
   /* 설정에서 켜는 금액 가리기 — 켜면 숫자가 별표로 보이고, 카드를 누르면 그 카드만 보인다.
@@ -406,6 +412,9 @@ export default function RecurringView({
 
   const openAdd = (regular = true) => {
     setError('');
+    setCopyOpen(false);
+    setCopyYear(null);
+    setCopyPicked(null);
     setDraft({
       id: null,
       regular,
@@ -469,6 +478,76 @@ export default function RecurringView({
     setItems(next);
     setDraft(null);
     setSynced(await deleteRecurringItem(spaceId, next, draft.id, localOnly));
+  };
+
+  /* 다른 연도 항목 복사 — 추가 화면에서만. 지금 탭 종류(정기/비정기) 항목만,
+     복사 대상 연도는 추가 화면의 연도 칸 값이다. 대상 연도에 이미 같은
+     이름·용도·수입/지출 항목이 있으면 중복으로 보고 빼고 복사한다. */
+  const copyTargetYear = draft && !draft.id ? Number(draft.year) : NaN;
+  const copyTargetValid =
+    Number.isInteger(copyTargetYear) && copyTargetYear >= 2000 && copyTargetYear <= 2100;
+  const copySourceYears = draft
+    ? [
+        ...new Set(
+          items
+            .filter(
+              (item) =>
+                item.regular === draft.regular &&
+                item.name !== '공용' &&
+                item.year !== copyTargetYear,
+            )
+            .map((item) => item.year),
+        ),
+      ].sort((a, b) => b - a)
+    : [];
+  const copyFromYear =
+    copyYear !== null && copySourceYears.includes(copyYear)
+      ? copyYear
+      : (copySourceYears.find((option) => option === copyTargetYear - 1) ??
+        copySourceYears.find((option) => option < copyTargetYear) ??
+        copySourceYears[0] ??
+        null);
+  const copyCandidates =
+    draft && copyFromYear !== null
+      ? sortRecurring(
+          items.filter(
+            (item) =>
+              item.regular === draft.regular && item.name !== '공용' && item.year === copyFromYear,
+          ),
+        )
+      : [];
+  const sameItem = (a: RecurringItem, b: RecurringItem) =>
+    a.kind === b.kind && a.purpose === b.purpose && matchesPerson(a.name, b.name);
+  const copyDuplicateIds = new Set<string>();
+  copyCandidates.forEach((candidate, index) => {
+    const inTarget = items.some(
+      (item) =>
+        item.regular === candidate.regular && item.year === copyTargetYear && sameItem(item, candidate),
+    );
+    const earlier = copyCandidates.slice(0, index).some((other) => sameItem(other, candidate));
+    if (inTarget || earlier) copyDuplicateIds.add(candidate.id);
+  });
+  const copyPickedIds =
+    copyPicked ??
+    new Set(copyCandidates.filter((item) => !copyDuplicateIds.has(item.id)).map((item) => item.id));
+  const copyChosen = copyCandidates.filter(
+    (item) => copyPickedIds.has(item.id) && !copyDuplicateIds.has(item.id),
+  );
+
+  const copyItems = async () => {
+    if (!draft || draft.id || !copyTargetValid || copyChosen.length === 0) return;
+    const added: RecurringItem[] = copyChosen.map((item) => ({
+      ...item,
+      id: newRecurringId(),
+      year: copyTargetYear,
+    }));
+    const next = sortRecurring([...items, ...added]);
+    setItems(next);
+    setDraft(null);
+    setCopyOpen(false);
+    setYear(copyTargetYear);
+    setMode(draft.regular ? 'regular' : 'bonus');
+    setSynced(await saveRecurringItems(spaceId, next, added, localOnly));
   };
 
   /* 사람 이름 선택은 상단 탭이 아니라 목록 카드 안에서 한다 — 고른 사람 내역만 보인다 */
@@ -877,6 +956,98 @@ export default function RecurringView({
                     onChange={(event) => setDraft({ ...draft, year: event.target.value })}
                   />
                 </div>
+
+                {/* 다른 연도 항목 복사 — 추가할 때만, 지금 탭 종류 항목만 복사한다 */}
+                {!draft.id && copySourceYears.length > 0 ? (
+                  <div className="group rc-copy">
+                    <button
+                      type="button"
+                      className="rc-copy-toggle"
+                      aria-expanded={copyOpen}
+                      onClick={() => setCopyOpen(!copyOpen)}
+                    >
+                      다른 연도 항목 복사 {copyOpen ? '접기' : ''}
+                    </button>
+                    {copyOpen ? (
+                      <>
+                        <div className="chips rc-copy-years" role="tablist" aria-label="복사할 연도 고르기">
+                          {copySourceYears.map((option) => (
+                            <button
+                              key={option}
+                              type="button"
+                              role="tab"
+                              aria-selected={copyFromYear === option}
+                              className={copyFromYear === option ? 'p-chip is-on' : 'p-chip'}
+                              onClick={() => {
+                                setCopyYear(option);
+                                setCopyPicked(null);
+                              }}
+                            >
+                              {option}년
+                            </button>
+                          ))}
+                        </div>
+                        <p className="rc-copy-note">
+                          {copyTargetValid
+                            ? `${copyFromYear}년 항목을 ${copyTargetYear}년으로 복사해요. ${copyTargetYear}년에 이미 있는 항목은 빼고 복사해요.`
+                            : '복사할 연도를 먼저 확인해 주세요.'}
+                        </p>
+                        <div className="rc-copy-list">
+                          {copyCandidates.map((item) => {
+                            const duplicate = copyDuplicateIds.has(item.id);
+                            return (
+                              <label
+                                key={item.id}
+                                className={`rc-copy-row${duplicate ? ' is-dup' : ''}`}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={!duplicate && copyPickedIds.has(item.id)}
+                                  disabled={duplicate || !copyTargetValid}
+                                  onChange={(event) => {
+                                    const next = new Set(copyPickedIds);
+                                    if (event.target.checked) next.add(item.id);
+                                    else next.delete(item.id);
+                                    setCopyPicked(next);
+                                  }}
+                                />
+                                <span
+                                  className={
+                                    people.findIndex((name) => matchesPerson(item.name, name)) === 0
+                                      ? 'rc-pin is-hyun'
+                                      : people.findIndex((name) =>
+                                            matchesPerson(item.name, name),
+                                          ) === 1
+                                        ? 'rc-pin is-serin'
+                                        : 'rc-pin'
+                                  }
+                                >
+                                  {item.name}
+                                </span>
+                                <span className="rc-row-main">
+                                  <b>{item.purpose}</b>
+                                  {duplicate ? <small>이미 있음</small> : null}
+                                </span>
+                                <span className={item.kind === 'income' ? 'rc-amt is-inc' : 'rc-amt is-exp'}>
+                                  {item.kind === 'income' ? '+' : '-'}
+                                  {amt('list', item.amount)}원
+                                </span>
+                              </label>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          className="rc-copy-btn"
+                          disabled={!copyTargetValid || copyChosen.length === 0}
+                          onClick={() => void copyItems()}
+                        >
+                          선택한 {copyChosen.length}건 {copyTargetValid ? `${copyTargetYear}년으로 ` : ''}복사하기
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {error ? (
                   <p className="form-error" role="alert">
