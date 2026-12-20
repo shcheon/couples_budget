@@ -11,6 +11,8 @@
 --   3. ledger_share_links  — 1시간 임시 보기 링크 (create_share_link / get_shared_ledger)
 --   4. push_subscriptions  — 웹 푸시 구독
 --   5. calendar_events 의 start_time·end_time·gcal_id — 시간 있는 일정
+-- 주의: 가계부 만들기 정책은 supabase/ledger_create_policy.sql (v1.19.8) 이 최신입니다.
+--       이 파일을 다시 실행했다면 그 파일도 이어서 실행하세요.
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------

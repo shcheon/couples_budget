@@ -3634,9 +3634,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         <span className="tp-trip-name">{item.name}</span>
         <span className="tp-trip-meta">{tripDateText(item)}</span>
         {item.route ? <span className="tp-trip-route">{item.route}</span> : null}
-        <span className="tp-trip-go" aria-hidden="true">
-          <IconChevron className="tp-go-chev" />
-        </span>
       </button>
     );
     return (

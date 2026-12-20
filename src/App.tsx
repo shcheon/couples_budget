@@ -960,7 +960,7 @@ export default function App() {
         // 실패 이유를 숨기면 원인을 알 수 없어, DB 오류 문구를 함께 보여 준다. (v1.19.3)
         const detail = failure instanceof Error ? failure.message.trim() : '';
         return detail
-          ? `새 가계부를 만들지 못했어요. (${detail.slice(0, 160)})`
+          ? `새 가계부를 만들지 못했어요. (${detail.slice(0, 300)})`
           : '새 가계부를 만들지 못했어요. 잠시 뒤 다시 해 주세요.';
       }
     },

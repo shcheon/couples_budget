@@ -6902,7 +6902,7 @@ html[data-theme='dark'] .brand-icon.is-baby {
   align-items: stretch;
   gap: 6px;
   width: 100%;
-  padding: 16px 16px 14px;
+  padding: 16px;
   border: 0;
   border-radius: var(--radius);
   background: var(--trip-hero);
@@ -7024,18 +7024,6 @@ html[data-theme='dark'] .brand-icon.is-baby {
 .tp-trip-card .tp-readybar i,
 .tp-hero .tp-readybar i {
   background: #ffffff;
-}
-
-.tp-trip-go {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  margin-top: 2px;
-}
-
-.tp-go-chev {
-  width: 16px;
-  height: 16px;
 }
 
 .tp-shell-note {

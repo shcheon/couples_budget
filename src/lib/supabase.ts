@@ -214,28 +214,65 @@ export async function fetchMembers(ledgerIds: readonly string[]): Promise<Ledger
 
 export async function createLedger(name: string, email: string, displayName: string): Promise<Ledger> {
   // 초대(addMember)와 같은 소문자 표기로 맞춘다 — DB 정책·멤버 비교가 이메일 표기에 기대기 때문. (v1.19.3)
-  const owner = email.trim().toLowerCase();
-  if (!owner) throw new Error('createLedger: 로그인 이메일을 확인하지 못했어요.');
-  const { data, error } = await supabase
-    .from(LEDGERS)
-    .insert({ name: name.trim().slice(0, 40), owner_email: owner })
-    .select(LEDGER_COLUMNS)
-    .single();
-  if (error) throw new Error(`createLedger: ${error.message}`);
+  // 화면이 넘긴 이메일이 identity 쪽 값이면 DB 정책이 보는 로그인 이메일과 다를 수 있어,
+  // 세션의 실제 계정 이메일이 있으면 그 값을 owner 로 쓴다. (v1.19.8)
+  let owner = email.trim().toLowerCase();
+  try {
+    const { data } = await supabase.auth.getUser();
+    const accountEmail = data.user?.email?.trim().toLowerCase();
+    if (accountEmail) owner = accountEmail;
+  } catch {
+    /* 세션 확인이 안 되면 화면이 넘긴 이메일을 그대로 쓴다 */
+  }
+  if (!owner) throw new Error('0단계 로그인 확인 실패: 로그인 이메일을 확인하지 못했어요.');
 
-  const ledger = data as Ledger;
+  const stageError = (stage: string, error: { code?: string; message?: string; details?: string; hint?: string }) =>
+    new Error(
+      `${stage} 실패 (owner=${owner}): ${[error.code, error.message, error.details, error.hint]
+        .filter(Boolean)
+        .join(' · ')}`,
+    );
+
+  // id 를 앱에서 만들어 넣고 insert 결과를 돌려받지 않는다.
+  // 돌려받기(.select())는 멤버 줄이 생기기 전이라 읽기 정책에 걸려
+  // insert 자체가 RLS 오류로 보일 수 있다. (v1.19.8)
+  const id =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+          const r = Math.floor(Math.random() * 16);
+          return (ch === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+        });
+  const ledgerName = name.trim().slice(0, 40);
+  const { error } = await supabase
+    .from(LEDGERS)
+    .insert({ id, name: ledgerName, owner_email: owner });
+  if (error) throw stageError('1단계 가계부 행 만들기', error);
+
   const { error: memberError } = await supabase.from(MEMBERS).insert({
-    ledger_id: ledger.id,
+    ledger_id: id,
     email: owner,
     display_name: displayName.trim().slice(0, 12) || '나',
     role: 'owner',
   });
   if (memberError) {
     // 멤버 줄을 못 넣으면 아무도 못 여는 빈 가계부가 남으므로 되돌린다.
-    await supabase.from(LEDGERS).delete().eq('id', ledger.id);
-    throw new Error(`createLedgerMember: ${memberError.message}`);
+    const { error: rollbackError } = await supabase.from(LEDGERS).delete().eq('id', id);
+    const base = stageError('2단계 주인 멤버 넣기', memberError);
+    if (rollbackError) {
+      throw new Error(`${base.message} (되돌리기 삭제도 실패: ${rollbackError.message})`);
+    }
+    throw base;
   }
-  return ledger;
+
+  // 멤버 줄이 생긴 뒤에 읽으면 읽기 정책을 통과한다. 읽기가 막히면 단계와 함께 알린다.
+  const { data, error: readError } = await supabase
+    .from(LEDGERS)
+    .select(LEDGER_COLUMNS)
+    .eq('id', id)
+    .single();
+  if (readError) throw stageError('3단계 만든 가계부 다시 읽기 (가계부는 만들어졌어요)', readError);
+  return data as Ledger;
 }
 
 export async function addMember(
