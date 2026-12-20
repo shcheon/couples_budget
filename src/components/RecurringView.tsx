@@ -607,7 +607,9 @@ export default function RecurringView({
       >
         <span className="rc-list-title">
           연도별 추이
-          {trendPerson ? <small className="rc-trend-who">{trendPerson} 기준</small> : null}
+          {trendPerson && mode !== 'annual' ? (
+            <small className="rc-trend-who">{trendPerson} 기준</small>
+          ) : null}
         </span>
         <IconChevron className={trendOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
       </button>
