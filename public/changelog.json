@@ -3,6 +3,16 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.10",
+      "date": "2026-12-20",
+      "title": "추가·수정 화면 입력·레이블 글자 크기 통일",
+      "items": [
+        "[Style] 가계부 내역 추가·수정(EntryForm) 날짜·메모·구분·작성자/카테고리 칩 글자를 레이블과 같은 11.5px로 맞춘다 (금액 칸 20px은 의도적으로 크게 둔 칸이라 제외)",
+        "[Style] 일정 추가·수정(EventDialog)·초대(InviteDialog)·가계부 이름 변경·새 가계부·디데이·설정 입력 폼도 입력 글자 = 레이블 글자 11.5px로 통일한다 (여행 시트는 v1.19.6에서 이미 통일)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.10 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.9",
       "date": "2026-12-20",
       "title": "카테고리별 지출 내역 펼치기, 설정 화면 아바타 숨기기",
