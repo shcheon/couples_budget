@@ -10870,8 +10870,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
   border: 0; background: transparent; color: var(--ink);
   font-size: 16px; font-weight: 700; text-align: center; cursor: pointer;
 }
-.rc-people { margin-top: 8px; }
-.rc-people .seg-btn { font-size: 11.5px; padding: 8px 4px; }
+/* 사람 이름 선택은 목록 카드 안에서 (v1.19.21) */
+.rc-card-people { margin: 6px 0 2px; }
 .rc-empty { text-align: center; color: var(--ink-3); font-size: 13px; padding: 22px 15px; }
 .rc-list { padding: 13px 15px 7px; }
 .rc-list-title { font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 0 0 4px; }

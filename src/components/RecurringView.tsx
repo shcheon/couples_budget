@@ -304,7 +304,13 @@ export default function RecurringView({
   const expense = regularVisible
     .filter((item) => item.kind === 'expense')
     .reduce((sum, item) => sum + item.amount, 0);
-  const bonusTotal = bonuses.reduce((sum, item) => sum + item.amount, 0);
+  /* 비정기 상단 대시보드 — 이름별 총 수입 (선택한 사람과 상관없이 전원) */
+  const bonusByPerson = people.map((name) => ({
+    name,
+    total: items
+      .filter((item) => item.year === year && !item.regular && item.name === name)
+      .reduce((sum, item) => sum + item.amount, 0),
+  }));
 
   /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
   const annualFor = (name: string | null) => {
@@ -330,14 +336,16 @@ export default function RecurringView({
     };
   };
   const annualAll = annualFor(null);
-  const annualPeople = person === '전체' ? people : [person];
+  const annualPeople = people;
   /* 상단 숫자가 1억 단위(9자리)면 세 숫자 크기를 함께 줄여 다 보이게 한다 */
   const summaryLong =
     mode === 'annual'
       ? [annualAll.incomeTotal, annualAll.expenseTotal, annualAll.saving].some(
           (value) => Math.abs(value) >= 100_000_000,
         )
-      : [income, expense, income - expense].some((value) => Math.abs(value) >= 100_000_000);
+      : mode === 'bonus'
+        ? bonusByPerson.some(({ total }) => Math.abs(total) >= 100_000_000)
+        : [income, expense, income - expense].some((value) => Math.abs(value) >= 100_000_000);
 
   const openAdd = (regular = true) => {
     setError('');
@@ -405,6 +413,24 @@ export default function RecurringView({
     setDraft(null);
     setSynced(await deleteRecurringItem(spaceId, next, draft.id, localOnly));
   };
+
+  /* 사람 이름 선택은 상단 탭이 아니라 목록 카드 안에서 한다 — 고른 사람 내역만 보인다 */
+  const personChips = (
+    <div className="chips rc-card-people" role="tablist" aria-label="사람 이름 고르기">
+      {['전체', ...people].map((tab) => (
+        <button
+          key={tab}
+          type="button"
+          role="tab"
+          aria-selected={person === tab}
+          className={person === tab ? 'p-chip is-on' : 'p-chip'}
+          onClick={() => setPerson(tab)}
+        >
+          {tab}
+        </button>
+      ))}
+    </div>
+  );
 
   const row = (item: RecurringItem) => (
     <button
@@ -478,8 +504,8 @@ export default function RecurringView({
       </ol>
 
       <div className="rc-panel">
-      {/* 연도 바꾸기 · 사람별 보기 · 월 합계 — 한 카드 안에 */}
-      <section className="card rc-tools dash" aria-label="연도와 사람 고르기, 합계">
+      {/* 연도 바꾸기 · 합계 — 한 카드 안에 (사람 선택은 목록 카드에서) */}
+      <section className="card rc-tools dash" aria-label="연도 고르기, 합계">
         <div className="rc-year">
           <button
             type="button"
@@ -508,21 +534,6 @@ export default function RecurringView({
             ›
           </button>
         </div>
-        <div className="seg rc-people" role="tablist" aria-label="사람별 보기">
-          {['전체', ...people].map((tab) => (
-            <button
-              key={tab}
-              type="button"
-              role="tab"
-              aria-selected={person === tab}
-              className={person === tab ? 'seg-btn is-on' : 'seg-btn'}
-              onClick={() => setPerson(tab)}
-            >
-              {tab}
-            </button>
-          ))}
-        </div>
-
         {/* 월 정기수입/지출 합계 — 연도 선택과 같은 카드, 연간 결산에서는 전체 대시보드 */}
         <div
           className={`rc-summary${mode === 'annual' ? ' is-annual' : ''}${summaryLong ? ' is-long' : ''}`}
@@ -545,6 +556,19 @@ export default function RecurringView({
             </div>
           </div>
           </>
+        ) : mode === 'bonus' ? (
+          <div
+            className="metrics"
+            style={{ gridTemplateColumns: `repeat(${Math.max(bonusByPerson.length, 1)}, minmax(0, 1fr))` }}
+            aria-label={`${year}년 이름별 비정기 총 수입`}
+          >
+            {bonusByPerson.map(({ name, total }) => (
+              <div className="metric" key={name}>
+                <span className="m-label">{name} 총 수입</span>
+                <span className="m-value inc"><b>{formatAmount(total)}</b><i>원</i></span>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="metrics" aria-label={`${year}년 정기수입·정기지출 요약`}>
             <div className="metric">
@@ -598,6 +622,7 @@ export default function RecurringView({
       ) : mode === 'regular' ? (
         <section className="card rc-list" aria-label="정기수입/지출 목록">
           <h2 className="rc-list-title">정기수입/지출</h2>
+          {personChips}
           {regularVisible.length > 0 ? (
             regularVisible.map(row)
           ) : (
@@ -608,13 +633,14 @@ export default function RecurringView({
         </section>
       ) : (
         <section className="card rc-list" aria-label="비정기 수입 목록">
-          <h2 className="rc-list-title">
-            비정기 수입 {bonuses.length}건 · {formatAmount(bonusTotal)}원
-          </h2>
+          <h2 className="rc-list-title">비정기 수입</h2>
+          {personChips}
           {bonuses.length > 0 ? (
             bonuses.map(row)
           ) : (
-            <p className="rc-none">보너스 같은 비정기 수입이 없어요.</p>
+            <p className="rc-none">
+              {year}년{person === '전체' ? '' : ` ${person}`} 비정기 수입이 없어요.
+            </p>
           )}
         </section>
       )}

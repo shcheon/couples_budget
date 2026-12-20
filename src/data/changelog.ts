@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.21",
+      date: "2026-12-20",
+      title: "재무결산 사람 선택을 목록 카드 안으로 이동 · 비정기 상단 이름별 총 수입",
+      items: [
+        "[UI] 재무결산 월간·비정기 탭 상단 사람 이름 탭메뉴(전체/승현/세린) 제거 — 정기수입/지출·비정기 수입 카드 안에서 사람 이름을 고르면 그 사람 내역만 표시",
+        "[UI] 비정기 수입 카드 제목 오른쪽의 몇 건·총 금액 표시 제거",
+        "[UI] 비정기 탭 상단 대시보드 카드에 이름별 총 수입 표시",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.21 로 동기화",
+      ]
+    },
+    {
       version: "v1.19.20",
       date: "2026-12-20",
       title: "재무결산 연간 결산 숫자 크기 통일 · 상단 1억 단위 자동 축소 · 비정기 수입 추가 텍스트 버튼 제거 · 탭 이름 월간/비정기/연간",
