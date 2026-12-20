@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.19",
+      date: "2026-12-20",
+      title: "재무결산 항목 폼 이름은 함께 보는 사람에서 선택 · 매월 며칠 입력 제거",
+      items: [
+        "[UI] 재무결산 항목 추가·수정 폼의 이름 선택을 승현·세린 고정 칩에서 함께 보는 사람(재무결산 멤버) 이름 기반으로 변경 — 사람별 보기·연간 결산 대상도 멤버 이름에 기존 항목 이름을 합쳐 구성",
+        "[UI] 재무결산 항목 추가·수정 폼에서 매월 며칠 입력 제거 — 기존 항목에 있던 값은 저장할 때 지우지 않고 그대로 둠",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.19 로 동기화",
+      ]
+    },
+    {
       version: "v1.19.18",
       date: "2026-12-20",
       title: "재무결산 타이틀에 함께 보는 사람 표시 · 초대 팝업 반복 열림 수정",

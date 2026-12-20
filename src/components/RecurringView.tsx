@@ -1,6 +1,6 @@
 /**
  * 재무결산 — 정기수입/지출 · 비정기 수입 · 연간 결산 (v1.19.11, 개편 v1.19.14, 레이아웃 v1.19.15).
- * 자동 등록은 하지 않는다. 연도·사람(승현·세린)으로 걸러 보고, 항목을 눌러 고친다.
+ * 자동 등록은 하지 않는다. 연도·사람(함께 보는 사람)으로 걸러 보고, 항목을 눌러 고친다.
  * 공용 항목은 데이터는 남기되 이 화면 표시·합계에서 뺀다.
  * 초기 데이터는 노션 `정기수입/정기지출`·`인센티브` DB에서 가져온 2022~2026년 목록.
  */
@@ -48,8 +48,9 @@ interface RecurringViewProps {
   onMembersChange?: (names: string[]) => void;
 }
 
-const PEOPLE = ['승현', '세린'] as const;
-type PersonFilter = '전체' | (typeof PEOPLE)[number];
+/* 이름 선택지는 고정하지 않고 재무결산 멤버(함께 보는 사람) 이름에서 가져온다.
+   멤버를 아직 못 읽었으면 기존 항목에 적힌 이름, 그것도 없으면 아래 기본값을 쓴다. */
+const FALLBACK_PEOPLE = ['승현', '세린'];
 type Mode = 'regular' | 'bonus' | 'annual';
 
 interface Draft {
@@ -60,10 +61,7 @@ interface Draft {
   kind: RecurringKind;
   amount: string;
   year: string;
-  day: string;
 }
-
-const PERSON_TABS: PersonFilter[] = ['전체', ...PEOPLE];
 
 export default function RecurringView({
   ledgerId,
@@ -222,7 +220,7 @@ export default function RecurringView({
   );
   const [loading, setLoading] = useState(() => peekRecurringLocal(spaceId, localOnly) === null);
   const [synced, setSynced] = useState(true);
-  const [person, setPerson] = useState<PersonFilter>('전체');
+  const [person, setPerson] = useState<string>('전체');
   const [year, setYear] = useState<number>(() => new Date().getFullYear());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [mode, setMode] = useState<Mode>('regular');
@@ -263,6 +261,28 @@ export default function RecurringView({
     set.add(year);
     return [...set].sort((a, b) => b - a);
   }, [items, year]);
+
+  /* 함께 보는 사람 이름 — 항목 추가·수정 폼의 이름 선택지 */
+  const memberNames = useMemo(() => {
+    const names = spaceMembers.map(
+      (member) => member.displayName || member.email.split('@')[0],
+    );
+    return [...new Set(names.filter(Boolean))];
+  }, [spaceMembers]);
+
+  /* 사람별 보기·연간 결산 대상 — 멤버 이름에 기존 항목 이름까지 합친다
+     (초기 데이터의 승현·세린 항목이 멤버 이름과 달라도 빠지지 않게) */
+  const people = useMemo(() => {
+    const names = [...memberNames];
+    for (const item of items) {
+      if (item.name && item.name !== '공용' && !names.includes(item.name)) names.push(item.name);
+    }
+    if (names.length === 0 && myName) names.push(myName);
+    return names.length > 0 ? names : FALLBACK_PEOPLE;
+  }, [memberNames, items, myName]);
+
+  /* 폼 이름 칩 — 멤버가 있으면 멤버만, 없으면 사람 목록을 쓴다 */
+  const formNames = memberNames.length > 0 ? memberNames : people;
 
   const visible = useMemo(
     () =>
@@ -310,19 +330,18 @@ export default function RecurringView({
     };
   };
   const annualAll = annualFor(null);
-  const annualPeople = person === '전체' ? PEOPLE : [person];
+  const annualPeople = person === '전체' ? people : [person];
 
   const openAdd = (regular = true) => {
     setError('');
     setDraft({
       id: null,
       regular,
-      name: person === '전체' ? PEOPLE[0] : person,
+      name: person === '전체' ? formNames[0] : person,
       purpose: '',
       kind: regular ? 'expense' : 'income',
       amount: '',
       year: String(year),
-      day: '',
     });
   };
 
@@ -337,7 +356,6 @@ export default function RecurringView({
       kind: item.kind,
       amount: item.amount ? String(item.amount) : '',
       year: String(item.year),
-      day: item.day ? String(item.day) : '',
     });
   };
 
@@ -347,14 +365,11 @@ export default function RecurringView({
     const purpose = draft.purpose.trim();
     const amount = Number(draft.amount.replace(/[^0-9]/g, ''));
     const draftYear = Number(draft.year);
-    const day = draft.day ? Number(draft.day) : null;
     if (!name) return setError('이름을 적어 주세요.');
     if (!purpose) return setError('용도를 적어 주세요.');
     if (!Number.isFinite(amount) || amount < 0) return setError('금액을 적어 주세요.');
     if (!Number.isInteger(draftYear) || draftYear < 2000 || draftYear > 2100)
       return setError('연도를 확인해 주세요.');
-    if (day !== null && (!Number.isInteger(day) || day < 1 || day > 31))
-      return setError('매월 며칠인지 1~31로 골라 주세요.');
     const item: RecurringItem = {
       id: draft.id ?? newRecurringId(),
       name,
@@ -362,7 +377,8 @@ export default function RecurringView({
       kind: draft.regular ? draft.kind : 'income',
       amount,
       year: draftYear,
-      day: draft.regular ? day : null,
+      /* 매월 며칠 입력은 없앴다 — 기존 항목에 있던 값은 지우지 않고 그대로 둔다 */
+      day: draft.id ? (items.find((cur) => cur.id === draft.id)?.day ?? null) : null,
       regular: draft.regular,
     };
     const next = sortRecurring(
@@ -393,9 +409,9 @@ export default function RecurringView({
     >
       <span
         className={
-          item.name === '승현'
+          item.name === '승현' || people.indexOf(item.name) === 0
             ? 'rc-pin is-hyun'
-            : item.name === '세린'
+            : item.name === '세린' || people.indexOf(item.name) === 1
               ? 'rc-pin is-serin'
               : 'rc-pin'
         }
@@ -486,7 +502,7 @@ export default function RecurringView({
           </button>
         </div>
         <div className="seg rc-people" role="tablist" aria-label="사람별 보기">
-          {PERSON_TABS.map((tab) => (
+          {['전체', ...people].map((tab) => (
             <button
               key={tab}
               type="button"
@@ -696,9 +712,9 @@ export default function RecurringView({
                 <div className="group">
                   <span className="g-label">이름</span>
                   <div className="chips">
-                    {(PEOPLE.includes(draft.name as (typeof PEOPLE)[number])
-                      ? PEOPLE
-                      : [...PEOPLE, draft.name]
+                    {(formNames.includes(draft.name)
+                      ? formNames
+                      : [...formNames, draft.name]
                     ).map((name) => (
                       <button
                         key={name}
@@ -742,42 +758,20 @@ export default function RecurringView({
                   <span className="amount-unit">원</span>
                 </label>
 
-                <div className="rc-form-row">
-                  <div className="group">
-                    <label className="g-label" htmlFor="rcYear">
-                      연도
-                    </label>
-                    <input
-                      id="rcYear"
-                      className="text-input"
-                      type="number"
-                      inputMode="numeric"
-                      min={2000}
-                      max={2100}
-                      value={draft.year}
-                      onChange={(event) => setDraft({ ...draft, year: event.target.value })}
-                    />
-                  </div>
-                  {draft.regular ? (
-                  <div className="group">
-                    <label className="g-label" htmlFor="rcDay">
-                      매월 며칠
-                    </label>
-                    <select
-                      id="rcDay"
-                      className="text-input rc-day"
-                      value={draft.day}
-                      onChange={(event) => setDraft({ ...draft, day: event.target.value })}
-                    >
-                      <option value="">정하지 않음</option>
-                      {Array.from({ length: 31 }, (_, index) => index + 1).map((day) => (
-                        <option key={day} value={day}>
-                          {day}일
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  ) : null}
+                <div className="group">
+                  <label className="g-label" htmlFor="rcYear">
+                    연도
+                  </label>
+                  <input
+                    id="rcYear"
+                    className="text-input"
+                    type="number"
+                    inputMode="numeric"
+                    min={2000}
+                    max={2100}
+                    value={draft.year}
+                    onChange={(event) => setDraft({ ...draft, year: event.target.value })}
+                  />
                 </div>
 
                 {error ? (
