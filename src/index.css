@@ -11032,7 +11032,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-trend-axis { stroke: var(--line-2); stroke-width: 1; }
 .rc-trend-grid { stroke: var(--line-2); stroke-width: 1; stroke-dasharray: 3 3; opacity: 0.55; }
 .rc-trend-tick { font-size: 8.5px; font-weight: 700; fill: var(--ink-3); font-variant-numeric: tabular-nums; }
-.rc-trend-val { font-size: 8.5px; font-weight: 700; fill: var(--ink-2); font-variant-numeric: tabular-nums; }
+.rc-trend-val { font-size: 8px; font-weight: 800; fill: var(--ink-2); font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--card); stroke-width: 3px; stroke-linejoin: round; }
 .rc-trend-year { font-size: 10.5px; font-weight: 700; fill: var(--ink-3); }
 .rc-trend-year.is-now { fill: var(--terra-ink); font-weight: 800; }
 .rc-trend-group { cursor: pointer; outline: none; }

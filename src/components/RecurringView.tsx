@@ -656,8 +656,8 @@ export default function RecurringView({
             </div>
             {(() => {
               const W = 340;
-              const H = 190;
-              const top = 24;
+              const H = 208;
+              const top = 30;
               const bottom = 22;
               const plotH = H - top - bottom;
               const all = trendSeries.flatMap((series) => series.values);
@@ -687,6 +687,51 @@ export default function RecurringView({
               const groupW = (W - left - 6) / trendYears.length;
               const centerX = (groupIndex: number) => left + groupIndex * groupW + groupW / 2;
               const barW = Math.min(20, (groupW * 0.74) / trendSeries.length - 2);
+              /* 막대·꺾은선 위 금액 숫자 — 같은 연도 항목끼리 값이 비슷하면 겹치므로,
+                 글자 폭을 어림해 겹치는 숫자를 위아래로 밀어 떼어 놓는다 */
+              const trendLabels = trendYears.flatMap((trendYear, groupIndex) => {
+                const barsW = trendSeries.length * (barW + 2) - 2;
+                const startX = centerX(groupIndex) - barsW / 2;
+                return trendSeries.map((series, seriesIndex) => {
+                  const value = series.values[groupIndex];
+                  const text = trendMasked ? '***' : trendAmount(value, trendUnit);
+                  return {
+                    key: `${trendYear}-${series.label}`,
+                    text,
+                    color: series.color,
+                    x:
+                      trendChart === 'line'
+                        ? centerX(groupIndex)
+                        : startX + seriesIndex * (barW + 2) + barW / 2,
+                    y: value >= 0 ? yOf(value) - 5 : yOf(value) + 13,
+                    width: text.length * 4.8 + 2,
+                  };
+                });
+              });
+              for (const label of trendLabels) {
+                label.x = Math.min(
+                  W - 6 - label.width / 2,
+                  Math.max(left + label.width / 2, label.x),
+                );
+                label.y = Math.min(H - bottom + 8, Math.max(11, label.y));
+              }
+              for (let pass = 0; pass < 160; pass += 1) {
+                let moved = false;
+                for (let i = 0; i < trendLabels.length; i += 1) {
+                  for (let j = i + 1; j < trendLabels.length; j += 1) {
+                    const a = trendLabels[i];
+                    const b = trendLabels[j];
+                    const overlapX = (a.width + b.width) / 2 + 2 - Math.abs(a.x - b.x);
+                    const overlapY = 11 - Math.abs(a.y - b.y);
+                    if (overlapX <= 0 || overlapY <= 0) continue;
+                    const dir = a.y <= b.y ? -1 : 1;
+                    a.y = Math.min(H - bottom + 8, Math.max(11, a.y + (dir * overlapY) / 2));
+                    b.y = Math.min(H - bottom + 8, Math.max(11, b.y - (dir * overlapY) / 2));
+                    moved = true;
+                  }
+                }
+                if (!moved) break;
+              }
               return (
                 <svg
                   className="rc-trend-svg"
@@ -738,14 +783,6 @@ export default function RecurringView({
                                 r={3}
                                 style={{ fill: series.color }}
                               />
-                              <text
-                                x={centerX(groupIndex)}
-                                y={value >= 0 ? yOf(value) - 6 : yOf(value) + 13}
-                                textAnchor="middle"
-                                className="rc-trend-val"
-                              >
-                                {trendMasked ? '***' : trendAmount(value, trendUnit)}
-                              </text>
                             </g>
                           ))}
                         </g>
@@ -767,18 +804,23 @@ export default function RecurringView({
                                 rx={3}
                                 style={{ fill: series.color }}
                               />
-                              <text
-                                x={x + barW / 2}
-                                y={value >= 0 ? y - 4 : y + 11}
-                                textAnchor="middle"
-                                className="rc-trend-val"
-                              >
-                                {trendMasked ? '***' : trendAmount(value, trendUnit)}
-                              </text>
                             </g>
                           );
                         });
                       })}
+                  {/* 금액 숫자는 막대·선 위에 한 층으로 얹는다 (겹침을 떼어 둔 위치) */}
+                  {trendLabels.map((label) => (
+                    <text
+                      key={label.key}
+                      x={label.x}
+                      y={label.y}
+                      textAnchor="middle"
+                      className="rc-trend-val"
+                      style={{ fill: label.color }}
+                    >
+                      {label.text}
+                    </text>
+                  ))}
                   {/* 연도 누름 영역 — 막대·꺾은선 위에 투명하게 얹는다 */}
                   {trendYears.map((trendYear, groupIndex) => (
                     <g

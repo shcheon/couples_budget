@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.35",
+      date: "2026-12-20",
+      title: "재무결산 추이 그래프 숫자 겹침 수정",
+      items: [
+        "[Fix] 재무결산 연도별 추이 그래프에서 막대·꺾은선 위 금액 숫자가 겹치지 않게, 겹치는 숫자를 위아래로 떼어 놓고 항목 색으로 표시 (세로 축 눈금 유지)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.35 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.34",
       date: "2026-12-20",
       title: "재무결산 연간 대시보드 사람별 표시",
