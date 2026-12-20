@@ -607,12 +607,7 @@ export default function RecurringView({
         aria-expanded={trendOpen}
         onClick={() => setTrendOpen(!trendOpen)}
       >
-        <span className="rc-list-title">
-          연도별 추이
-          {trendPerson && mode !== 'annual' ? (
-            <small className="rc-trend-who">{trendPerson} 기준</small>
-          ) : null}
-        </span>
+        <span className="rc-list-title">연도별 추이</span>
         <IconChevron className={trendOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
       </button>
       {trendOpen ? (

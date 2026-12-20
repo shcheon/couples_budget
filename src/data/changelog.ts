@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.49",
+      date: "2026-12-20",
+      title: "재무결산 추이 기준 텍스트 제거",
+      items: [
+        "[UI] 재무결산 연도별 추이 제목 옆 '○○ 기준' 텍스트를 모든 탭에서 제거",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.49 로 동기화"
+      ]
+    },
+    {
       version: "v1.19.48",
       date: "2026-12-20",
       title: "재무결산 추이 눈금 간격 유동 조정, 2세 메뉴 토스트",

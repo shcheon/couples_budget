@@ -10986,7 +10986,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
   padding: 8px 0; text-align: left; color: var(--ink);
 }
 .rc-trend-head .rc-list-title { margin: 0; }
-.rc-trend-who { margin-left: 6px; font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
 .rc-trend-chev {
   flex: none; width: 18px; height: 18px; color: var(--ink-3);
   transform: rotate(90deg); transition: transform 0.18s ease;
