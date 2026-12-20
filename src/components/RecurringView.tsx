@@ -349,7 +349,14 @@ export default function RecurringView({
       if (item.name && item.name !== '공용' && !names.includes(item.name)) names.push(item.name);
     }
     if (names.length === 0 && myName) names.push(myName);
-    return names.length > 0 ? names : FALLBACK_PEOPLE;
+    if (names.length === 0) return FALLBACK_PEOPLE;
+    /* 멤버를 읽어 오기 전에도 순서가 뒤집히지 않게 내 이름(주인장)을 앞에 둔다 —
+       멤버가 도착하면 주인장 먼저 순서와 같아진다 */
+    const mine = names.findIndex(
+      (name) => myName && (name === myName || myName.includes(name) || name.includes(myName)),
+    );
+    if (mine > 0) names.unshift(...names.splice(mine, 1));
+    return names;
   }, [memberNames, items, myName]);
 
   /* 항목 이름이 멤버 표시 이름과 조금 달라도(승현 ↔ 천승현) 같은 사람으로 본다 */

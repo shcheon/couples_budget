@@ -3,6 +3,15 @@
   "updated": "2026-12-20",
   "versions": [
     {
+      "version": "v1.19.32",
+      "date": "2026-12-20",
+      "title": "재무결산 사람 순서 고정",
+      "items": [
+        "[Fix] 재무결산 사람 핀 순서가 화면 진입 후 뒤집히던 문제 수정 — 멤버를 주인장 먼저·초대 순서로 정렬하고, 멤버를 읽어 오기 전에도 내 이름을 앞에 둠",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.32 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.31",
       "date": "2026-12-20",
       "title": "재무결산 연간 추이 전체·사람별 선택",

@@ -15,7 +15,7 @@ export interface RecurringMember {
 }
 
 const TABLE = 'recurring_members';
-const COLUMNS = 'ledger_id,email,display_name,role,space_name';
+const COLUMNS = 'ledger_id,email,display_name,role,space_name,created_at';
 
 type Row = {
   ledger_id: string;
@@ -23,7 +23,19 @@ type Row = {
   display_name: string | null;
   role: string | null;
   space_name: string | null;
+  created_at: string | null;
 };
+
+/* 사람 순서를 고정한다 — 주인장 먼저, 그다음 초대된 순서(created_at), 같으면 이메일.
+   순서 지정 없이 DB 행을 그대로 쓰면 화면에 들어간 뒤 사람 핀 순서가 뒤집혀 보인다. */
+const sortMembers = (rows: Row[]): Row[] =>
+  [...rows].sort((a, b) => {
+    const ownerRank = (row: Row) => (row.role === 'owner' ? 0 : 1);
+    if (ownerRank(a) !== ownerRank(b)) return ownerRank(a) - ownerRank(b);
+    const byCreated = (a.created_at ?? '').localeCompare(b.created_at ?? '');
+    if (byCreated !== 0) return byCreated;
+    return a.email.localeCompare(b.email);
+  });
 
 const toMember = (row: Row): RecurringMember => ({
   ledgerId: row.ledger_id,
@@ -46,7 +58,7 @@ export async function fetchMyRecurringSpaces(email: string): Promise<RecurringMe
 export async function fetchRecurringMembers(spaceId: string): Promise<RecurringMember[]> {
   const { data, error } = await supabase.from(TABLE).select(COLUMNS).eq('ledger_id', spaceId);
   if (error) throw new Error(error.message);
-  return (Array.isArray(data) ? (data as Row[]) : []).map(toMember);
+  return sortMembers(Array.isArray(data) ? (data as Row[]) : []).map(toMember);
 }
 
 /** 초대 한 건 넣기 (주인장 자기 행을 처음 넣을 때도 쓴다) */
