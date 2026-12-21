@@ -2,20 +2,26 @@ import { useEffect, useRef, useState } from 'react';
 import {
   addCookbookMember,
   aiErrorText,
+  deleteCookChallenge,
   deleteCookEntry,
   draftFromAi,
   fetchCookbookMembers,
+  fetchCookChallenges,
   fetchCookEntries,
   fetchMyCookbookSpaces,
   hasGeminiKey,
   newCookId,
+  peekChallengesLocal,
   peekCookbookLocal,
   recommendFromAi,
   removeCookbookMember,
   updateCookbookMemberRole,
+  upsertCookChallenge,
   upsertCookEntry,
   variationTipsFromAi,
+  writeChallengesLocal,
   writeCookbookLocal,
+  type CookChallenge,
   type CookbookMember,
   type CookEntry,
   type CookRecommendation,
@@ -40,7 +46,7 @@ interface CookbookViewProps {
   onMembersChange?: (names: string[]) => void;
 }
 
-type Tab = 'records' | 'recommend';
+type Tab = 'records' | 'challenges' | 'recommend';
 
 interface Draft {
   id: string | null;
@@ -50,6 +56,16 @@ interface Draft {
   steps: string;
   memo: string;
   cookName: string;
+  /** 도전에서 옮겨 온 경우 그 도전 id — 저장하면 도전 목록에서 지운다 */
+  fromChallengeId?: string;
+}
+
+interface ChallengeDraft {
+  id: string | null;
+  title: string;
+  ingredients: string;
+  steps: string;
+  memo: string;
 }
 
 const dateLabel = (date: string) => {
@@ -212,6 +228,13 @@ export default function CookbookView({
   const [selected, setSelected] = useState<CookEntry | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
+  /* 도전 — 해먹고 싶은 요리. 기록과 같은 저장 방식(기기 먼저, DB 표 있으면 맞춤) */
+  const [challenges, setChallenges] = useState<CookChallenge[]>(
+    () => peekChallengesLocal(ledgerId) ?? [],
+  );
+  const [challengeSynced, setChallengeSynced] = useState(localOnly);
+  const [challengeDraft, setChallengeDraft] = useState<ChallengeDraft | null>(null);
+  const [challengeError, setChallengeError] = useState('');
 
   useEffect(() => {
     const local = peekCookbookLocal(spaceId) ?? [];
@@ -252,6 +275,116 @@ export default function CookbookView({
     };
   }, [spaceId, localOnly]);
 
+  useEffect(() => {
+    const local = peekChallengesLocal(spaceId) ?? [];
+    setChallenges(local);
+    setChallengeDraft(null);
+    if (localOnly) {
+      setChallengeSynced(true);
+      return;
+    }
+    let alive = true;
+    fetchCookChallenges(spaceId)
+      .then(async (remote) => {
+        if (!alive) return;
+        const remoteIds = new Set(remote.map((item) => item.id));
+        const localOnlyItems = local.filter((item) => !remoteIds.has(item.id));
+        for (const item of localOnlyItems) {
+          await upsertCookChallenge(spaceId, item).catch(() => undefined);
+        }
+        if (!alive) return;
+        const merged = [...remote, ...localOnlyItems].sort((a, b) =>
+          b.updatedAt.localeCompare(a.updatedAt),
+        );
+        setChallenges(merged);
+        writeChallengesLocal(spaceId, merged);
+        setChallengeSynced(true);
+      })
+      .catch(() => {
+        if (alive) setChallengeSynced(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [spaceId, localOnly]);
+
+  const persistChallenges = (next: CookChallenge[]) => {
+    setChallenges(next);
+    writeChallengesLocal(spaceId, next);
+  };
+
+  const saveChallenge = async () => {
+    if (!challengeDraft) return;
+    const title = challengeDraft.title.trim();
+    if (!title) {
+      setChallengeError('음식 이름을 적어 주세요.');
+      return;
+    }
+    const challenge: CookChallenge = {
+      id: challengeDraft.id ?? newCookId(),
+      title,
+      ingredients: challengeDraft.ingredients.trim(),
+      steps: challengeDraft.steps.trim(),
+      memo: challengeDraft.memo.trim(),
+      createdBy: myEmail,
+      updatedAt: new Date().toISOString(),
+    };
+    persistChallenges(
+      [challenge, ...challenges.filter((item) => item.id !== challenge.id)].sort((a, b) =>
+        b.updatedAt.localeCompare(a.updatedAt),
+      ),
+    );
+    setChallengeDraft(null);
+    if (!localOnly) {
+      try {
+        await upsertCookChallenge(spaceId, challenge);
+        setChallengeSynced(true);
+      } catch {
+        setChallengeSynced(false);
+      }
+    }
+  };
+
+  const removeChallenge = async (challenge: CookChallenge) => {
+    persistChallenges(challenges.filter((item) => item.id !== challenge.id));
+    setChallengeDraft(null);
+    if (!localOnly) {
+      try {
+        await deleteCookChallenge(spaceId, challenge.id);
+        setChallengeSynced(true);
+      } catch {
+        setChallengeSynced(false);
+      }
+    }
+  };
+
+  const openChallengeAdd = (prefill?: Partial<ChallengeDraft>) => {
+    setChallengeError('');
+    setChallengeDraft({ id: null, title: '', ingredients: '', steps: '', memo: '', ...prefill });
+  };
+
+  const openChallengeEdit = (challenge: CookChallenge) => {
+    setChallengeError('');
+    setChallengeDraft({
+      id: challenge.id,
+      title: challenge.title,
+      ingredients: challenge.ingredients,
+      steps: challenge.steps,
+      memo: challenge.memo,
+    });
+  };
+
+  /* 해먹었으면 기록으로 옮기기 — 기록 저장이 끝나면 도전에서 지운다 */
+  const moveChallengeToRecord = (challenge: CookChallenge) => {
+    openAdd({
+      title: challenge.title,
+      ingredients: challenge.ingredients,
+      steps: challenge.steps,
+      memo: challenge.memo,
+      fromChallengeId: challenge.id,
+    });
+  };
+
   const persist = (next: CookEntry[]) => {
     setEntries(next);
     writeCookbookLocal(spaceId, next);
@@ -281,8 +414,13 @@ export default function CookbookView({
       (a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt),
     );
     persist(next);
+    const fromChallengeId = draft.fromChallengeId;
     setDraft(null);
     setSelected(entry);
+    if (fromChallengeId) {
+      const challenge = challenges.find((item) => item.id === fromChallengeId);
+      if (challenge) void removeChallenge(challenge);
+    }
     if (!localOnly) {
       try {
         await upsertCookEntry(spaceId, entry);
@@ -400,7 +538,7 @@ export default function CookbookView({
     }
   };
 
-  /* 변형 팁 */
+  /* AI 셰프의 조언 */
   const [tips, setTips] = useState<{ entryId: string; items: string[] } | null>(null);
   const [tipsBusy, setTipsBusy] = useState(false);
   const [tipsError, setTipsError] = useState('');
@@ -438,10 +576,11 @@ export default function CookbookView({
         </div>
       ) : null}
 
-      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·AI 추천 고르기">
+      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·도전·AI 추천 고르기">
         {(
           [
             ['records', '기록'],
+            ['challenges', '도전'],
             ['recommend', 'AI 추천'],
           ] as [Tab, string][]
         ).map(([value, label]) => (
@@ -503,6 +642,52 @@ export default function CookbookView({
                     </small>
                   </span>
                 </button>
+              ))}
+            </section>
+          )
+        ) : tab === 'challenges' ? (
+          challenges.length === 0 ? (
+            <section className="card tp-guide-card cb-guide" aria-label="도전 시작 안내">
+              <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
+                <IconCookbook />
+              </span>
+              <h2>해먹고 싶은 요리를 남겨 보세요</h2>
+              <p>
+                언젠가 해먹고 싶은 요리를 적어 두면, 해먹은 뒤 기록으로 바로 옮길 수 있어요.
+              </p>
+              {canWrite ? (
+                <button className="save-btn" type="button" onClick={() => openChallengeAdd()}>
+                  첫 도전 추가
+                </button>
+              ) : null}
+            </section>
+          ) : (
+            <section className="card cb-list" aria-label="해먹고 싶은 요리">
+              {challenges.map((challenge) => (
+                <div key={challenge.id} className="cb-row cb-challenge-row">
+                  <button
+                    type="button"
+                    className="cb-challenge-main"
+                    onClick={() => openChallengeEdit(challenge)}
+                  >
+                    <span className="cb-thumb" aria-hidden="true">
+                      <IconCookbook />
+                    </span>
+                    <span className="cb-row-main">
+                      <b>{challenge.title}</b>
+                      {challenge.memo ? <small>{challenge.memo}</small> : null}
+                    </span>
+                  </button>
+                  {canWrite ? (
+                    <button
+                      type="button"
+                      className="cb-rec-save cb-challenge-move"
+                      onClick={() => moveChallengeToRecord(challenge)}
+                    >
+                      해먹었어요
+                    </button>
+                  ) : null}
+                </div>
               ))}
             </section>
           )
@@ -575,12 +760,23 @@ export default function CookbookView({
         )}
       </div>
 
-      {!synced && !localOnly ? (
+      {(!synced || !challengeSynced) && !localOnly ? (
         <p className="sync warn">지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요</p>
       ) : null}
 
       {canWrite && tab === 'records' ? (
         <button className="fab" type="button" aria-label="요리 기록 추가" onClick={() => openAdd()}>
+          <IconPlus />
+        </button>
+      ) : null}
+
+      {canWrite && tab === 'challenges' ? (
+        <button
+          className="fab"
+          type="button"
+          aria-label="도전 요리 추가"
+          onClick={() => openChallengeAdd()}
+        >
           <IconPlus />
         </button>
       ) : null}
@@ -688,7 +884,7 @@ export default function CookbookView({
                   disabled={tipsBusy}
                   onClick={() => void loadTips(selected)}
                 >
-                  {tipsBusy ? '팁 생각하는 중…' : 'AI 변형 팁 받기'}
+                  {tipsBusy ? '셰프가 생각하는 중…' : 'AI 셰프의 조언'}
                 </button>
                 {tipsError ? (
                   <p className="form-error" role="alert">
@@ -879,6 +1075,142 @@ export default function CookbookView({
                     placeholder="다음에 바꿀 점 같은 메모"
                     value={draft.memo}
                     onChange={(event) => setDraft({ ...draft, memo: event.target.value })}
+                  />
+                </div>
+
+                <button className="save-btn" type="submit">
+                  저장
+                </button>
+              </form>
+            </div>
+          </DragSheet>
+        </div>
+      ) : null}
+
+      {/* 도전 추가·수정 */}
+      {challengeDraft ? (
+        <div className="sheet-wrap">
+          <button
+            className="backdrop"
+            type="button"
+            aria-label="닫기"
+            onClick={() => setChallengeDraft(null)}
+          />
+          <DragSheet
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cbChallengeTitle"
+            onClose={() => setChallengeDraft(null)}
+          >
+            <div className="grip" />
+            <div className="sheet-head">
+              <h3 id="cbChallengeTitle">도전 요리 {challengeDraft.id ? '수정' : '추가'}</h3>
+              <div className="tp-sheet-acts">
+                {challengeDraft.id ? (
+                  <button
+                    className="tp-sheet-del"
+                    type="button"
+                    aria-label="이 도전 삭제하기"
+                    title="이 도전 삭제하기"
+                    onClick={() => {
+                      const challenge = challenges.find((item) => item.id === challengeDraft.id);
+                      if (challenge) void removeChallenge(challenge);
+                    }}
+                  >
+                    <IconTrash />
+                  </button>
+                ) : null}
+                <button
+                  className="icon-btn sheet-close is-icon rc-sheet-close"
+                  type="button"
+                  aria-label="닫기"
+                  title="닫기"
+                  onClick={() => setChallengeDraft(null)}
+                >
+                  <IconClose />
+                </button>
+              </div>
+            </div>
+            <div className="sheet-body">
+              <form
+                className="entry-form cb-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveChallenge();
+                }}
+              >
+                {challengeError ? (
+                  <p className="form-error" role="alert">
+                    {challengeError}
+                  </p>
+                ) : null}
+
+                <div className="group">
+                  <label className="g-label" htmlFor="cbChallengeName">
+                    음식 이름
+                  </label>
+                  <input
+                    id="cbChallengeName"
+                    className="text-input"
+                    type="text"
+                    maxLength={80}
+                    placeholder="예: 라자냐"
+                    value={challengeDraft.title}
+                    onChange={(event) =>
+                      setChallengeDraft({ ...challengeDraft, title: event.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="group">
+                  <label className="g-label" htmlFor="cbChallengeMemo">
+                    메모
+                  </label>
+                  <textarea
+                    id="cbChallengeMemo"
+                    className="text-input cb-textarea"
+                    rows={2}
+                    maxLength={1000}
+                    placeholder="왜 해먹고 싶은지, 참고 링크 같은 메모"
+                    value={challengeDraft.memo}
+                    onChange={(event) =>
+                      setChallengeDraft({ ...challengeDraft, memo: event.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="group">
+                  <label className="g-label" htmlFor="cbChallengeIngredients">
+                    재료
+                  </label>
+                  <textarea
+                    id="cbChallengeIngredients"
+                    className="text-input cb-textarea"
+                    rows={4}
+                    maxLength={4000}
+                    placeholder={'알면 적어 두세요. 한 줄에 하나씩'}
+                    value={challengeDraft.ingredients}
+                    onChange={(event) =>
+                      setChallengeDraft({ ...challengeDraft, ingredients: event.target.value })
+                    }
+                  />
+                </div>
+
+                <div className="group">
+                  <label className="g-label" htmlFor="cbChallengeSteps">
+                    조리법
+                  </label>
+                  <textarea
+                    id="cbChallengeSteps"
+                    className="text-input cb-textarea"
+                    rows={5}
+                    maxLength={8000}
+                    placeholder={'알면 적어 두세요. 한 줄에 한 단계씩'}
+                    value={challengeDraft.steps}
+                    onChange={(event) =>
+                      setChallengeDraft({ ...challengeDraft, steps: event.target.value })
+                    }
                   />
                 </div>
 

@@ -3,6 +3,18 @@
   "updated": "2026-12-21",
   "versions": [
     {
+      "version": "v1.19.60",
+      "date": "2026-12-21",
+      "title": "쿡북 도전 탭·AI 셰프의 조언, + 버튼 위치 튐 수정",
+      "items": [
+        "[Feat] 쿡북 도전 탭 추가(CookbookView) — 해먹고 싶은 요리 목록·추가·수정·삭제, '해먹었어요'로 기록 추가에 옮기고 기록 저장 시 도전에서 지움, 저장은 기록과 같은 방식(기기 먼저, cookbook_challenges 표 있으면 맞춤)",
+        "[UI] 쿡북 'AI 변형 팁 받기' 이름을 'AI 셰프의 조언'으로 변경",
+        "[Fix] + 버튼(.fab·.tp-fab)이 화면 전환 때 위에 있다가 아래로 떨어지던 문제 — 화면 전환 애니메이션(viewIn)의 transform 동안 fixed 버튼이 화면이 아니라 내용 상자 기준으로 붙던 것이 원인이라 투명도만 바꾸도록 수정",
+        "[Infra] supabase/cookbook.sql 에 cookbook_challenges 표·권한 규칙 추가(재실행 가능, 실행 전에는 도전도 기기 저장만)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.60 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.59",
       "date": "2026-12-21",
       "title": "쿡북 기록 인스타식 팝업, 별점 평가 제거",

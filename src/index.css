@@ -3210,22 +3210,18 @@ button.dr-book.is-on {
 
 /* ---------- 화면 전환 (fade-in) ---------- */
 .view-fade {
-  /* fill-mode(both/forwards) 없이 — 끝난 뒤에도 변환을 붙잡으면 position: fixed 자식이
-     뷰포트가 아니라 이 상자를 기준으로 붙어 스크롤을 따라간다(.fab · .tp-fab · .sheet-wrap) */
   animation: viewIn 0.26s ease-out;
 }
 
+/* transform 없이 투명도만 — 변환이 걸린 동안에는 안의 position: fixed(.fab · .tp-fab ·
+   .sheet-wrap)가 화면이 아니라 이 상자(내용 높이)를 기준으로 붙어서, 짧은 화면에서는
+   + 버튼이 위에 있다가 애니메이션이 끝나는 순간 아래로 떨어진다. */
 @keyframes viewIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
   to {
     opacity: 1;
-    /* `transform: translateY(0)` 이 아니라 none 이어야 한다 — animation-fill-mode: both 에서
-       변환이 남으면 그 안의 position: fixed(.fab · .tp-fab · .sheet-wrap)가 화면이 아니라
-       이 상자를 기준으로 붙어 스크롤을 따라 올라간다. */
-    transform: none;
   }
 }
 
@@ -11074,8 +11070,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: var(--num-size);
 }
 
-/* 쿡북 (v1.19.58) — 기록·AI 추천 탭, 기록 목록·상세·추가 시트 */
-.cb-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+/* 쿡북 (v1.19.58) — 기록·도전·AI 추천 탭, 기록 목록·상세·추가 시트 */
+.cb-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cb-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
 .dr-nav-ico.is-cookbook { color: #d97706; background: rgba(217, 119, 6, 0.12); }
 .brand-line.is-cookbook { color: #d97706; }
@@ -11114,6 +11110,13 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: 12px; font-weight: 800; padding: 8px 14px; margin-top: 10px;
 }
 .cb-ai-btn:disabled { opacity: 0.55; cursor: default; }
+.cb-challenge-row { cursor: default; }
+.cb-challenge-main {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
+  border: 0; background: transparent; cursor: pointer; text-align: left;
+  padding: 0; color: var(--ink);
+}
+.cb-challenge-move { flex: none; margin-top: 0; }
 /* 기록 상세 — 인스타 게시물처럼 가운데 뜨는 팝업 (v1.19.59) */
 .cb-post-wrap {
   position: fixed; inset: 0; z-index: 60;

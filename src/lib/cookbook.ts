@@ -1,5 +1,5 @@
 /**
- * 쿡북 — 해먹은 요리 기록 · AI 추천 · 변형 팁.
+ * 쿡북 — 해먹은 요리 기록 · 도전(해먹고 싶은 요리) · AI 추천 · AI 셰프의 조언.
  *
  * 기록은 기기 저장(localStorage)을 먼저 보여 주고, DB 표
  * (cookbook_entries, supabase/cookbook.sql)가 있으면 그쪽과 맞춘다.
@@ -32,6 +32,19 @@ export interface CookEntry {
   updatedAt: string;
 }
 
+/** 도전 — 해먹고 싶은 요리 */
+export interface CookChallenge {
+  id: string;
+  title: string;
+  /** 재료 — 한 줄에 하나 (비어 있을 수 있음) */
+  ingredients: string;
+  /** 조리법 — 한 줄에 한 단계 (비어 있을 수 있음) */
+  steps: string;
+  memo: string;
+  createdBy: string;
+  updatedAt: string;
+}
+
 export interface CookbookMember {
   ledgerId: string;
   email: string;
@@ -41,7 +54,9 @@ export interface CookbookMember {
 }
 
 const ENTRIES = 'cookbook_entries';
+const CHALLENGES = 'cookbook_challenges';
 const MEMBERS = 'cookbook_members';
+const CHALLENGE_COLUMNS = 'ledger_id,id,title,ingredients,steps,memo,created_by,updated_at';
 const ENTRY_COLUMNS =
   'ledger_id,id,date,title,ingredients,steps,memo,rating,cook_name,photo_url,created_by,updated_at';
 const MEMBER_COLUMNS = 'ledger_id,email,display_name,role,space_name,created_at';
@@ -60,6 +75,41 @@ type EntryRow = {
   created_by: string | null;
   updated_at: string | null;
 };
+
+type ChallengeRow = {
+  ledger_id: string;
+  id: string;
+  title: string | null;
+  ingredients: string | null;
+  steps: string | null;
+  memo: string | null;
+  created_by: string | null;
+  updated_at: string | null;
+};
+
+const toChallenge = (row: ChallengeRow): CookChallenge => ({
+  id: row.id,
+  title: row.title ?? '',
+  ingredients: row.ingredients ?? '',
+  steps: row.steps ?? '',
+  memo: row.memo ?? '',
+  createdBy: row.created_by ?? '',
+  updatedAt: row.updated_at ?? '',
+});
+
+const challengeToRow = (spaceId: string, challenge: CookChallenge) => ({
+  ledger_id: spaceId,
+  id: challenge.id,
+  title: challenge.title.slice(0, 80),
+  ingredients: challenge.ingredients.slice(0, 4000),
+  steps: challenge.steps.slice(0, 8000),
+  memo: challenge.memo.slice(0, 1000),
+  created_by: challenge.createdBy.slice(0, 120),
+  updated_at: challenge.updatedAt || new Date().toISOString(),
+});
+
+const sortChallenges = (list: CookChallenge[]): CookChallenge[] =>
+  [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 
 type MemberRow = {
   ledger_id: string;
@@ -155,6 +205,58 @@ export async function upsertCookEntry(spaceId: string, entry: CookEntry): Promis
 
 export async function deleteCookEntry(spaceId: string, id: string): Promise<void> {
   const { error } = await supabase.from(ENTRIES).delete().eq('ledger_id', spaceId).eq('id', id);
+  if (error) throw new Error(error.message);
+}
+
+/* ---------- 도전 (해먹고 싶은 요리) — 기록과 같은 저장 방식 ---------- */
+
+const challengeLocalKey = (spaceId: string) => guestKey(`rb_cookbook_challenges:${spaceId}`);
+
+export function peekChallengesLocal(spaceId: string): CookChallenge[] | null {
+  try {
+    const raw = window.localStorage.getItem(challengeLocalKey(spaceId));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return sortChallenges(
+      (parsed as CookChallenge[]).filter((item) => item && typeof item.id === 'string'),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function writeChallengesLocal(spaceId: string, list: CookChallenge[]): void {
+  try {
+    window.localStorage.setItem(challengeLocalKey(spaceId), JSON.stringify(list));
+  } catch {
+    /* 저장 공간이 막히면 이번 화면에서만 유지 */
+  }
+}
+
+export async function fetchCookChallenges(spaceId: string): Promise<CookChallenge[]> {
+  const { data, error } = await supabase
+    .from(CHALLENGES)
+    .select(CHALLENGE_COLUMNS)
+    .eq('ledger_id', spaceId);
+  if (error) throw new Error(error.message);
+  return sortChallenges(
+    (Array.isArray(data) ? (data as ChallengeRow[]) : []).map(toChallenge),
+  );
+}
+
+export async function upsertCookChallenge(
+  spaceId: string,
+  challenge: CookChallenge,
+): Promise<void> {
+  const { error } = await supabase
+    .from(CHALLENGES)
+    .upsert(challengeToRow(spaceId, challenge), { onConflict: 'ledger_id,id' });
+  if (error) throw new Error(error.message);
+}
+
+export async function deleteCookChallenge(spaceId: string, id: string): Promise<void> {
+  const { error } = await supabase.from(CHALLENGES).delete().eq('ledger_id', spaceId).eq('id', id);
   if (error) throw new Error(error.message);
 }
 
@@ -352,7 +454,7 @@ export async function recommendFromAi(entries: CookEntry[]): Promise<CookRecomme
     .filter((item) => item.title);
 }
 
-/** 기록한 요리의 재료 교체·추가, 조리법 변형 팁 */
+/** 기록한 요리에 대한 AI 셰프의 조언 — 재료 교체·추가, 조리법 변형 */
 export async function variationTipsFromAi(entry: CookEntry): Promise<string[]> {
   const text = await askGemini([
     {

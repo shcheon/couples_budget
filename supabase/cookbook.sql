@@ -224,3 +224,39 @@ create policy "cookbook_entries_update" on public.cookbook_entries
 drop policy if exists "cookbook_entries_delete" on public.cookbook_entries;
 create policy "cookbook_entries_delete" on public.cookbook_entries
   for delete using (public.can_edit_cookbook(ledger_id));
+
+-- 도전 — 해먹고 싶은 요리 (v1.19.60)
+create table if not exists public.cookbook_challenges (
+  ledger_id uuid not null references public.ledgers(id) on delete cascade,
+  id text not null,
+  title text not null default '',
+  ingredients text not null default '',
+  steps text not null default '',
+  memo text not null default '',
+  created_by text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  primary key (ledger_id, id)
+);
+
+create index if not exists cookbook_challenges_ledger_idx
+  on public.cookbook_challenges (ledger_id, updated_at desc);
+
+alter table public.cookbook_challenges enable row level security;
+
+drop policy if exists "cookbook_challenges_read" on public.cookbook_challenges;
+create policy "cookbook_challenges_read" on public.cookbook_challenges
+  for select using (public.can_view_cookbook(ledger_id));
+
+drop policy if exists "cookbook_challenges_insert" on public.cookbook_challenges;
+create policy "cookbook_challenges_insert" on public.cookbook_challenges
+  for insert with check (public.can_edit_cookbook(ledger_id));
+
+drop policy if exists "cookbook_challenges_update" on public.cookbook_challenges;
+create policy "cookbook_challenges_update" on public.cookbook_challenges
+  for update using (public.can_edit_cookbook(ledger_id))
+  with check (public.can_edit_cookbook(ledger_id));
+
+drop policy if exists "cookbook_challenges_delete" on public.cookbook_challenges;
+create policy "cookbook_challenges_delete" on public.cookbook_challenges
+  for delete using (public.can_edit_cookbook(ledger_id));
