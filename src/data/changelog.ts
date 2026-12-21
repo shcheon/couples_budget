@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.56",
+      date: "2026-12-21",
+      title: "재무결산 비정기 공용 핀 상시 표시",
+      items: [
+        "[Fix] 재무결산 비정기 공용 핀 상시 표시 — 공용 항목이 없어도 추가·수정 폼 이름 선택과 목록 사람 칩에 공용이 항상 있고, 비정기 대시보드 공용 줄은 특정 사람을 골라도 사라지지 않음 (월간은 기존대로 공용 없음)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.56 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.55",
       date: "2026-12-21",
       title: "재무결산 비정기 공용 핀",

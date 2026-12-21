@@ -465,10 +465,14 @@ export default function RecurringView({
     const expense = rows.filter((i) => i.kind === 'expense').reduce((sum, i) => sum + i.amount, 0);
     return { name: name ?? '전체', income, expense, saving: income - expense };
   };
+  /* 공용 핀은 비정기에서 무조건 있어야 한다 — 폼·목록 칩(bonusPeople)에 항상 있고,
+     대시보드 공용 줄도 특정 사람을 골랐을 때 사라지지 않게 함께 보여 준다 */
   const bonusRows =
     person === '전체'
       ? [bonusFor(null), ...bonusPeople.map((name) => bonusFor(name))]
-      : [bonusFor(person)];
+      : person === '공용'
+        ? [bonusFor('공용')]
+        : [bonusFor(person), bonusFor('공용')];
 
   /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
   const annualFor = (name: string | null, forYear: number = year) => {
