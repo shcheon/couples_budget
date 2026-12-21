@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import DatePicker from './DatePicker';
 import { IconClose, IconTrash } from './Icons';
 import { PRIMARY_CALENDAR, type GcalCalendar } from '../lib/gcal';
@@ -37,7 +37,32 @@ export default function EventDialog({
   onSave,
   onDelete,
 }: EventDialogProps) {
-  const [title, setTitle] = useState(initial?.title ?? '');
+  /*
+   * 제목은 상태로 묶지 않는다. 입력 중 실시간 동기화·토큰 갱신 등으로 부모가
+   * 다시 그려지면, 상태로 묶인 입력칸은 한글 조합 중인 글자가 끊겨 사라져 보인다.
+   * 값은 입력칸 자체에 두고 저장할 때 읽으며, 창이 다시 만들어져도(sessionStorage
+   * 임시 보관) 쓰던 제목이 그대로 돌아온다.
+   */
+  const draftKey = `rb_event_draft:${initial?.id ?? 'new'}`;
+  const titleRef = useRef<HTMLInputElement>(null);
+  const initialTitle = (() => {
+    try {
+      return sessionStorage.getItem(draftKey) ?? initial?.title ?? '';
+    } catch {
+      return initial?.title ?? '';
+    }
+  })();
+  const clearDraft = () => {
+    try {
+      sessionStorage.removeItem(draftKey);
+    } catch {
+      /* 지우지 못해도 입력 자체는 그대로 돈다 */
+    }
+  };
+  const close = () => {
+    clearDraft();
+    onClose();
+  };
   const [date, setDate] = useState(initial?.start_date ?? defaultDate);
   const [allDay, setAllDay] = useState(initial ? initial.is_all_day : true);
   const [startTime, setStartTime] = useState(initial?.start_time || '09:00');
@@ -58,7 +83,7 @@ export default function EventDialog({
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy || locked) return;
-    const clean = title.replace(/\s+/g, ' ').trim();
+    const clean = (titleRef.current?.value ?? '').replace(/\s+/g, ' ').trim();
     if (!clean) {
       setError('일정 제목을 적어 주세요.');
       return;
@@ -86,11 +111,12 @@ export default function EventDialog({
     );
     setBusy(false);
     if (failure) setError(failure);
+    else clearDraft();
   };
 
   return (
     <div className="dialog-wrap">
-      <button className="backdrop" type="button" aria-label="닫기" onClick={onClose} />
+      <button className="backdrop" type="button" aria-label="닫기" onClick={close} />
       <div className="dialog event-dialog" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
         <div className="invite-head">
           <h3 id="eventTitle">{initial ? '일정 수정' : '새 일정'}</h3>
@@ -107,7 +133,7 @@ export default function EventDialog({
                 <IconTrash />
               </button>
             ) : null}
-            <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
+            <button className="icon-btn" type="button" aria-label="닫기" onClick={close}>
               <IconClose />
             </button>
           </div>
@@ -118,16 +144,21 @@ export default function EventDialog({
             제목
           </label>
           <input
+            ref={titleRef}
             id="eventName"
             className="dr-input"
             type="text"
             autoComplete="off"
             maxLength={80}
             placeholder="예: 케이크 픽업하기"
-            value={title}
+            defaultValue={initialTitle}
             onChange={(event) => {
-              setTitle(event.target.value);
-              setError(null);
+              try {
+                sessionStorage.setItem(draftKey, event.target.value);
+              } catch {
+                /* 보관 못 해도 입력 자체는 그대로 돈다 */
+              }
+              if (error) setError(null);
             }}
           />
 
@@ -220,7 +251,7 @@ export default function EventDialog({
             <button className="dr-save" type="submit" disabled={busy || locked}>
               {busy ? '저장하는 중…' : locked ? '보기 전용' : '저장하기'}
             </button>
-            <button className="dr-cancel" type="button" onClick={onClose} disabled={busy}>
+            <button className="dr-cancel" type="button" onClick={close} disabled={busy}>
               취소
             </button>
           </div>
@@ -242,6 +273,7 @@ export default function EventDialog({
                       const failure = await onDelete(initial);
                       setBusy(false);
                       if (failure) setError(failure);
+                      else clearDraft();
                     }}
                   >
                     지우기

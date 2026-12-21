@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.57",
+      date: "2026-12-21",
+      title: "일정 제목 입력 중 사라짐 수정",
+      items: [
+        "[Fix] 일정 추가·수정 제목 입력 중 글자가 사라져 보이던 문제 — 제목 칸을 상태와 분리해 실시간 동기화 등으로 화면이 다시 그려져도 한글 조합이 끊기지 않고, 창이 다시 만들어져도 쓰던 제목이 임시 보관(sessionStorage)에서 돌아옴",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.57 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.56",
       date: "2026-12-21",
       title: "재무결산 비정기 공용 핀 상시 표시",
