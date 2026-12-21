@@ -7,8 +7,10 @@
 // ② My Page 의 '테스트 알림 보내기' 는 `{ "test": true, "email": "..." }` 로 부릅니다.
 //    그 사용자의 구독으로 "🔔 테스트 알림" 한 건을 보내고 `{ ok: true, sent: N }` 을 돌려줍니다.
 //    (테스트는 알림 종류 설정과 상관없이 보냅니다)
-// ③ 일정관리 cron 은 `{ "calendarToday": true }` 로 부릅니다.
-//    오늘(KST) 일정이 있는 가계부 멤버 중 구독 행의 notify_calendar 가 false 가 아닌 사람에게만 보냅니다(일정 알림 끄기, v1.18.53).
+// ③ 일정관리 cron 은 5분마다 `{ "calendarToday": true }` 로 부릅니다.
+//    오늘(KST) 일정이 있는 가계부 멤버 중 구독 행의 notify_calendar 가 false 가 아니고,
+//    설정한 발송 시각(notify_calendar_time, 기본 09:00)이 지난 지 5분 안인 구독에만 보냅니다.
+//    같은 일정은 구독(endpoint)마다 calendar_push_log 에 먼저 기록해 두 번 보내지 않습니다 (v1.19.66).
 //
 // 배포: Supabase 대시보드 -> Edge Functions -> `push-on-budget-entry` -> Code 에 이 파일을 그대로 붙여넣고 Deploy.
 //   - Secrets: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT / APP_URL
@@ -53,6 +55,7 @@ interface SubRow {
   auth?: string;
   notify_budget?: boolean | null;
   notify_calendar?: boolean | null;
+  notify_calendar_time?: string | null;
 }
 
 const SUPABASE_URL = (Deno.env.get('SUPABASE_URL') ?? '').replace(/\/$/, '');
@@ -135,9 +138,14 @@ async function lookupSubscriptions(emails: string[]): Promise<SubRow[]> {
   const inList = emails.map((email) => `"${email}"`).join(',');
   const filter = `email=in.(${encodeURIComponent(inList)})`;
   let response = await rest(
-    `push_subscriptions?select=endpoint,subscription,p256dh,auth,notify_budget,notify_calendar&${filter}`,
+    `push_subscriptions?select=endpoint,subscription,p256dh,auth,notify_budget,notify_calendar,notify_calendar_time&${filter}`,
   );
-  // 알림 종류 칸(push_prefs.sql)이 아직 없으면 그 칸 없이 읽는다 — 칸이 없으면 모두 받는 것으로 본다.
+  // 발송 시각·알림 종류 칸(push_prefs.sql)이 아직 없으면 그 칸 없이 읽는다 — 칸이 없으면 모두 받는 것으로 본다.
+  if (!response.ok) {
+    response = await rest(
+      `push_subscriptions?select=endpoint,subscription,p256dh,auth,notify_budget,notify_calendar&${filter}`,
+    );
+  }
   if (!response.ok) {
     response = await rest(`push_subscriptions?select=endpoint,subscription,p256dh,auth&${filter}`);
   }
@@ -157,7 +165,15 @@ function acceptsKind(row: SubRow, kind: 'budget' | 'calendar'): boolean {
   return value !== false;
 }
 
-async function pushTo(subs: SubRow[], payload: string): Promise<{ sent: number; stale: string[]; errors: string[] }> {
+async function pushTo(allSubs: SubRow[], payload: string): Promise<{ sent: number; stale: string[]; errors: string[] }> {
+  // 같은 구독(endpoint) 행이 겹쳐 있어도 한 번만 보낸다.
+  const seenEndpoints = new Set<string>();
+  const subs = allSubs.filter((row) => {
+    const endpoint = String(row.endpoint ?? (row.subscription as PushSubscriptionLike | undefined)?.endpoint ?? '');
+    if (!endpoint || seenEndpoints.has(endpoint)) return false;
+    seenEndpoints.add(endpoint);
+    return true;
+  });
   let sent = 0;
   const stale: string[] = [];
   const errors: string[] = [];
@@ -227,32 +243,54 @@ Deno.serve(async (request) => {
     return json({ ok: true, sent, count: subs.length, errors });
   }
 
-  /* 일정관리 — 오늘(KST) 일정이 있는 가계부 멤버 전원에게 푸시 (cron 이 매일 아침 호출) */
+  /* 일정관리 — 오늘(KST) 일정 알림. cron 이 5분마다 부르고, 구독마다 설정한
+     발송 시각(notify_calendar_time)이 지난 지 5분 안일 때만 보낸다. */
   if (body.calendarToday === true) {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+    const kstParts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Seoul',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    }).formatToParts(new Date());
+    const part = (type: string) => Number(kstParts.find((item) => item.type === type)?.value ?? 0);
+    const nowMinutes = part('hour') * 60 + part('minute');
+    const dueNow = (row: SubRow): boolean => {
+      const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(String(row.notify_calendar_time ?? '09:00'));
+      const wanted = match ? Number(match[1]) * 60 + Number(match[2]) : 9 * 60;
+      const diff = nowMinutes - wanted;
+      return diff >= 0 && diff < 5;
+    };
     const eventsResponse = await rest(
       `calendar_events?select=id,ledger_id,title,start_date,end_date,start_time&start_date=lte.${today}&end_date=gte.${today}`,
     );
     const events = eventsResponse.ok
       ? ((await eventsResponse.json()) as { id: string; ledger_id: string; title: string; start_time?: string | null }[])
       : [];
-    let sentTotal = 0;
+    // 같은 제목·시각 일정이 여러 캘린더/가계부에 겹쳐 있으면 한 건으로 묶어 한 번만 보낸다.
+    const groups = new Map<string, { event: (typeof events)[number]; ledgerIds: Set<string> }>();
     for (const event of events) {
-      const logResponse = await rest('calendar_push_log', {
-        method: 'POST',
-        headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
-        body: JSON.stringify({ event_id: event.id, push_date: today }),
-      });
-      const logged = logResponse.ok ? ((await logResponse.json()) as unknown[]) : [1];
-      if (Array.isArray(logged) && logged.length === 0) continue;
-      const membersResponse = await rest(
-        `ledger_members?select=email&ledger_id=eq.${encodeURIComponent(event.ledger_id)}`,
-      );
-      const members = membersResponse.ok ? ((await membersResponse.json()) as { email?: string }[]) : [];
-      const emails = [...new Set(members.map((m) => String(m.email ?? '').trim().toLowerCase()).filter(Boolean))];
-      const subs = await lookupSubscriptions(emails);
-      // 일정 알림을 꺼 둔 구독에는 보내지 않는다.
-      const calendarSubs = subs.filter((row) => acceptsKind(row, 'calendar'));
+      const key = `${String(event.title ?? '').trim()}|${event.start_time ? String(event.start_time).slice(0, 5) : ''}`;
+      const group = groups.get(key) ?? { event, ledgerIds: new Set<string>() };
+      group.ledgerIds.add(event.ledger_id);
+      groups.set(key, group);
+    }
+    let sentTotal = 0;
+    for (const { event, ledgerIds } of groups.values()) {
+      const emails = new Set<string>();
+      for (const ledgerId of ledgerIds) {
+        const membersResponse = await rest(
+          `ledger_members?select=email&ledger_id=eq.${encodeURIComponent(ledgerId)}`,
+        );
+        const members = membersResponse.ok ? ((await membersResponse.json()) as { email?: string }[]) : [];
+        members.forEach((member) => {
+          const email = String(member.email ?? '').trim().toLowerCase();
+          if (email) emails.add(email);
+        });
+      }
+      const subs = await lookupSubscriptions([...emails]);
+      // 일정 알림을 꺼 뒀거나 아직 발송 시각이 안 된 구독에는 보내지 않는다.
+      const dueSubs = subs.filter((row) => acceptsKind(row, 'calendar') && dueNow(row));
       const when = event.start_time ? `${String(event.start_time).slice(0, 5)} · ` : '';
       const payload = JSON.stringify({
         title: '오늘 일정',
@@ -260,8 +298,22 @@ Deno.serve(async (request) => {
         url: APP_URL,
         tag: `calendar-${event.id}-${today}`,
       });
-      const { sent } = await pushTo(calendarSubs, payload);
-      sentTotal += sent;
+      for (const sub of dueSubs) {
+        const endpoint = String(
+          sub.endpoint ?? (sub.subscription as PushSubscriptionLike | undefined)?.endpoint ?? '',
+        );
+        if (!endpoint) continue;
+        // 보내기 전에 구독별로 먼저 기록한다 — cron 이 겹쳐 돌아도 같은 구독에 두 번 가지 않는다.
+        const logResponse = await rest('calendar_push_log', {
+          method: 'POST',
+          headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
+          body: JSON.stringify({ event_id: `${event.id}::${endpoint}`, push_date: today }),
+        });
+        const logged = logResponse.ok ? ((await logResponse.json()) as unknown[]) : [1];
+        if (Array.isArray(logged) && logged.length === 0) continue;
+        const { sent } = await pushTo([sub], payload);
+        sentTotal += sent;
+      }
     }
     return json({ ok: true, sent: sentTotal, events: events.length, date: today });
   }

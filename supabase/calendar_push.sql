@@ -4,7 +4,9 @@
 --         여러 번 실행해도 됩니다. cron은 아직 걸리지 않습니다(아래 주석 처리됨).
 -- [2단계] Edge Function push-on-budget-entry를 최신 push-notify/index.ts로 다시 배포하세요.
 -- [3단계] 맨 아래 주석 블록에서 <SERVICE_ROLE_KEY>만 실제 키로 바꾸고,
---         각 줄 앞의 "-- "를 지운 뒤 그 블록만 다시 실행하면 매일 09:00 KST에 발송됩니다.
+--         각 줄 앞의 "-- "를 지운 뒤 그 블록만 다시 실행하면 5분마다 확인해
+--         기기마다 설정한 일정 알림 시각(기본 09:00 KST)에 발송됩니다.
+--         예전 매일 09:00 cron 이 걸려 있어도 이 블록이 먼저 지우고 다시 겁니다.
 
 -- ===== 여행별 함께 보는 사람 (가계부 ledger_members와 별개) =====
 create table if not exists public.trip_members (
@@ -47,7 +49,7 @@ create extension if not exists pg_net;
 -- select cron.unschedule('calendar-today-push') where exists (select 1 from cron.job where jobname = 'calendar-today-push');
 -- select cron.schedule(
 --   'calendar-today-push',
---   '0 0 * * *',
+--   '*/5 * * * *',
 --   $$
 --   select net.http_post(
 --     url := 'https://kerajdixknoosmqlbmgi.supabase.co/functions/v1/push-on-budget-entry',

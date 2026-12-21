@@ -34,11 +34,14 @@ interface SettingsViewProps {
     /** 이 기기로 받을 알림 종류 — 가계부 알림 / 일정 알림 */
     budget: boolean;
     calendar: boolean;
+    /** 일정 알림 발송 시각 (HH:MM) */
+    calendarTime: string;
     prefsBusy: boolean;
     prefsNote: string | null;
   };
   onTogglePush: (next: boolean) => void;
   onTogglePushPref: (key: PushPrefKey, next: boolean) => void;
+  onChangePushTime: (time: string) => void;
   onTestPush: () => void;
   onSignOut: () => void;
   guest?: boolean;
@@ -626,6 +629,7 @@ export default function SettingsView({
   push,
   onTogglePush,
   onTogglePushPref,
+  onChangePushTime,
   onTestPush,
   onSignOut,
   guest = false,
@@ -810,7 +814,7 @@ export default function SettingsView({
             <div className="set-switch-row">
               <span className="set-pref-txt">
                 <span className="set-row-name">일정 알림</span>
-                <i className="set-pref-desc">매일 아침 9시 오늘 일정을 알려요</i>
+                <i className="set-pref-desc">매일 정한 시각에 오늘 일정을 알려요</i>
               </span>
               <label className={push.calendar ? 'switch is-on' : 'switch'}>
                 <input
@@ -825,6 +829,23 @@ export default function SettingsView({
                   <span className="switch-knob" />
                 </span>
               </label>
+            </div>
+            <div className="set-switch-row">
+              <span className="set-pref-txt">
+                <span className="set-row-name">일정 알림 시각</span>
+                <i className="set-pref-desc">이 시각에 오늘 일정 알림을 보내요</i>
+              </span>
+              <input
+                className="set-time-input"
+                type="time"
+                step={300}
+                aria-label="일정 알림 시각"
+                value={push.calendarTime}
+                disabled={prefDisabled || !push.calendar}
+                onChange={(event) => {
+                  if (event.target.value) onChangePushTime(event.target.value);
+                }}
+              />
             </div>
           </div>
           {push.prefsNote ? (

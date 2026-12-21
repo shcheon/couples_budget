@@ -345,6 +345,7 @@ export default function App() {
       /** 이 기기로 받을 알림 종류 — 가계부 알림 / 일정 알림 */
       budget: prefs.budget,
       calendar: prefs.calendar,
+      calendarTime: prefs.calendarTime,
       prefsBusy: false,
       prefsNote: null as string | null,
     };
@@ -1309,7 +1310,12 @@ export default function App() {
       // 이 기기 구독에 저장된 알림 종류 설정을 읽어 화면에 맞춘다.
       const prefs = await loadPushPrefs();
       if (alive && prefs) {
-        setPush((prev) => ({ ...prev, budget: prefs.budget, calendar: prefs.calendar }));
+        setPush((prev) => ({
+          ...prev,
+          budget: prefs.budget,
+          calendar: prefs.calendar,
+          calendarTime: prefs.calendarTime,
+        }));
       }
     });
     return () => {
@@ -1331,7 +1337,11 @@ export default function App() {
         }));
         return;
       }
-      const prefs: PushPrefs = { budget: push.budget, calendar: push.calendar };
+      const prefs: PushPrefs = {
+        budget: push.budget,
+        calendar: push.calendar,
+        calendarTime: push.calendarTime,
+      };
       const result = await enablePush(email, prefs);
       const notes: Record<string, string> = {
         denied: '브라우저에서 알림을 막았어요. 주소창 옆 자물쇠에서 알림을 허용해 주세요.',
@@ -1348,20 +1358,24 @@ export default function App() {
         note: notes[result] ?? (result === 'ok' ? '이 기기로 푸시 알림을 받아요.' : null),
       }));
     },
-    [email, push.budget, push.calendar],
+    [email, push.budget, push.calendar, push.calendarTime],
   );
 
-  /** 알림 팝업 — 이 기기로 받을 알림 종류(가계부 / 일정)를 켜고 끈다. */
-  const togglePushPref = useCallback(
-    async (key: PushPrefKey, next: boolean) => {
+  /** 알림 팝업 — 이 기기로 받을 알림 종류·일정 알림 발송 시각을 저장한다. */
+  const savePushPrefs = useCallback(
+    async (wanted: PushPrefs) => {
       if (push.prefsBusy) return;
-      const before: PushPrefs = { budget: push.budget, calendar: push.calendar };
-      const wanted: PushPrefs = { ...before, [key]: next };
+      const before: PushPrefs = {
+        budget: push.budget,
+        calendar: push.calendar,
+        calendarTime: push.calendarTime,
+      };
       writePushPrefs(wanted);
       setPush((prev) => ({
         ...prev,
         budget: wanted.budget,
         calendar: wanted.calendar,
+        calendarTime: wanted.calendarTime,
         prefsBusy: true,
         prefsNote: null,
       }));
@@ -1378,18 +1392,37 @@ export default function App() {
       writePushPrefs(before);
       const notes: Record<string, string> = {
         'no-subscription': '이 기기의 푸시 구독을 찾지 못했어요. 이 기기 알림을 껐다가 다시 켜 주세요.',
-        'not-ready': '알림 종류 설정을 저장하지 못했어요. Supabase 설정이 아직 준비되지 않았어요.',
-        error: '알림 종류 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.',
+        'not-ready': '알림 설정을 저장하지 못했어요. Supabase 설정이 아직 준비되지 않았어요.',
+        error: '알림 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.',
       };
       setPush((prev) => ({
         ...prev,
         budget: before.budget,
         calendar: before.calendar,
+        calendarTime: before.calendarTime,
         prefsBusy: false,
         prefsNote: notes[result] ?? notes.error,
       }));
     },
-    [email, push.on, push.prefsBusy, push.budget, push.calendar],
+    [email, push.on, push.prefsBusy, push.budget, push.calendar, push.calendarTime],
+  );
+
+  const togglePushPref = useCallback(
+    (key: PushPrefKey, next: boolean) =>
+      savePushPrefs({
+        budget: push.budget,
+        calendar: push.calendar,
+        calendarTime: push.calendarTime,
+        [key]: next,
+      }),
+    [savePushPrefs, push.budget, push.calendar, push.calendarTime],
+  );
+
+  /** 일정 알림 발송 시각 (HH:MM) 변경 */
+  const changePushTime = useCallback(
+    (calendarTime: string) =>
+      savePushPrefs({ budget: push.budget, calendar: push.calendar, calendarTime }),
+    [savePushPrefs, push.budget, push.calendar],
   );
 
   /** My Page 의 '테스트 알림 보내기' — 이 계정의 기기로 알림 한 건을 보낸다. */
@@ -1840,11 +1873,13 @@ export default function App() {
                 note: push.note,
                 budget: push.budget,
                 calendar: push.calendar,
+                calendarTime: push.calendarTime,
                 prefsBusy: push.prefsBusy,
                 prefsNote: push.prefsNote,
               }}
               onTogglePush={(next) => void togglePush(next)}
               onTogglePushPref={(key, next) => void togglePushPref(key, next)}
+              onChangePushTime={(time) => void changePushTime(time)}
               onTestPush={() => void handleTestPush()}
               onSignOut={handleSignOut}
             /></LazyView>

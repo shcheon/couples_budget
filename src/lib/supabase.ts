@@ -689,10 +689,18 @@ export async function getSharedLedger(token: string): Promise<SharedLookup> {
 
 /* ------------------------------------------------------------- 웹 푸시 */
 
-/** 이 기기로 받을 알림 종류 — 가계부(새 내역 기입) / 일정(매일 아침 9시 오늘 일정) */
+/** 이 기기로 받을 알림 종류 — 가계부(새 내역 기입) / 일정(설정한 시각에 오늘 일정) */
 export interface PushPrefs {
   budget: boolean;
   calendar: boolean;
+  /** 일정 알림 발송 시각 (HH:MM, 한국 시간). 칸이 아직 없으면 '' */
+  calendarTime: string;
+}
+
+/** 'HH:MM' 모양인지 확인해 그대로, 아니면 기본값 09:00. */
+export function normalizeCalendarTime(value: unknown): string {
+  const text = String(value ?? '').trim().slice(0, 5);
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(text) ? text : '09:00';
 }
 
 export type PushPrefsSaveResult = 'ok' | 'not-ready' | 'missing' | 'error';
@@ -715,11 +723,25 @@ export async function savePushSubscription(
         subscription,
         notify_budget: prefs?.budget !== false,
         notify_calendar: prefs?.calendar !== false,
+        notify_calendar_time: normalizeCalendarTime(prefs?.calendarTime),
         created_at: new Date().toISOString(),
       },
       { onConflict: 'endpoint' },
     );
-    // 알림 종류 칸(push_prefs.sql)이 아직 없으면 그 칸만 빼고 저장한다 — 예전처럼 모든 알림을 받는다.
+    // 발송 시각 칸이 아직 없으면 그 칸만 빼고, 알림 종류 칸까지 없으면 그것도 빼고 저장한다.
+    if (result.error && missingColumn(result.error.message)) {
+      result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
+        {
+          endpoint,
+          email: address,
+          subscription,
+          notify_budget: prefs?.budget !== false,
+          notify_calendar: prefs?.calendar !== false,
+          created_at: new Date().toISOString(),
+        },
+        { onConflict: 'endpoint' },
+      );
+    }
     if (result.error && missingColumn(result.error.message)) {
       result = await supabase.from(PUSH_SUBSCRIPTIONS).upsert(
         { endpoint, email: address, subscription, created_at: new Date().toISOString() },
@@ -749,14 +771,30 @@ export async function savePushSubscription(
 export async function fetchPushSubscriptionPrefs(endpoint: string): Promise<PushPrefs | null> {
   if (!endpoint) return null;
   try {
-    const result = await supabase
+    let result = await supabase
       .from(PUSH_SUBSCRIPTIONS)
-      .select('notify_budget,notify_calendar')
+      .select('notify_budget,notify_calendar,notify_calendar_time')
       .eq('endpoint', endpoint)
       .maybeSingle();
+    // 발송 시각 칸이 아직 없으면 종류만 읽고 시각은 '' 로 둔다 (기기 저장값을 덮지 않게).
+    if (result.error && /column|schema/i.test(result.error.message)) {
+      result = await supabase
+        .from(PUSH_SUBSCRIPTIONS)
+        .select('notify_budget,notify_calendar')
+        .eq('endpoint', endpoint)
+        .maybeSingle();
+    }
     if (result.error || !result.data) return null;
-    const row = result.data as { notify_budget?: boolean | null; notify_calendar?: boolean | null };
-    return { budget: row.notify_budget !== false, calendar: row.notify_calendar !== false };
+    const row = result.data as {
+      notify_budget?: boolean | null;
+      notify_calendar?: boolean | null;
+      notify_calendar_time?: string | null;
+    };
+    return {
+      budget: row.notify_budget !== false,
+      calendar: row.notify_calendar !== false,
+      calendarTime: row.notify_calendar_time ? normalizeCalendarTime(row.notify_calendar_time) : '',
+    };
   } catch {
     return null;
   }
@@ -769,11 +807,25 @@ export async function updatePushSubscriptionPrefs(
 ): Promise<PushPrefsSaveResult> {
   if (!endpoint) return 'error';
   try {
-    const result = await supabase
+    let result = await supabase
       .from(PUSH_SUBSCRIPTIONS)
-      .update({ notify_budget: prefs.budget, notify_calendar: prefs.calendar })
+      .update({
+        notify_budget: prefs.budget,
+        notify_calendar: prefs.calendar,
+        notify_calendar_time: normalizeCalendarTime(prefs.calendarTime),
+      })
       .eq('endpoint', endpoint)
       .select('endpoint');
+    if (result.error && /column|schema/i.test(result.error.message)) {
+      // 발송 시각 칸이 아직 없으면 종류만 저장한다. 기본 시각이 아닌 값을 고른 경우엔
+      // 그 시각이 서버에 남지 않으므로 not-ready 로 알려 화면을 되돌리게 한다.
+      result = await supabase
+        .from(PUSH_SUBSCRIPTIONS)
+        .update({ notify_budget: prefs.budget, notify_calendar: prefs.calendar })
+        .eq('endpoint', endpoint)
+        .select('endpoint');
+      if (!result.error && normalizeCalendarTime(prefs.calendarTime) !== '09:00') return 'not-ready';
+    }
     if (result.error) {
       return /column|schema/i.test(result.error.message) ? 'not-ready' : 'error';
     }

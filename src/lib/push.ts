@@ -13,13 +13,16 @@ import {
   SUPABASE_URL,
   supabase,
   updatePushSubscriptionPrefs,
+  normalizeCalendarTime,
   type PushPrefs,
 } from './supabase';
 
 export type { PushPrefs };
-export type PushPrefKey = keyof PushPrefs;
+export type PushPrefKey = 'budget' | 'calendar';
 
-export const DEFAULT_PUSH_PREFS: PushPrefs = { budget: true, calendar: true };
+export { normalizeCalendarTime };
+
+export const DEFAULT_PUSH_PREFS: PushPrefs = { budget: true, calendar: true, calendarTime: '09:00' };
 
 const PREFS_KEY = 'rb_push_prefs';
 
@@ -27,7 +30,11 @@ const PREFS_KEY = 'rb_push_prefs';
 export function readPushPrefs(): PushPrefs {
   try {
     const raw = JSON.parse(localStorage.getItem(PREFS_KEY) ?? 'null') as Partial<PushPrefs> | null;
-    return { budget: raw?.budget !== false, calendar: raw?.calendar !== false };
+    return {
+      budget: raw?.budget !== false,
+      calendar: raw?.calendar !== false,
+      calendarTime: normalizeCalendarTime(raw?.calendarTime),
+    };
   } catch {
     return { ...DEFAULT_PUSH_PREFS };
   }
@@ -38,7 +45,11 @@ export function writePushPrefs(prefs: PushPrefs): void {
   try {
     localStorage.setItem(
       PREFS_KEY,
-      JSON.stringify({ budget: prefs.budget !== false, calendar: prefs.calendar !== false }),
+      JSON.stringify({
+        budget: prefs.budget !== false,
+        calendar: prefs.calendar !== false,
+        calendarTime: normalizeCalendarTime(prefs.calendarTime),
+      }),
     );
   } catch {
     /* 저장하지 못해도 화면 상태는 유지된다 */
@@ -123,8 +134,11 @@ export async function loadPushPrefs(): Promise<PushPrefs | null> {
     const subscription = await reg.pushManager.getSubscription();
     if (!subscription) return null;
     const prefs = await fetchPushSubscriptionPrefs(subscription.endpoint);
-    if (prefs) writePushPrefs(prefs);
-    return prefs;
+    if (!prefs) return null;
+    // 서버에 발송 시각 칸이 아직 없으면('') 이 기기에 저장해 둔 시각을 그대로 둔다.
+    const merged = { ...prefs, calendarTime: prefs.calendarTime || readPushPrefs().calendarTime };
+    writePushPrefs(merged);
+    return merged;
   } catch {
     return null;
   }
@@ -209,27 +223,97 @@ export async function disablePush(): Promise<void> {
   }
 }
 
-/** 오늘 일정 푸시 — 앱을 연 날, 오늘 일정마다 한 번만 알림을 띄운다 (v1.18.42) */
+/** 지금 한국 시간 HH:MM */
+function nowKstTime(): string {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Seoul',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date());
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? '00';
+  return `${get('hour')}:${get('minute')}`;
+}
+
+/** 같은 일정 알림이 겹쳐 실행돼도 한 번만 뜨게, 표시 전에 먼저 차지한 일정 표시 */
+const claimedToday = new Set<string>();
+const todayTimers = new Set<string>();
+
+/**
+ * 오늘 일정 기기 알림 — 앱을 연 날, 설정한 발송 시각이 지난 뒤 일정마다 한 번만 띄운다.
+ *
+ * 중복 방지 (v1.19.66):
+ * - 일정 목록이 여러 번 갱신돼 이 함수가 겹쳐 실행돼도, 표시 전에 동기적으로
+ *   localStorage 에 먼저 기록해 두 번째 실행은 같은 일정을 다시 띄우지 않는다.
+ *   (예전에는 표시가 끝난 뒤에 기록해서 겹친 실행이 둘 다 '아직 안 보냄'으로 봤다.)
+ * - 같은 제목·시각 일정이 여러 캘린더/가계부에 겹쳐 있어도 한 번만 띄운다.
+ * - 서버 푸시로 이미 떠 있는 알림(같은 tag)이 있으면 다시 띄우지 않는다.
+ * - 설정한 발송 시각 전에는 띄우지 않는다 (서버 발송과 겹치지 않게).
+ */
 export async function notifyTodayEvents(
   events: { id: string; title: string; start_date: string; end_date: string; start_time?: string | null }[],
 ): Promise<void> {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  const prefs = readPushPrefs();
   // 일정 알림을 꺼 둔 기기에는 띄우지 않는다 (v1.18.53).
-  if (!readPushPrefs().calendar) return;
+  if (!prefs.calendar) return;
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' });
+  const wanted = normalizeCalendarTime(prefs.calendarTime);
+  if (nowKstTime() < wanted) {
+    // 발송 시각 전에 앱을 열었으면 그 시각에 한 번 다시 확인한다 (앱이 열려 있는 동안만).
+    const [year, month, day] = today.split('-').map(Number);
+    const [hour, minute] = wanted.split(':').map(Number);
+    const target = Date.UTC(year, month - 1, day, hour - 9, minute);
+    const wait = target - Date.now();
+    const timerKey = `${today}:${wanted}`;
+    if (wait > 0 && wait < 24 * 60 * 60 * 1000 && !todayTimers.has(timerKey)) {
+      todayTimers.add(timerKey);
+      window.setTimeout(() => {
+        todayTimers.delete(timerKey);
+        void notifyTodayEvents(events);
+      }, wait + 1000);
+    }
+    return;
+  }
   const todays = events.filter((event) => event.start_date <= today && today <= event.end_date);
   if (!todays.length) return;
   const key = `rb_calendar_push_${today}`;
   let sent: string[] = [];
   try { sent = JSON.parse(localStorage.getItem(key) ?? '[]') as string[]; } catch { sent = []; }
-  const fresh = todays.filter((event) => !sent.includes(event.id));
+  const signature = (event: (typeof todays)[number]) =>
+    `sig:${event.title.trim()}|${event.start_time ? event.start_time.slice(0, 5) : ''}`;
+  const seen = new Set<string>();
+  const fresh = todays.filter((event) => {
+    const sig = signature(event);
+    if (seen.has(event.id) || seen.has(sig)) return false;
+    seen.add(event.id);
+    seen.add(sig);
+    return !sent.includes(event.id) && !sent.includes(sig) && !claimedToday.has(`${today}:${event.id}`) && !claimedToday.has(`${today}:${sig}`);
+  });
   if (!fresh.length) return;
+  // 표시하기 전에 먼저 기록한다 — 겹쳐 실행된 호출이 같은 일정을 다시 띄우지 못하게.
+  fresh.forEach((event) => {
+    claimedToday.add(`${today}:${event.id}`);
+    claimedToday.add(`${today}:${signature(event)}`);
+  });
+  try {
+    localStorage.setItem(
+      key,
+      JSON.stringify([...sent, ...todays.flatMap((event) => [event.id, signature(event)])]),
+    );
+  } catch { /* 저장 실패해도 claimedToday 가 이 실행 중 중복은 막는다 */ }
   const reg = await registration();
   for (const event of fresh) {
     const when = event.start_time ? `${event.start_time.slice(0, 5)} · ` : '';
-    const options = { body: `${when}${event.title}`, tag: `calendar-${event.id}-${today}`, icon: './icon-192.png' };
-    if (reg) await reg.showNotification('오늘 일정', options);
-    else new Notification('오늘 일정', options);
+    const tag = `calendar-${event.id}-${today}`;
+    const options = { body: `${when}${event.title}`, tag, renotify: false, icon: './icon-192.png' };
+    if (reg) {
+      // 서버 푸시로 이미 떠 있는 같은 알림이 있으면 다시 띄우지 않는다.
+      const existing = await reg.getNotifications({ tag }).catch(() => []);
+      if (existing.length) continue;
+      await reg.showNotification('오늘 일정', options);
+    } else {
+      new Notification('오늘 일정', options);
+    }
   }
-  try { localStorage.setItem(key, JSON.stringify([...sent, ...fresh.map((event) => event.id)])); } catch { /* 저장 실패해도 알림은 이미 갔다 */ }
 }

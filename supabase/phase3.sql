@@ -359,6 +359,8 @@ create table if not exists public.push_subscriptions (
   subscription jsonb,
   notify_budget boolean not null default true,
   notify_calendar boolean not null default true,
+  notify_calendar_time text not null default '09:00'
+    check (notify_calendar_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'),
   created_at timestamptz not null default now()
 );
 
@@ -369,7 +371,9 @@ alter table public.push_subscriptions
   add column if not exists p256dh text,
   add column if not exists auth text,
   add column if not exists notify_budget boolean not null default true,
-  add column if not exists notify_calendar boolean not null default true;
+  add column if not exists notify_calendar boolean not null default true,
+  add column if not exists notify_calendar_time text not null default '09:00'
+    check (notify_calendar_time ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$');
 
 alter table public.push_subscriptions enable row level security;
 

@@ -9874,6 +9874,22 @@ html[data-theme='dark'] .tp-tl-tag.is-shop {
   font-size: 13px;
 }
 
+.set-time-input {
+  flex: none;
+  padding: 6px 8px;
+  border: 1.5px solid var(--line-2);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.set-time-input:disabled {
+  opacity: 0.45;
+}
+
 .set-pref-desc {
   font-style: normal;
   font-size: 10.5px;

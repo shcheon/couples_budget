@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.66",
+      date: "2026-12-22",
+      title: "일정 알림 중복 수정·발송 시각 설정",
+      items: [
+        "[Fix] 일정 알림이 두 번 오던 문제 수정(src/lib/push.ts notifyTodayEvents) — 표시 전에 먼저 기록해 겹친 실행이 같은 일정을 다시 띄우지 않게 하고, 같은 제목·시각 일정이 여러 캘린더에 겹쳐도 한 번만, 서버 푸시로 이미 떠 있는 알림은 다시 띄우지 않음",
+        "[Feat] 설정 → 알림에 일정 알림 시각 추가(SettingsView, App) — 기기마다 발송 시각(HH:MM)을 정해 구독에 저장하고, 앱을 열 때 뜨는 기기 알림도 그 시각 전에는 띄우지 않음",
+        "[Infra] push-notify Edge Function — 5분마다 호출받아 구독마다 설정한 시각이 된 경우에만 발송하고, 보내기 전에 구독별 발송 로그(calendar_push_log)를 먼저 남겨 cron이 겹쳐도 두 번 보내지 않음, 같은 endpoint 중복 행도 한 번만 발송",
+        "[Infra] supabase/push_prefs.sql·phase3.sql에 notify_calendar_time 칸(기본 09:00) 추가, calendar_push.sql cron을 5분 간격으로 변경 — SQL 실행·Edge Function 재배포·cron 재등록 전까지는 기존 09:00 발송 유지",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.66 으로 동기화",
+      ],
+    },
+    {
       version: "v1.19.65",
       date: "2026-12-21",
       title: "쿡북 기록 사진 저장",
