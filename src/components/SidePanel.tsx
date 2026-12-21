@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconGear, IconPlus, IconBanknote, IconWallet } from './Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconCookbook, IconGear, IconPlus, IconBanknote, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
@@ -326,6 +326,20 @@ export default function SidePanel({
           >
             <span>
               <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconBanknote /></span>재무결산</b>
+            </span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </button>
+
+          <button
+            className={view === 'cookbook' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'cookbook' ? 'page' : undefined}
+            onClick={() => goView('cookbook')}
+          >
+            <span>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cookbook" aria-hidden="true"><IconCookbook /></span>쿡북</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

@@ -14,6 +14,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.58",
+      date: "2026-12-21",
+      title: "쿡북 메뉴 — 요리 기록·AI 추천·변형 팁",
+      items: [
+        "[Feat] 쿡북 메뉴 추가(CookbookView) — 기록 탭(해먹은 요리 목록·날짜·별점·상세)과 AI 추천 탭, 서랍 메뉴·머리 제목/아이콘·함께 보는 사람 아바타 연결",
+        "[Feat] 요리 기록 추가·수정·삭제 — 음식 이름·재료·조리법·평가·만든 사람·메모, 기기 저장 먼저 표시하고 DB 표(cookbook_entries)가 있으면 맞춤(표 없으면 기기 저장 안내)",
+        "[Feat] AI 모드 초안 — 음식 이름이나 사진만 넣으면 설정의 Gemini 키로 재료·조리법 초안 채움(사진은 초안 만들 때만 쓰고 저장 안 함, 사진 자리·photo_url 칸만 둠)",
+        "[Feat] AI 추천·변형 팁 — 해먹은 기록 바탕으로 새 요리 3개 추천(재료·순서 포함, 기록 추가로 바로 연결), 기록 상세에서 재료 교체·추가·조리법 변형 팁",
+        "[Feat] 쿡북 초대 — cookbook_members 로 가계부·재무결산과 따로 관리하는 멤버십, 초대받은 공간 골라 보기, supabase/cookbook.sql 추가(전제 함수 포함, 재실행 가능)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.58 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.57",
       date: "2026-12-21",
       title: "일정 제목 입력 중 사라짐 수정",

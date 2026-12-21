@@ -169,6 +169,17 @@ export function IconBanknote({ className }: IconProps) {
   );
 }
 
+export function IconCookbook({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M12 6.2c-1.6-1.5-4-2.2-7-2.2v14.4c3 0 5.4.7 7 2.2 1.6-1.5 4-2.2 7-2.2V4c-3 0-5.4.7-7 2.2Z" fill="currentColor" fillOpacity=".12" />
+      <path d="M12 6.2c-1.6-1.5-4-2.2-7-2.2v14.4c3 0 5.4.7 7 2.2 1.6-1.5 4-2.2 7-2.2V4c-3 0-5.4.7-7 2.2Z" />
+      <path d="M12 6.2v14.4" />
+      <path d="M8.2 8.6c.9-.2 1.7-.1 2.5.3M13.3 8.9c.8-.4 1.6-.5 2.5-.3" />
+    </Svg>
+  );
+}
+
 export function IconGear({ className }: IconProps) {
   return (
     <Svg className={className}>

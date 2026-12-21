@@ -10,15 +10,17 @@ const loadSettingsView = () => import('./components/SettingsView');
 const loadSharedView = () => import('./components/SharedView');
 const loadTravelPlanView = () => import('./components/TravelPlanView');
 const loadRecurringView = () => import('./components/RecurringView');
+const loadCookbookView = () => import('./components/CookbookView');
 const BabyPlanView = lazyWithRetry(loadBabyPlanView);
 const ScheduleView = lazyWithRetry(loadScheduleView);
 const SettingsView = lazyWithRetry(loadSettingsView);
 const SharedView = lazyWithRetry(loadSharedView);
 const TravelPlanView = lazyWithRetry(loadTravelPlanView);
 const RecurringView = lazyWithRetry(loadRecurringView);
+const CookbookView = lazyWithRetry(loadCookbookView);
 import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
-import { CategoryIcon, IconBaby, IconCalendar, IconEye, IconGear, IconPlus, IconBanknote } from './components/Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconCookbook, IconEye, IconGear, IconPlus, IconBanknote } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import DayEntries from './components/DayEntries';
@@ -223,7 +225,7 @@ function writeEntriesCache(ledgerId: string, list: BudgetEntry[]): void {
 
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
-  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' ? saved : 'budget';
+  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' || saved === 'cookbook' ? saved : 'budget';
 }
 
 /** 주소의 ?share=<token> — 있으면 로그인 없이 보기 전용 화면으로 간다. */
@@ -292,6 +294,10 @@ export default function App() {
   const [recurringCanInvite, setRecurringCanInvite] = useState(false);
   /** 재무결산을 함께 보는 사람 이름 — RecurringView가 알려 준다 (머리 아바타) */
   const [recurringMateNames, setRecurringMateNames] = useState<string[]>([]);
+  /** 머리 `쿡북` 제목 옆 초대 아이콘 → CookbookView 초대 창 열기 신호 */
+  const [cookbookInviteSignal, setCookbookInviteSignal] = useState(0);
+  const [cookbookCanInvite, setCookbookCanInvite] = useState(false);
+  const [cookbookMateNames, setCookbookMateNames] = useState<string[]>([]);
   const [tripLeaveSignal, setTripLeaveSignal] = useState(0);
   const [tripMateNames, setTripMateNames] = useState<string[]>([]);
   useEffect(() => {
@@ -1452,6 +1458,7 @@ export default function App() {
       void loadSettingsView().catch(() => undefined);
       void loadBabyPlanView().catch(() => undefined);
       void loadRecurringView().catch(() => undefined);
+      void loadCookbookView().catch(() => undefined);
     };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(preload, { timeout: 2000 });
@@ -1518,6 +1525,7 @@ export default function App() {
   else if (view === 'baby') title = '2세 계획 준비';
   else if (view === 'trip') title = '여행계획';
   else if (view === 'recurring') title = '재무결산';
+  else if (view === 'cookbook') title = '쿡북';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
@@ -1527,6 +1535,7 @@ export default function App() {
   // 여행계획은 부제를 두지 않는다 (예전 '노션 스타일 일정 · 경비' — v1.17.0 에서 제거)
   else if (view === 'trip') subtitle = '';
   else if (view === 'recurring') subtitle = '';
+  else if (view === 'cookbook') subtitle = '';
   else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
   /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
   const bareSubRow = view === 'budget' || view === 'calendar' || !subtitle;
@@ -1573,7 +1582,8 @@ export default function App() {
                 (view === 'baby' ? ' is-baby' : '') +
                 (view === 'trip' ? ' is-trip' : '') +
                 (view === 'settings' ? ' is-settings' : '') +
-                (view === 'recurring' ? ' is-recurring' : '')
+                (view === 'recurring' ? ' is-recurring' : '') +
+                (view === 'cookbook' ? ' is-cookbook' : '')
               }
             >
               {view === 'calendar' ? (
@@ -1586,6 +1596,8 @@ export default function App() {
                 <IconGear className="brand-line is-settings" />
               ) : view === 'recurring' ? (
                 <IconBanknote className="brand-line is-recurring" />
+              ) : view === 'cookbook' ? (
+                <IconCookbook className="brand-line is-cookbook" />
               ) : (
                 <PiggyBank />
               )}
@@ -1613,7 +1625,7 @@ export default function App() {
                 ) : (
                   <h1 title={title}>{title}</h1>
                 )}
-                {!noLedger && !guestMode && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen) || (view === 'recurring' && recurringCanInvite)) ? (
+                {!noLedger && !guestMode && (view === 'budget' || view === 'calendar' || (view === 'trip' && tripDetailOpen) || (view === 'recurring' && recurringCanInvite) || (view === 'cookbook' && cookbookCanInvite)) ? (
                   <button
                     className="head-icon"
                     type="button"
@@ -1624,6 +1636,8 @@ export default function App() {
                         ? setTripInviteSignal((cur) => cur + 1)
                         : view === 'recurring'
                           ? setRecurringInviteSignal((cur) => cur + 1)
+                          : view === 'cookbook'
+                            ? setCookbookInviteSignal((cur) => cur + 1)
                           : setInviting(true)
                     }
                   >
@@ -1728,6 +1742,21 @@ export default function App() {
                     ))}
                   </button>
                 ) : null}
+                {view === 'cookbook' && !guestMode && cookbookMateNames.length > 0 ? (
+                  <button
+                    className="who who-btn"
+                    type="button"
+                    title={`쿡북 함께 보는 사람 · ${cookbookMateNames.join(', ')}`}
+                    aria-label="쿡북 함께 보는 사람 보기"
+                    onClick={() => setCookbookInviteSignal((cur) => cur + 1)}
+                  >
+                    {cookbookMateNames.slice(0, 3).map((name) => (
+                      <span key={name} className={`av av-${personTone(name)}`} aria-hidden="true">
+                        {initialOf(name)}
+                      </span>
+                    ))}
+                  </button>
+                ) : null}
               </div>
             </div>
           </div>
@@ -1749,6 +1778,8 @@ export default function App() {
             <LazyView><BabyPlanView /></LazyView>
           ) : view === 'recurring' && !noLedger ? (
             <LazyView><RecurringView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} inviteSignal={recurringInviteSignal} onCanInviteChange={setRecurringCanInvite} onMembersChange={setRecurringMateNames} /></LazyView>
+          ) : view === 'cookbook' && !noLedger ? (
+            <LazyView><CookbookView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} inviteSignal={cookbookInviteSignal} onCanInviteChange={setCookbookCanInvite} onMembersChange={setCookbookMateNames} /></LazyView>
           ) : noLedger ? (
             <section className="card empty-book" aria-label="가계부 만들기">
               <h2>아직 가계부가 없어요</h2>
