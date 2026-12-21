@@ -49,11 +49,8 @@ interface Draft {
   ingredients: string;
   steps: string;
   memo: string;
-  rating: number;
   cookName: string;
 }
-
-const stars = (rating: number) => '★'.repeat(rating) + '☆'.repeat(Math.max(0, 5 - rating));
 
 const dateLabel = (date: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -274,7 +271,7 @@ export default function CookbookView({
       ingredients: draft.ingredients.trim(),
       steps: draft.steps.trim(),
       memo: draft.memo.trim(),
-      rating: draft.rating,
+      rating: 0,
       cookName: draft.cookName.trim(),
       photoUrl: entries.find((item) => item.id === draft.id)?.photoUrl ?? '',
       createdBy: myEmail,
@@ -320,7 +317,6 @@ export default function CookbookView({
       ingredients: '',
       steps: '',
       memo: '',
-      rating: 0,
       cookName: myName,
       ...prefill,
     });
@@ -336,7 +332,6 @@ export default function CookbookView({
       ingredients: entry.ingredients,
       steps: entry.steps,
       memo: entry.memo,
-      rating: entry.rating,
       cookName: entry.cookName,
     });
   };
@@ -507,11 +502,6 @@ export default function CookbookView({
                       {entry.cookName ? ` · ${entry.cookName}` : ''}
                     </small>
                   </span>
-                  {entry.rating > 0 ? (
-                    <span className="cb-stars" aria-label={`별점 ${entry.rating}점`}>
-                      {stars(entry.rating)}
-                    </span>
-                  ) : null}
                 </button>
               ))}
             </section>
@@ -612,20 +602,24 @@ export default function CookbookView({
         />
       ) : null}
 
-      {/* 기록 상세 */}
+      {/* 기록 상세 — 인스타 게시물처럼 가운데 뜨는 팝업 */}
       {selected && !draft ? (
-        <div className="sheet-wrap">
+        <div className="cb-post-wrap">
           <button className="backdrop" type="button" aria-label="닫기" onClick={() => setSelected(null)} />
-          <DragSheet
-            className="sheet"
+          <div
+            className="cb-post"
             role="dialog"
             aria-modal="true"
             aria-labelledby="cbDetailTitle"
-            onClose={() => setSelected(null)}
           >
-            <div className="grip" />
-            <div className="sheet-head">
-              <h3 id="cbDetailTitle">{selected.title}</h3>
+            <div className="cb-post-head">
+              <span className="cb-post-avatar" aria-hidden="true">
+                {selected.cookName ? selected.cookName.slice(0, 1) : <IconCookbook />}
+              </span>
+              <span className="cb-post-who">
+                <b>{selected.cookName || '쿡북'}</b>
+                <small>{dateLabel(selected.date)}</small>
+              </span>
               <div className="tp-sheet-acts">
                 {canWrite ? (
                   <button
@@ -639,7 +633,7 @@ export default function CookbookView({
                   </button>
                 ) : null}
                 <button
-                  className="icon-btn sheet-close is-icon rc-sheet-close"
+                  className="cb-post-close"
                   type="button"
                   aria-label="닫기"
                   title="닫기"
@@ -649,14 +643,16 @@ export default function CookbookView({
                 </button>
               </div>
             </div>
-            <div className="sheet-body cb-detail">
-              <div className="cb-photo" aria-hidden="true">
-                {selected.photoUrl ? <img src={selected.photoUrl} alt="" /> : <IconCookbook />}
+            <div className="cb-post-photo" aria-hidden="true">
+              {selected.photoUrl ? <img src={selected.photoUrl} alt="" /> : <IconCookbook />}
+            </div>
+            <div className="cb-post-body cb-detail">
+              <div className="cb-post-title">
+                <h3 id="cbDetailTitle">{selected.title}</h3>
               </div>
               <p className="cb-detail-meta">
                 {dateLabel(selected.date)}
                 {selected.cookName ? ` · ${selected.cookName}` : ''}
-                {selected.rating > 0 ? ` · ${stars(selected.rating)}` : ''}
               </p>
               {selected.ingredients ? (
                 <>
@@ -714,7 +710,7 @@ export default function CookbookView({
                 </button>
               ) : null}
             </div>
-          </DragSheet>
+          </div>
         </div>
       ) : null}
 
@@ -854,27 +850,6 @@ export default function CookbookView({
                     value={draft.steps}
                     onChange={(event) => setDraft({ ...draft, steps: event.target.value })}
                   />
-                </div>
-
-                <div className="group">
-                  <span className="g-label">평가</span>
-                  <div className="cb-rating" role="radiogroup" aria-label="별점 고르기">
-                    {[1, 2, 3, 4, 5].map((value) => (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={draft.rating === value}
-                        aria-label={`${value}점`}
-                        className={draft.rating >= value ? 'is-on' : ''}
-                        onClick={() =>
-                          setDraft({ ...draft, rating: draft.rating === value ? 0 : value })
-                        }
-                      >
-                        ★
-                      </button>
-                    ))}
-                  </div>
                 </div>
 
                 <div className="group">

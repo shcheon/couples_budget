@@ -325,7 +325,7 @@ export async function draftFromAi(
 export async function recommendFromAi(entries: CookEntry[]): Promise<CookRecommendation[]> {
   const history = entries
     .slice(0, 30)
-    .map((entry) => `- ${entry.title}${entry.rating ? ` (별점 ${entry.rating}/5)` : ''}`)
+    .map((entry) => `- ${entry.title}`)
     .join('\n');
   const text = await askGemini([
     {

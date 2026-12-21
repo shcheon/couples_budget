@@ -11100,7 +11100,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .cb-row-main b { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-row-main small { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
-.cb-stars { flex: none; font-size: 11.5px; letter-spacing: 1px; color: #d97706; }
 .cb-rec-note { font-size: 12.5px; line-height: 1.55; color: var(--ink-3); margin: 4px 0 10px; }
 .cb-rec-item { border-top: 1px solid var(--line); padding: 12px 0 4px; margin-top: 12px; }
 .cb-rec-item h3 { font-size: 14px; font-weight: 800; color: var(--ink); margin: 0 0 2px; }
@@ -11115,13 +11114,53 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: 12px; font-weight: 800; padding: 8px 14px; margin-top: 10px;
 }
 .cb-ai-btn:disabled { opacity: 0.55; cursor: default; }
-.cb-photo {
-  height: 150px; border-radius: 16px; overflow: hidden;
-  display: flex; align-items: center; justify-content: center;
-  color: #d97706; background: rgba(217, 119, 6, 0.12); margin-bottom: 10px;
+/* 기록 상세 — 인스타 게시물처럼 가운데 뜨는 팝업 (v1.19.59) */
+.cb-post-wrap {
+  position: fixed; inset: 0; z-index: 60;
+  display: grid; place-items: center; padding: 18px 14px;
 }
-.cb-photo svg { width: 44px; height: 44px; }
-.cb-photo img { width: 100%; height: 100%; object-fit: cover; }
+.cb-post {
+  position: relative; width: 100%; max-width: 470px;
+  max-height: calc(100dvh - 36px); overflow-y: auto;
+  -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 18px; box-shadow: 0 24px 60px -24px rgba(9, 14, 21, 0.55);
+  animation: cbPostIn 0.2s ease-out;
+}
+@keyframes cbPostIn {
+  from { transform: scale(0.96) translateY(8px); opacity: 0.6; }
+  to { transform: none; opacity: 1; }
+}
+.cb-post-head {
+  display: flex; align-items: center; gap: 10px; padding: 10px 12px;
+}
+.cb-post-avatar {
+  flex: none; width: 34px; height: 34px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 800; color: #fff;
+  background: linear-gradient(45deg, #f59e0b, #d97706 55%, #b45309);
+  box-shadow: 0 0 0 2px var(--card), 0 0 0 3.5px rgba(217, 119, 6, 0.55);
+}
+.cb-post-avatar svg { width: 18px; height: 18px; }
+.cb-post-who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cb-post-who b { font-size: 13.5px; font-weight: 800; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cb-post-who small { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
+.cb-post-close {
+  width: 32px; height: 32px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--ink-2); cursor: pointer;
+  display: grid; place-items: center; flex: none;
+}
+.cb-post-close svg { width: 17px; height: 17px; }
+.cb-post-photo {
+  aspect-ratio: 1 / 1; overflow: hidden;
+  display: flex; align-items: center; justify-content: center;
+  color: #d97706; background: rgba(217, 119, 6, 0.12);
+}
+.cb-post-photo svg { width: 64px; height: 64px; }
+.cb-post-photo img { width: 100%; height: 100%; object-fit: cover; }
+.cb-post-body { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+.cb-post-title { display: flex; align-items: baseline; gap: 8px; }
+.cb-post-title h3 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
 .cb-detail-meta { font-size: 12px; font-weight: 700; color: var(--ink-3); margin: 0; }
 .cb-detail p { font-size: 12.5px; line-height: 1.6; color: var(--ink); margin: 0; white-space: pre-wrap; }
 .cb-tips { margin: 14px 0; }
@@ -11137,9 +11176,3 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-photo-pick svg { width: 26px; height: 26px; color: #d97706; flex: none; }
 .cb-photo-pick img { width: 46px; height: 46px; border-radius: 10px; object-fit: cover; flex: none; }
 .cb-photo-note { font-size: 11px; color: var(--ink-3); margin: 6px 0 0; }
-.cb-rating { display: flex; gap: 4px; }
-.cb-rating button {
-  border: 0; background: transparent; cursor: pointer; padding: 2px;
-  font-size: 22px; line-height: 1; color: var(--line-2, var(--ink-3));
-}
-.cb-rating button.is-on { color: #d97706; }

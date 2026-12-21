@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.59",
+      date: "2026-12-21",
+      title: "쿡북 기록 인스타식 팝업, 별점 평가 제거",
+      items: [
+        "[UI] 쿡북 기록 상세(CookbookView) — 바텀시트 대신 인스타 게시물처럼 가운데 뜨는 팝업으로, 만든 사람 아바타·날짜 머리줄 아래 사진 크게(정사각), 그 아래 이름·날짜·재료·조리법·메모·AI 변형 팁·수정 연결 유지",
+        "[UI] 쿡북 별점 평가 제거 — 목록·상세 표시와 추가·수정 폼 평가 칸, AI 추천 입력의 별점 표기를 없앰(DB rating 칸은 호환용으로 남기고 0으로 저장)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.59 로 동기화",
+      ],
+    },
+    {
       version: "v1.19.58",
       date: "2026-12-21",
       title: "쿡북 메뉴 — 요리 기록·AI 추천·변형 팁",
