@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.65 (2026-12-21) — 쿡북 기록 사진 저장
+
+- [Feat] 쿡북 기록 사진 실제 저장 추가(CookbookView, src/lib/cookbookPhotos.ts) — 고른 사진을 긴 쪽 1600px JPEG로 줄여 비공개 버킷(cookbook-photos)에 올리고 photo_url에 경로를 넣어 목록 썸네일·상세 팝업·수정 미리보기에 서명 URL로 표시, 사진 빼기·교체·기록 삭제 시 옛 사진 정리, AI 초안에도 같은 사진 사용
+- [Infra] supabase/cookbook.sql에 cookbook_photos 메타데이터 표·비공개 버킷·쿡북 멤버 권한 규칙(can_view_cookbook/can_edit_cookbook) 추가 — 재실행 안전
+- [Feat] 사진 저장소 SQL 실행 전·게스트·오프라인에서는 사진을 이 기기(IndexedDB)에 저장해 바로 보여 주고(local:<id>), SQL 실행 후 진입하면 기기 사진을 클라우드로 올려 함께 보는 사람과 공유, 읽기 전용 멤버는 업로드 차단 안내
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.65 로 동기화
+
 ## v1.19.64 (2026-12-21) — 쿡북 기록 작성 인스타식 개편
 
 - [UI] 쿡북 기록 작성 화면을 인스타 게시물처럼 개편(CookbookView 기록 추가·수정) — 만든 사람 머리줄 아래 정사각 사진 자리를 먼저 크게 보여 주고 눌러서 고르게 하며(고른 사진·기존 사진 미리보기, 다른 사진 고르기 칩), 아래에 음식 이름 캡션·AI 초안·재료·조리법·메모를 적고 해먹은 날·만든 사람은 한 줄로, 저장 단추는 기록 공유하기/수정 저장

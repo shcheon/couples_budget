@@ -131,13 +131,13 @@ export async function saveLocalPhoto(blob: Blob): Promise<string> {
   return `${LOCAL_PHOTO_PREFIX}${id}`;
 }
 
-async function readLocalPhoto(ref: string): Promise<Blob | null> {
+export async function readLocalPhoto(ref: string): Promise<Blob | null> {
   const id = ref.slice(LOCAL_PHOTO_PREFIX.length);
   const blob = await idb<Blob | undefined>('readonly', (store) => store.get(id) as IDBRequest<Blob | undefined>);
   return blob ?? null;
 }
 
-async function deleteLocalPhoto(ref: string): Promise<void> {
+export async function deleteLocalPhoto(ref: string): Promise<void> {
   const id = ref.slice(LOCAL_PHOTO_PREFIX.length);
   await idb('readwrite', (store) => store.delete(id));
   const cached = localUrlCache.get(ref);
@@ -156,7 +156,7 @@ export function isPhotoInfraMissing(error: unknown): boolean {
   const e = error as { code?: string; message?: string } | null;
   const message = String(e?.message ?? error ?? '');
   if (e?.code === 'PGRST205' || e?.code === '42P01') return true;
-  return /bucket not found/i.test(message) || /trip_photos/.test(message) && /(does not exist|schema cache|could not find)/i.test(message);
+  return /bucket not found/i.test(message) || /(trip_photos|cookbook_photos)/.test(message) && /(does not exist|schema cache|could not find)/i.test(message);
 }
 
 /** 읽기 전용 멤버라 못 올리는 경우인지 */
@@ -207,26 +207,26 @@ export async function deleteTripPhoto(ref: string): Promise<void> {
   }
   await supabase.from('trip_photos').delete().eq('storage_path', ref);
   await supabase.storage.from(TRIP_PHOTO_BUCKET).remove([ref]);
-  signedCache.delete(ref);
+  signedCache.delete(`${TRIP_PHOTO_BUCKET}/${ref}`);
 }
 
 const signedCache = new Map<string, { url: string; until: number }>();
 
-async function signedUrls(paths: string[]): Promise<Map<string, string>> {
+async function signedUrls(paths: string[], bucket: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const missing: string[] = [];
   const now = Date.now();
   paths.forEach((path) => {
-    const hit = signedCache.get(path);
+    const hit = signedCache.get(`${bucket}/${path}`);
     if (hit && hit.until > now) out.set(path, hit.url);
     else missing.push(path);
   });
   if (missing.length > 0) {
-    const { data, error } = await supabase.storage.from(TRIP_PHOTO_BUCKET).createSignedUrls(missing, 3600);
+    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, 3600);
     if (!error && Array.isArray(data)) {
       data.forEach((item) => {
         if (item.signedUrl && item.path) {
-          signedCache.set(item.path, { url: item.signedUrl, until: now + 55 * 60 * 1000 });
+          signedCache.set(`${bucket}/${item.path}`, { url: item.signedUrl, until: now + 55 * 60 * 1000 });
           out.set(item.path, item.signedUrl);
         }
       });
@@ -236,9 +236,12 @@ async function signedUrls(paths: string[]): Promise<Map<string, string>> {
 }
 
 /** 사진 참조 목록을 화면에 쓸 주소로 바꾼다 (못 찾으면 null — 자리 표시로 물러난다) */
-export async function resolvePhotoUrls(refs: string[]): Promise<(string | null)[]> {
+export async function resolvePhotoUrls(
+  refs: string[],
+  bucket: string = TRIP_PHOTO_BUCKET,
+): Promise<(string | null)[]> {
   const remotePaths = refs.filter((ref) => ref && !isLocalPhoto(ref));
-  const signed = remotePaths.length > 0 ? await signedUrls(remotePaths) : new Map<string, string>();
+  const signed = remotePaths.length > 0 ? await signedUrls(remotePaths, bucket) : new Map<string, string>();
   return Promise.all(
     refs.map(async (ref) => {
       if (!ref) return null;

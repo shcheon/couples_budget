@@ -26,7 +26,14 @@ import {
   type CookEntry,
   type CookRecommendation,
 } from '../lib/cookbook';
+import {
+  deleteCookbookPhoto,
+  migrateLocalCookbookPhotos,
+  resolveCookbookPhotoUrls,
+  uploadCookbookPhoto,
+} from '../lib/cookbookPhotos';
 import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
+import { isLocalPhoto, isPhotoPermissionDenied, resizePhoto, saveLocalPhoto } from '../lib/tripPhotos';
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
 import { IconChevron, IconClose, IconCookbook, IconPlus, IconTrash } from './Icons';
@@ -256,6 +263,28 @@ export default function CookbookView({
   const [challengeSynced, setChallengeSynced] = useState(localOnly);
   const [challengeDraft, setChallengeDraft] = useState<ChallengeDraft | null>(null);
   const [challengeError, setChallengeError] = useState('');
+  /* 기록 사진 참조(local:<id>·버킷 경로)를 화면 주소로 바꾼 값 */
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string | null>>({});
+  const [photoNote, setPhotoNote] = useState('');
+  const photoRefsKey = entries.map((entry) => entry.photoUrl).filter(Boolean).join('\n');
+  useEffect(() => {
+    const refs = photoRefsKey ? photoRefsKey.split('\n') : [];
+    if (refs.length === 0) return;
+    let alive = true;
+    void resolveCookbookPhotoUrls(refs).then((urls) => {
+      if (!alive) return;
+      setPhotoUrls((current) => {
+        const next = { ...current };
+        refs.forEach((ref, index) => {
+          next[ref] = urls[index];
+        });
+        return next;
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [photoRefsKey]);
 
   useEffect(() => {
     const local = peekCookbookLocal(spaceId) ?? [];
@@ -271,19 +300,47 @@ export default function CookbookView({
     fetchCookEntries(spaceId)
       .then(async (remote) => {
         if (!alive) return;
-        /* 기기에만 있던 기록은 DB로 올려 합친다 (표가 처음 생긴 경우) */
-        const remoteIds = new Set(remote.map((entry) => entry.id));
-        const localOnlyEntries = local.filter((entry) => !remoteIds.has(entry.id));
-        for (const entry of localOnlyEntries) {
+        /* 기기에만 있던 기록·기기에서 더 새로 고친 기록은 DB로 올려 합친다
+           (표가 처음 생긴 경우, 오프라인에서 고친 경우) */
+        const remoteById = new Map(remote.map((entry) => [entry.id, entry]));
+        const localNewer = local.filter((entry) => {
+          const remoteEntry = remoteById.get(entry.id);
+          return !remoteEntry || entry.updatedAt > remoteEntry.updatedAt;
+        });
+        for (const entry of localNewer) {
           await upsertCookEntry(spaceId, entry).catch(() => undefined);
         }
         if (!alive) return;
-        const merged = [...remote, ...localOnlyEntries].sort(
+        const localNewerIds = new Set(localNewer.map((entry) => entry.id));
+        let merged = [
+          ...remote.filter((entry) => !localNewerIds.has(entry.id)),
+          ...localNewer,
+        ].sort(
           (a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt),
         );
         setEntries(merged);
         writeCookbookLocal(spaceId, merged);
         setSynced(true);
+        /* 기기에만 있던 사진 올리기 — 사진 저장소 SQL 실행 후 진입하면
+           local: 참조를 클라우드 경로로 바꿔 함께 보는 사람과 공유한다 */
+        if (myEmail && canWrite && merged.some((entry) => isLocalPhoto(entry.photoUrl))) {
+          const changed = await migrateLocalCookbookPhotos(spaceId, merged, myEmail).catch(
+            () => [],
+          );
+          if (!alive || changed.length === 0) return;
+          const changedById = new Map(
+            changed.map((entry) => [entry.id, { ...entry, updatedAt: new Date().toISOString() }]),
+          );
+          merged = merged.map((entry) => changedById.get(entry.id) ?? entry);
+          setEntries(merged);
+          writeCookbookLocal(spaceId, merged);
+          setSelected((current) =>
+            current ? (changedById.get(current.id) ?? current) : current,
+          );
+          for (const entry of changedById.values()) {
+            await upsertCookEntry(spaceId, entry).catch(() => undefined);
+          }
+        }
       })
       .catch(() => {
         if (alive) setSynced(false);
@@ -294,6 +351,8 @@ export default function CookbookView({
     return () => {
       alive = false;
     };
+    // canWrite·myEmail 은 사진 올리기 판단에만 쓴다 — 공간이 바뀔 때만 다시 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceId, localOnly]);
 
   useEffect(() => {
@@ -411,15 +470,50 @@ export default function CookbookView({
     writeCookbookLocal(spaceId, next);
   };
 
+  const [saving, setSaving] = useState(false);
+
   const save = async () => {
-    if (!draft) return;
+    if (!draft || saving) return;
     const title = draft.title.trim();
     if (!title) {
       setError('음식 이름을 적어 주세요.');
       return;
     }
+    const entryId = draft.id ?? newCookId();
+    const oldPhotoUrl = entries.find((item) => item.id === draft.id)?.photoUrl ?? '';
+    /* 사진 저장 — 클라우드(비공개 버킷)에 올리고, 표·버킷이 아직 없거나
+       게스트·오프라인이면 이 기기(IndexedDB)에 저장해 바로 보여 준다.
+       SQL 실행 후 진입하면 기기 사진이 자동으로 올라간다. */
+    let photoUrl = photoRemoved ? '' : oldPhotoUrl;
+    let deviceOnlyPhoto = false;
+    if (photo) {
+      setSaving(true);
+      try {
+        if (!localOnly && myEmail) {
+          try {
+            photoUrl = await uploadCookbookPhoto(spaceId, entryId, photo.blob, myEmail);
+          } catch (failure) {
+            if (isPhotoPermissionDenied(failure)) {
+              setError('읽기 전용이라 사진을 올릴 수 없어요. 사진을 빼고 저장해 주세요.');
+              return;
+            }
+            /* 표·버킷이 아직 없거나 오프라인이면 기기 저장으로 물러난다 */
+            photoUrl = await saveLocalPhoto(photo.blob);
+            deviceOnlyPhoto = true;
+          }
+        } else {
+          photoUrl = await saveLocalPhoto(photo.blob);
+          deviceOnlyPhoto = true;
+        }
+      } catch {
+        setError('사진을 저장하지 못했어요. 다른 사진으로 다시 해 주세요.');
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
     const entry: CookEntry = {
-      id: draft.id ?? newCookId(),
+      id: entryId,
       date: draft.date || todayISO(),
       title,
       ingredients: draft.ingredients.trim(),
@@ -427,10 +521,17 @@ export default function CookbookView({
       memo: draft.memo.trim(),
       rating: 0,
       cookName: draft.cookName.trim(),
-      photoUrl: entries.find((item) => item.id === draft.id)?.photoUrl ?? '',
+      photoUrl,
       createdBy: myEmail,
       updatedAt: new Date().toISOString(),
     };
+    setPhotoNote(
+      deviceOnlyPhoto
+        ? localOnly
+          ? '사진은 이 기기에만 저장돼요'
+          : '사진은 지금 이 기기에만 저장돼요 · 저장소가 준비되면 자동으로 올라가요'
+        : '',
+    );
     const next = [entry, ...entries.filter((item) => item.id !== entry.id)].sort(
       (a, b) => b.date.localeCompare(a.date) || b.updatedAt.localeCompare(a.updatedAt),
     );
@@ -450,6 +551,10 @@ export default function CookbookView({
         setSynced(false);
       }
     }
+    /* 사진을 바꿨거나 뺐으면 옛 사진 정리 */
+    if (oldPhotoUrl && oldPhotoUrl !== entry.photoUrl) {
+      void deleteCookbookPhoto(oldPhotoUrl).catch(() => undefined);
+    }
   };
 
   const remove = async (entry: CookEntry) => {
@@ -464,11 +569,13 @@ export default function CookbookView({
         setSynced(false);
       }
     }
+    if (entry.photoUrl) void deleteCookbookPhoto(entry.photoUrl).catch(() => undefined);
   };
 
   const openAdd = (prefill?: Partial<Draft>) => {
     setError('');
     setPhoto(null);
+    setPhotoRemoved(false);
     setDraft({
       id: null,
       date: todayISO(),
@@ -484,6 +591,7 @@ export default function CookbookView({
   const openEdit = (entry: CookEntry) => {
     setError('');
     setPhoto(null);
+    setPhotoRemoved(false);
     setDraft({
       id: entry.id,
       date: entry.date || todayISO(),
@@ -495,20 +603,34 @@ export default function CookbookView({
     });
   };
 
-  /* AI 초안 — 음식 이름이나 사진만으로 재료·조리법을 채운다.
-     사진은 초안을 만들 때만 쓰고 저장하지 않는다 (사진 저장소는 아직 미결정). */
-  const [photo, setPhoto] = useState<{ mimeType: string; data: string; preview: string } | null>(null);
+  /* 고른 사진 — AI 초안에도 쓰고, 기록과 함께 저장한다.
+     고를 때 긴 쪽 1600px JPEG 로 줄여 두고 저장·초안에 같은 것을 쓴다. */
+  const [photo, setPhoto] = useState<{
+    blob: Blob;
+    mimeType: string;
+    data: string;
+    preview: string;
+  } | null>(null);
+  const [photoRemoved, setPhotoRemoved] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
 
-  const pickPhoto = (file: File | undefined) => {
+  const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      const result = typeof reader.result === 'string' ? reader.result : '';
-      const base64 = result.split(',')[1] ?? '';
-      if (base64) setPhoto({ mimeType: file.type || 'image/jpeg', data: base64, preview: result });
-    };
-    reader.readAsDataURL(file);
+    try {
+      const blob = await resizePhoto(file);
+      const data = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          resolve(typeof reader.result === 'string' ? (reader.result.split(',')[1] ?? '') : '');
+        reader.onerror = () => reject(new Error('사진을 읽지 못했어요.'));
+        reader.readAsDataURL(blob);
+      });
+      setPhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
+      setPhotoRemoved(false);
+      setError('');
+    } catch {
+      setError('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.');
+    }
   };
 
   const fillDraftFromAi = async () => {
@@ -748,7 +870,11 @@ export default function CookbookView({
                       }}
                     >
                       <span className="cb-thumb" aria-hidden="true">
-                        {entry.photoUrl ? <img src={entry.photoUrl} alt="" /> : <IconCookbook />}
+                        {entry.photoUrl && photoUrls[entry.photoUrl] ? (
+                          <img src={photoUrls[entry.photoUrl] as string} alt="" />
+                        ) : (
+                          <IconCookbook />
+                        )}
                       </span>
                       <span className="cb-row-main">
                         <b>{entry.title}</b>
@@ -883,6 +1009,7 @@ export default function CookbookView({
       {(!synced || !challengeSynced) && !localOnly ? (
         <p className="sync warn">지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요</p>
       ) : null}
+      {photoNote ? <p className="sync warn">{photoNote}</p> : null}
 
       {canWrite && tab === 'records' ? (
         <button className="fab" type="button" aria-label="요리 기록 추가" onClick={() => openAdd()}>
@@ -974,7 +1101,11 @@ export default function CookbookView({
               </div>
             </div>
             <div className="cb-post-photo" aria-hidden="true">
-              {selected.photoUrl ? <img src={selected.photoUrl} alt="" /> : <IconCookbook />}
+              {selected.photoUrl && photoUrls[selected.photoUrl] ? (
+                <img src={photoUrls[selected.photoUrl] as string} alt="" />
+              ) : (
+                <IconCookbook />
+              )}
             </div>
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
@@ -1109,12 +1240,15 @@ export default function CookbookView({
                 {/* 인스타 게시물처럼 사진 먼저 크게, 아래에 설명을 적는다 */}
                 <label className="cb-compose-photo">
                   {photo?.preview ||
-                  entries.find((item) => item.id === draft.id)?.photoUrl ? (
+                  (!photoRemoved &&
+                    photoUrls[entries.find((item) => item.id === draft.id)?.photoUrl ?? '']) ? (
                     <>
                       <img
                         src={
                           photo?.preview ||
-                          entries.find((item) => item.id === draft.id)?.photoUrl
+                          (photoUrls[
+                            entries.find((item) => item.id === draft.id)?.photoUrl ?? ''
+                          ] as string)
                         }
                         alt=""
                       />
@@ -1134,11 +1268,27 @@ export default function CookbookView({
                     accept="image/*"
                     className="sr-only"
                     aria-label="요리 사진 고르기"
-                    onChange={(event) => pickPhoto(event.target.files?.[0])}
+                    onChange={(event) => void pickPhoto(event.target.files?.[0])}
                   />
                 </label>
                 <p className="cb-photo-note">
-                  사진은 AI 초안을 만들 때만 쓰고 아직 저장하지 않아요.
+                  고른 사진은 기록과 함께 저장되고, AI 초안을 만들 때도 써요.
+                  {photo ||
+                  (!photoRemoved && entries.find((item) => item.id === draft.id)?.photoUrl) ? (
+                    <>
+                      {' '}
+                      <button
+                        type="button"
+                        className="cb-photo-remove"
+                        onClick={() => {
+                          setPhoto(null);
+                          setPhotoRemoved(true);
+                        }}
+                      >
+                        사진 빼기
+                      </button>
+                    </>
+                  ) : null}
                 </p>
 
                 <div className="group cb-caption">
@@ -1241,8 +1391,8 @@ export default function CookbookView({
 
                 </div>
 
-                <button className="save-btn" type="submit">
-                  {draft.id ? '수정 저장' : '기록 공유하기'}
+                <button className="save-btn" type="submit" disabled={saving}>
+                  {saving ? '저장 중…' : draft.id ? '수정 저장' : '기록 공유하기'}
                 </button>
               </form>
             </div>

@@ -1,5 +1,5 @@
 -- ============================================================================
--- 쿡북 — 해먹은 요리 기록 + 초대 멤버 (v1.19.58)
+-- 쿡북 — 해먹은 요리 기록 + 초대 멤버 + 기록 사진 (v1.19.58, 사진 v1.19.65)
 --
 -- Supabase 대시보드 → SQL Editor 에 이 파일을 통째로 붙여 넣고 한 번 실행하세요.
 -- 여러 번 실행해도 됩니다 (if not exists / drop policy if exists).
@@ -9,7 +9,11 @@
 -- 쿡북 데이터(cookbook_entries)는 가계부 id 를 공간 id 로 쓰되,
 -- 볼 수 있는 사람은 가계부 멤버와 별개로 cookbook_members 로도 정합니다.
 -- 여기서 초대해도 가계부·재무결산 멤버십에는 영향이 없습니다.
--- 사진 업로드 저장소는 아직 정하지 않아 photo_url 칸만 둡니다.
+-- 기록 사진은 비공개 버킷 cookbook-photos 에 들어가고, cookbook_photos 표가
+-- 어느 쿡북 공간·기록 사진인지 들고 있습니다. cookbook_entries.photo_url 에는
+-- `local:<id>`(이 기기에만 있는 사진) 또는 버킷 경로(`<사진id>.jpg`)가 들어갑니다.
+-- 사진 표·버킷이 생기기 전에는 사진이 이 기기(IndexedDB)에만 저장되고,
+-- 실행 후 처음 열 때 기기 사진이 버킷으로 올라가 함께 보는 사람과 공유됩니다.
 -- ============================================================================
 
 -- 로그인한 계정의 이메일 (토큰에 없으면 계정 표에서) — 전제 함수까지 함께 둔다
@@ -195,7 +199,7 @@ create table if not exists public.cookbook_entries (
   memo text not null default '',
   rating integer not null default 0 check (rating >= 0 and rating <= 5),
   cook_name text not null default '',
-  -- 사진 주소 (업로드 저장소는 아직 미결정)
+  -- 사진 참조: local:<id>(이 기기) 또는 cookbook-photos 버킷 경로
   photo_url text not null default '',
   created_by text not null default '',
   created_at timestamptz not null default now(),
@@ -260,3 +264,103 @@ create policy "cookbook_challenges_update" on public.cookbook_challenges
 drop policy if exists "cookbook_challenges_delete" on public.cookbook_challenges;
 create policy "cookbook_challenges_delete" on public.cookbook_challenges
   for delete using (public.can_edit_cookbook(ledger_id));
+
+-- ----------------------------------------------------------------------------
+-- 기록 사진 — 비공개 버킷 + 사진 메타데이터 표 (v1.19.65)
+-- 보기: 쿡북 멤버 누구나 / 올리기·지우기: owner·editor 만
+-- (can_view_cookbook · can_edit_cookbook 을 그대로 씁니다).
+-- entry_id 에 외래키를 걸지 않는 이유: 기록이 아직 DB에 올라가기 전에도
+-- 사진을 먼저 올릴 수 있어야 하고, 기록 삭제 시 사진 정리는 앱이 합니다.
+-- ----------------------------------------------------------------------------
+create table if not exists public.cookbook_photos (
+  id text primary key,
+  ledger_id uuid not null references public.ledgers(id) on delete cascade,
+  entry_id text not null,
+  -- 버킷 안 경로 (`<사진id>.jpg`)
+  storage_path text not null unique,
+  created_by text not null default '',
+  created_at timestamptz not null default now()
+);
+create index if not exists cookbook_photos_ledger_idx
+  on public.cookbook_photos (ledger_id, entry_id);
+
+alter table public.cookbook_photos enable row level security;
+
+drop policy if exists "cookbook_photos_read" on public.cookbook_photos;
+create policy "cookbook_photos_read" on public.cookbook_photos
+  for select using (public.can_view_cookbook(ledger_id));
+
+drop policy if exists "cookbook_photos_insert" on public.cookbook_photos;
+create policy "cookbook_photos_insert" on public.cookbook_photos
+  for insert with check (public.can_edit_cookbook(ledger_id));
+
+drop policy if exists "cookbook_photos_update" on public.cookbook_photos;
+create policy "cookbook_photos_update" on public.cookbook_photos
+  for update using (public.can_edit_cookbook(ledger_id))
+  with check (public.can_edit_cookbook(ledger_id));
+
+drop policy if exists "cookbook_photos_delete" on public.cookbook_photos;
+create policy "cookbook_photos_delete" on public.cookbook_photos
+  for delete using (public.can_edit_cookbook(ledger_id));
+
+-- 비공개 버킷 (앱이 올리기 전에 1600px JPEG 로 줄이므로 10MB 면 충분)
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('cookbook-photos', 'cookbook-photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update
+  set public = false,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
+-- 버킷 파일 권한 — 메타데이터 행이 가리키는 쿡북 공간의 멤버만
+-- (앱은 행을 먼저 넣고 파일을 올립니다)
+drop policy if exists "cookbook_photos_files_read" on storage.objects;
+create policy "cookbook_photos_files_read" on storage.objects
+  for select using (
+    bucket_id = 'cookbook-photos'
+    and exists (
+      select 1 from public.cookbook_photos p
+      where p.storage_path = name
+        and public.can_view_cookbook(p.ledger_id)
+    )
+  );
+
+drop policy if exists "cookbook_photos_files_insert" on storage.objects;
+create policy "cookbook_photos_files_insert" on storage.objects
+  for insert with check (
+    bucket_id = 'cookbook-photos'
+    and exists (
+      select 1 from public.cookbook_photos p
+      where p.storage_path = name
+        and public.can_edit_cookbook(p.ledger_id)
+    )
+  );
+
+drop policy if exists "cookbook_photos_files_update" on storage.objects;
+create policy "cookbook_photos_files_update" on storage.objects
+  for update using (
+    bucket_id = 'cookbook-photos'
+    and exists (
+      select 1 from public.cookbook_photos p
+      where p.storage_path = name
+        and public.can_edit_cookbook(p.ledger_id)
+    )
+  )
+  with check (
+    bucket_id = 'cookbook-photos'
+    and exists (
+      select 1 from public.cookbook_photos p
+      where p.storage_path = name
+        and public.can_edit_cookbook(p.ledger_id)
+    )
+  );
+
+drop policy if exists "cookbook_photos_files_delete" on storage.objects;
+create policy "cookbook_photos_files_delete" on storage.objects
+  for delete using (
+    bucket_id = 'cookbook-photos'
+    and exists (
+      select 1 from public.cookbook_photos p
+      where p.storage_path = name
+        and public.can_edit_cookbook(p.ledger_id)
+    )
+  );

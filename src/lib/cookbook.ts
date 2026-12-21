@@ -26,7 +26,7 @@ export interface CookEntry {
   rating: number;
   /** 만든 사람 이름 */
   cookName: string;
-  /** 사진 주소 — 업로드 저장소는 아직 미결정이라 지금은 비어 있다 */
+  /** 사진 참조 — `local:<id>`(이 기기) 또는 비공개 버킷 경로(src/lib/cookbookPhotos.ts) */
   photoUrl: string;
   createdBy: string;
   updatedAt: string;
