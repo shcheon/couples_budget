@@ -65,6 +65,8 @@ interface UserTrip {
   colorChosen?: boolean;
   /** 여행 개요 (최대 500자) */
   overview?: string;
+  /** 여행 사진 주소 목록 — 피드 카드에서 좌우로 넘긴다 (업로드 연결 전에는 비어 있다) */
+  photos?: string[];
   /** DB trips.id — 동기화한 적 있으면 남는다 (tripSync) */
   remoteId?: string;
   /** DB trips.owner_email — 초대받은 여행은 초대한 사람 */
@@ -102,6 +104,124 @@ function tripDateText(trip: { start: string; end: string }): string {
   const sameYear = trip.start.slice(0, 4) === trip.end.slice(0, 4);
   return `${fmt(trip.start, true)} ~ ${fmt(trip.end, !sameYear)} · ${nights}박 ${nights + 1}일`;
 }
+/**
+ * 여행 목록 피드 카드 (v1.19.62) — 인스타 게시물처럼 머리줄 · 큰 사진 자리(좌우 넘기기) · 설명으로 구성한다.
+ * 사진이 아직 없으면 여행 색 그라데이션 자리(표지 · 여정 · 개요/날짜)를 슬라이드로 보여 주고,
+ * photos 가 채워지면 그 사진들을 같은 자리에서 넘긴다. 카드를 누르면 상세 일정으로 들어간다.
+ */
+function TripFeedCard({ item, todayIso, onOpen }: { item: UserTrip; todayIso: string; onOpen: () => void }) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const downXRef = useRef<number | null>(null);
+  const [slide, setSlide] = useState(0);
+  const photos = (item.photos ?? []).filter(Boolean);
+  const placeholders: { key: string; title: string; sub: string }[] = [
+    { key: 'cover', title: item.name, sub: item.route || tripDateText(item) },
+    ...(item.route ? [{ key: 'route', title: '여정', sub: item.route }] : []),
+    ...(item.overview?.trim()
+      ? [{ key: 'overview', title: '여행 이야기', sub: item.overview.trim() }]
+      : [{ key: 'dates', title: tripDateText(item), sub: '사진을 올리면 여기에 보여요' }]),
+  ];
+  const slideCount = photos.length > 0 ? photos.length : placeholders.length;
+  const upcoming = item.end >= todayIso;
+  const dday = Math.round((Date.parse(`${item.start}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
+  const status = !upcoming ? '' : item.start > todayIso ? `D-${dday}` : '여행 중';
+
+  const goSlide = (index: number) => {
+    const track = trackRef.current;
+    if (!track) return;
+    track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
+  };
+
+  return (
+    <article className="tp-feed-card">
+      <button className="tp-feed-head" type="button" onClick={onOpen} aria-label={`${item.name} 상세 일정 보기`}>
+        <span className="tp-feed-avatar" style={{ background: tripColorBackground(item.color) }} aria-hidden="true">
+          {item.emoji || item.name.trim().slice(0, 1) || '여'}
+        </span>
+        <span className="tp-feed-who">
+          <b>{item.name}</b>
+          <small>{tripDateText(item)}</small>
+        </span>
+        {status ? <span className="tp-feed-status">{status}</span> : null}
+      </button>
+
+      <div className="tp-feed-media">
+        <div
+          className="tp-feed-track"
+          ref={trackRef}
+          role="button"
+          tabIndex={0}
+          aria-label={`${item.name} 사진 자리 — 눌러서 상세 일정 보기, 좌우로 넘기기`}
+          onScroll={(event) => {
+            const el = event.currentTarget;
+            if (el.clientWidth > 0) setSlide(Math.min(slideCount - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+          }}
+          onPointerDown={(event) => {
+            downXRef.current = event.clientX;
+          }}
+          onClick={(event) => {
+            /* 좌우로 넘긴 뒤의 클릭은 상세 진입으로 치지 않는다 */
+            if (downXRef.current !== null && Math.abs(event.clientX - downXRef.current) > 12) return;
+            onOpen();
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              onOpen();
+            }
+          }}
+        >
+          {photos.length > 0
+            ? photos.map((src, index) => (
+                <div className="tp-feed-slide" key={`${src}-${index}`}>
+                  <img src={src} alt={`${item.name} 사진 ${index + 1}`} draggable={false} />
+                </div>
+              ))
+            : placeholders.map((ph, index) => (
+                <div
+                  className={`tp-feed-slide is-placeholder is-v${index % 3}`}
+                  key={ph.key}
+                  style={{ background: tripColorBackground(item.color) }}
+                >
+                  <span className="tp-feed-slide-ico" aria-hidden="true">
+                    <CategoryIcon name="항공·이동" />
+                  </span>
+                  <b>{ph.title}</b>
+                  <span>{ph.sub}</span>
+                </div>
+              ))}
+        </div>
+        {slideCount > 1 ? (
+          <>
+            <span className="tp-feed-count" aria-hidden="true">
+              {slide + 1}/{slideCount}
+            </span>
+            <span className="tp-feed-dots">
+              {Array.from({ length: slideCount }, (_, index) => (
+                <button
+                  key={index}
+                  type="button"
+                  className={index === slide ? 'is-on' : ''}
+                  aria-label={`${index + 1}번째 사진 보기`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    goSlide(index);
+                  }}
+                />
+              ))}
+            </span>
+          </>
+        ) : null}
+      </div>
+
+      <button className="tp-feed-caption" type="button" onClick={onOpen}>
+        <b>{item.name}</b>
+        <span>{item.overview?.trim() || item.route || tripDateText(item)}</span>
+      </button>
+    </article>
+  );
+}
+
 function buildTripDays(trip: UserTrip): TripDay[] {
   return Array.from({ length: tripNights(trip) + 1 }, (_, i) => {
     const date = addIsoDays(trip.start, i);
@@ -3640,28 +3760,15 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     const todayIso = new Date().toISOString().slice(0, 10);
     const allTrips: UserTrip[] = [...userTrips].sort((a, b) => b.start.localeCompare(a.start));
     const tripCard = (item: UserTrip) => (
-      <button
+      <TripFeedCard
         key={item.id}
-        className="tp-trip-card"
-        style={{ background: tripColorBackground(item.color) }}
-        type="button"
-        onClick={() => {
+        item={item}
+        todayIso={todayIso}
+        onOpen={() => {
           onSelectTrip(item);
           openTrip();
         }}
-      >
-        {item.end >= todayIso ? (
-          <span className="tp-trip-top">
-            <span className="tp-trip-dday">
-              <CategoryIcon name="항공·이동" />
-              {item.start > todayIso ? '예정된 여행' : '여행 중'}
-            </span>
-          </span>
-        ) : null}
-        <span className="tp-trip-name">{item.name}</span>
-        <span className="tp-trip-meta">{tripDateText(item)}</span>
-        {item.route ? <span className="tp-trip-route">{item.route}</span> : null}
-      </button>
+      />
     );
     return (
       <div className="tp">
