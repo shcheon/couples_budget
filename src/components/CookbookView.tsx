@@ -1056,8 +1056,16 @@ export default function CookbookView({
             onClose={() => setDraft(null)}
           >
             <div className="grip" />
-            <div className="sheet-head">
-              <h3 id="cbTitle">요리 기록 {draft.id ? '수정' : '추가'}</h3>
+            <div className="sheet-head cb-compose-head">
+              <span className="cb-post-avatar" aria-hidden="true">
+                {draft.cookName ? draft.cookName.slice(0, 1) : <IconCookbook />}
+              </span>
+              <span className="cb-post-who">
+                <b>{draft.cookName || myName || '쿡북'}</b>
+                <small id="cbTitle">
+                  {draft.id ? '기록 수정' : '새 기록'} · {dateLabel(draft.date)}
+                </small>
+              </span>
               <div className="tp-sheet-acts">
                 {draft.id ? (
                   <button
@@ -1086,7 +1094,7 @@ export default function CookbookView({
             </div>
             <div className="sheet-body">
               <form
-                className="entry-form cb-form"
+                className="entry-form cb-form cb-compose"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void save();
@@ -1098,36 +1106,54 @@ export default function CookbookView({
                   </p>
                 ) : null}
 
-                <div className="group">
-                  <label className="g-label" htmlFor="cbName">
+                {/* 인스타 게시물처럼 사진 먼저 크게, 아래에 설명을 적는다 */}
+                <label className="cb-compose-photo">
+                  {photo?.preview ||
+                  entries.find((item) => item.id === draft.id)?.photoUrl ? (
+                    <>
+                      <img
+                        src={
+                          photo?.preview ||
+                          entries.find((item) => item.id === draft.id)?.photoUrl
+                        }
+                        alt=""
+                      />
+                      <span className="cb-compose-photo-chip">다른 사진 고르기</span>
+                    </>
+                  ) : (
+                    <>
+                      <IconCookbook />
+                      <b>사진 고르기</b>
+                      <span className="cb-compose-photo-hint">
+                        해먹은 요리를 크게 보여 주세요
+                      </span>
+                    </>
+                  )}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    aria-label="요리 사진 고르기"
+                    onChange={(event) => pickPhoto(event.target.files?.[0])}
+                  />
+                </label>
+                <p className="cb-photo-note">
+                  사진은 AI 초안을 만들 때만 쓰고 아직 저장하지 않아요.
+                </p>
+
+                <div className="group cb-caption">
+                  <label className="sr-only" htmlFor="cbName">
                     음식 이름
                   </label>
                   <input
                     id="cbName"
-                    className="text-input"
+                    className="text-input cb-caption-title"
                     type="text"
                     maxLength={80}
-                    placeholder="예: 김치찌개"
+                    placeholder="음식 이름을 적어 주세요"
                     value={draft.title}
                     onChange={(event) => setDraft({ ...draft, title: event.target.value })}
                   />
-                </div>
-
-                <div className="group">
-                  <span className="g-label">사진</span>
-                  <label className="cb-photo-pick">
-                    {photo ? <img src={photo.preview} alt="" /> : <IconCookbook />}
-                    <span>{photo ? '다른 사진 고르기' : '사진 고르기'}</span>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      className="sr-only"
-                      onChange={(event) => pickPhoto(event.target.files?.[0])}
-                    />
-                  </label>
-                  <p className="cb-photo-note">
-                    사진은 AI 초안을 만들 때만 쓰고 아직 저장하지 않아요.
-                  </p>
                 </div>
 
                 <button
@@ -1138,19 +1164,6 @@ export default function CookbookView({
                 >
                   {aiBusy ? 'AI가 초안 쓰는 중…' : 'AI로 재료·조리법 초안 채우기'}
                 </button>
-
-                <div className="group">
-                  <label className="g-label" htmlFor="cbDate">
-                    해먹은 날
-                  </label>
-                  <input
-                    id="cbDate"
-                    className="text-input"
-                    type="date"
-                    value={draft.date}
-                    onChange={(event) => setDraft({ ...draft, date: event.target.value })}
-                  />
-                </div>
 
                 <div className="group">
                   <label className="g-label" htmlFor="cbIngredients">
@@ -1183,21 +1196,6 @@ export default function CookbookView({
                 </div>
 
                 <div className="group">
-                  <label className="g-label" htmlFor="cbCook">
-                    만든 사람
-                  </label>
-                  <input
-                    id="cbCook"
-                    className="text-input"
-                    type="text"
-                    maxLength={20}
-                    placeholder="예: 승현"
-                    value={draft.cookName}
-                    onChange={(event) => setDraft({ ...draft, cookName: event.target.value })}
-                  />
-                </div>
-
-                <div className="group">
                   <label className="g-label" htmlFor="cbMemo">
                     메모
                   </label>
@@ -1212,8 +1210,39 @@ export default function CookbookView({
                   />
                 </div>
 
+                <div className="cb-compose-row">
+                <div className="group">
+                  <label className="g-label" htmlFor="cbDate">
+                    해먹은 날
+                  </label>
+                  <input
+                    id="cbDate"
+                    className="text-input"
+                    type="date"
+                    value={draft.date}
+                    onChange={(event) => setDraft({ ...draft, date: event.target.value })}
+                  />
+                </div>
+
+                <div className="group">
+                  <label className="g-label" htmlFor="cbCook">
+                    만든 사람
+                  </label>
+                  <input
+                    id="cbCook"
+                    className="text-input"
+                    type="text"
+                    maxLength={20}
+                    placeholder="예: 승현"
+                    value={draft.cookName}
+                    onChange={(event) => setDraft({ ...draft, cookName: event.target.value })}
+                  />
+                </div>
+
+                </div>
+
                 <button className="save-btn" type="submit">
-                  저장
+                  {draft.id ? '수정 저장' : '기록 공유하기'}
                 </button>
               </form>
             </div>

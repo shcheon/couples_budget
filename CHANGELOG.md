@@ -19,6 +19,11 @@
 
 ---
 
+## v1.19.64 (2026-12-21) — 쿡북 기록 작성 인스타식 개편
+
+- [UI] 쿡북 기록 작성 화면을 인스타 게시물처럼 개편(CookbookView 기록 추가·수정) — 만든 사람 머리줄 아래 정사각 사진 자리를 먼저 크게 보여 주고 눌러서 고르게 하며(고른 사진·기존 사진 미리보기, 다른 사진 고르기 칩), 아래에 음식 이름 캡션·AI 초안·재료·조리법·메모를 적고 해먹은 날·만든 사람은 한 줄로, 저장 단추는 기록 공유하기/수정 저장
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.64 로 동기화
+
 ## v1.19.63 (2026-12-21) — 여행 사진 넣기
 
 - [Feat] 여행 피드 카드에 사진 넣기·지우기 추가(TravelPlanView TripFeedCard, src/lib/tripPhotos.ts) — 사진 단추로 시트를 열어 여러 장 선택, 업로드 전 긴 쪽 1600px JPEG로 줄여 비공개 버킷(trip-photos)에 올리고 서명 URL로 표시, 시트에서 썸네일·삭제
