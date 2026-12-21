@@ -1,7 +1,8 @@
 /**
  * 재무결산 — 정기수입/지출 · 비정기 수입 · 연간 결산 (v1.19.11, 개편 v1.19.14, 레이아웃 v1.19.15).
  * 자동 등록은 하지 않는다. 연도·사람(함께 보는 사람)으로 걸러 보고, 항목을 눌러 고친다.
- * 공용 항목은 데이터는 남기되 이 화면 표시·합계에서 뺀다.
+ * 공용 핀은 비정기에서만 쓴다 — 비정기 공용은 목록·대시보드·연간 합계·추이에 넣고,
+ * 정기 공용 항목은 데이터는 남기되 표시·합계에서 뺀다.
  * 초기 데이터는 노션 `정기수입/정기지출`·`인센티브` DB에서 가져온 2022~2026년 목록.
  */
 
@@ -398,15 +399,25 @@ export default function RecurringView({
     (itemName.length >= 2 && personName.includes(itemName)) ||
     (personName.length >= 2 && itemName.includes(personName));
 
-  /* 추가·수정 폼 이름 칩도 같은 기준 — 초대된 사람 중에서 고른다 */
-  const formNames = people;
+  /* 추가·수정 폼 이름 칩도 같은 기준 — 초대된 사람 중에서 고른다.
+     공용 핀은 비정기 항목에서만 고를 수 있다 (월간은 기존대로 공용 제외) */
+  const bonusPeople = people.includes('공용') ? people : [...people, '공용'];
+  const namesFor = (regular: boolean) => (regular ? people : bonusPeople);
 
   /* 고른 사람이 초대 목록에 없으면(멤버를 읽어 온 뒤 등) 전체로 되돌린다 */
   useEffect(() => {
-    if (person !== '전체' && !people.includes(person)) setPerson('전체');
+    if (person !== '전체' && person !== '공용' && !people.includes(person)) setPerson('전체');
   }, [people, person]);
+  /* 공용은 비정기 전용 선택이라 월간으로 가면 전체로 되돌린다 */
   useEffect(() => {
-    if (annualTrendPerson !== '전체' && !people.includes(annualTrendPerson)) {
+    if (mode === 'regular' && person === '공용') setPerson('전체');
+  }, [mode, person]);
+  useEffect(() => {
+    if (
+      annualTrendPerson !== '전체' &&
+      annualTrendPerson !== '공용' &&
+      !people.includes(annualTrendPerson)
+    ) {
       setAnnualTrendPerson('전체');
     }
   }, [people, annualTrendPerson]);
@@ -417,7 +428,7 @@ export default function RecurringView({
         items.filter(
           (item) =>
             item.year === year &&
-            item.name !== '공용' &&
+            !(item.regular && item.name === '공용') &&
             (person === '전체' || matchesPerson(item.name, person)),
         ),
       ),
@@ -448,7 +459,6 @@ export default function RecurringView({
       (item) =>
         item.year === forYear &&
         !item.regular &&
-        item.name !== '공용' &&
         (name === null || matchesPerson(item.name, name)),
     );
     const income = rows.filter((i) => i.kind === 'income').reduce((sum, i) => sum + i.amount, 0);
@@ -456,14 +466,16 @@ export default function RecurringView({
     return { name: name ?? '전체', income, expense, saving: income - expense };
   };
   const bonusRows =
-    person === '전체' ? [bonusFor(null), ...people.map((name) => bonusFor(name))] : [bonusFor(person)];
+    person === '전체'
+      ? [bonusFor(null), ...bonusPeople.map((name) => bonusFor(name))]
+      : [bonusFor(person)];
 
   /* 연간 결산 — 정기 항목은 월 합계 × 12, 비정기 수입은 그해 합계 그대로 */
   const annualFor = (name: string | null, forYear: number = year) => {
     const rows = items.filter(
       (item) =>
         item.year === forYear &&
-        item.name !== '공용' &&
+        !(item.regular && item.name === '공용') &&
         (name === null || matchesPerson(item.name, name)),
     );
     const regIncome =
@@ -490,7 +502,7 @@ export default function RecurringView({
   /* 연간 상단 대시보드 — 전체 줄 아래 사람별 수입·지출·저축액 (월간 표와 같은 모양) */
   const annualRows = [
     { name: '전체', ...annualFor(null) },
-    ...people.map((name) => ({ name, ...annualFor(name) })),
+    ...bonusPeople.map((name) => ({ name, ...annualFor(name) })),
   ];
   /* 상단 숫자가 1억 단위(9자리)면 세 숫자 크기를 함께 줄여 다 보이게 한다 */
   const summaryLong =
@@ -525,7 +537,7 @@ export default function RecurringView({
       items
         .filter(
           (item) =>
-            item.name !== '공용' &&
+            !(item.regular && item.name === '공용') &&
             (trendPerson === null || matchesPerson(item.name, trendPerson)) &&
             (mode === 'annual' || item.regular === (mode === 'regular')),
         )
@@ -637,7 +649,7 @@ export default function RecurringView({
               aria-label="연간 추이 사람 고르기"
               onClick={(event) => event.stopPropagation()}
             >
-              {['전체', ...people].map((tab) => (
+              {['전체', ...bonusPeople].map((tab) => (
                 <button
                   key={tab}
                   type="button"
@@ -984,7 +996,7 @@ export default function RecurringView({
     setDraft({
       id: null,
       regular,
-      name: person === '전체' ? formNames[0] : person,
+      name: person === '전체' || (regular && person === '공용') ? namesFor(regular)[0] : person,
       purpose: '',
       kind: regular ? 'expense' : 'income',
       amount: '',
@@ -998,7 +1010,7 @@ export default function RecurringView({
     setDraft({
       id: item.id,
       regular: item.regular,
-      name: formNames.find((name) => matchesPerson(item.name, name)) ?? item.name,
+      name: namesFor(item.regular).find((name) => matchesPerson(item.name, name)) ?? item.name,
       purpose: item.purpose,
       kind: item.kind,
       amount: item.amount ? String(item.amount) : '',
@@ -1059,7 +1071,7 @@ export default function RecurringView({
             .filter(
               (item) =>
                 item.regular === draft.regular &&
-                item.name !== '공용' &&
+                !(draft.regular && item.name === '공용') &&
                 item.year !== copyTargetYear,
             )
             .map((item) => item.year),
@@ -1078,7 +1090,9 @@ export default function RecurringView({
       ? sortRecurring(
           items.filter(
             (item) =>
-              item.regular === draft.regular && item.name !== '공용' && item.year === copyFromYear,
+              item.regular === draft.regular &&
+              !(draft.regular && item.name === '공용') &&
+              item.year === copyFromYear,
           ),
         )
       : [];
@@ -1119,7 +1133,7 @@ export default function RecurringView({
   /* 사람 이름 선택은 상단 탭이 아니라 목록 카드 안에서 한다 — 고른 사람 내역만 보인다 */
   const personChips = (
     <div className="chips rc-card-people" role="tablist" aria-label="사람 이름 고르기">
-      {['전체', ...people].map((tab) => (
+      {['전체', ...(mode === 'bonus' ? bonusPeople : people)].map((tab) => (
         <button
           key={tab}
           type="button"
@@ -1450,9 +1464,9 @@ export default function RecurringView({
                 <div className="group">
                   <span className="g-label">이름</span>
                   <div className="chips">
-                    {(formNames.includes(draft.name)
-                      ? formNames
-                      : [...formNames, draft.name]
+                    {(namesFor(draft.regular).includes(draft.name)
+                      ? namesFor(draft.regular)
+                      : [...namesFor(draft.regular), draft.name]
                     ).map((name) => (
                       <button
                         key={name}
