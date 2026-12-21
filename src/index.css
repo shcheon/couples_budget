@@ -11079,7 +11079,11 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-guide h2 { font-size: 15px; font-weight: 800; color: var(--ink); margin: 0; }
 .cb-guide p { font-size: 12.5px; line-height: 1.55; color: var(--ink-3); margin: 0 0 10px; }
 .cb-guide-ico { color: #d97706; background: rgba(217, 119, 6, 0.12); }
+.cb-cal-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin-bottom: 4px; }
+.cb-cal-head b { text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
+.cb-cal .sc-day { min-height: 44px; }
 .cb-list { padding: 6px 15px; }
+.cb-list .rc-list-title { margin: 8px 0 2px; }
 .cb-row {
   display: flex; align-items: center; gap: 12px; width: 100%;
   border: 0; background: transparent; cursor: pointer; text-align: left;

@@ -3,6 +3,16 @@
   "updated": "2026-12-21",
   "versions": [
     {
+      "version": "v1.19.61",
+      "date": "2026-12-21",
+      "title": "쿡북 AI 추천 + 버튼·기록 달력",
+      "items": [
+        "[Feat] 쿡북 AI 추천 탭에도 + 버튼(.fab) 표시(CookbookView) — 누르면 음식 종류를 입력하는 시트가 열리고, 입력한 종류로 추천받음(비우면 해먹은 기록 바탕으로 추천), 다시 추천받기는 마지막 종류 유지",
+        "[Feat] 쿡북 기록 탭에 달력 추가(CookbookView) — 기록 있는 날 점 표시, 날짜를 누르면 그날 요리 기록만, 안 누르거나 같은 날짜를 다시 누르면 그 달 전체 기록, 달 넘기기 지원",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.61 로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.60",
       "date": "2026-12-21",
       "title": "쿡북 도전 탭·AI 셰프의 조언, + 버튼 위치 튐 수정",

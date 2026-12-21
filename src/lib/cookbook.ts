@@ -423,8 +423,11 @@ export async function draftFromAi(
   };
 }
 
-/** 해먹은 기록을 바탕으로 좋아할 만한 새 요리 추천 */
-export async function recommendFromAi(entries: CookEntry[]): Promise<CookRecommendation[]> {
+/** 해먹은 기록을 바탕으로 좋아할 만한 새 요리 추천. kind를 주면 그 종류로 골라 준다 */
+export async function recommendFromAi(
+  entries: CookEntry[],
+  kind = '',
+): Promise<CookRecommendation[]> {
   const history = entries
     .slice(0, 30)
     .map((entry) => `- ${entry.title}`)
@@ -433,6 +436,7 @@ export async function recommendFromAi(entries: CookEntry[]): Promise<CookRecomme
     {
       text:
         '아래는 집에서 해먹은 요리 기록이야. 취향에 맞을 만한데 아직 안 해본 새 요리를 3개 추천해 줘. ' +
+        (kind.trim() ? `이번에는 "${kind.trim()}" 종류의 음식으로 골라 줘. ` : '') +
         '너무 어렵지 않은 집밥으로, 2인분 기준 재료 분량과 조리 단계를 함께 적어 줘.\n' +
         (history || '(아직 기록이 없음 — 무난한 집밥으로 추천해 줘)') +
         '\nJSON 으로만 답해: {"items":[{"title":"음식 이름","reason":"추천 이유 한 줄",' +

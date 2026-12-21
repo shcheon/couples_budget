@@ -26,10 +26,10 @@ import {
   type CookEntry,
   type CookRecommendation,
 } from '../lib/cookbook';
-import { todayISO } from '../lib/format';
+import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
-import { IconClose, IconCookbook, IconPlus, IconTrash } from './Icons';
+import { IconChevron, IconClose, IconCookbook, IconPlus, IconTrash } from './Icons';
 import InviteDialog, { type InviteMember } from './InviteDialog';
 
 interface CookbookViewProps {
@@ -72,6 +72,24 @@ const dateLabel = (date: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   return match ? `${match[1]}.${match[2]}.${match[3]}` : date;
 };
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+/** 달력 한 장의 날짜들(앞뒤 달 날짜는 흐리게) — 일정 달력과 같은 모양 */
+function cellsOf(month: string): { date: string; day: number; outside: boolean }[] {
+  const [year, m] = month.split('-').map(Number);
+  const lead = new Date(year, m - 1, 1).getDay();
+  const last = new Date(year, m, 0).getDate();
+  const total = Math.ceil((lead + last) / 7) * 7;
+  return Array.from({ length: total }, (_, i) => {
+    const day = new Date(year, m - 1, 1 - lead + i);
+    return {
+      date: `${day.getFullYear()}-${pad2(day.getMonth() + 1)}-${pad2(day.getDate())}`,
+      day: day.getDate(),
+      outside: day.getMonth() !== m - 1,
+    };
+  });
+}
 
 export default function CookbookView({
   ledgerId,
@@ -226,6 +244,9 @@ export default function CookbookView({
   const [loading, setLoading] = useState(() => peekCookbookLocal(ledgerId) === null && !localOnly);
   const [synced, setSynced] = useState(localOnly);
   const [selected, setSelected] = useState<CookEntry | null>(null);
+  /* 기록 달력 — 보고 있는 달과 고른 날(null이면 그 달 전체) */
+  const [calMonth, setCalMonth] = useState(currentMonth);
+  const [calDate, setCalDate] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   /* 도전 — 해먹고 싶은 요리. 기록과 같은 저장 방식(기기 먼저, DB 표 있으면 맞춤) */
@@ -524,13 +545,17 @@ export default function CookbookView({
   const [recommendations, setRecommendations] = useState<CookRecommendation[] | null>(null);
   const [recBusy, setRecBusy] = useState(false);
   const [recError, setRecError] = useState('');
+  const [recPromptOpen, setRecPromptOpen] = useState(false);
+  const [recKind, setRecKind] = useState('');
+  const [recKindUsed, setRecKindUsed] = useState('');
 
-  const loadRecommendations = async () => {
+  const loadRecommendations = async (kind: string) => {
     if (recBusy) return;
+    setRecKindUsed(kind.trim());
     setRecBusy(true);
     setRecError('');
     try {
-      setRecommendations(await recommendFromAi(entries));
+      setRecommendations(await recommendFromAi(entries, kind));
     } catch (failure) {
       setRecError(aiErrorText(failure));
     } finally {
@@ -557,6 +582,13 @@ export default function CookbookView({
   };
 
   const lines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+
+  /* 기록 달력 목록 — 날짜를 고르면 그날만, 안 고르거나 다시 누르면 그 달 전체 */
+  const monthEntries = entries.filter((entry) => entry.date.startsWith(calMonth));
+  const listedEntries = calDate
+    ? entries.filter((entry) => entry.date === calDate)
+    : monthEntries;
+  const countOn = (date: string) => entries.filter((entry) => entry.date === date).length;
 
   return (
     <div className="cb">
@@ -619,31 +651,117 @@ export default function CookbookView({
               ) : null}
             </section>
           ) : (
-            <section className="card cb-list" aria-label="해먹은 요리 기록">
-              {entries.map((entry) => (
-                <button
-                  key={entry.id}
-                  type="button"
-                  className="cb-row"
-                  onClick={() => {
-                    setTips(null);
-                    setTipsError('');
-                    setSelected(entry);
-                  }}
-                >
-                  <span className="cb-thumb" aria-hidden="true">
-                    {entry.photoUrl ? <img src={entry.photoUrl} alt="" /> : <IconCookbook />}
-                  </span>
-                  <span className="cb-row-main">
-                    <b>{entry.title}</b>
-                    <small>
-                      {dateLabel(entry.date)}
-                      {entry.cookName ? ` · ${entry.cookName}` : ''}
-                    </small>
-                  </span>
-                </button>
-              ))}
-            </section>
+            <>
+              <section className="card cb-cal" aria-label="요리 기록 달력">
+                <div className="cb-cal-head">
+                  <button
+                    className="sched-nav"
+                    type="button"
+                    aria-label="이전 달"
+                    onClick={() => {
+                      setCalMonth(shiftMonth(calMonth, -1));
+                      setCalDate(null);
+                    }}
+                  >
+                    <IconChevron className="flip" />
+                  </button>
+                  <b>{monthText(calMonth)}</b>
+                  <button
+                    className="sched-nav"
+                    type="button"
+                    aria-label="다음 달"
+                    onClick={() => {
+                      setCalMonth(shiftMonth(calMonth, 1));
+                      setCalDate(null);
+                    }}
+                  >
+                    <IconChevron />
+                  </button>
+                </div>
+                <div className="sc-wd" aria-hidden="true">
+                  {WEEKDAYS.map((name) => (
+                    <span key={name}>{name}</span>
+                  ))}
+                </div>
+                <div className="sc-grid" role="grid" aria-label={`${monthText(calMonth)} 요리 기록 달력`}>
+                  {cellsOf(calMonth).map((cell) => {
+                    const count = countOn(cell.date);
+                    const isOn = cell.date === calDate;
+                    return (
+                      <button
+                        key={cell.date}
+                        type="button"
+                        role="gridcell"
+                        className={[
+                          'sc-day',
+                          cell.outside ? 'is-out' : '',
+                          cell.date === todayISO() ? 'is-today' : '',
+                          isOn ? 'is-on' : '',
+                          count ? 'has-ev' : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ')}
+                        aria-current={isOn ? 'date' : undefined}
+                        aria-label={`${dayCore(cell.date)}${count ? ` · 요리 기록 ${count}개` : ''}`}
+                        onClick={() => {
+                          if (isOn) {
+                            setCalDate(null);
+                          } else {
+                            setCalDate(cell.date);
+                            if (cell.outside) setCalMonth(cell.date.slice(0, 7));
+                          }
+                        }}
+                      >
+                        <span className="sc-num">{cell.day}</span>
+                        {count ? (
+                          <span className="sc-dots" aria-hidden="true">
+                            {Array.from({ length: Math.min(count, 3) }, (_, index) => (
+                              <i key={index} className="dot-time" />
+                            ))}
+                          </span>
+                        ) : null}
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+              <section className="card cb-list" aria-label="해먹은 요리 기록">
+                <h2 className="rc-list-title">
+                  {calDate ? dayCore(calDate) : `${Number(calMonth.split('-')[1])}월 전체`}
+                </h2>
+                {listedEntries.length === 0 ? (
+                  <p className="cb-rec-note">
+                    {calDate
+                      ? '이 날은 요리 기록이 없어요. 날짜를 다시 누르면 이 달 전체를 보여 줘요.'
+                      : '이 달에는 요리 기록이 없어요.'}
+                  </p>
+                ) : (
+                  listedEntries.map((entry) => (
+                    <button
+                      key={entry.id}
+                      type="button"
+                      className="cb-row"
+                      onClick={() => {
+                        setTips(null);
+                        setTipsError('');
+                        setSelected(entry);
+                      }}
+                    >
+                      <span className="cb-thumb" aria-hidden="true">
+                        {entry.photoUrl ? <img src={entry.photoUrl} alt="" /> : <IconCookbook />}
+                      </span>
+                      <span className="cb-row-main">
+                        <b>{entry.title}</b>
+                        <small>
+                          {dateLabel(entry.date)}
+                          {entry.cookName ? ` · ${entry.cookName}` : ''}
+                        </small>
+                      </span>
+                    </button>
+                  ))
+                )}
+              </section>
+            </>
           )
         ) : tab === 'challenges' ? (
           challenges.length === 0 ? (
@@ -695,9 +813,11 @@ export default function CookbookView({
           <section className="card cb-rec" aria-label="AI 요리 추천">
             <h2 className="rc-list-title">AI 추천</h2>
             <p className="cb-rec-note">
-              {entries.length > 0
-                ? `해먹은 기록 ${entries.length}건을 바탕으로 좋아할 만한 새 요리를 골라 줘요.`
-                : '아직 기록이 없어 무난한 집밥으로 추천해요. 기록이 쌓이면 취향에 맞게 골라 줘요.'}
+              {recKindUsed
+                ? `'${recKindUsed}' 종류로 골라 줘요. 아래 + 버튼으로 종류를 바꿀 수 있어요.`
+                : entries.length > 0
+                  ? `해먹은 기록 ${entries.length}건을 바탕으로 좋아할 만한 새 요리를 골라 줘요. 아래 + 버튼으로 음식 종류를 정할 수도 있어요.`
+                  : '아직 기록이 없어 무난한 집밥으로 추천해요. 아래 + 버튼으로 음식 종류를 정할 수도 있어요.'}
             </p>
             {!hasGeminiKey() ? (
               <p className="cb-rec-note">설정에서 Gemini API 키를 먼저 넣어 주세요.</p>
@@ -706,7 +826,7 @@ export default function CookbookView({
               className="save-btn"
               type="button"
               disabled={recBusy}
-              onClick={() => void loadRecommendations()}
+              onClick={() => void loadRecommendations(recKindUsed)}
             >
               {recBusy ? '추천 고르는 중…' : recommendations ? '다시 추천받기' : '추천받기'}
             </button>
@@ -776,6 +896,20 @@ export default function CookbookView({
           type="button"
           aria-label="도전 요리 추가"
           onClick={() => openChallengeAdd()}
+        >
+          <IconPlus />
+        </button>
+      ) : null}
+
+      {tab === 'recommend' ? (
+        <button
+          className="fab"
+          type="button"
+          aria-label="음식 종류 정해서 추천받기"
+          onClick={() => {
+            setRecKind(recKindUsed);
+            setRecPromptOpen(true);
+          }}
         >
           <IconPlus />
         </button>
@@ -1216,6 +1350,73 @@ export default function CookbookView({
 
                 <button className="save-btn" type="submit">
                   저장
+                </button>
+              </form>
+            </div>
+          </DragSheet>
+        </div>
+      ) : null}
+
+      {/* 음식 종류 정해서 추천받기 */}
+      {recPromptOpen ? (
+        <div className="sheet-wrap">
+          <button
+            className="backdrop"
+            type="button"
+            aria-label="닫기"
+            onClick={() => setRecPromptOpen(false)}
+          />
+          <DragSheet
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cbRecKindTitle"
+            onClose={() => setRecPromptOpen(false)}
+          >
+            <div className="grip" />
+            <div className="sheet-head">
+              <h3 id="cbRecKindTitle">어떤 음식을 추천받을까요?</h3>
+              <div className="tp-sheet-acts">
+                <button
+                  className="icon-btn sheet-close is-icon rc-sheet-close"
+                  type="button"
+                  aria-label="닫기"
+                  title="닫기"
+                  onClick={() => setRecPromptOpen(false)}
+                >
+                  <IconClose />
+                </button>
+              </div>
+            </div>
+            <div className="sheet-body">
+              <form
+                className="entry-form cb-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setRecPromptOpen(false);
+                  void loadRecommendations(recKind);
+                }}
+              >
+                <div className="group">
+                  <label className="g-label" htmlFor="cbRecKind">
+                    음식 종류
+                  </label>
+                  <input
+                    id="cbRecKind"
+                    className="text-input"
+                    type="text"
+                    maxLength={60}
+                    autoFocus
+                    placeholder="예: 매운 국물 요리, 파스타, 간단한 안주"
+                    value={recKind}
+                    onChange={(event) => setRecKind(event.target.value)}
+                  />
+                  <p className="cb-rec-note">
+                    비워 두면 해먹은 기록을 바탕으로 골라 줘요.
+                  </p>
+                </div>
+                <button className="save-btn" type="submit" disabled={recBusy}>
+                  {recBusy ? '추천 고르는 중…' : '이 종류로 추천받기'}
                 </button>
               </form>
             </div>
