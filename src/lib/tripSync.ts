@@ -99,6 +99,11 @@ export interface SyncTrip {
   /** 사용자가 카드 색상을 직접 골랐는지 (로컬 전용, DB 에는 안 올림) */
   colorChosen?: boolean;
   overview?: string;
+  /**
+   * 여행 사진 참조 목록 — 클라우드 경로는 trip_photos 표에서, `local:` 참조는
+   * 이 기기 저장분이라 동기화 때 로컬 값을 그대로 이어 붙인다 (v1.19.63)
+   */
+  photos?: string[];
   /** DB trips.id — 아직 올린 적 없으면 없다 */
   remoteId?: string;
   /** DB trips.owner_email — 초대받은 여행은 초대한 사람 */
@@ -1503,9 +1508,40 @@ export async function syncTripsOnEnter(args: {
       }
     }
 
+    /* 여행 사진 목록 — 표가 아직 없으면(SQL 실행 전) 조용히 건너뛰고
+       기기에만 있는 사진 참조만 유지한다. 사진 때문에 여행 동기화 전체가
+       실패하면 안 되므로 오류를 동기화 배너로 올리지 않는다. */
+    const photoPathsByTrip = new Map<string, string[]>();
+    let photoListLoaded = false;
+    if (pullIds.length > 0) {
+      const { data: photoRows, error: photoError } = await supabase
+        .from('trip_photos')
+        .select('trip_id, storage_path, sort_order, created_at')
+        .in('trip_id', pullIds)
+        .order('sort_order', { ascending: true })
+        .order('created_at', { ascending: true });
+      if (!photoError && Array.isArray(photoRows)) {
+        photoListLoaded = true;
+        (photoRows as { trip_id: string; storage_path: string }[]).forEach((photo) => {
+          const bucket = photoPathsByTrip.get(photo.trip_id) ?? [];
+          bucket.push(photo.storage_path);
+          photoPathsByTrip.set(photo.trip_id, bucket);
+        });
+      }
+    }
+
     const userTrips: SyncTrip[] = [];
     for (const row of pullRows) {
       const local = remoteLocal.get(row.id) as SyncTrip;
+      /* 클라우드 사진 뒤에 아직 못 올린 기기 사진(local:)을 이어 붙인다.
+         목록을 못 읽었으면(표 없음·일시 오류) 로컬 참조를 그대로 둔다. */
+      const savedPhotos = localById.get(local.id)?.photos ?? [];
+      local.photos = photoListLoaded
+        ? [
+            ...(photoPathsByTrip.get(row.id) ?? []),
+            ...savedPhotos.filter((ref) => ref.startsWith('local:')),
+          ]
+        : savedPhotos;
       writeSnapshotLocal(local, row.id, membersOf(row.id), childrenByTrip.get(row.id) ?? {});
       userTrips.push(local);
       /* 샘플 경비·일비가 앱 업데이트로 바뀌었으면 주인 DB 행도 맞춘다 */

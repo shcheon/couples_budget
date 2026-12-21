@@ -18,7 +18,18 @@ import DragSheet from './DragSheet';
 import EdgeSwipeBack from './EdgeSwipeBack';
 import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
-import { CategoryIcon, IconChevron, IconClose, IconTrash } from './Icons';
+import { CategoryIcon, IconChevron, IconClose, IconImage, IconTrash } from './Icons';
+import {
+  deleteTripPhoto,
+  isLocalPhoto,
+  isPhotoInfraMissing,
+  isPhotoPermissionDenied,
+  migrateLocalTripPhotos,
+  resizePhoto,
+  resolvePhotoUrls,
+  saveLocalPhoto,
+  uploadTripPhoto,
+} from '../lib/tripPhotos';
 import { EXPENSE_CATEGORIES, categoryMeta } from '../lib/categories';
 import { guestKey } from '../lib/guest';
 import InviteDialog from './InviteDialog';
@@ -65,7 +76,10 @@ interface UserTrip {
   colorChosen?: boolean;
   /** 여행 개요 (최대 500자) */
   overview?: string;
-  /** 여행 사진 주소 목록 — 피드 카드에서 좌우로 넘긴다 (업로드 연결 전에는 비어 있다) */
+  /**
+   * 여행 사진 참조 목록 — 피드 카드에서 좌우로 넘긴다 (v1.19.63).
+   * `local:<id>` 는 이 기기 저장, 그 외는 비공개 버킷 경로 (src/lib/tripPhotos.ts)
+   */
   photos?: string[];
   /** DB trips.id — 동기화한 적 있으면 남는다 (tripSync) */
   remoteId?: string;
@@ -105,31 +119,120 @@ function tripDateText(trip: { start: string; end: string }): string {
   return `${fmt(trip.start, true)} ~ ${fmt(trip.end, !sameYear)} · ${nights}박 ${nights + 1}일`;
 }
 /**
- * 여행 목록 피드 카드 (v1.19.62) — 인스타 게시물처럼 머리줄 · 큰 사진 자리(좌우 넘기기) · 설명으로 구성한다.
- * 사진이 아직 없으면 여행 색 그라데이션 자리(표지 · 여정 · 개요/날짜)를 슬라이드로 보여 주고,
- * photos 가 채워지면 그 사진들을 같은 자리에서 넘긴다. 카드를 누르면 상세 일정으로 들어간다.
+ * 여행 목록 피드 카드 (v1.19.62 인스타식, v1.19.63 사진 넣기) — 머리줄 · 큰 사진
+ * 자리(좌우 넘기기) · 설명으로 구성한다. 사진이 없으면 여행 색 그라데이션 자리
+ * (표지 · 여정 · 개요/날짜)를 슬라이드로 보여 준다. 사진 단추를 누르면 사진
+ * 넣기·지우기 시트가 열리고, 카드를 누르면 상세 일정으로 들어간다.
+ * 사진은 클라우드(비공개 버킷)에 올리되, 표·버킷이 아직 없거나 게스트면
+ * 이 기기에만 저장한다(src/lib/tripPhotos.ts).
  */
-function TripFeedCard({ item, todayIso, onOpen }: { item: UserTrip; todayIso: string; onOpen: () => void }) {
+function TripFeedCard({
+  item,
+  todayIso,
+  myEmail,
+  onOpen,
+  onPhotosChange,
+  notify,
+}: {
+  item: UserTrip;
+  todayIso: string;
+  myEmail: string;
+  onOpen: () => void;
+  onPhotosChange: (photos: string[]) => void;
+  notify: (message: string) => void;
+}) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const downXRef = useRef<number | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
   const [slide, setSlide] = useState(0);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const photos = (item.photos ?? []).filter(Boolean);
+  const photosKey = photos.join('\n');
+  const [photoUrls, setPhotoUrls] = useState<(string | null)[]>([]);
+  useEffect(() => {
+    let cancelled = false;
+    if (photos.length === 0) {
+      setPhotoUrls([]);
+      return;
+    }
+    void resolvePhotoUrls(photos).then((urls) => {
+      if (!cancelled) setPhotoUrls(urls);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // photosKey 가 사진 목록의 정체성이다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photosKey]);
+
   const placeholders: { key: string; title: string; sub: string }[] = [
     { key: 'cover', title: item.name, sub: item.route || tripDateText(item) },
     ...(item.route ? [{ key: 'route', title: '여정', sub: item.route }] : []),
     ...(item.overview?.trim()
       ? [{ key: 'overview', title: '여행 이야기', sub: item.overview.trim() }]
-      : [{ key: 'dates', title: tripDateText(item), sub: '사진을 올리면 여기에 보여요' }]),
+      : [{ key: 'dates', title: tripDateText(item), sub: '사진 단추를 눌러 사진을 넣어 보세요' }]),
   ];
   const slideCount = photos.length > 0 ? photos.length : placeholders.length;
   const upcoming = item.end >= todayIso;
   const dday = Math.round((Date.parse(`${item.start}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
   const status = !upcoming ? '' : item.start > todayIso ? `D-${dday}` : '여행 중';
+  const hasLocalOnly = photos.some(isLocalPhoto);
 
   const goSlide = (index: number) => {
     const track = trackRef.current;
     if (!track) return;
     track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
+  };
+
+  const addFiles = async (files: FileList | null) => {
+    const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
+    if (picked.length === 0 || busy) return;
+    setBusy(true);
+    const next = [...photos];
+    let added = 0;
+    let deviceOnly = false;
+    let denied = false;
+    let failed = 0;
+    for (const file of picked) {
+      try {
+        const blob = await resizePhoto(file);
+        if (item.remoteId && myEmail) {
+          try {
+            next.push(await uploadTripPhoto(item.remoteId, blob, next.length, myEmail));
+            added += 1;
+            continue;
+          } catch (error) {
+            if (isPhotoPermissionDenied(error)) {
+              denied = true;
+              continue;
+            }
+            if (!isPhotoInfraMissing(error)) throw error;
+            /* 표·버킷이 아직 없으면 기기 저장으로 물러난다 */
+          }
+        }
+        next.push(await saveLocalPhoto(blob));
+        added += 1;
+        deviceOnly = true;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBusy(false);
+    if (added > 0) onPhotosChange(next);
+    if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
+    else if (added > 0 && deviceOnly) notify('지금은 이 기기에만 저장돼요');
+    else if (added > 0) notify(`사진 ${added}장을 넣었어요`);
+    else if (failed > 0) notify('사진을 넣지 못했어요');
+  };
+
+  const removePhoto = async (ref: string) => {
+    if (busy) return;
+    setBusy(true);
+    onPhotosChange(photos.filter((photo) => photo !== ref));
+    await deleteTripPhoto(ref).catch(() => undefined);
+    setBusy(false);
+    notify('사진을 지웠어요');
   };
 
   return (
@@ -151,7 +254,7 @@ function TripFeedCard({ item, todayIso, onOpen }: { item: UserTrip; todayIso: st
           ref={trackRef}
           role="button"
           tabIndex={0}
-          aria-label={`${item.name} 사진 자리 — 눌러서 상세 일정 보기, 좌우로 넘기기`}
+          aria-label={`${item.name} 사진 — 눌러서 상세 일정 보기, 좌우로 넘기기`}
           onScroll={(event) => {
             const el = event.currentTarget;
             if (el.clientWidth > 0) setSlide(Math.min(slideCount - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
@@ -172,11 +275,28 @@ function TripFeedCard({ item, todayIso, onOpen }: { item: UserTrip; todayIso: st
           }}
         >
           {photos.length > 0
-            ? photos.map((src, index) => (
-                <div className="tp-feed-slide" key={`${src}-${index}`}>
-                  <img src={src} alt={`${item.name} 사진 ${index + 1}`} draggable={false} />
-                </div>
-              ))
+            ? photos.map((ref, index) => {
+                const url = photoUrls[index];
+                return (
+                  <div
+                    className={`tp-feed-slide${url ? '' : ' is-placeholder is-v0'}`}
+                    key={`${ref}-${index}`}
+                    style={url ? undefined : { background: tripColorBackground(item.color) }}
+                  >
+                    {url ? (
+                      <img src={url} alt={`${item.name} 사진 ${index + 1}`} draggable={false} />
+                    ) : (
+                      <>
+                        <span className="tp-feed-slide-ico" aria-hidden="true">
+                          <IconImage />
+                        </span>
+                        <b>{item.name}</b>
+                        <span>사진을 불러오는 중이에요</span>
+                      </>
+                    )}
+                  </div>
+                );
+              })
             : placeholders.map((ph, index) => (
                 <div
                   className={`tp-feed-slide is-placeholder is-v${index % 3}`}
@@ -212,12 +332,107 @@ function TripFeedCard({ item, todayIso, onOpen }: { item: UserTrip; todayIso: st
             </span>
           </>
         ) : null}
+        <button
+          className="tp-feed-photo-btn"
+          type="button"
+          aria-label={`${item.name} 사진 넣기·지우기`}
+          onClick={(event) => {
+            event.stopPropagation();
+            setSheetOpen(true);
+          }}
+        >
+          <IconImage />
+          <span>사진</span>
+        </button>
       </div>
 
       <button className="tp-feed-caption" type="button" onClick={onOpen}>
         <b>{item.name}</b>
         <span>{item.overview?.trim() || item.route || tripDateText(item)}</span>
       </button>
+
+      {sheetOpen ? (
+        <div className="sheet-wrap">
+          <button className="backdrop" type="button" aria-label="닫기" onClick={() => setSheetOpen(false)} />
+          <DragSheet
+            className="sheet tp-sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`tripPhotosTitle-${item.id}`}
+            onClose={() => setSheetOpen(false)}
+          >
+            <div className="grip" />
+            <div className="sheet-head">
+              <h3 id={`tripPhotosTitle-${item.id}`}>{item.name} 사진</h3>
+              <button
+                className="tp-sheet-x"
+                type="button"
+                aria-label="닫기"
+                title="닫기"
+                onClick={() => setSheetOpen(false)}
+              >
+                <IconClose />
+              </button>
+            </div>
+            <div className="sheet-body">
+              {photos.length > 0 ? (
+                <div className="tp-photo-grid">
+                  {photos.map((ref, index) => (
+                    <div className="tp-photo-cell" key={`${ref}-${index}`}>
+                      {photoUrls[index] ? (
+                        <img src={photoUrls[index] as string} alt={`${item.name} 사진 ${index + 1}`} />
+                      ) : (
+                        <span className="tp-photo-cell-empty" aria-hidden="true">
+                          <IconImage />
+                        </span>
+                      )}
+                      <button
+                        className="tp-photo-del"
+                        type="button"
+                        aria-label={`${index + 1}번째 사진 지우기`}
+                        title="지우기"
+                        disabled={busy}
+                        onClick={() => void removePhoto(ref)}
+                      >
+                        <IconTrash />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="tp-photo-empty">아직 사진이 없어요. 아래 단추로 넣어 보세요.</p>
+              )}
+              <input
+                ref={fileRef}
+                className="tp-photo-input"
+                type="file"
+                accept="image/*"
+                multiple
+                aria-label="사진 고르기"
+                onChange={(event) => {
+                  void addFiles(event.target.files);
+                  event.target.value = '';
+                }}
+              />
+              <button
+                className="tp-form-save tp-photo-add"
+                type="button"
+                disabled={busy}
+                onClick={() => fileRef.current?.click()}
+              >
+                {busy ? '넣는 중…' : '사진 넣기'}
+              </button>
+              <p className="tp-photo-note">
+                {!myEmail
+                  ? '게스트 모드라 사진은 이 기기에만 저장돼요.'
+                  : hasLocalOnly
+                    ? '일부 사진은 아직 이 기기에만 있어요. 사진 저장소가 준비되면 자동으로 올라가요.'
+                    : '사진은 함께 보는 사람만 볼 수 있게 저장돼요.'}
+              </p>
+            </div>
+          </DragSheet>
+        </div>
+      ) : null}
     </article>
   );
 }
@@ -1149,6 +1364,8 @@ interface TravelPlanViewProps {
   onSelectTrip: (trip: UserTrip) => void;
   onAddTrip: (trip: UserTrip) => void;
   onUpdateTrip: (trip: UserTrip) => void;
+  /** 사진 목록만 바꾼다 — 여행 전체 스냅샷 push 없이 로컬 목록만 갱신 (v1.19.63) */
+  onUpdateTripPhotos: (trip: UserTrip, photos: string[]) => void;
   onLeaveTrip: (trip: UserTrip) => void;
   /** 상세 탭 — 동기화 remount에도 유지되게 바깥 껍데기가 들고 있다 */
   tab: TripTabKey;
@@ -1944,7 +2161,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
   };
 }
 
-function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, onLeaveTrip, tab, onTabChange: setTab }: TravelPlanViewProps) {
+function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, onUpdateTripPhotos, onLeaveTrip, tab, onTabChange: setTab }: TravelPlanViewProps) {
   const sample = sampleTripOf(trip.id);
   const isItaly = trip.id === 'italy-2025';
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
@@ -3764,10 +3981,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         key={item.id}
         item={item}
         todayIso={todayIso}
+        myEmail={myEmail}
         onOpen={() => {
           onSelectTrip(item);
           openTrip();
         }}
+        onPhotosChange={(photos) => onUpdateTripPhotos(item, photos)}
+        notify={notify}
       />
     );
     return (
@@ -4596,7 +4816,7 @@ function initialTrips(): { trips: UserTrip[]; hidden: string[] } {
   return { trips, hidden };
 }
 
-export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'onLeaveTrip' | 'syncReady' | 'tab' | 'onTabChange'> = {}) {
+export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' | 'userTrips' | 'onSelectTrip' | 'onAddTrip' | 'onUpdateTrip' | 'onUpdateTripPhotos' | 'onLeaveTrip' | 'syncReady' | 'tab' | 'onTabChange'> = {}) {
   const [tab, setTab] = useState<TripTabKey>('plan');
   const myEmail = props.myEmail ?? '';
   const myName = props.myName ?? '나';
@@ -4650,6 +4870,38 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [myEmail]);
 
+  /* 기기에만 있던 사진 올리기 (v1.19.63) — 사진 저장소 SQL 이 실행된 뒤 진입하면
+     local: 참조를 클라우드 경로로 바꾼다. 같은 목록으로는 한 번만 시도한다. */
+  const photoMigrateTried = useRef('');
+  useEffect(() => {
+    if (!syncReady || !myEmail) return;
+    const targets = userTrips.filter(
+      (item) => item.remoteId && (item.photos ?? []).some(isLocalPhoto),
+    );
+    if (targets.length === 0) return;
+    const signature = `${myEmail}:${targets.map((item) => `${item.id}:${(item.photos ?? []).join(',')}`).join('|')}`;
+    if (photoMigrateTried.current === signature) return;
+    photoMigrateTried.current = signature;
+    let cancelled = false;
+    void (async () => {
+      for (const target of targets) {
+        const migrated = await migrateLocalTripPhotos(
+          target.remoteId as string,
+          target.photos ?? [],
+          myEmail,
+        ).catch(() => null);
+        if (cancelled || !migrated) continue;
+        setUserTrips((cur) =>
+          cur.map((item) => (item.id === target.id ? { ...item, photos: migrated } : item)),
+        );
+        setActiveTrip((cur) => (cur.id === target.id ? { ...cur, photos: migrated } : cur));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [syncReady, myEmail, userTrips]);
+
   return (
     <TravelPlanInner
       key={`${activeTrip.id}:${syncEpoch}`}
@@ -4661,8 +4913,13 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
       userTrips={userTrips}
       onSelectTrip={setActiveTrip}
       onAddTrip={(createdRaw) => {
-        /* 수정 폼이 지금 여행을 펼쳐 만든 값이라 원격 id·주인은 새 여행 것으로 비운다 */
-        const created: UserTrip = { ...createdRaw, remoteId: undefined, ownerEmail: myEmail || undefined };
+        /* 수정 폼이 지금 여행을 펼쳐 만든 값이라 원격 id·주인·사진은 새 여행 것으로 비운다 */
+        const created: UserTrip = {
+          ...createdRaw,
+          remoteId: undefined,
+          ownerEmail: myEmail || undefined,
+          photos: undefined,
+        };
         setUserTrips((cur) => [...cur, created]);
         setActiveTrip(created);
         void pushTripFromLocal(created, myEmail, myName).then((remoteId) => {
@@ -4682,6 +4939,10 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
           setActiveTrip(next[0] ?? leaving);
           return next;
         });
+      }}
+      onUpdateTripPhotos={(target, photos) => {
+        setUserTrips((cur) => cur.map((item) => (item.id === target.id ? { ...item, photos } : item)));
+        setActiveTrip((cur) => (cur.id === target.id ? { ...cur, photos } : cur));
       }}
       onUpdateTrip={(updated) => {
         setActiveTrip(updated);

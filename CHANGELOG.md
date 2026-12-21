@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.63 (2026-12-21) — 여행 사진 넣기
+
+- [Feat] 여행 피드 카드에 사진 넣기·지우기 추가(TravelPlanView TripFeedCard, src/lib/tripPhotos.ts) — 사진 단추로 시트를 열어 여러 장 선택, 업로드 전 긴 쪽 1600px JPEG로 줄여 비공개 버킷(trip-photos)에 올리고 서명 URL로 표시, 시트에서 썸네일·삭제
+- [Infra] supabase/trip_photos.sql 추가 — 비공개 버킷·trip_photos 메타데이터 표·여행 멤버 권한 규칙(can_view_trip/can_edit_trip), 전제 표·함수 포함해 한 번에 실행 가능
+- [Feat] 사진 저장소 SQL 실행 전·게스트에서는 사진을 이 기기(IndexedDB)에만 저장해 바로 보여 주고, SQL 실행 후 진입하면 기기 사진을 클라우드로 올려 함께 보는 사람과 공유(진입 동기화가 trip_photos 목록을 합침)
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.63 로 동기화
+
 ## v1.19.62 (2026-12-21) — 여행 메인 인스타식 피드 개편
 
 - [UI] 여행계획 메인(여행 목록)을 인스타 피드처럼 개편(TravelPlanView TripFeedCard) — 머리줄(색 아바타·여행 이름·날짜·D-day/여행 중) 아래 큰 사진 자리(4:5)를 좌우로 넘기고(점·1/3 표시), 아래 설명 줄, 카드·사진·설명을 누르면 상세 일정으로 진입(넘긴 뒤 클릭은 진입으로 치지 않음)

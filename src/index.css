@@ -7314,6 +7314,107 @@ html[data-theme='dark'] .brand-icon.is-baby {
   word-break: keep-all;
 }
 
+/* 여행 사진 넣기 (v1.19.63) — 사진 자리 오른쪽 아래 단추와 넣기·지우기 시트 */
+.tp-feed-photo-btn {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tp-feed-photo-btn svg {
+  width: 16px;
+  height: 16px;
+}
+.tp-photo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.tp-photo-cell {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 10px;
+  background: var(--trip-soft);
+}
+.tp-photo-cell img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tp-photo-cell-empty {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  color: var(--ink-3);
+}
+.tp-photo-cell-empty svg {
+  width: 24px;
+  height: 24px;
+}
+.tp-photo-del {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #ffffff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tp-photo-del svg {
+  width: 15px;
+  height: 15px;
+}
+.tp-photo-del:disabled {
+  opacity: 0.5;
+}
+.tp-photo-empty {
+  margin: 4px 0 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  text-align: center;
+}
+.tp-photo-input {
+  display: none;
+}
+.tp-photo-add {
+  margin-top: 14px;
+}
+.tp-photo-add:disabled {
+  opacity: 0.55;
+}
+.tp-photo-note {
+  margin: 10px 0 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--ink-3);
+  text-align: center;
+  word-break: keep-all;
+}
+
 .tp-trip-ready {
   display: flex;
   flex-direction: column;

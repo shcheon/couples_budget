@@ -38,6 +38,16 @@ export function IconPlus({ className }: IconProps) {
   );
 }
 
+export function IconImage({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <rect x="3.4" y="5" width="17.2" height="14" rx="2.4" />
+      <circle cx="8.6" cy="10" r="1.7" />
+      <path d="m4.6 17.4 4.6-4.4 3.4 3.2 3-2.8 3.8 3.6" />
+    </Svg>
+  );
+}
+
 export function IconClose({ className }: IconProps) {
   return (
     <Svg className={className}>
