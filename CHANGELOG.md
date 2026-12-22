@@ -19,6 +19,12 @@
 
 ---
 
+## v1.19.68 (2026-12-22) — 쿡북 수정 화면 사진 크기 축소·여행 사진 업로드 수정
+
+- [Fix] 여행 사진이 SQL 실행 후에도 이 기기에만 저장되던 문제 수정(TravelPlanView TripFeedCard) — 원격 id가 없는 여행은 사진 넣기 전에 여행을 DB에 올려 원격 id를 확보한 뒤 업로드하고, 기기에만 있던 사진 마이그레이션도 원격 id 없는 여행까지 포함, 기기 저장으로 물러날 때는 사유를 토스트에 표시
+- [UI] 쿡북 기록 추가·수정 화면 사진 자리 높이 제한(CookbookView, src/index.css .cb-compose-photo) — 정사각 풀폭이라 시트를 다 차지하던 사진을 화면 높이의 32%(170~230px)로 줄이고 재료·조리법 입력칸 줄수도 줄여 음식 이름·AI 초안·입력칸이 한 화면에 더 들어오게 함
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.68 로 동기화
+
 ## v1.19.67 (2026-12-22) — 일정 알림 발송 시각 바로잡기
 
 - [Fix] 일정 알림이 설정 시각과 다르게 오던 문제 수정(src/lib/push.ts notifyTodayEvents) — 기기 알림은 설정 시각부터 15분 안에만 띄우고, 한참 지난 뒤 앱을 열어도 늦게 띄우지 않음

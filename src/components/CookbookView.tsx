@@ -1259,7 +1259,7 @@ export default function CookbookView({
                       <IconCookbook />
                       <b>사진 고르기</b>
                       <span className="cb-compose-photo-hint">
-                        해먹은 요리를 크게 보여 주세요
+                        해먹은 요리 사진을 골라 주세요
                       </span>
                     </>
                   )}
@@ -1322,7 +1322,7 @@ export default function CookbookView({
                   <textarea
                     id="cbIngredients"
                     className="text-input cb-textarea"
-                    rows={5}
+                    rows={3}
                     maxLength={4000}
                     placeholder={'한 줄에 하나씩\n예: 김치 300g'}
                     value={draft.ingredients}
@@ -1337,7 +1337,7 @@ export default function CookbookView({
                   <textarea
                     id="cbSteps"
                     className="text-input cb-textarea"
-                    rows={6}
+                    rows={4}
                     maxLength={8000}
                     placeholder={'한 줄에 한 단계씩\n예: 김치를 볶는다'}
                     value={draft.steps}

@@ -130,6 +130,7 @@ function TripFeedCard({
   item,
   todayIso,
   myEmail,
+  myName,
   onOpen,
   onPhotosChange,
   notify,
@@ -137,8 +138,9 @@ function TripFeedCard({
   item: UserTrip;
   todayIso: string;
   myEmail: string;
+  myName: string;
   onOpen: () => void;
-  onPhotosChange: (photos: string[]) => void;
+  onPhotosChange: (photos: string[], remoteId?: string) => void;
   notify: (message: string) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
@@ -192,14 +194,23 @@ function TripFeedCard({
     const next = [...photos];
     let added = 0;
     let deviceOnly = false;
+    let deviceOnlyReason = '';
     let denied = false;
     let failed = 0;
+    /* 원격 id 가 없으면(동기화가 아직 안 됐거나 주인 불일치로 건너뛴 여행)
+       사진 행이 가리킬 여행 행이 없어 업로드를 시도조차 못 하고 기기 저장으로
+       물러났다. 사진 넣기 전에 여행을 먼저 DB 에 올려 원격 id 를 확보한다. */
+    let remoteId = item.remoteId;
+    if (!remoteId && myEmail) {
+      remoteId = (await pushTripFromLocal(item, myEmail, myName).catch(() => null)) ?? undefined;
+      if (!remoteId) deviceOnlyReason = '여행 DB 동기화가 안 됐어요';
+    }
     for (const file of picked) {
       try {
         const blob = await resizePhoto(file);
-        if (item.remoteId && myEmail) {
+        if (remoteId && myEmail) {
           try {
-            next.push(await uploadTripPhoto(item.remoteId, blob, next.length, myEmail));
+            next.push(await uploadTripPhoto(remoteId, blob, next.length, myEmail));
             added += 1;
             continue;
           } catch (error) {
@@ -208,7 +219,10 @@ function TripFeedCard({
               continue;
             }
             if (!isPhotoInfraMissing(error)) throw error;
-            /* 표·버킷이 아직 없으면 기기 저장으로 물러난다 */
+            /* 표·버킷이 아직 없으면 기기 저장으로 물러난다 — 사유는 토스트에 남긴다 */
+            deviceOnlyReason = String(
+              (error as { message?: string })?.message ?? '사진 저장소가 준비되지 않았어요',
+            ).slice(0, 80);
           }
         }
         next.push(await saveLocalPhoto(blob));
@@ -219,9 +233,14 @@ function TripFeedCard({
       }
     }
     setBusy(false);
-    if (added > 0) onPhotosChange(next);
+    if (added > 0) onPhotosChange(next, remoteId);
     if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
-    else if (added > 0 && deviceOnly) notify('지금은 이 기기에만 저장돼요');
+    else if (added > 0 && deviceOnly)
+      notify(
+        deviceOnlyReason
+          ? `지금은 이 기기에만 저장돼요 (${deviceOnlyReason})`
+          : '지금은 이 기기에만 저장돼요',
+      );
     else if (added > 0) notify(`사진 ${added}장을 넣었어요`);
     else if (failed > 0) notify('사진을 넣지 못했어요');
   };
@@ -1365,7 +1384,7 @@ interface TravelPlanViewProps {
   onAddTrip: (trip: UserTrip) => void;
   onUpdateTrip: (trip: UserTrip) => void;
   /** 사진 목록만 바꾼다 — 여행 전체 스냅샷 push 없이 로컬 목록만 갱신 (v1.19.63) */
-  onUpdateTripPhotos: (trip: UserTrip, photos: string[]) => void;
+  onUpdateTripPhotos: (trip: UserTrip, photos: string[], remoteId?: string) => void;
   onLeaveTrip: (trip: UserTrip) => void;
   /** 상세 탭 — 동기화 remount에도 유지되게 바깥 껍데기가 들고 있다 */
   tab: TripTabKey;
@@ -3982,11 +4001,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         item={item}
         todayIso={todayIso}
         myEmail={myEmail}
+        myName={myName}
         onOpen={() => {
           onSelectTrip(item);
           openTrip();
         }}
-        onPhotosChange={(photos) => onUpdateTripPhotos(item, photos)}
+        onPhotosChange={(photos, remoteId) => onUpdateTripPhotos(item, photos, remoteId)}
         notify={notify}
       />
     );
@@ -4875,9 +4895,7 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
   const photoMigrateTried = useRef('');
   useEffect(() => {
     if (!syncReady || !myEmail) return;
-    const targets = userTrips.filter(
-      (item) => item.remoteId && (item.photos ?? []).some(isLocalPhoto),
-    );
+    const targets = userTrips.filter((item) => (item.photos ?? []).some(isLocalPhoto));
     if (targets.length === 0) return;
     const signature = `${myEmail}:${targets.map((item) => `${item.id}:${(item.photos ?? []).join(',')}`).join('|')}`;
     if (photoMigrateTried.current === signature) return;
@@ -4885,22 +4903,32 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
     let cancelled = false;
     void (async () => {
       for (const target of targets) {
+        /* 원격 id 가 없는 여행은 먼저 DB 에 올려야 사진 행이 가리킬 행이 생긴다 */
+        const remoteId =
+          target.remoteId ??
+          (await pushTripFromLocal(target, myEmail, myName).catch(() => null)) ??
+          undefined;
+        if (!remoteId) continue;
         const migrated = await migrateLocalTripPhotos(
-          target.remoteId as string,
+          remoteId,
           target.photos ?? [],
           myEmail,
         ).catch(() => null);
         if (cancelled || !migrated) continue;
         setUserTrips((cur) =>
-          cur.map((item) => (item.id === target.id ? { ...item, photos: migrated } : item)),
+          cur.map((item) =>
+            item.id === target.id ? { ...item, photos: migrated, remoteId } : item,
+          ),
         );
-        setActiveTrip((cur) => (cur.id === target.id ? { ...cur, photos: migrated } : cur));
+        setActiveTrip((cur) =>
+          cur.id === target.id ? { ...cur, photos: migrated, remoteId } : cur,
+        );
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [syncReady, myEmail, userTrips]);
+  }, [syncReady, myEmail, myName, userTrips]);
 
   return (
     <TravelPlanInner
@@ -4940,9 +4968,15 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
           return next;
         });
       }}
-      onUpdateTripPhotos={(target, photos) => {
-        setUserTrips((cur) => cur.map((item) => (item.id === target.id ? { ...item, photos } : item)));
-        setActiveTrip((cur) => (cur.id === target.id ? { ...cur, photos } : cur));
+      onUpdateTripPhotos={(target, photos, remoteId) => {
+        setUserTrips((cur) =>
+          cur.map((item) =>
+            item.id === target.id ? { ...item, photos, remoteId: remoteId ?? item.remoteId } : item,
+          ),
+        );
+        setActiveTrip((cur) =>
+          cur.id === target.id ? { ...cur, photos, remoteId: remoteId ?? cur.remoteId } : cur,
+        );
       }}
       onUpdateTrip={(updated) => {
         setActiveTrip(updated);

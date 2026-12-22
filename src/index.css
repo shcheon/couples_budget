@@ -11522,17 +11522,18 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-photo-note { font-size: 11px; color: var(--ink-3); margin: 6px 0 0; }
 .cb-photo-remove { font: inherit; font-weight: 800; color: var(--ink-2); text-decoration: underline; }
 
-/* 기록 작성 — 인스타 게시물처럼 사진 먼저 크게, 아래에 설명 (v1.19.64) */
+/* 기록 작성 — 인스타 게시물처럼 사진 먼저, 아래에 설명 (v1.19.64, 사진 높이 제한 v1.19.68) */
 .cb-compose-head { justify-content: flex-start; gap: 10px; }
 .cb-compose-head .tp-sheet-acts { margin-left: auto; }
 .cb-compose-photo {
   position: relative; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 6px;
-  aspect-ratio: 1 / 1; margin: 2px -18px 0; overflow: hidden;
+  /* 정사각 풀폭이면 시트를 다 차지해 입력칸이 아래로 밀린다 — 높이를 제한 */
+  height: clamp(170px, 32dvh, 230px); margin: 2px -18px 0; overflow: hidden;
   cursor: pointer; text-align: center;
   color: #d97706; background: rgba(217, 119, 6, 0.12);
 }
-.cb-compose-photo svg { width: 64px; height: 64px; }
+.cb-compose-photo svg { width: 44px; height: 44px; }
 .cb-compose-photo b { font-size: 14px; font-weight: 800; color: var(--ink); }
 .cb-compose-photo-hint { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
 .cb-compose-photo img {
