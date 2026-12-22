@@ -19,6 +19,11 @@
 
 ---
 
+## v1.19.78 (2026-12-22) — 쿡북 기록 리스트 — 10개씩 스크롤 페이징
+
+- [Feat] 쿡북 기록 리스트 페이징(CookbookView listVisibleCount·listSentinelRef, src/index.css .cb-list-sentinel) — 리스트 보기는 처음 10개만 보여 주고 아래로 스크롤해 끝이 보이면 10개씩 더 붙임(IntersectionObserver). 달력 보기에서 리스트로 바꾸거나 쿡북 공간을 바꾸면 다시 10개부터 시작하고, 사진 주소도 보이는 기록만큼만 발급받음
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.78 으로 동기화
+
 ## v1.19.77 (2026-12-22) — 쿡북 — AI 프롬프트 개선, 기록 리스트 보기
 
 - [Feat] 쿡북 AI 자동완성 프롬프트(src/lib/cookbook.ts draftFromAi·CookDraftRequest) — 이미 적어 둔 재료·조리법·메모를 함께 보내 비어 있는 칸만 그 내용에 맞게 채우고, 채워진 칸은 덮어쓰지 않음. 재료는 '재료명 분량' 형식과 단위(g·ml·개·쪽·대·큰술·작은술)를 지정하고, 조리법은 4~7단계에 불 세기·시간·익힘 기준을 넣어 번호 기호 없이 받음. 기록 AI 초안도 도전 자동완성처럼 빈 칸만 채우게 바꿈(CookbookView fillDraftFromAi·fillChallengeFromAi)

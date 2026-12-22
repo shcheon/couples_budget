@@ -11498,6 +11498,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-cal-head b { text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
 .cb-cal .sc-day { min-height: 44px; }
 .cb-list { padding: 6px 15px; }
+.cb-list-sentinel { height: 1px; }
 .cb-list .rc-list-title { margin: 8px 0 2px; }
 .cb-row {
   display: flex; align-items: center; gap: 12px; width: 100%;

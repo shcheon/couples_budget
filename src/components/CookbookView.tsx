@@ -271,7 +271,29 @@ export default function CookbookView({
       return 'calendar';
     }
   });
+  /* 리스트 보기 페이징 — 처음 10개만 보여 주고, 아래로 스크롤해 끝이 보이면 10개씩 더 붙인다 */
+  const [listVisibleCount, setListVisibleCount] = useState(10);
+  const listSentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    setListVisibleCount(10);
+  }, [spaceId]);
+  useEffect(() => {
+    if (tab !== 'records' || recordsView !== 'list') return;
+    const sentinel = listSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (observed) => {
+        if (observed.some((item) => item.isIntersecting)) {
+          setListVisibleCount((current) => Math.min(current + 10, entries.length));
+        }
+      },
+      { rootMargin: '240px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [tab, recordsView, entries.length, listVisibleCount]);
   const toggleRecordsView = () => {
+    setListVisibleCount(10);
     setRecordsView((current) => {
       const next = current === 'list' ? 'calendar' : 'list';
       try {
@@ -299,10 +321,12 @@ export default function CookbookView({
   const visiblePhotoRefs = [
     ...(tab === 'records'
       ? entries
-          .filter(
-            (entry) =>
-              recordsView === 'list' ||
-              (calDate ? entry.date === calDate : entry.date.startsWith(calMonth)),
+          .filter((entry, index) =>
+            recordsView === 'list'
+              ? index < listVisibleCount
+              : calDate
+                ? entry.date === calDate
+                : entry.date.startsWith(calMonth),
           )
           .map((entry) => entry.photoUrl)
       : []),
@@ -794,9 +818,9 @@ export default function CookbookView({
     : monthEntries;
   const countOn = (date: string) => entries.filter((entry) => entry.date === date).length;
 
-  /* 리스트 보기 — 전체 기록을 월별로 묶는다(기록은 날짜 내림차순으로 들어온다) */
+  /* 리스트 보기 — 보여 줄 만큼(10개씩)만 잘라 월별로 묶는다(기록은 날짜 내림차순으로 들어온다) */
   const entriesByMonth: { month: string; items: CookEntry[] }[] = [];
-  for (const entry of entries) {
+  for (const entry of entries.slice(0, listVisibleCount)) {
     const month = entry.date.slice(0, 7);
     const group = entriesByMonth[entriesByMonth.length - 1];
     if (group && group.month === month) group.items.push(entry);
@@ -906,16 +930,21 @@ export default function CookbookView({
                 </button>
               </div>
               {recordsView === 'list' ? (
-                entriesByMonth.map((group) => (
-                  <section
-                    key={group.month}
-                    className="card cb-list"
-                    aria-label={`${monthText(group.month)} 요리 기록`}
-                  >
-                    <h2 className="rc-list-title">{monthText(group.month)}</h2>
-                    {group.items.map(entryRow)}
-                  </section>
-                ))
+                <>
+                  {entriesByMonth.map((group) => (
+                    <section
+                      key={group.month}
+                      className="card cb-list"
+                      aria-label={`${monthText(group.month)} 요리 기록`}
+                    >
+                      <h2 className="rc-list-title">{monthText(group.month)}</h2>
+                      {group.items.map(entryRow)}
+                    </section>
+                  ))}
+                  {listVisibleCount < entries.length ? (
+                    <div ref={listSentinelRef} className="cb-list-sentinel" aria-hidden="true" />
+                  ) : null}
+                </>
               ) : (
                 <>
               <section className="card cb-cal" aria-label="요리 기록 달력">
