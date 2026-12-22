@@ -14,6 +14,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.82",
+      date: "2026-12-22",
+      title: "쿡북 AI 자동완성 — 확인 팝업과 진행 프로그레스",
+      items: [
+        "[Feat] 쿡북 AI 자동완성 확인 팝업(CookbookView aiAsk·askDraftAi·askChallengeAi·askTipsAi) — 기록·도전 자동완성과 기록 상세 AI 핀을 누르면 바로 부르지 않고, 무엇을 Gemini AI에 보내고 무엇을 받는지(빈 재료·조리법 칸 채우기, 조언 팁 3~4개) 간략히 보여 주는 팝업에서 진행·취소를 고르게 함. 음식 이름이 없거나 이미 다 채워졌거나 키가 없으면 팝업 전에 기존 오류 문구로 안내함",
+        "[Feat] 쿡북 AI 진행 프로그레스(CookbookView runAiAsk, src/index.css .cb-ai-progress) — 진행을 눌러 AI를 부르는 동안 팝업에 움직이는 프로그레스 바와 작업 문구를 보여 주고 취소·바깥 눌러 닫기를 막음. 끝나면 팝업이 닫혀 채워진 내용·조언·오류 문구가 원래 화면에 보임",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.82 으로 동기화"
+      ]
+    },
+    {
+      version: "v1.19.81",
+      date: "2026-12-22",
+      title: "쿡북 도전 상세 — 기록처럼 팝업으로 보고 연필 버튼으로 수정",
+      items: [
+        "[Feat] 쿡북 도전 상세 팝업(CookbookView selectedChallenge) — 도전 목록에서 항목을 누르면 바로 수정 시트가 열리던 것을 기록 상세처럼 가운데 뜨는 팝업(제목·재료·조리법·메모, 아래로 쓸어 닫기)으로 바꾸고, 우측 상단 연필 버튼으로 수정 시트, 휴지통으로 삭제, 아래 해먹었어요 버튼으로 기록 옮기기가 됨. 수정 저장하면 상세 내용도 함께 갈아 끼워짐",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.81 으로 동기화"
+      ]
+    },
+    {
       version: "v1.19.80",
       date: "2026-12-22",
       title: "쿡북 AI 404 — 모델 교체와 설정에서 모델 선택",

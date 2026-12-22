@@ -83,6 +83,17 @@ interface ChallengeDraft {
   memo: string;
 }
 
+/** AI 자동완성 확인 팝업 — 누르면 바로 부르지 않고, 보낼 것·받을 것을 먼저 보여 준다 */
+interface AiAsk {
+  kind: 'record' | 'challenge' | 'tips';
+  /** 팝업에 적을 설명 줄들 */
+  lines: string[];
+  /** 진행 중 프로그레스 아래 문구 */
+  busyLabel: string;
+  /** 기록 상세 조언일 때 대상 기록 */
+  entry?: CookEntry;
+}
+
 const dateLabel = (date: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   return match ? `${match[1]}.${match[2]}.${match[3]}` : date;
@@ -121,6 +132,9 @@ export default function CookbookView({
   /* 쿡북 공간 — 내 가계부의 쿡북이 기본, 초대받은 공간으로 바꿔 볼 수 있다.
      멤버십은 가계부·재무결산과 따로 관리한다. */
   const [spaceId, setSpaceId] = useState(ledgerId);
+  /* AI 자동완성 확인 팝업 — 진행을 눌러야 AI를 부르고, 부르는 동안 프로그레스를 보여 준다 */
+  const [aiAsk, setAiAsk] = useState<AiAsk | null>(null);
+  const [aiAskBusy, setAiAskBusy] = useState(false);
   const [invitedSpaces, setInvitedSpaces] = useState<CookbookMember[]>([]);
   const [inviting, setInviting] = useState(false);
   const [spaceMembers, setSpaceMembers] = useState<CookbookMember[]>([]);
@@ -313,6 +327,8 @@ export default function CookbookView({
   const [challengeSynced, setChallengeSynced] = useState<boolean | null>(localOnly ? true : null);
   const [challengeDraft, setChallengeDraft] = useState<ChallengeDraft | null>(null);
   const [challengeError, setChallengeError] = useState('');
+  /* 도전 상세 — 기록 상세처럼 가운데 뜨는 팝업으로 보여 주는 도전 */
+  const [selectedChallenge, setSelectedChallenge] = useState<CookChallenge | null>(null);
   /* 기록 사진 참조(local:<id>·버킷 경로)를 화면 주소로 바꾼 값 */
   const [photoUrls, setPhotoUrls] = useState<Record<string, string | null>>({});
   const [photoNote, setPhotoNote] = useState('');
@@ -436,6 +452,7 @@ export default function CookbookView({
     const local = peekChallengesLocal(spaceId) ?? [];
     setChallenges(local);
     setChallengeDraft(null);
+    setSelectedChallenge(null);
     setChallengeSynced(localOnly ? true : null);
     if (localOnly) {
       setChallengeSynced(true);
@@ -493,6 +510,8 @@ export default function CookbookView({
       ),
     );
     setChallengeDraft(null);
+    /* 상세 팝업에서 수정했으면 저장한 내용으로 상세도 갈아 끼운다(기록 상세와 같은 흐름) */
+    setSelectedChallenge((current) => (current?.id === challenge.id ? challenge : current));
     if (!localOnly) {
       try {
         await upsertCookChallenge(spaceId, challenge);
@@ -506,6 +525,7 @@ export default function CookbookView({
   const removeChallenge = async (challenge: CookChallenge) => {
     persistChallenges(challenges.filter((item) => item.id !== challenge.id));
     setChallengeDraft(null);
+    setSelectedChallenge((current) => (current?.id === challenge.id ? null : current));
     if (!localOnly) {
       try {
         await deleteCookChallenge(spaceId, challenge.id);
@@ -535,7 +555,7 @@ export default function CookbookView({
   /* 도전 AI 자동완성 — 음식 이름으로 비어 있는 재료·조리법만 채운다(적어 둔 내용은 그대로) */
   const [challengeAiBusy, setChallengeAiBusy] = useState(false);
 
-  const fillChallengeFromAi = async () => {
+  const askChallengeAi = () => {
     if (!challengeDraft || challengeAiBusy) return;
     if (!challengeDraft.title.trim()) {
       setChallengeError('음식 이름을 먼저 적어 주세요.');
@@ -549,6 +569,25 @@ export default function CookbookView({
       setChallengeError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
       return;
     }
+    const emptyFields = [
+      !challengeDraft.ingredients.trim() ? '재료' : '',
+      !challengeDraft.steps.trim() ? '조리법' : '',
+    ]
+      .filter(Boolean)
+      .join('·');
+    setAiAsk({
+      kind: 'challenge',
+      busyLabel: 'AI가 재료·조리법을 채우는 중…',
+      lines: [
+        `음식 이름 “${challengeDraft.title.trim()}”과 이미 적어 둔 재료·조리법·메모를 Gemini AI에 보내요.`,
+        `비어 있는 ${emptyFields} 칸만 2인분 기준으로 채워서 돌려줘요.`,
+        '적어 둔 내용은 바뀌지 않고, 저장하기 전에 고칠 수 있어요.',
+      ],
+    });
+  };
+
+  const fillChallengeFromAi = async () => {
+    if (!challengeDraft || challengeAiBusy) return;
     setChallengeAiBusy(true);
     setChallengeError('');
     try {
@@ -576,6 +615,7 @@ export default function CookbookView({
 
   /* 해먹었으면 기록으로 옮기기 — 기록 저장이 끝나면 도전에서 지운다 */
   const moveChallengeToRecord = (challenge: CookChallenge) => {
+    setSelectedChallenge(null);
     openAdd({
       title: challenge.title,
       ingredients: challenge.ingredients,
@@ -753,7 +793,7 @@ export default function CookbookView({
     }
   };
 
-  const fillDraftFromAi = async () => {
+  const askDraftAi = () => {
     if (!draft || aiBusy) return;
     if (!draft.title.trim() && !photo) {
       setError('음식 이름을 적거나 사진을 골라 주세요.');
@@ -763,6 +803,34 @@ export default function CookbookView({
       setError('재료와 조리법이 이미 다 채워져 있어요.');
       return;
     }
+    if (!hasGeminiKey()) {
+      setError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
+      return;
+    }
+    const emptyFields = [
+      !draft.ingredients.trim() ? '재료' : '',
+      !draft.steps.trim() ? '조리법' : '',
+    ]
+      .filter(Boolean)
+      .join('·');
+    const sent = draft.title.trim()
+      ? `음식 이름 “${draft.title.trim()}”${photo ? '과 고른 사진' : ''}`
+      : '고른 사진';
+    setAiAsk({
+      kind: 'record',
+      busyLabel: 'AI가 재료·조리법 초안을 쓰는 중…',
+      lines: [
+        `${sent}과 이미 적어 둔 재료·조리법·메모를 Gemini AI에 보내요.`,
+        draft.title.trim()
+          ? `비어 있는 ${emptyFields} 칸만 2인분 기준으로 채워서 돌려줘요.`
+          : `사진 속 음식을 보고 음식 이름과 비어 있는 ${emptyFields} 칸을 2인분 기준으로 채워서 돌려줘요.`,
+        '적어 둔 내용은 바뀌지 않고, 저장하기 전에 고칠 수 있어요.',
+      ],
+    });
+  };
+
+  const fillDraftFromAi = async () => {
+    if (!draft || aiBusy) return;
     setAiBusy(true);
     setError('');
     try {
@@ -796,6 +864,24 @@ export default function CookbookView({
   const [tipsBusy, setTipsBusy] = useState(false);
   const [tipsError, setTipsError] = useState('');
 
+  const askTipsAi = (entry: CookEntry) => {
+    if (tipsBusy) return;
+    if (!hasGeminiKey()) {
+      setTipsError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
+      return;
+    }
+    setAiAsk({
+      kind: 'tips',
+      entry,
+      busyLabel: 'AI가 조언을 생각하는 중…',
+      lines: [
+        `이 기록의 음식 이름 “${entry.title}”과 재료·조리법·메모를 Gemini AI에 보내요.`,
+        '다음에 해먹을 때 더 맛있어지는 팁 3~4개를 받아 제목 아래에 보여 줘요.',
+        '기록 내용은 바뀌지 않아요.',
+      ],
+    });
+  };
+
   const loadTips = async (entry: CookEntry) => {
     if (tipsBusy) return;
     setTipsBusy(true);
@@ -806,6 +892,21 @@ export default function CookbookView({
       setTipsError(aiErrorText(failure));
     } finally {
       setTipsBusy(false);
+    }
+  };
+
+  /* 확인 팝업에서 진행을 누르면 그제야 AI를 부른다. 부르는 동안 팝업에 프로그레스를 보여 주고,
+     끝나면(성공이든 오류든) 팝업을 닫아 결과·오류 문구가 원래 화면에 보이게 한다. */
+  const runAiAsk = async () => {
+    if (!aiAsk || aiAskBusy) return;
+    setAiAskBusy(true);
+    try {
+      if (aiAsk.kind === 'record') await fillDraftFromAi();
+      else if (aiAsk.kind === 'challenge') await fillChallengeFromAi();
+      else if (aiAsk.entry) await loadTips(aiAsk.entry);
+    } finally {
+      setAiAskBusy(false);
+      setAiAsk(null);
     }
   };
 
@@ -1061,7 +1162,7 @@ export default function CookbookView({
                   <button
                     type="button"
                     className="cb-challenge-main"
-                    onClick={() => openChallengeEdit(challenge)}
+                    onClick={() => setSelectedChallenge(challenge)}
                   >
                     <span className="cb-thumb" aria-hidden="true">
                       <IconCookbook />
@@ -1195,7 +1296,7 @@ export default function CookbookView({
                   disabled={tipsBusy}
                   aria-label="AI 셰프의 조언 받기"
                   title="AI 셰프의 조언 받기"
-                  onClick={() => void loadTips(selected)}
+                  onClick={() => askTipsAi(selected)}
                 >
                   {tipsBusy ? 'AI가 생각하는 중…' : 'AI 자동완성'}
                 </button>
@@ -1385,7 +1486,7 @@ export default function CookbookView({
                   type="button"
                   className="cb-ai-btn"
                   disabled={aiBusy}
-                  onClick={() => void fillDraftFromAi()}
+                  onClick={askDraftAi}
                 >
                   {aiBusy ? 'AI가 초안 쓰는 중…' : 'AI로 재료·조리법 초안 채우기'}
                 </button>
@@ -1475,6 +1576,116 @@ export default function CookbookView({
         </div>
       ) : null}
 
+      {/* 도전 상세 — 기록 상세처럼 가운데 뜨는 팝업. 우측 상단 연필로 수정 시트 */}
+      {selectedChallenge && !challengeDraft ? (
+        <div className="cb-post-wrap">
+          <button
+            className="backdrop"
+            type="button"
+            aria-label="닫기"
+            onClick={() => setSelectedChallenge(null)}
+          />
+          <DragSheet
+            className="cb-post"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cbChallengeDetailTitle"
+            swipeDownAnywhere
+            onClose={() => setSelectedChallenge(null)}
+          >
+            <div className="cb-post-head">
+              <span className="cb-post-avatar" aria-hidden="true">
+                <IconCookbook />
+              </span>
+              <span className="cb-post-who">
+                <b>도전 요리</b>
+              </span>
+              <div className="tp-sheet-acts">
+                {canWrite ? (
+                  <button
+                    className="cb-post-edit"
+                    type="button"
+                    aria-label="이 도전 수정하기"
+                    title="이 도전 수정하기"
+                    onClick={() => openChallengeEdit(selectedChallenge)}
+                  >
+                    <IconEdit />
+                  </button>
+                ) : null}
+                {canWrite ? (
+                  <button
+                    className="tp-sheet-del"
+                    type="button"
+                    aria-label="이 도전 삭제하기"
+                    title="이 도전 삭제하기"
+                    onClick={() => void removeChallenge(selectedChallenge)}
+                  >
+                    <IconTrash />
+                  </button>
+                ) : null}
+                <button
+                  className="cb-post-close"
+                  type="button"
+                  aria-label="닫기"
+                  title="닫기"
+                  onClick={() => setSelectedChallenge(null)}
+                >
+                  <IconClose />
+                </button>
+              </div>
+            </div>
+            <div className="cb-post-photo" aria-hidden="true">
+              <IconCookbook />
+            </div>
+            <div className="cb-post-body cb-detail">
+              <div className="cb-post-title">
+                <h3 id="cbChallengeDetailTitle">{selectedChallenge.title}</h3>
+              </div>
+              {selectedChallenge.ingredients ? (
+                <>
+                  <h4>재료</h4>
+                  <ul>
+                    {lines(selectedChallenge.ingredients).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </>
+              ) : null}
+              {selectedChallenge.steps ? (
+                <>
+                  <h4>조리법</h4>
+                  <ol>
+                    {lines(selectedChallenge.steps).map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ol>
+                </>
+              ) : null}
+              {selectedChallenge.memo ? (
+                <>
+                  <h4>메모</h4>
+                  <p>{selectedChallenge.memo}</p>
+                </>
+              ) : null}
+              {!selectedChallenge.ingredients &&
+              !selectedChallenge.steps &&
+              !selectedChallenge.memo ? (
+                <p>아직 적어 둔 내용이 없어요. 연필 버튼으로 재료·조리법을 적거나 AI 자동완성을 써 보세요.</p>
+              ) : null}
+              {canWrite ? (
+                <button
+                  className="save-btn"
+                  type="button"
+                  onClick={() => moveChallengeToRecord(selectedChallenge)}
+                >
+                  해먹었어요
+                </button>
+              ) : null}
+            </div>
+          </DragSheet>
+        </div>
+      ) : null}
+
       {/* 도전 추가·수정 */}
       {challengeDraft ? (
         <div className="sheet-wrap">
@@ -1499,7 +1710,7 @@ export default function CookbookView({
                   type="button"
                   className="cb-ai-btn cb-ai-pin"
                   disabled={challengeAiBusy}
-                  onClick={() => void fillChallengeFromAi()}
+                  onClick={askChallengeAi}
                 >
                   {challengeAiBusy ? 'AI가 채우는 중…' : 'AI 자동완성'}
                 </button>
@@ -1623,6 +1834,65 @@ export default function CookbookView({
         </div>
       ) : null}
 
+      {/* AI 자동완성 확인 — 무엇을 보내고 무엇을 받는지 보여 주고, 진행을 눌러야 AI를 부른다.
+          부르는 동안에는 프로그레스 바를 보여 주고 취소·바깥 눌러 닫기를 막는다. */}
+      {aiAsk ? (
+        <div className="dialog-wrap">
+          <button
+            className="backdrop"
+            type="button"
+            aria-label="닫기"
+            disabled={aiAskBusy}
+            onClick={() => setAiAsk(null)}
+          />
+          <div
+            className="dialog cb-ai-ask"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cbAiAskTitle"
+          >
+            <h3 id="cbAiAskTitle">AI 자동완성</h3>
+            <ul className="cb-ai-ask-lines">
+              {aiAsk.lines.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+            {aiAskBusy ? (
+              <div className="cb-ai-progress-wrap">
+                <div
+                  className="cb-ai-progress"
+                  role="progressbar"
+                  aria-label={aiAsk.busyLabel}
+                >
+                  <span />
+                </div>
+                <p className="cb-ai-progress-label" role="status">
+                  {aiAsk.busyLabel}
+                </p>
+              </div>
+            ) : null}
+            <div className="dialog-actions">
+              <button
+                className="d-ghost"
+                type="button"
+                disabled={aiAskBusy}
+                onClick={() => setAiAsk(null)}
+              >
+                취소
+              </button>
+              <button
+                className="d-primary"
+                type="button"
+                disabled={aiAskBusy}
+                autoFocus
+                onClick={() => void runAiAsk()}
+              >
+                {aiAskBusy ? '진행 중…' : '진행'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }
