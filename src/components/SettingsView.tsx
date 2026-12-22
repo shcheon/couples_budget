@@ -10,7 +10,6 @@ import {
   saveGeminiKey,
   saveGeminiModel,
 } from '../lib/gemini';
-import { updatePassword } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { useMaskRecurring } from '../lib/maskRecurring';
 import { NUM_SIZES, useNumSize, type NumSize } from '../lib/numSize';
@@ -117,163 +116,6 @@ function SettingsDialog({
     </div>
   );
 }
-
-/**
- * 비밀번호 — 구글 OAuth 로 가입한 계정에는 비밀번호가 없어서,
- * 피클 미니앱에서 이메일+비밀번호로 한 번 들어오려면 여기서 정해 둔다.
- * 기본 화면에는 줄 하나(버튼)만 두고, 입력 폼은 팝업 안에만 있다.
- */
-function PasswordRow() {
-  const uid = useId();
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  /** 두 칸 모두 같이 보이거나 같이 가려진다. */
-  const [show, setShow] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState(false);
-  const [open, setOpen] = useState(false);
-
-  const openModal = () => {
-    setPassword('');
-    setConfirm('');
-    setShow(false);
-    setError(null);
-    setOpen(true);
-  };
-
-  const closeModal = () => {
-    if (busy) return;
-    setOpen(false);
-    setPassword('');
-    setConfirm('');
-    setShow(false);
-    setError(null);
-  };
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (busy) return;
-    if (password.length < 6) {
-      setError('비밀번호는 6자 이상으로 정해 주세요.');
-      return;
-    }
-    if (password !== confirm) {
-      setError('두 비밀번호가 달라요. 다시 확인해 주세요.');
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      await updatePassword(password);
-      setPassword('');
-      setConfirm('');
-      setShow(false);
-      setDone(true);
-      setOpen(false);
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '비밀번호를 저장하지 못했어요.');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <>
-      <button
-        className="set-row"
-        type="button"
-        aria-haspopup="dialog"
-        aria-label={done ? '비밀번호 변경' : '비밀번호 설정'}
-        onClick={openModal}
-      >
-        <span className="set-row-name">비밀번호</span>
-        {done ? <span className="set-badge is-on">설정됨</span> : null}
-        <span className="chev" aria-hidden="true">
-          <IconChevron />
-        </span>
-      </button>
-
-      {open ? (
-        <SettingsDialog
-          title={done ? '비밀번호 변경' : '비밀번호 설정'}
-          onClose={closeModal}
-          locked={busy}
-        >
-          <form className="set-form" noValidate onSubmit={submit}>
-            <label className="set-label" htmlFor={`${uid}-pw`}>
-              새 비밀번호
-            </label>
-            <div className="set-field">
-              <input
-                id={`${uid}-pw`}
-                className="set-input"
-                type={show ? 'text' : 'password'}
-                autoComplete="new-password"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="6자 이상"
-                autoFocus
-                value={password}
-                onChange={(event) => {
-                  setPassword(event.target.value);
-                  setError(null);
-                }}
-              />
-              <button
-                className="set-eye"
-                type="button"
-                aria-label={show ? '비밀번호 숨기기' : '비밀번호 보기'}
-                aria-pressed={show}
-                onClick={() => setShow((current) => !current)}
-              >
-                {show ? <IconEyeOff className="set-eye-svg" /> : <IconEye className="set-eye-svg" />}
-              </button>
-            </div>
-
-            <label className="set-label" htmlFor={`${uid}-pw2`}>
-              비밀번호 확인
-            </label>
-            <div className="set-field">
-              <input
-                id={`${uid}-pw2`}
-                className="set-input"
-                type={show ? 'text' : 'password'}
-                autoComplete="new-password"
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="한 번 더 입력"
-                value={confirm}
-                onChange={(event) => {
-                  setConfirm(event.target.value);
-                  setError(null);
-                }}
-              />
-            </div>
-
-            {error ? (
-              <p className="set-note is-warn" role="alert">
-                {error}
-              </p>
-            ) : null}
-
-            <div className="set-actions">
-              <button className="set-btn" type="button" onClick={closeModal} disabled={busy}>
-                취소
-              </button>
-              <button className="set-btn is-primary" type="submit" disabled={busy}>
-                {busy ? '저장하는 중…' : '비밀번호 저장'}
-              </button>
-            </div>
-          </form>
-        </SettingsDialog>
-      ) : null}
-    </>
-  );
-}
-
 
 /**
  * AI 연결 — Gemini API 키를 이 기기에만 저장한다.
@@ -645,7 +487,7 @@ function MaskRecurringRow() {
 
 /**
  * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄
- * (화면 모드 · 숫자 폰트 크기 · 재무결산 금액 가리기 · 비밀번호 · 구글 캘린더 · 알림), 그리고 로그아웃.
+ * (화면 모드 · 숫자 폰트 크기 · 재무결산 금액 가리기 · AI 연결 · 구글 캘린더 · 알림), 그리고 로그아웃.
  * 가계부 권한 관리는 각 가계부의 `초대`(사람+) 창에서 하고,
  * 서비스 소개·약관·변경이력은 사이드 패널 맨 아래에 있습니다.
  */
@@ -709,8 +551,6 @@ export default function SettingsView({
         <NumSizeRow />
 
         <MaskRecurringRow />
-
-        <PasswordRow />
 
         <AiRow />
 
