@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.86",
+    "date": "2026-12-22",
+    "title": "메뉴 전환 스크롤",
+    "items": [
+      "사이드 패널에서 메뉴를 바꾸면 새 화면이 맨 위부터 열림"
+    ]
+  },
+  {
     "version": "v1.19.85",
     "date": "2026-12-22",
     "title": "사이드 메뉴·도전 화면 정리",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Session } from '@supabase/supabase-js';
 import AddSheet from './components/AddSheet';
 /* 첫 화면에 필요 없는 큰 화면은 따로 받는다 (로딩 최적화).
@@ -302,6 +302,19 @@ export default function App() {
   useEffect(() => {
     if (view !== 'trip') setTripDetailOpen(false);
   }, [view]);
+  /** 사이드 패널에서 같은 메뉴를 다시 골라도 스크롤을 맨 위로 되돌리는 신호 */
+  const [viewScrollReset, setViewScrollReset] = useState(0);
+  const firstScrollResetRef = useRef(true);
+  /* 메뉴(또는 가계부)를 바꾸면 새 화면은 맨 위부터 보여 준다.
+     문서 스크롤은 화면이 바뀌어도 그대로 남아, 아래쪽을 보던 위치에서
+     다음 메뉴가 열리는 문제가 있었다. 그리기 전에 올려 깜빡임도 없앤다. */
+  useLayoutEffect(() => {
+    if (firstScrollResetRef.current) {
+      firstScrollResetRef.current = false;
+      return;
+    }
+    window.scrollTo(0, 0);
+  }, [view, currentLedgerId, viewScrollReset]);
   const [period, setPeriod] = useState<string>(readPeriod);
   const [schedulePeriod, setSchedulePeriod] = useState<string>(readPeriod);
   /** 달력에서 고른 날 — null 이면 이 달 전체 일정을 보여 준다. */
@@ -2007,10 +2020,12 @@ export default function App() {
             setFilter(ALL_FILTER);
             setDayFilter(null);
             setCurrentLedgerId(id);
+            setViewScrollReset((cur) => cur + 1);
           }}
           onSelectView={(next) => {
             setSideOpen(false);
             setView(next);
+            setViewScrollReset((cur) => cur + 1);
           }}
           onCreateLedger={handleCreateLedger}
           onOpenInfo={() => setInfoKind('about')}
