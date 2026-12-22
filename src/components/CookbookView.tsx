@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type TextareaHTMLAttributes,
+} from 'react';
 import {
   addCookbookMember,
   aiErrorText,
@@ -137,6 +143,93 @@ function cellsOf(month: string): { date: string; day: number; outside: boolean }
       outside: day.getMonth() !== m - 1,
     };
   });
+}
+
+/**
+ * 재료·조리법 입력칸 — 줄마다 왼쪽에 불릿/숫자를 보여 준다.
+ * 표시는 입력칸 옆 거터에만 있고 실제 값(줄바꿈으로 나눈 텍스트)에는 들어가지 않아
+ * 저장 데이터와 상세 화면 목록이 어긋나지 않는다. 긴 줄이 접히면 거터 줄 높이도
+ * 숨은 거울(mirror)로 재서 맞추고, 입력칸 스크롤을 따라 거터도 함께 움직인다.
+ * 빈 줄은 상세 목록처럼 건너뛰어 번호를 매기되, 마지막 빈 줄은 다음 번호를 미리 보여 준다.
+ */
+function MarkedTextarea({
+  marker,
+  value,
+  onScroll,
+  ...props
+}: { marker: 'bullet' | 'number' } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  const areaRef = useRef<HTMLTextAreaElement>(null);
+  const gutterRef = useRef<HTMLDivElement>(null);
+  const mirrorRef = useRef<HTMLDivElement>(null);
+  const [heights, setHeights] = useState<number[]>([]);
+  const text = typeof value === 'string' ? value : '';
+  const rows = text.split('\n');
+
+  const syncGutter = () => {
+    if (gutterRef.current && areaRef.current) {
+      gutterRef.current.style.transform = `translateY(${-areaRef.current.scrollTop}px)`;
+    }
+  };
+
+  useLayoutEffect(() => {
+    const measure = () => {
+      const mirror = mirrorRef.current;
+      const area = areaRef.current;
+      if (!mirror || !area) return;
+      // 스크롤바 폭만큼 좁아진 입력칸 너비에 거울을 맞춰 접히는 줄 수를 같게 잰다
+      mirror.style.width = `${area.clientWidth}px`;
+      const next = Array.from(mirror.children, (child) => (child as HTMLElement).offsetHeight);
+      setHeights((prev) =>
+        prev.length === next.length && prev.every((height, i) => height === next[i])
+          ? prev
+          : next,
+      );
+      syncGutter();
+    };
+    measure();
+    const area = areaRef.current;
+    if (!area || typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, [text]);
+
+  let count = 0;
+  const marks = rows.map((row, index) => {
+    if (!text) return '';
+    const filled = row.trim().length > 0;
+    if (filled) count += 1;
+    else if (index !== rows.length - 1) return '';
+    return marker === 'bullet' ? '•' : `${filled ? count : count + 1}.`;
+  });
+
+  return (
+    <div className="cb-marked">
+      <textarea
+        {...props}
+        ref={areaRef}
+        value={value}
+        onScroll={(event) => {
+          syncGutter();
+          onScroll?.(event);
+        }}
+      />
+      <div className="cb-marked-gutter" aria-hidden="true">
+        <div ref={gutterRef}>
+          {marks.map((mark, index) => (
+            <div key={index} style={heights[index] ? { height: heights[index] } : undefined}>
+              {mark}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="cb-marked-mirror" aria-hidden="true" ref={mirrorRef}>
+        {rows.map((row, index) => (
+          <div key={index}>{row || '\u00a0'}</div>
+        ))}
+      </div>
+    </div>
+  );
 }
 
 export default function CookbookView({
@@ -1633,7 +1726,8 @@ export default function CookbookView({
                   <label className="g-label" htmlFor="cbIngredients">
                     재료
                   </label>
-                  <textarea
+                  <MarkedTextarea
+                    marker="bullet"
                     id="cbIngredients"
                     className="text-input cb-textarea"
                     rows={3}
@@ -1648,7 +1742,8 @@ export default function CookbookView({
                   <label className="g-label" htmlFor="cbSteps">
                     조리법
                   </label>
-                  <textarea
+                  <MarkedTextarea
+                    marker="number"
                     id="cbSteps"
                     className="text-input cb-textarea"
                     rows={4}
@@ -1988,7 +2083,8 @@ export default function CookbookView({
                   <label className="g-label" htmlFor="cbChallengeIngredients">
                     재료
                   </label>
-                  <textarea
+                  <MarkedTextarea
+                    marker="bullet"
                     id="cbChallengeIngredients"
                     className="text-input cb-textarea"
                     rows={3}
@@ -2005,7 +2101,8 @@ export default function CookbookView({
                   <label className="g-label" htmlFor="cbChallengeSteps">
                     조리법
                   </label>
-                  <textarea
+                  <MarkedTextarea
+                    marker="number"
                     id="cbChallengeSteps"
                     className="text-input cb-textarea"
                     rows={4}

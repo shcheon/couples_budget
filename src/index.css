@@ -11649,6 +11649,22 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-form .text-input { font-size: 11.5px; padding: 10px 12px; text-align: left; }
 .cb-form .g-label { text-align: left; }
 .cb-textarea { resize: vertical; line-height: 1.55; font-family: inherit; }
+/* 재료·조리법 입력칸 줄 표시 — 불릿/숫자는 값에 들어가지 않는 왼쪽 거터에만 둔다 */
+.cb-marked { position: relative; overflow: hidden; border-radius: 14px; }
+.cb-form .cb-marked .cb-textarea { display: block; padding-left: 32px; }
+.cb-marked-gutter {
+  position: absolute; left: 12px; top: 10px; bottom: 0; width: 18px;
+  overflow: hidden; pointer-events: none;
+  font-size: 11.5px; line-height: 1.55; color: var(--ink-3);
+}
+.cb-marked-gutter > div > div { min-height: 1.55em; }
+.cb-marked-mirror {
+  position: absolute; top: 0; left: 0; visibility: hidden; pointer-events: none;
+  box-sizing: border-box; padding: 10px 12px 10px 32px;
+  font-size: 11.5px; line-height: 1.55; font-family: inherit;
+  white-space: pre-wrap; overflow-wrap: break-word;
+}
+.cb-marked-mirror > div { min-height: 1.55em; }
 .cb-photo-pick {
   display: flex; align-items: center; gap: 12px; cursor: pointer;
   border-radius: 14px; background: var(--paper-2); padding: 10px 12px;
