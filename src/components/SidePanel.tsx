@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconCookbook, IconGear, IconPlus, IconBanknote, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
-import type { InfoKind } from '../data/info';
 import { APP_VERSION } from '../lib/version';
 import type { AppView, Ledger } from '../types';
 
@@ -14,8 +13,8 @@ interface SidePanelProps {
   onSwitchLedger: (ledgerId: string) => void;
   onSelectView: (view: AppView) => void;
   onCreateLedger: (name: string) => Promise<string | null>;
-  onOpenChangelog: () => void;
-  onOpenInfo: (kind: InfoKind) => void;
+  /** 바닥 `서비스 소개` — 개인정보·이용약관·변경이력은 그 팝업 안 탭으로 모여 있다 */
+  onOpenInfo: () => void;
   /** 서랍 안 텍스트 대신 토스트로 알릴 때 쓴다 */
   onToast: (text: string) => void;
 }
@@ -47,7 +46,6 @@ export default function SidePanel({
   onSwitchLedger,
   onSelectView,
   onCreateLedger,
-  onOpenChangelog,
   onOpenInfo,
   onToast,
 }: SidePanelProps) {
@@ -361,29 +359,14 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* 바닥: 안내·정책·변경이력 (세로로) */}
+        {/* 바닥: 서비스 소개 하나로 — 개인정보·이용약관·변경이력은 팝업 안 탭으로 */}
         <div className="dr-stack">
-          <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('about')}>
+          <button className="dr-stack-btn" type="button" onClick={onOpenInfo}>
             <span>서비스 소개</span>
-            <span className="chev" aria-hidden="true">
-              <IconChevron />
-            </span>
-          </button>
-          <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('privacy')}>
-            <span>개인정보처리방침</span>
-            <span className="chev" aria-hidden="true">
-              <IconChevron />
-            </span>
-          </button>
-          <button className="dr-stack-btn" type="button" onClick={() => onOpenInfo('terms')}>
-            <span>이용약관</span>
-            <span className="chev" aria-hidden="true">
-              <IconChevron />
-            </span>
-          </button>
-          <button className="dr-stack-btn" type="button" onClick={onOpenChangelog}>
-            <span>변경이력</span>
             <span className="dr-ver">{APP_VERSION}</span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
           </button>
         </div>
         <p className="dr-foot">리치봉봉</p>

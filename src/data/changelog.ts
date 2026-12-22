@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.85",
+    "date": "2026-12-22",
+    "title": "사이드 메뉴·도전 화면 정리",
+    "items": [
+      "개인정보처리방침·이용약관·변경이력을 서비스 소개 팝업 안 탭으로 통합",
+      "도전 추가·수정을 기록과 같은 구조로 — 사진 칸 추가, AI 자동완성 핀은 우측 상단 유지"
+    ]
+  },
+  {
     "version": "v1.19.84",
     "date": "2026-12-22",
     "title": "변경 이력 압축",

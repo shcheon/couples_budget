@@ -262,11 +262,17 @@ create table if not exists public.cookbook_challenges (
   ingredients text not null default '',
   steps text not null default '',
   memo text not null default '',
+  -- 도전 사진 참조 (`local:<id>` 또는 cookbook-photos 버킷 경로) — 기록과 같은 방식 (v1.19.85)
+  photo_url text not null default '',
   created_by text not null default '',
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   primary key (ledger_id, id)
 );
+
+-- 이미 표가 있는 경우에도 사진 칸을 더한다 (다시 실행해도 안전)
+alter table public.cookbook_challenges
+  add column if not exists photo_url text not null default '';
 
 create index if not exists cookbook_challenges_ledger_idx
   on public.cookbook_challenges (ledger_id, updated_at desc);

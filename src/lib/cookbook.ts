@@ -41,6 +41,8 @@ export interface CookChallenge {
   /** 조리법 — 한 줄에 한 단계 (비어 있을 수 있음) */
   steps: string;
   memo: string;
+  /** 사진 참조 — 기록과 같은 방식(`local:<id>` 또는 비공개 버킷 경로) */
+  photoUrl: string;
   createdBy: string;
   updatedAt: string;
 }
@@ -56,7 +58,11 @@ export interface CookbookMember {
 const ENTRIES = 'cookbook_entries';
 const CHALLENGES = 'cookbook_challenges';
 const MEMBERS = 'cookbook_members';
-const CHALLENGE_COLUMNS = 'ledger_id,id,title,ingredients,steps,memo,created_by,updated_at';
+const CHALLENGE_COLUMNS =
+  'ledger_id,id,title,ingredients,steps,memo,photo_url,created_by,updated_at';
+/** photo_url 칸이 아직 없는 DB(아래 SQL 실행 전)용 */
+const CHALLENGE_COLUMNS_NO_PHOTO =
+  'ledger_id,id,title,ingredients,steps,memo,created_by,updated_at';
 const ENTRY_COLUMNS =
   'ledger_id,id,date,title,ingredients,steps,memo,rating,cook_name,photo_url,created_by,updated_at';
 const MEMBER_COLUMNS = 'ledger_id,email,display_name,role,space_name,created_at';
@@ -83,6 +89,7 @@ type ChallengeRow = {
   ingredients: string | null;
   steps: string | null;
   memo: string | null;
+  photo_url?: string | null;
   created_by: string | null;
   updated_at: string | null;
 };
@@ -93,6 +100,7 @@ const toChallenge = (row: ChallengeRow): CookChallenge => ({
   ingredients: row.ingredients ?? '',
   steps: row.steps ?? '',
   memo: row.memo ?? '',
+  photoUrl: row.photo_url ?? '',
   createdBy: row.created_by ?? '',
   updatedAt: row.updated_at ?? '',
 });
@@ -104,6 +112,7 @@ const challengeToRow = (spaceId: string, challenge: CookChallenge) => ({
   ingredients: challenge.ingredients.slice(0, 4000),
   steps: challenge.steps.slice(0, 8000),
   memo: challenge.memo.slice(0, 1000),
+  photo_url: challenge.photoUrl.slice(0, 500),
   created_by: challenge.createdBy.slice(0, 120),
   updated_at: challenge.updatedAt || new Date().toISOString(),
 });
@@ -219,7 +228,9 @@ export function peekChallengesLocal(spaceId: string): CookChallenge[] | null {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
     return sortChallenges(
-      (parsed as CookChallenge[]).filter((item) => item && typeof item.id === 'string'),
+      (parsed as CookChallenge[])
+        .filter((item) => item && typeof item.id === 'string')
+        .map((item) => ({ ...item, photoUrl: item.photoUrl ?? '' })),
     );
   } catch {
     return null;
@@ -235,9 +246,16 @@ export function writeChallengesLocal(spaceId: string, list: CookChallenge[]): vo
 }
 
 export async function fetchCookChallenges(spaceId: string): Promise<CookChallenge[]> {
+  const first = await supabase.from(CHALLENGES).select(CHALLENGE_COLUMNS).eq('ledger_id', spaceId);
+  if (!first.error) {
+    return sortChallenges(
+      (Array.isArray(first.data) ? (first.data as ChallengeRow[]) : []).map(toChallenge),
+    );
+  }
+  /* photo_url 칸이 아직 없으면(SQL 실행 전) 사진 없이 읽는다 — 도전 목록 자체는 보여야 한다 */
   const { data, error } = await supabase
     .from(CHALLENGES)
-    .select(CHALLENGE_COLUMNS)
+    .select(CHALLENGE_COLUMNS_NO_PHOTO)
     .eq('ledger_id', spaceId);
   if (error) throw new Error(error.message);
   return sortChallenges(
@@ -245,14 +263,25 @@ export async function fetchCookChallenges(spaceId: string): Promise<CookChalleng
   );
 }
 
+/**
+ * 도전 저장. photo_url 칸이 아직 없으면 사진 참조만 빼고 저장하고 false 를 돌려준다
+ * (글 내용은 DB에, 사진은 이 기기에만 있는 상태 — SQL 실행 후 다음 저장부터 함께 간다).
+ */
 export async function upsertCookChallenge(
   spaceId: string,
   challenge: CookChallenge,
-): Promise<void> {
+): Promise<boolean> {
+  const row = challengeToRow(spaceId, challenge);
   const { error } = await supabase
     .from(CHALLENGES)
-    .upsert(challengeToRow(spaceId, challenge), { onConflict: 'ledger_id,id' });
-  if (error) throw new Error(error.message);
+    .upsert(row, { onConflict: 'ledger_id,id' });
+  if (!error) return true;
+  const { photo_url: _photoUrl, ...withoutPhoto } = row;
+  const retry = await supabase
+    .from(CHALLENGES)
+    .upsert(withoutPhoto, { onConflict: 'ledger_id,id' });
+  if (retry.error) throw new Error(retry.error.message);
+  return !challenge.photoUrl;
 }
 
 export async function deleteCookChallenge(spaceId: string, id: string): Promise<void> {

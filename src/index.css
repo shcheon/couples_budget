@@ -5308,7 +5308,7 @@ html[data-theme='dark'] .ec-day.is-on {
   overflow-wrap: anywhere;
 }
 
-/* ---------- 서랍 바닥: 안내·정책·변경이력 (세로) ---------- */
+/* ---------- 서랍 바닥: 서비스 소개 (개인정보·이용약관·변경이력은 팝업 탭) ---------- */
 .dr-stack {
   margin-top: auto;
   display: flex;

@@ -18,7 +18,6 @@ const SharedView = lazyWithRetry(loadSharedView);
 const TravelPlanView = lazyWithRetry(loadTravelPlanView);
 const RecurringView = lazyWithRetry(loadRecurringView);
 const CookbookView = lazyWithRetry(loadCookbookView);
-import ChangelogDialog from './components/ChangelogDialog';
 import InfoDialog from './components/InfoDialog';
 import { CategoryIcon, IconBaby, IconCalendar, IconCookbook, IconEye, IconGear, IconPlus, IconBanknote } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
@@ -321,7 +320,6 @@ export default function App() {
   const [askLeave, setAskLeave] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [changelogOpen, setChangelogOpen] = useState(false);
   const [infoKind, setInfoKind] = useState<InfoKind | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
@@ -2015,8 +2013,7 @@ export default function App() {
             setView(next);
           }}
           onCreateLedger={handleCreateLedger}
-          onOpenChangelog={() => setChangelogOpen(true)}
-          onOpenInfo={(kind) => setInfoKind(kind)}
+          onOpenInfo={() => setInfoKind('about')}
           onToast={showToast}
         />
       ) : null}
@@ -2031,8 +2028,7 @@ export default function App() {
         />
       ) : null}
 
-      {changelogOpen ? <ChangelogDialog onClose={() => setChangelogOpen(false)} /> : null}
-      {infoKind ? <InfoDialog initial={infoKind} onClose={() => setInfoKind(null)} /> : null}
+      {infoKind ? <InfoDialog initial={infoKind} withChangelog onClose={() => setInfoKind(null)} /> : null}
 
       {renaming && currentLedger ? (
         <RenameLedgerDialog
