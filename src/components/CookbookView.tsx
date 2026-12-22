@@ -35,7 +35,16 @@ import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '..
 import { isLocalPhoto, isPhotoPermissionDenied, resizePhoto, saveLocalPhoto } from '../lib/tripPhotos';
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
-import { IconChevron, IconClose, IconCookbook, IconEdit, IconPlus, IconTrash } from './Icons';
+import {
+  IconCalendar,
+  IconChevron,
+  IconClose,
+  IconCookbook,
+  IconEdit,
+  IconList,
+  IconPlus,
+  IconTrash,
+} from './Icons';
 import InviteDialog, { type InviteMember } from './InviteDialog';
 
 interface CookbookViewProps {
@@ -254,6 +263,25 @@ export default function CookbookView({
   /* 기록 달력 — 보고 있는 달과 고른 날(null이면 그 달 전체) */
   const [calMonth, setCalMonth] = useState(currentMonth);
   const [calDate, setCalDate] = useState<string | null>(null);
+  /* 기록 보기 방식 — 달력(달력+그 달 목록) ↔ 리스트(전체 기록 월별 목록). 고른 방식은 기기에 남긴다 */
+  const [recordsView, setRecordsView] = useState<'calendar' | 'list'>(() => {
+    try {
+      return localStorage.getItem('rb_cookbook_records_view') === 'list' ? 'list' : 'calendar';
+    } catch {
+      return 'calendar';
+    }
+  });
+  const toggleRecordsView = () => {
+    setRecordsView((current) => {
+      const next = current === 'list' ? 'calendar' : 'list';
+      try {
+        localStorage.setItem('rb_cookbook_records_view', next);
+      } catch {
+        /* 저장 못 해도 이번 화면 전환은 그대로 */
+      }
+      return next;
+    });
+  };
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   /* 도전 — 해먹고 싶은 요리. 기록과 같은 저장 방식(기기 먼저, DB 표 있으면 맞춤) */
@@ -271,7 +299,11 @@ export default function CookbookView({
   const visiblePhotoRefs = [
     ...(tab === 'records'
       ? entries
-          .filter((entry) => (calDate ? entry.date === calDate : entry.date.startsWith(calMonth)))
+          .filter(
+            (entry) =>
+              recordsView === 'list' ||
+              (calDate ? entry.date === calDate : entry.date.startsWith(calMonth)),
+          )
           .map((entry) => entry.photoUrl)
       : []),
     selected?.photoUrl ?? '',
@@ -496,7 +528,12 @@ export default function CookbookView({
     setChallengeAiBusy(true);
     setChallengeError('');
     try {
-      const filled = await draftFromAi(challengeDraft.title);
+      const filled = await draftFromAi({
+        title: challengeDraft.title,
+        ingredients: challengeDraft.ingredients,
+        steps: challengeDraft.steps,
+        memo: challengeDraft.memo,
+      });
       setChallengeDraft((current) =>
         current
           ? {
@@ -698,20 +735,28 @@ export default function CookbookView({
       setError('음식 이름을 적거나 사진을 골라 주세요.');
       return;
     }
+    if (draft.title.trim() && draft.ingredients.trim() && draft.steps.trim()) {
+      setError('재료와 조리법이 이미 다 채워져 있어요.');
+      return;
+    }
     setAiBusy(true);
     setError('');
     try {
-      const filled = await draftFromAi(
-        draft.title,
-        photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
-      );
+      /* 이미 적어 둔 재료·조리법·메모를 함께 보내 빈 칸만 그 내용에 맞게 채운다 */
+      const filled = await draftFromAi({
+        title: draft.title,
+        photo: photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
+        ingredients: draft.ingredients,
+        steps: draft.steps,
+        memo: draft.memo,
+      });
       setDraft((current) =>
         current
           ? {
               ...current,
               title: current.title.trim() || filled.title,
-              ingredients: filled.ingredients || current.ingredients,
-              steps: filled.steps || current.steps,
+              ingredients: current.ingredients.trim() ? current.ingredients : filled.ingredients,
+              steps: current.steps.trim() ? current.steps : filled.steps,
             }
           : current,
       );
@@ -748,6 +793,44 @@ export default function CookbookView({
     ? entries.filter((entry) => entry.date === calDate)
     : monthEntries;
   const countOn = (date: string) => entries.filter((entry) => entry.date === date).length;
+
+  /* 리스트 보기 — 전체 기록을 월별로 묶는다(기록은 날짜 내림차순으로 들어온다) */
+  const entriesByMonth: { month: string; items: CookEntry[] }[] = [];
+  for (const entry of entries) {
+    const month = entry.date.slice(0, 7);
+    const group = entriesByMonth[entriesByMonth.length - 1];
+    if (group && group.month === month) group.items.push(entry);
+    else entriesByMonth.push({ month, items: [entry] });
+  }
+
+  /* 기록 한 줄 — 달력 보기 목록과 리스트 보기가 같은 줄을 쓴다 */
+  const entryRow = (entry: CookEntry) => (
+    <button
+      key={entry.id}
+      type="button"
+      className="cb-row"
+      onClick={() => {
+        setTips(null);
+        setTipsError('');
+        setSelected(entry);
+      }}
+    >
+      <span className="cb-thumb" aria-hidden="true">
+        {entry.photoUrl && photoUrls[entry.photoUrl] ? (
+          <img src={photoUrls[entry.photoUrl] as string} alt="" loading="lazy" decoding="async" />
+        ) : (
+          <IconCookbook />
+        )}
+      </span>
+      <span className="cb-row-main">
+        <b>{entry.title}</b>
+        <small>
+          {dateLabel(entry.date)}
+          {entry.cookName ? ` · ${entry.cookName}` : ''}
+        </small>
+      </span>
+    </button>
+  );
 
   return (
     <div className="cb">
@@ -810,6 +893,31 @@ export default function CookbookView({
             </section>
           ) : (
             <>
+              <div className="cb-viewbar">
+                <button
+                  className="cb-view-btn"
+                  type="button"
+                  aria-pressed={recordsView === 'list'}
+                  aria-label={recordsView === 'list' ? '달력 보기로 바꾸기' : '리스트 보기로 바꾸기'}
+                  onClick={toggleRecordsView}
+                >
+                  {recordsView === 'list' ? <IconCalendar /> : <IconList />}
+                  {recordsView === 'list' ? '달력' : '리스트'}
+                </button>
+              </div>
+              {recordsView === 'list' ? (
+                entriesByMonth.map((group) => (
+                  <section
+                    key={group.month}
+                    className="card cb-list"
+                    aria-label={`${monthText(group.month)} 요리 기록`}
+                  >
+                    <h2 className="rc-list-title">{monthText(group.month)}</h2>
+                    {group.items.map(entryRow)}
+                  </section>
+                ))
+              ) : (
+                <>
               <section className="card cb-cal" aria-label="요리 기록 달력">
                 <div className="cb-cal-head">
                   <button
@@ -894,35 +1002,11 @@ export default function CookbookView({
                       : '이 달에는 요리 기록이 없어요.'}
                   </p>
                 ) : (
-                  listedEntries.map((entry) => (
-                    <button
-                      key={entry.id}
-                      type="button"
-                      className="cb-row"
-                      onClick={() => {
-                        setTips(null);
-                        setTipsError('');
-                        setSelected(entry);
-                      }}
-                    >
-                      <span className="cb-thumb" aria-hidden="true">
-                        {entry.photoUrl && photoUrls[entry.photoUrl] ? (
-                          <img src={photoUrls[entry.photoUrl] as string} alt="" loading="lazy" decoding="async" />
-                        ) : (
-                          <IconCookbook />
-                        )}
-                      </span>
-                      <span className="cb-row-main">
-                        <b>{entry.title}</b>
-                        <small>
-                          {dateLabel(entry.date)}
-                          {entry.cookName ? ` · ${entry.cookName}` : ''}
-                        </small>
-                      </span>
-                    </button>
-                  ))
+                  listedEntries.map(entryRow)
                 )}
               </section>
+                </>
+              )}
             </>
           )
         ) : (

@@ -90,6 +90,15 @@ export function IconCalendar({ className }: IconProps) {
   );
 }
 
+export function IconList({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M9 6.5h11M9 12h11M9 17.5h11" />
+      <path d="M4.2 6.5h.1M4.2 12h.1M4.2 17.5h.1" strokeWidth={2.6} />
+    </Svg>
+  );
+}
+
 export function IconUsers({ className }: IconProps) {
   return (
     <Svg className={className}>

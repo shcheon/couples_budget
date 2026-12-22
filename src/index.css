@@ -11480,6 +11480,14 @@ html[data-theme='dark'] .brand-icon.is-settings {
 /* 쿡북 (v1.19.58) — 기록·도전 탭, 기록 목록·상세·추가 시트 */
 .cb-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .cb-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
+.cb-viewbar { display: flex; justify-content: flex-end; }
+.cb-view-btn {
+  display: inline-flex; align-items: center; gap: 5px;
+  border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+  background: var(--card, transparent); color: var(--ink-2);
+  font-size: 12px; font-weight: 800; padding: 6px 12px;
+}
+.cb-view-btn svg { width: 15px; height: 15px; }
 .dr-nav-ico.is-cookbook { color: #d97706; background: rgba(217, 119, 6, 0.12); }
 .brand-line.is-cookbook { color: #d97706; }
 .cb-guide { display: flex; flex-direction: column; align-items: flex-start; }

@@ -352,7 +352,7 @@ interface GeminiPart {
   inlineData?: { mimeType: string; data: string };
 }
 
-async function askGemini(parts: GeminiPart[]): Promise<string> {
+async function askGemini(parts: GeminiPart[], temperature = 0.7): Promise<string> {
   const key = readGeminiKey().trim();
   if (!key) throw new Error('no-key');
   const response = await fetch(
@@ -362,7 +362,7 @@ async function askGemini(parts: GeminiPart[]): Promise<string> {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts }],
-        generationConfig: { responseMimeType: 'application/json', temperature: 0.7 },
+        generationConfig: { responseMimeType: 'application/json', temperature },
       }),
     },
   );
@@ -385,51 +385,109 @@ function parseJson<T>(text: string): T {
   return JSON.parse(cleaned) as T;
 }
 
+/* AI가 붙인 번호·글머리 기호는 화면 목록(<ol>·<ul>)과 겹치므로 걷어 낸다 */
+const stripMarker = (line: string): string =>
+  line.replace(/^\s*(?:[-*•·]|\d+\s*[.)])\s*/, '').trim();
+
 const asLines = (value: unknown): string =>
   Array.isArray(value)
-    ? value.map((item) => String(item).trim()).filter(Boolean).join('\n')
+    ? value.map((item) => stripMarker(String(item))).filter(Boolean).join('\n')
     : typeof value === 'string'
-      ? value.trim()
+      ? value.split('\n').map(stripMarker).filter(Boolean).join('\n')
       : '';
 
-/** 음식 이름이나 사진으로 재료·조리법 초안 만들기 */
-export async function draftFromAi(
-  title: string,
-  photo?: { mimeType: string; data: string },
-): Promise<CookDraft> {
-  const parts: GeminiPart[] = [
-    {
-      text:
-        '집에서 해먹는 요리 기록의 초안을 만들어 줘. ' +
-        (title.trim()
-          ? `음식 이름은 "${title.trim()}" 이야.`
-          : '첨부한 사진 속 음식을 보고 음식 이름을 정해 줘.') +
-        ' 2인분 기준으로 재료는 분량까지, 조리법은 단계별로 짧게 적어 줘. ' +
-        'JSON 으로만 답해: {"title":"음식 이름","ingredients":["재료 분량", ...],"steps":["조리 단계", ...]}',
-    },
+export interface CookDraftRequest {
+  title: string;
+  photo?: { mimeType: string; data: string };
+  /** 이미 적어 둔 내용 — 프롬프트에 함께 보내 빈 칸만 그 내용에 맞게 채운다 */
+  ingredients?: string;
+  steps?: string;
+  memo?: string;
+}
+
+/**
+ * 음식 이름·사진으로 재료·조리법 초안 만들기.
+ * 이미 적어 둔 재료·조리법이 있으면 그대로 전제로 보내고 빈 칸만 채우게 하며,
+ * 채워진 칸은 AI 답과 무관하게 원래 내용을 돌려준다(덮어쓰지 않음).
+ */
+export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft> {
+  const title = request.title.trim();
+  const existingIngredients = (request.ingredients ?? '').trim();
+  const existingSteps = (request.steps ?? '').trim();
+  const memo = (request.memo ?? '').trim();
+  const needIngredients = !existingIngredients;
+  const needSteps = !existingSteps;
+
+  const lines: string[] = [
+    '너는 집밥 레시피를 정리해 주는 도우미야. 아래 입력으로 2인분 기준 재료와 조리법을 완성해 줘.',
+    '',
+    '[입력]',
+    title
+      ? `- 음식 이름: ${title}`
+      : '- 음식 이름: 없음. 첨부한 사진을 보고 음식 이름을 정해 줘.',
   ];
-  if (photo) parts.push({ inlineData: photo });
+  if (request.photo) lines.push('- 사진: 첨부됨. 사진 속 음식과 보이는 재료를 기준으로 해 줘.');
+  lines.push(
+    existingIngredients
+      ? `- 이미 적어 둔 재료 (바꾸지 말 것):\n${existingIngredients}`
+      : '- 재료: 비어 있음. 새로 채워 줘.',
+    existingSteps
+      ? `- 이미 적어 둔 조리법 (바꾸지 말 것):\n${existingSteps}`
+      : '- 조리법: 비어 있음. 새로 채워 줘.',
+  );
+  if (memo) lines.push(`- 메모: ${memo}`);
+  lines.push(
+    '',
+    '[규칙]',
+    '- 이미 적어 둔 재료·조리법은 절대 고치지 말고 그대로 전제로 삼아, 비어 있는 칸만 그 내용에 맞게 채워 줘.',
+    '- 재료와 조리법이 서로 어긋나지 않게 해 줘. 조리법에 등장하는 재료는 재료 목록에 있어야 하고, 재료 목록에 없는 재료를 조리법에 새로 등장시키지 마.',
+    '- 메모에 취향이나 조건(맵게, 덜 짜게 등)이 있으면 반영해 줘.',
+    '- 재료는 한 줄에 하나씩 "재료명 분량" 형식으로 적어 줘. 예: 돼지고기 앞다리살 300g / 양파 1개 / 간장 2큰술 / 다진 마늘 1작은술 / 물 500ml.',
+    '- 분량 단위는 g·ml·개·쪽·대·큰술·작은술만 쓰고, 컵이나 "적당량" 같은 모호한 표기는 쓰지 마. 소금·후추만 "약간"을 허용해.',
+    '- 재료 순서는 주재료, 채소 등 부재료, 양념 순으로 하고, 소금·후추·식용유 같은 기본 양념도 조리법에 쓰면 목록에 넣어 줘.',
+    '- 마트에서 구하기 쉬운 재료로 구성하고, 구하기 힘든 재료는 흔한 재료로 바꿔 줘.',
+    '- 조리법은 재료 손질부터 담기까지 4~7단계로, 한 단계에 한 문장씩 짧게 적어 줘. 단계 번호나 글머리 기호는 붙이지 마.',
+    '- 조리법 각 단계에는 불 세기(강불·중불·약불)나 익히는 시간(분) 중 하나는 넣어 주고, "양파가 투명해질 때까지"처럼 익었는지 판단할 기준도 함께 적어 줘.',
+    '- 사진이 있으면 확실하지 않은 재료를 단정하지 말고, 그 음식의 일반적인 구성으로 채워 줘.',
+    `- 답은 JSON으로만 해 줘: {"title":"음식 이름","ingredients":[...],"steps":[...]}. 이미 채워진 칸은 빈 배열 []로 두고, 음식 이름이 이미 있으면 그대로 반환해 줘.`,
+  );
+
+  const parts: GeminiPart[] = [{ text: lines.join('\n') }];
+  if (request.photo) parts.push({ inlineData: request.photo });
   const parsed = parseJson<{ title?: unknown; ingredients?: unknown; steps?: unknown }>(
-    await askGemini(parts),
+    await askGemini(parts, 0.4),
   );
   return {
-    title: typeof parsed.title === 'string' ? parsed.title.trim() : title.trim(),
-    ingredients: asLines(parsed.ingredients),
-    steps: asLines(parsed.steps),
+    title: title || (typeof parsed.title === 'string' ? parsed.title.trim() : ''),
+    ingredients: needIngredients ? asLines(parsed.ingredients) : existingIngredients,
+    steps: needSteps ? asLines(parsed.steps) : existingSteps,
   };
 }
 
 /** 기록한 요리에 대한 AI 셰프의 조언 — 재료 교체·추가, 조리법 변형 */
 export async function variationTipsFromAi(entry: CookEntry): Promise<string[]> {
-  const text = await askGemini([
-    {
-      text:
-        `집에서 해먹은 "${entry.title}" 기록이야.\n재료:\n${entry.ingredients || '(없음)'}\n` +
-        `조리법:\n${entry.steps || '(없음)'}\n` +
-        '다음에 해먹을 때 재료 교체·추가나 조리법을 바꾸면 더 맛있어지는 팁을 3~4개, ' +
-        '각각 한 줄로 짧게 알려 줘. JSON 으로만 답해: {"tips":["팁", ...]}',
-    },
-  ]);
+  const memo = entry.memo.trim();
+  const lines: string[] = [
+    '너는 집밥 요리 조언을 해 주는 셰프야. 아래 기록을 보고 다음에 해먹을 때 더 맛있어지는 팁을 알려 줘.',
+    '',
+    '[기록]',
+    `- 음식 이름: ${entry.title}`,
+    `- 재료:\n${entry.ingredients.trim() || '(적어 두지 않음)'}`,
+    `- 조리법:\n${entry.steps.trim() || '(적어 두지 않음)'}`,
+  ];
+  if (memo) lines.push(`- 메모: ${memo}`);
+  lines.push(
+    '',
+    '[규칙]',
+    '- 팁은 3~4개, 각각 한 문장으로 짧게 적어 줘. 번호나 글머리 기호는 붙이지 마.',
+    '- "맛있게 해 보세요" 같은 뻔한 말 말고, 무엇을 얼마만큼 바꾸면 맛이 어떻게 달라지는지 분량 수치까지 넣어 구체적으로 적어 줘. 예: 간장을 1큰술 줄이고 설탕 1작은술을 넣으면 단맛이 살아나요.',
+    '- 간 맞추기, 식감, 향, 재료 교체·추가, 조리 순서·불 조절 중에서 서로 겹치지 않게 골고루 골라 줘.',
+    '- 기록에 적힌 재료와 조리법을 전제로 하고, 없는 재료를 이미 있는 것처럼 말하지 마.',
+    '- 집에 흔히 있거나 마트에서 구하기 쉬운 재료 위주로 제안하고, 비싸거나 구하기 힘든 재료는 피해 줘.',
+    '- 메모에 아쉬웠던 점이 적혀 있으면 그걸 해결하는 팁을 먼저 넣어 줘.',
+    '- 답은 JSON으로만 해 줘: {"tips":["팁", ...]}',
+  );
+  const text = await askGemini([{ text: lines.join('\n') }]);
   const parsed = parseJson<{ tips?: unknown }>(text);
   return asLines(parsed.tips).split('\n').filter(Boolean);
 }

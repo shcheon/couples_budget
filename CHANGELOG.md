@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.77 (2026-12-22) — 쿡북 — AI 프롬프트 개선, 기록 리스트 보기
+
+- [Feat] 쿡북 AI 자동완성 프롬프트(src/lib/cookbook.ts draftFromAi·CookDraftRequest) — 이미 적어 둔 재료·조리법·메모를 함께 보내 비어 있는 칸만 그 내용에 맞게 채우고, 채워진 칸은 덮어쓰지 않음. 재료는 '재료명 분량' 형식과 단위(g·ml·개·쪽·대·큰술·작은술)를 지정하고, 조리법은 4~7단계에 불 세기·시간·익힘 기준을 넣어 번호 기호 없이 받음. 기록 AI 초안도 도전 자동완성처럼 빈 칸만 채우게 바꿈(CookbookView fillDraftFromAi·fillChallengeFromAi)
+- [Feat] AI 셰프 조언 프롬프트(src/lib/cookbook.ts variationTipsFromAi) — 메모까지 함께 보내고, 무엇을 얼마만큼 바꾸면 맛이 어떻게 달라지는지 분량 수치까지 넣어 구체적으로 받음. 간·식감·향·재료 교체·불 조절을 골고루, 집에 흔한 재료 위주로 제안하게 함
+- [Feat] 쿡북 기록 리스트 보기(CookbookView recordsView·cb-viewbar, src/components/Icons.tsx IconList) — 기록 탭 우측 상단 버튼으로 달력 보기와 리스트 보기(전체 기록을 월별로 묶은 목록)를 오갈 수 있고, 고른 방식은 기기(rb_cookbook_records_view)에 남겨 다음에 열어도 유지됨
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.77 으로 동기화
+
 ## v1.19.76 (2026-12-22) — 쿡북 도전 — AI 자동완성 핀 우측 상단으로
 
 - [UI] 쿡북 도전 추가·수정 시트 AI 핀(CookbookView cbChallengeTitle·tp-sheet-acts, src/index.css) — 음식 이름 아래 있던 'AI 자동완성' 핀을 시트 우측 상단(삭제·닫기 버튼 왼쪽)으로 옮김. 중복 없이 한 곳에만 두고, Gemini 키 안내 문구는 이름 아래에 그대로 둠
