@@ -2,7 +2,14 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import { IconCheck, IconChevron, IconClose, IconEye, IconEyeOff } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import type { PushPrefKey } from '../lib/push';
-import { clearGeminiKey, readGeminiKey, saveGeminiKey } from '../lib/gemini';
+import {
+  clearGeminiKey,
+  GEMINI_MODELS,
+  readGeminiKey,
+  readGeminiModel,
+  saveGeminiKey,
+  saveGeminiModel,
+} from '../lib/gemini';
 import { updatePassword } from '../lib/supabase';
 import { useTheme } from '../lib/theme';
 import { useMaskRecurring } from '../lib/maskRecurring';
@@ -280,12 +287,14 @@ function AiRow() {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tipOpen, setTipOpen] = useState(false);
+  const [model, setModel] = useState(() => readGeminiModel().id);
   const connected = savedKey.length > 0;
 
   const openModal = () => {
     setKey('');
     setShow(false);
     setError(null);
+    setModel(readGeminiModel().id);
     setOpen(true);
   };
   const closeModal = () => {
@@ -293,6 +302,11 @@ function AiRow() {
     setKey('');
     setShow(false);
     setError(null);
+  };
+  /* 모델은 고르는 즉시 이 기기에 저장한다 — 키를 다시 넣지 않아도 바뀐다 */
+  const pickModel = (id: string) => {
+    setModel(id);
+    saveGeminiModel(id);
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -363,6 +377,21 @@ function AiRow() {
                 연결된 키: ••••{savedKey.slice(-4)}
               </p>
             ) : null}
+            <label className="set-label" htmlFor={`${uid}-gemini-model`}>
+              AI 모델
+            </label>
+            <select
+              id={`${uid}-gemini-model`}
+              className="set-input set-select"
+              value={model}
+              onChange={(event) => pickModel(event.target.value)}
+            >
+              {GEMINI_MODELS.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.label} — {option.note}
+                </option>
+              ))}
+            </select>
             <label className="set-label" htmlFor={`${uid}-gemini`}>
               Gemini API 키
             </label>

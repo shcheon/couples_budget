@@ -5784,6 +5784,11 @@ html[data-theme='dark'] .ec-day.is-on {
   outline: none;
 }
 
+select.set-select {
+  appearance: auto;
+  cursor: pointer;
+}
+
 .set-input:focus {
   box-shadow: inset 0 0 0 2px var(--terra);
   background: var(--card);

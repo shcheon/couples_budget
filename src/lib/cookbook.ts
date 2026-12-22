@@ -8,7 +8,7 @@
  * AI는 설정의 Gemini 키(rb_gemini_api_key)를 그대로 쓴다.
  */
 
-import { readGeminiKey } from './gemini';
+import { readGeminiKey, readGeminiModel } from './gemini';
 import { guestKey } from './guest';
 import { supabase } from './supabase';
 
@@ -341,8 +341,6 @@ export interface CookDraft {
   steps: string;
 }
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
-
 export function hasGeminiKey(): boolean {
   return readGeminiKey().trim().length > 0;
 }
@@ -377,13 +375,14 @@ function retryDelayMs(body: GeminiErrorBody): number | null {
   return null;
 }
 
-async function askGeminiOnce(parts: GeminiPart[], temperature: number): Promise<string> {
+async function askGeminiOnce(parts: GeminiPart[]): Promise<string> {
   const key = readGeminiKey().trim();
   if (!key) throw new Error('no-key');
+  const model = readGeminiModel();
   let response: Response;
   try {
     response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${model.id}:generateContent`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -391,10 +390,13 @@ async function askGeminiOnce(parts: GeminiPart[], temperature: number): Promise<
           contents: [{ role: 'user', parts }],
           generationConfig: {
             responseMimeType: 'application/json',
-            temperature,
             maxOutputTokens: 4096,
-            /* 생각(thinking) 토큰이 답을 밀어내 빈 답이 오는 일을 막고 응답을 빠르게 한다 */
-            thinkingConfig: { thinkingBudget: 0 },
+            /*
+             * Gemini 3 계열은 temperature 가 폐지됐고 thinkingBudget 0 도 거부하므로
+             * (3.5 Flash-Lite 는 400), 모델별 가장 낮은 thinkingLevel 을 쓴다.
+             * 생각 토큰이 답을 밀어내 빈 답이 오는 일을 막고 응답을 빠르게 한다.
+             */
+            thinkingConfig: { thinkingLevel: model.thinkingLevel },
           },
         }),
       },
@@ -431,11 +433,11 @@ const isTransient = (code: string): boolean =>
   code.startsWith('ai-empty') ||
   /^ai-http-(429|500|502|503|504)(:|$)/.test(code);
 
-async function askGemini(parts: GeminiPart[], temperature = 0.7): Promise<string> {
+async function askGemini(parts: GeminiPart[]): Promise<string> {
   let lastFailure: unknown;
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      return await askGeminiOnce(parts, temperature);
+      return await askGeminiOnce(parts);
     } catch (failure) {
       lastFailure = failure;
       const code = failure instanceof Error ? failure.message : '';
@@ -461,12 +463,12 @@ function parseJson<T>(text: string): T {
 }
 
 /** 답 형식이 깨져 오면 한 번 더 물어본다 */
-async function askGeminiJson<T>(parts: GeminiPart[], temperature = 0.7): Promise<T> {
+async function askGeminiJson<T>(parts: GeminiPart[]): Promise<T> {
   try {
-    return parseJson<T>(await askGemini(parts, temperature));
+    return parseJson<T>(await askGemini(parts));
   } catch (failure) {
     if (failure instanceof Error && failure.message === 'ai-parse') {
-      return parseJson<T>(await askGemini(parts, temperature));
+      return parseJson<T>(await askGemini(parts));
     }
     throw failure;
   }
@@ -547,7 +549,7 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
       title?: unknown;
       ingredients?: unknown;
       steps?: unknown;
-    }>(parts, 0.4);
+    }>(parts);
     const ingredients = needIngredients ? asLines(parsed.ingredients) : existingIngredients;
     const steps = needSteps ? asLines(parsed.steps) : existingSteps;
     const missing = (needIngredients && !ingredients) || (needSteps && !steps);
@@ -596,6 +598,9 @@ export function aiErrorText(failure: unknown): string {
   if (code === 'no-key') return '설정에서 Gemini API 키를 먼저 넣어 주세요.';
   if (code.startsWith('bad-key')) {
     return 'Gemini API 키를 확인해 주세요. 설정에서 다시 넣을 수 있어요.';
+  }
+  if (code.startsWith('ai-http-404')) {
+    return '고른 AI 모델을 쓸 수 없어요. 설정 → AI 연결에서 다른 모델로 바꿔 주세요.';
   }
   if (code.startsWith('ai-http-429')) {
     return 'AI 사용 한도에 걸렸어요. 1분쯤 뒤에 다시 해 주세요.';
