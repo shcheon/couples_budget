@@ -94,12 +94,12 @@ import { initialOf, myDisplayName, personNames, personTone } from './lib/people'
 import {
   disablePush,
   enablePush,
-  loadPushPrefs,
   notifyTodayEvents,
   pushIsOn,
   pushSupported,
   PUSH_VAPID_KEY,
   readPushPrefs,
+  refreshPushSubscription,
   sendTestPush,
   updatePushPrefs,
   writePushPrefs,
@@ -359,6 +359,7 @@ export default function App() {
       calendarTime: prefs.calendarTime,
       prefsBusy: false,
       prefsNote: null as string | null,
+      prefsNoteWarn: false,
     };
   });
 
@@ -1312,14 +1313,14 @@ export default function App() {
   }, [calendar, shareToken, guestMode]);
 
   useEffect(() => {
-    if (shareToken) return;
+    if (shareToken || guestMode) return;
     let alive = true;
     void pushIsOn().then(async (on) => {
       if (!alive) return;
       setPush((prev) => ({ ...prev, on }));
       if (!on) return;
-      // 이 기기 구독에 저장된 알림 종류 설정을 읽어 화면에 맞춘다.
-      const prefs = await loadPushPrefs();
+      // 이 기기 구독을 표에 다시 남기고(행이 사라졌어도 복구), 저장된 설정을 화면에 맞춘다.
+      const prefs = await refreshPushSubscription(email);
       if (alive && prefs) {
         setPush((prev) => ({
           ...prev,
@@ -1332,11 +1333,11 @@ export default function App() {
     return () => {
       alive = false;
     };
-  }, [shareToken]);
+  }, [shareToken, guestMode, email]);
 
   const togglePush = useCallback(
     async (next: boolean) => {
-      setPush((prev) => ({ ...prev, busy: true, note: null, prefsNote: null }));
+      setPush((prev) => ({ ...prev, busy: true, note: null, prefsNote: null, prefsNoteWarn: false }));
       if (!next) {
         await disablePush();
         setPush((prev) => ({
@@ -1389,6 +1390,7 @@ export default function App() {
         calendarTime: wanted.calendarTime,
         prefsBusy: true,
         prefsNote: null,
+        prefsNoteWarn: false,
       }));
       if (!push.on) {
         setPush((prev) => ({ ...prev, prefsBusy: false }));
@@ -1396,7 +1398,16 @@ export default function App() {
       }
       const result = await updatePushPrefs(email, wanted);
       if (result === 'ok') {
-        setPush((prev) => ({ ...prev, prefsBusy: false }));
+        setPush((prev) => ({
+          ...prev,
+          prefsBusy: false,
+          // 시각을 바꿨으면 서버에 저장됐다는 것을 바로 보여 준다.
+          prefsNote:
+            wanted.calendarTime !== before.calendarTime
+              ? `일정 알림을 ${wanted.calendarTime}에 보내도록 저장했어요.`
+              : null,
+          prefsNoteWarn: false,
+        }));
         return;
       }
       // 저장하지 못하면 서버에는 예전 값이 그대로 발송 기준이므로 화면도 되돌린다.
@@ -1413,6 +1424,7 @@ export default function App() {
         calendarTime: before.calendarTime,
         prefsBusy: false,
         prefsNote: notes[result] ?? notes.error,
+        prefsNoteWarn: true,
       }));
     },
     [email, push.on, push.prefsBusy, push.budget, push.calendar, push.calendarTime],
@@ -1887,6 +1899,7 @@ export default function App() {
                 calendarTime: push.calendarTime,
                 prefsBusy: push.prefsBusy,
                 prefsNote: push.prefsNote,
+                prefsNoteWarn: push.prefsNoteWarn,
               }}
               onTogglePush={(next) => void togglePush(next)}
               onTogglePushPref={(key, next) => void togglePushPref(key, next)}

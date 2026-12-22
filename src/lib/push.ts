@@ -144,6 +144,33 @@ export async function loadPushPrefs(): Promise<PushPrefs | null> {
   }
 }
 
+/**
+ * 앱을 열 때 이 기기 구독을 표에 다시 남긴다 (v1.19.91).
+ * 구독 행이 지워졌거나(발송 실패로 정리됨) endpoint 가 바뀌어도, 설정 화면은
+ * '켜짐 + 설정 시각'으로 보이는데 서버에는 보낼 구독이 없어 알림이 안 오는
+ * 상태가 될 수 있었다. 열 때마다 현재 구독·계정·설정을 다시 저장해 맞춘다.
+ * 서버에 저장된 설정이 있으면 그 값을, 없으면 이 기기 저장값을 쓴다.
+ */
+export async function refreshPushSubscription(email: string): Promise<PushPrefs | null> {
+  const address = email.trim().toLowerCase();
+  if (!address) return loadPushPrefs();
+  const reg = await registration();
+  if (!reg) return null;
+  try {
+    const subscription = await reg.pushManager.getSubscription();
+    if (!subscription) return null;
+    const server = await fetchPushSubscriptionPrefs(subscription.endpoint);
+    const prefs: PushPrefs = server
+      ? { ...server, calendarTime: server.calendarTime || readPushPrefs().calendarTime }
+      : readPushPrefs();
+    await savePushSubscription(address, subscription.toJSON() as PushSubscriptionJSON, prefs);
+    writePushPrefs(prefs);
+    return prefs;
+  } catch {
+    return null;
+  }
+}
+
 export type PushPrefSaveResult = 'ok' | 'no-subscription' | 'not-ready' | 'error';
 
 /** 이 기기 구독의 알림 종류 설정(가계부 / 일정)을 저장한다. */

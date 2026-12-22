@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.91",
+    "date": "2026-12-23",
+    "title": "일정 알림 안 오던 문제",
+    "items": [
+      "앱을 열 때 이 기기 푸시 구독을 서버에 다시 저장해, 구독이 사라져도 설정 시각에 알림이 가게 함",
+      "일정 알림 시각을 바꾸면 저장됐다는 안내 표시",
+      "서버 발송이 실패하면 다음 확인 때 다시 시도 (Edge Function 재배포 필요)"
+    ]
+  },
+  {
     "version": "v1.19.90",
     "date": "2026-12-22",
     "title": "쿡북 입력 줄 표시",

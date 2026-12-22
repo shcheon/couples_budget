@@ -44,6 +44,7 @@ interface SettingsViewProps {
     calendarTime: string;
     prefsBusy: boolean;
     prefsNote: string | null;
+    prefsNoteWarn?: boolean;
   };
   onTogglePush: (next: boolean) => void;
   onTogglePushPref: (key: PushPrefKey, next: boolean) => void;
@@ -718,7 +719,7 @@ export default function SettingsView({
             </div>
           </div>
           {push.prefsNote ? (
-            <p className="set-note is-warn" role="alert">
+            <p className={push.prefsNoteWarn ? "set-note is-warn" : "set-note"} role="status">
               {push.prefsNote}
             </p>
           ) : null}

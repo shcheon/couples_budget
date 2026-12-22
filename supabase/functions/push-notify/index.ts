@@ -13,6 +13,7 @@
 //    서버 시간(UTC)이 아니라 한국 시간으로 환산해 비교하므로, 설정 시각이 곧 한국 시간 발송 시각입니다.
 //    발송 로그가 중복을 막으므로 cron 한 번을 놓쳐도 15분 안에 따라잡고, 그 뒤에는 그날 보내지 않습니다.
 //    같은 일정은 구독(endpoint)마다 calendar_push_log 에 먼저 기록해 두 번 보내지 않습니다 (v1.19.66).
+//    발송이 실패하면 그 기록을 지워 발송 창 안 다음 cron 이 다시 시도합니다 (v1.19.91).
 //
 // 배포: Supabase 대시보드 -> Edge Functions -> `push-on-budget-entry` -> Code 에 이 파일을 그대로 붙여넣고 Deploy.
 //   - Secrets: VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY / VAPID_SUBJECT / APP_URL
@@ -280,6 +281,8 @@ Deno.serve(async (request) => {
       groups.set(key, group);
     }
     let sentTotal = 0;
+    let dueTotal = 0;
+    let failedTotal = 0;
     for (const { event, ledgerIds } of groups.values()) {
       const emails = new Set<string>();
       for (const ledgerId of ledgerIds) {
@@ -302,25 +305,44 @@ Deno.serve(async (request) => {
         url: APP_URL,
         tag: `calendar-${event.id}-${today}`,
       });
+      dueTotal += dueSubs.length;
       for (const sub of dueSubs) {
         const endpoint = String(
           sub.endpoint ?? (sub.subscription as PushSubscriptionLike | undefined)?.endpoint ?? '',
         );
         if (!endpoint) continue;
         // 보내기 전에 구독별로 먼저 기록한다 — cron 이 겹쳐 돌아도 같은 구독에 두 번 가지 않는다.
+        const logId = `${event.id}::${endpoint}`;
         const logResponse = await rest('calendar_push_log', {
           method: 'POST',
           headers: { Prefer: 'resolution=ignore-duplicates,return=representation' },
-          body: JSON.stringify({ event_id: `${event.id}::${endpoint}`, push_date: today }),
+          body: JSON.stringify({ event_id: logId, push_date: today }),
         });
         const logged = logResponse.ok ? ((await logResponse.json()) as unknown[]) : [1];
         if (Array.isArray(logged) && logged.length === 0) continue;
         const { sent } = await pushTo([sub], payload);
         sentTotal += sent;
+        if (!sent) {
+          // 발송이 실패하면 기록을 지워, 발송 창(15분) 안 다음 cron 이 다시 시도하게 한다.
+          // (예전에는 실패해도 기록이 남아 그날 알림이 그대로 사라졌다 — v1.19.91)
+          failedTotal += 1;
+          await rest(
+            `calendar_push_log?event_id=eq.${encodeURIComponent(logId)}&push_date=eq.${today}`,
+            { method: 'DELETE' },
+          );
+        }
       }
     }
     const kstNow = `${String(part('hour')).padStart(2, '0')}:${String(part('minute')).padStart(2, '0')}`;
-    return json({ ok: true, sent: sentTotal, events: events.length, date: today, kstNow });
+    return json({
+      ok: true,
+      sent: sentTotal,
+      due: dueTotal,
+      failed: failedTotal,
+      events: events.length,
+      date: today,
+      kstNow,
+    });
   }
 
   const record = body.record ?? {};
