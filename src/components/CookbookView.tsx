@@ -13,7 +13,6 @@ import {
   newCookId,
   peekChallengesLocal,
   peekCookbookLocal,
-  recommendFromAi,
   removeCookbookMember,
   updateCookbookMemberRole,
   upsertCookChallenge,
@@ -24,7 +23,6 @@ import {
   type CookChallenge,
   type CookbookMember,
   type CookEntry,
-  type CookRecommendation,
 } from '../lib/cookbook';
 import {
   deleteCookbookPhoto,
@@ -54,7 +52,7 @@ interface CookbookViewProps {
   onMembersChange?: (names: string[]) => void;
 }
 
-type Tab = 'records' | 'challenges' | 'recommend';
+type Tab = 'records' | 'challenges';
 
 interface Draft {
   id: string | null;
@@ -478,6 +476,43 @@ export default function CookbookView({
     });
   };
 
+  /* 도전 AI 자동완성 — 음식 이름으로 비어 있는 재료·조리법만 채운다(적어 둔 내용은 그대로) */
+  const [challengeAiBusy, setChallengeAiBusy] = useState(false);
+
+  const fillChallengeFromAi = async () => {
+    if (!challengeDraft || challengeAiBusy) return;
+    if (!challengeDraft.title.trim()) {
+      setChallengeError('음식 이름을 먼저 적어 주세요.');
+      return;
+    }
+    if (challengeDraft.ingredients.trim() && challengeDraft.steps.trim()) {
+      setChallengeError('재료와 조리법이 이미 다 채워져 있어요.');
+      return;
+    }
+    if (!hasGeminiKey()) {
+      setChallengeError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
+      return;
+    }
+    setChallengeAiBusy(true);
+    setChallengeError('');
+    try {
+      const filled = await draftFromAi(challengeDraft.title);
+      setChallengeDraft((current) =>
+        current
+          ? {
+              ...current,
+              ingredients: current.ingredients.trim() ? current.ingredients : filled.ingredients,
+              steps: current.steps.trim() ? current.steps : filled.steps,
+            }
+          : current,
+      );
+    } catch (failure) {
+      setChallengeError(aiErrorText(failure));
+    } finally {
+      setChallengeAiBusy(false);
+    }
+  };
+
   /* 해먹었으면 기록으로 옮기기 — 기록 저장이 끝나면 도전에서 지운다 */
   const moveChallengeToRecord = (challenge: CookChallenge) => {
     openAdd({
@@ -687,28 +722,6 @@ export default function CookbookView({
     }
   };
 
-  /* AI 추천 */
-  const [recommendations, setRecommendations] = useState<CookRecommendation[] | null>(null);
-  const [recBusy, setRecBusy] = useState(false);
-  const [recError, setRecError] = useState('');
-  const [recPromptOpen, setRecPromptOpen] = useState(false);
-  const [recKind, setRecKind] = useState('');
-  const [recKindUsed, setRecKindUsed] = useState('');
-
-  const loadRecommendations = async (kind: string) => {
-    if (recBusy) return;
-    setRecKindUsed(kind.trim());
-    setRecBusy(true);
-    setRecError('');
-    try {
-      setRecommendations(await recommendFromAi(entries, kind));
-    } catch (failure) {
-      setRecError(aiErrorText(failure));
-    } finally {
-      setRecBusy(false);
-    }
-  };
-
   /* AI 셰프의 조언 */
   const [tips, setTips] = useState<{ entryId: string; items: string[] } | null>(null);
   const [tipsBusy, setTipsBusy] = useState(false);
@@ -754,12 +767,11 @@ export default function CookbookView({
         </div>
       ) : null}
 
-      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·도전·AI 추천 고르기">
+      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·도전 고르기">
         {(
           [
             ['records', '기록'],
             ['challenges', '도전'],
-            ['recommend', 'AI 추천'],
           ] as [Tab, string][]
         ).map(([value, label]) => (
           <li key={value} className={`tp-step-unit${tab === value ? ' is-now' : ''}`}>
@@ -787,8 +799,8 @@ export default function CookbookView({
               </span>
               <h2>해먹은 요리를 기록해 보세요</h2>
               <p>
-                음식 이름이나 사진만 넣으면 AI가 재료·조리법 초안을 채워 줘요. 기록이 쌓이면
-                취향에 맞는 새 요리도 추천받을 수 있어요.
+                음식 이름이나 사진만 넣으면 AI가 재료·조리법 초안을 채워 줘요. 도전 탭에서는
+                해먹고 싶은 요리의 빈 재료·조리법도 AI로 채울 수 있어요.
               </p>
               {canWrite ? (
                 <button className="save-btn" type="button" onClick={() => openAdd()}>
@@ -913,7 +925,7 @@ export default function CookbookView({
               </section>
             </>
           )
-        ) : tab === 'challenges' ? (
+        ) : (
           challenges.length === 0 ? (
             <section className="card tp-guide-card cb-guide" aria-label="도전 시작 안내">
               <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
@@ -959,74 +971,6 @@ export default function CookbookView({
               ))}
             </section>
           )
-        ) : (
-          <section className="card cb-rec" aria-label="AI 요리 추천">
-            <h2 className="rc-list-title">AI 추천</h2>
-            <p className="cb-rec-note">
-              {recKindUsed
-                ? `'${recKindUsed}' 종류로 골라 줘요. 아래 + 버튼으로 종류를 바꿀 수 있어요.`
-                : entries.length > 0
-                  ? `해먹은 기록 ${entries.length}건을 바탕으로 좋아할 만한 새 요리를 골라 줘요. 아래 + 버튼으로 음식 종류를 정할 수도 있어요.`
-                  : '아직 기록이 없어 무난한 집밥으로 추천해요. 아래 + 버튼으로 음식 종류를 정할 수도 있어요.'}
-            </p>
-            {!hasGeminiKey() ? (
-              <p className="cb-rec-note">설정에서 Gemini API 키를 먼저 넣어 주세요.</p>
-            ) : null}
-            <button
-              className="save-btn"
-              type="button"
-              disabled={recBusy}
-              onClick={() => void loadRecommendations(recKindUsed)}
-            >
-              {recBusy ? '추천 고르는 중…' : recommendations ? '다시 추천받기' : '추천받기'}
-            </button>
-            {recError ? (
-              <p className="form-error" role="alert">
-                {recError}
-              </p>
-            ) : null}
-            {recommendations?.map((item) => (
-              <article key={item.title} className="cb-rec-item">
-                <h3>{item.title}</h3>
-                {item.reason ? <p className="cb-rec-reason">{item.reason}</p> : null}
-                {item.ingredients ? (
-                  <>
-                    <h4>재료</h4>
-                    <ul>
-                      {lines(item.ingredients).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ul>
-                  </>
-                ) : null}
-                {item.steps ? (
-                  <>
-                    <h4>조리법</h4>
-                    <ol>
-                      {lines(item.steps).map((line) => (
-                        <li key={line}>{line}</li>
-                      ))}
-                    </ol>
-                  </>
-                ) : null}
-                {canWrite ? (
-                  <button
-                    type="button"
-                    className="cb-rec-save"
-                    onClick={() =>
-                      openAdd({
-                        title: item.title,
-                        ingredients: item.ingredients,
-                        steps: item.steps,
-                      })
-                    }
-                  >
-                    이 요리로 기록 추가
-                  </button>
-                ) : null}
-              </article>
-            ))}
-          </section>
         )}
       </div>
 
@@ -1047,20 +991,6 @@ export default function CookbookView({
           type="button"
           aria-label="도전 요리 추가"
           onClick={() => openChallengeAdd()}
-        >
-          <IconPlus />
-        </button>
-      ) : null}
-
-      {tab === 'recommend' ? (
-        <button
-          className="fab"
-          type="button"
-          aria-label="음식 종류 정해서 추천받기"
-          onClick={() => {
-            setRecKind(recKindUsed);
-            setRecPromptOpen(true);
-          }}
         >
           <IconPlus />
         </button>
@@ -1508,6 +1438,18 @@ export default function CookbookView({
                   />
                 </div>
 
+                <button
+                  type="button"
+                  className="cb-ai-btn cb-ai-pin"
+                  disabled={challengeAiBusy}
+                  onClick={() => void fillChallengeFromAi()}
+                >
+                  {challengeAiBusy ? 'AI가 채우는 중…' : 'AI 자동완성'}
+                </button>
+                {!hasGeminiKey() ? (
+                  <p className="cb-rec-note">설정에서 Gemini API 키를 먼저 넣어 주세요.</p>
+                ) : null}
+
                 <div className="group">
                   <label className="g-label" htmlFor="cbChallengeMemo">
                     메모
@@ -1568,72 +1510,6 @@ export default function CookbookView({
         </div>
       ) : null}
 
-      {/* 음식 종류 정해서 추천받기 */}
-      {recPromptOpen ? (
-        <div className="sheet-wrap">
-          <button
-            className="backdrop"
-            type="button"
-            aria-label="닫기"
-            onClick={() => setRecPromptOpen(false)}
-          />
-          <DragSheet
-            className="sheet"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="cbRecKindTitle"
-            onClose={() => setRecPromptOpen(false)}
-          >
-            <div className="grip" />
-            <div className="sheet-head">
-              <h3 id="cbRecKindTitle">어떤 음식을 추천받을까요?</h3>
-              <div className="tp-sheet-acts">
-                <button
-                  className="icon-btn sheet-close is-icon rc-sheet-close"
-                  type="button"
-                  aria-label="닫기"
-                  title="닫기"
-                  onClick={() => setRecPromptOpen(false)}
-                >
-                  <IconClose />
-                </button>
-              </div>
-            </div>
-            <div className="sheet-body">
-              <form
-                className="entry-form cb-form"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  setRecPromptOpen(false);
-                  void loadRecommendations(recKind);
-                }}
-              >
-                <div className="group">
-                  <label className="g-label" htmlFor="cbRecKind">
-                    음식 종류
-                  </label>
-                  <input
-                    id="cbRecKind"
-                    className="text-input"
-                    type="text"
-                    maxLength={60}
-                    autoFocus
-                    placeholder="예: 매운 국물 요리, 파스타, 간단한 안주"
-                    value={recKind}
-                    onChange={(event) => setRecKind(event.target.value)}
-                  />
-                  <p className="cb-rec-note">
-                    비워 두면 해먹은 기록을 바탕으로 골라 줘요.
-                  </p>
-                </div>
-                <button className="save-btn" type="submit" disabled={recBusy}>
-                  {recBusy ? '추천 고르는 중…' : '이 종류로 추천받기'}
-                </button>
-              </form>
-            </div>
-          </DragSheet>
-        </div>
-      ) : null}
     </div>
   );
 }

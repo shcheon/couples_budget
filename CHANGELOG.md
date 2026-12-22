@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.74 (2026-12-22) — 쿡북 — AI 추천 탭 제거, 도전 AI 자동완성 핀
+
+- [UI] 쿡북 AI 추천 탭 제거(CookbookView Tab·cb-stepper) — 탭을 기록·도전 2개로 줄이고 추천 목록·음식 종류 고르기 시트·추천 + 버튼을 함께 없앰. 기록 시작 안내 문구도 도전 AI 자동완성 안내로 바꿈
+- [Feat] 도전 추가·수정 AI 자동완성 핀(CookbookView fillChallengeFromAi) — 음식 이름 아래 'AI 자동완성' 핀을 누르면 기록 AI 초안(draftFromAi)과 같은 방식으로 비어 있는 재료·조리법만 채우고, 적어 둔 내용은 그대로 둠. 이름이 없거나 이미 다 채워졌으면 이유를 보여 주고, Gemini 키가 없으면 설정에서 키를 넣으라고 안내함
+- [Refactor] 추천 전용 코드 정리(src/lib/cookbook.ts recommendFromAi·CookRecommendation, src/index.css cb-rec-item) — 쓰이지 않는 추천 함수·타입·스타일을 지움
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.74 로 동기화
+
 ## v1.19.73 (2026-12-22) — 가계부 다크모드 — 고른 날짜·입력 글자 안 보이던 문제
 
 - [Fix] 가계부 수입·지출 달력 다크모드(src/index.css) — 핑크 계열 변수(--pink-soft·--pink-line·--pink-ink)에 다크 값이 없어 오늘 칸·날짜를 누르는 순간의 배경이 연한 핑크(#ffe9f2)로 남아 흰 날짜 숫자가 묻히던 것을, 다크용 반투명 핑크 배경·밝은 핑크 글자로 바꿈. 고른 날 배경도 다크에서 한 단 진한 핑크(#d92b6d)로 해 흰 날짜·금액이 또렷하게 보임

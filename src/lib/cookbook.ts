@@ -1,5 +1,5 @@
 /**
- * 쿡북 — 해먹은 요리 기록 · 도전(해먹고 싶은 요리) · AI 추천 · AI 셰프의 조언.
+ * 쿡북 — 해먹은 요리 기록 · 도전(해먹고 싶은 요리) · AI 자동완성 · AI 셰프의 조언.
  *
  * 기록은 기기 저장(localStorage)을 먼저 보여 주고, DB 표
  * (cookbook_entries, supabase/cookbook.sql)가 있으면 그쪽과 맞춘다.
@@ -341,10 +341,6 @@ export interface CookDraft {
   steps: string;
 }
 
-export interface CookRecommendation extends CookDraft {
-  reason: string;
-}
-
 const GEMINI_MODEL = 'gemini-2.5-flash';
 
 export function hasGeminiKey(): boolean {
@@ -421,41 +417,6 @@ export async function draftFromAi(
     ingredients: asLines(parsed.ingredients),
     steps: asLines(parsed.steps),
   };
-}
-
-/** 해먹은 기록을 바탕으로 좋아할 만한 새 요리 추천. kind를 주면 그 종류로 골라 준다 */
-export async function recommendFromAi(
-  entries: CookEntry[],
-  kind = '',
-): Promise<CookRecommendation[]> {
-  const history = entries
-    .slice(0, 30)
-    .map((entry) => `- ${entry.title}`)
-    .join('\n');
-  const text = await askGemini([
-    {
-      text:
-        '아래는 집에서 해먹은 요리 기록이야. 취향에 맞을 만한데 아직 안 해본 새 요리를 3개 추천해 줘. ' +
-        (kind.trim() ? `이번에는 "${kind.trim()}" 종류의 음식으로 골라 줘. ` : '') +
-        '너무 어렵지 않은 집밥으로, 2인분 기준 재료 분량과 조리 단계를 함께 적어 줘.\n' +
-        (history || '(아직 기록이 없음 — 무난한 집밥으로 추천해 줘)') +
-        '\nJSON 으로만 답해: {"items":[{"title":"음식 이름","reason":"추천 이유 한 줄",' +
-        '"ingredients":["재료 분량", ...],"steps":["조리 단계", ...]}]}',
-    },
-  ]);
-  const parsed = parseJson<{ items?: unknown }>(text);
-  const items = Array.isArray(parsed.items) ? parsed.items : [];
-  return items
-    .map((item) => {
-      const row = (item ?? {}) as Record<string, unknown>;
-      return {
-        title: typeof row.title === 'string' ? row.title.trim() : '',
-        reason: typeof row.reason === 'string' ? row.reason.trim() : '',
-        ingredients: asLines(row.ingredients),
-        steps: asLines(row.steps),
-      };
-    })
-    .filter((item) => item.title);
 }
 
 /** 기록한 요리에 대한 AI 셰프의 조언 — 재료 교체·추가, 조리법 변형 */
