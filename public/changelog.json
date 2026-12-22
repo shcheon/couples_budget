@@ -3,6 +3,18 @@
   "updated": "2026-12-22",
   "versions": [
     {
+      "version": "v1.19.73",
+      "date": "2026-12-22",
+      "title": "가계부 다크모드 — 고른 날짜·입력 글자 안 보이던 문제",
+      "items": [
+        "[Fix] 가계부 수입·지출 달력 다크모드(src/index.css) — 핑크 계열 변수(--pink-soft·--pink-line·--pink-ink)에 다크 값이 없어 오늘 칸·날짜를 누르는 순간의 배경이 연한 핑크(#ffe9f2)로 남아 흰 날짜 숫자가 묻히던 것을, 다크용 반투명 핑크 배경·밝은 핑크 글자로 바꿈. 고른 날 배경도 다크에서 한 단 진한 핑크(#d92b6d)로 해 흰 날짜·금액이 또렷하게 보임",
+        "[Fix] 날짜 고르기 팝업 달력 다크모드(src/index.css .cal-day.is-on) — 고른 날 배경이 밝은 파랑이라 흰 날짜가 묻히던 것을 진한 파랑으로 바꿈(누르는 순간 포함)",
+        "[Fix] 입력 칸 글자색 전수 점검(src/index.css input·textarea·select 공용 규칙) — 가계부 추가·수정 화면(금액·메모 등)을 비롯한 모든 입력 칸에서 iOS 자동완성·조합 중 글자가 하얗게 묻히지 않게 -webkit-text-fill-color 를 color 에 고정하고, 자동완성이 배경을 밝게 덮는 것도 칸 배경색으로 되칠함. 자리표시 글자·커서 색도 함께 고정",
+        "[Fix] 쿡북 진입 시 기기 저장 문구 깜빡임(CookbookView synced·challengeSynced) — DB 확인이 끝나기 전 초기값이 '미동기화'라 '지금은 이 기기에만 저장돼요' 문구가 떴다 사라지던 것을, 확인 전(null)에는 숨기고 실제로 DB 연결에 실패했을 때만 보여 주게 바꿈",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.73 으로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.72",
       "date": "2026-12-22",
       "title": "쿡북 기록 상세 — AI 조언 상단·수정 연필 버튼",

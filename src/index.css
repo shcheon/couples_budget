@@ -147,6 +147,11 @@ html[data-theme='dark'] {
   --warn: #ffc861;
   --warn-soft: rgba(245, 166, 35, 0.16);
   --blue: #6ea8ff;
+  /* 지출 달력 핑크 — 라이트 값(연한 핑크 배경)을 그대로 쓰면 흰 글자가 묻힌다.
+     오늘 칸·누르는 순간의 배경이 연해 날짜 숫자가 안 보이던 문제 (v1.19.73) */
+  --pink-ink: #ff8fb8;
+  --pink-soft: rgba(255, 77, 141, 0.18);
+  --pink-line: rgba(255, 122, 170, 0.5);
   --hyun-bg: rgba(69, 147, 252, 0.2);
   --hyun-ink: #a7c9ff;
   --serin-bg: rgba(255, 107, 118, 0.18);
@@ -228,6 +233,44 @@ button {
 
 input {
   font-family: inherit;
+}
+
+/* 입력 칸 글자색 — iOS Safari 는 자동완성·조합 중에 -webkit-text-fill-color 로
+   글자를 따로 칠해, 다크모드에서 밝은 배경 위 흰 글자로 묻히는 일이 있다.
+   모든 추가·수정 화면의 입력 칸이 color 를 그대로 따르게 고정한다 (v1.19.73) */
+input,
+textarea,
+select {
+  color: var(--ink);
+  caret-color: var(--terra);
+  -webkit-text-fill-color: currentColor;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-3);
+  -webkit-text-fill-color: var(--ink-3);
+  opacity: 1;
+}
+
+/* 자동완성이 배경을 밝게 덮지 않게 — 칸 배경색으로 다시 칠한다 */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+textarea:-webkit-autofill,
+select:-webkit-autofill {
+  -webkit-text-fill-color: var(--ink);
+  -webkit-box-shadow: 0 0 0 1000px var(--paper-2) inset;
+  box-shadow: 0 0 0 1000px var(--paper-2) inset;
+  caret-color: var(--terra);
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+.tp-input:-webkit-autofill,
+.dd-input:-webkit-autofill,
+.set-time-input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--card) inset;
+  box-shadow: 0 0 0 1000px var(--card) inset;
 }
 
 #root {
@@ -1283,6 +1326,15 @@ html[data-theme='dark'] .brand-icon.is-cal {
 
 .cal-day.is-on:active {
   background: var(--terra-ink);
+}
+
+/* 다크의 --terra-ink 는 밝은 파랑이라 흰 날짜가 묻힌다 — 누르는 순간도 진한 파랑으로 */
+html[data-theme='dark'] .cal-day.is-on {
+  background: #2f6fd6;
+}
+
+html[data-theme='dark'] .cal-day.is-on:active {
+  background: #2b64c2;
 }
 
 .cal-foot {
@@ -5055,7 +5107,14 @@ button.day-row:active {
 .ec-day.is-on {
   border-color: var(--pink);
   background: var(--pink);
+  color: #ffffff;
   box-shadow: 0 4px 10px -6px rgba(255, 77, 141, 0.9);
+}
+
+/* 다크에서는 고른 날 배경을 한 단 진하게 — 흰 날짜·금액이 또렷하게 보이게 */
+html[data-theme='dark'] .ec-day.is-on {
+  border-color: #d92b6d;
+  background: #d92b6d;
 }
 
 .ec-day.is-on .ec-num {

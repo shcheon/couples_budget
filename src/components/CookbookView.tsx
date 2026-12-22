@@ -250,7 +250,8 @@ export default function CookbookView({
   const [tab, setTab] = useState<Tab>('records');
   const [entries, setEntries] = useState<CookEntry[]>(() => peekCookbookLocal(ledgerId) ?? []);
   const [loading, setLoading] = useState(() => peekCookbookLocal(ledgerId) === null && !localOnly);
-  const [synced, setSynced] = useState(localOnly);
+  /* null = 아직 DB 확인 전 — 확인 끝나기 전에는 기기 저장 문구를 띄우지 않는다 (v1.19.73) */
+  const [synced, setSynced] = useState<boolean | null>(localOnly ? true : null);
   const [selected, setSelected] = useState<CookEntry | null>(null);
   /* 기록 달력 — 보고 있는 달과 고른 날(null이면 그 달 전체) */
   const [calMonth, setCalMonth] = useState(currentMonth);
@@ -261,7 +262,7 @@ export default function CookbookView({
   const [challenges, setChallenges] = useState<CookChallenge[]>(
     () => peekChallengesLocal(ledgerId) ?? [],
   );
-  const [challengeSynced, setChallengeSynced] = useState(localOnly);
+  const [challengeSynced, setChallengeSynced] = useState<boolean | null>(localOnly ? true : null);
   const [challengeDraft, setChallengeDraft] = useState<ChallengeDraft | null>(null);
   const [challengeError, setChallengeError] = useState('');
   /* 기록 사진 참조(local:<id>·버킷 경로)를 화면 주소로 바꾼 값 */
@@ -311,6 +312,7 @@ export default function CookbookView({
     const local = peekCookbookLocal(spaceId) ?? [];
     setEntries(local);
     setSelected(null);
+    setSynced(localOnly ? true : null);
     if (localOnly) {
       setSynced(true);
       setLoading(false);
@@ -380,6 +382,7 @@ export default function CookbookView({
     const local = peekChallengesLocal(spaceId) ?? [];
     setChallenges(local);
     setChallengeDraft(null);
+    setChallengeSynced(localOnly ? true : null);
     if (localOnly) {
       setChallengeSynced(true);
       return;
@@ -1027,7 +1030,7 @@ export default function CookbookView({
         )}
       </div>
 
-      {(!synced || !challengeSynced) && !localOnly ? (
+      {(synced === false || challengeSynced === false) && !localOnly ? (
         <p className="sync warn">지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요</p>
       ) : null}
       {photoNote ? <p className="sync warn">{photoNote}</p> : null}
