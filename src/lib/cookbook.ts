@@ -523,6 +523,10 @@ export interface CookDraftRequest {
   ingredients?: string;
   steps?: string;
   memo?: string;
+  /** AI가 쓸 항목 선택 — 없으면 비어 있는 칸만. 체크한 칸은 적어 둔 내용이 있어도 다시 쓴다 */
+  want?: { ingredients: boolean; steps: boolean };
+  /** 사용자가 팝업 기타 칸에 적은 추가 요청 (예: 맵게, 1인분으로) */
+  note?: string;
 }
 
 /**
@@ -535,8 +539,8 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
   const existingIngredients = (request.ingredients ?? '').trim();
   const existingSteps = (request.steps ?? '').trim();
   const memo = (request.memo ?? '').trim();
-  const needIngredients = !existingIngredients;
-  const needSteps = !existingSteps;
+  const needIngredients = request.want ? request.want.ingredients : !existingIngredients;
+  const needSteps = request.want ? request.want.steps : !existingSteps;
 
   const lines: string[] = [
     '너는 집밥 레시피를 정리해 주는 도우미야. 아래 입력으로 2인분 기준 재료와 조리법을 완성해 줘.',
@@ -549,19 +553,24 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
   if (request.photo) lines.push('- 사진: 첨부됨. 사진 속 음식과 보이는 재료를 기준으로 해 줘.');
   lines.push(
     existingIngredients
-      ? `- 이미 적어 둔 재료 (바꾸지 말 것):\n${existingIngredients}`
+      ? needIngredients
+        ? `- 이미 적어 둔 재료 (참고해서 다시 써 줘):\n${existingIngredients}`
+        : `- 이미 적어 둔 재료 (바꾸지 말 것):\n${existingIngredients}`
       : '- 재료: 비어 있음. 새로 채워 줘.',
     existingSteps
-      ? `- 이미 적어 둔 조리법 (바꾸지 말 것):\n${existingSteps}`
+      ? needSteps
+        ? `- 이미 적어 둔 조리법 (참고해서 다시 써 줘):\n${existingSteps}`
+        : `- 이미 적어 둔 조리법 (바꾸지 말 것):\n${existingSteps}`
       : '- 조리법: 비어 있음. 새로 채워 줘.',
   );
   if (memo) lines.push(`- 메모: ${memo}`);
+  if (request.note?.trim()) lines.push(`- 추가 요청: ${request.note.trim()}`);
   lines.push(
     '',
     '[규칙]',
-    '- 이미 적어 둔 재료·조리법은 절대 고치지 말고 그대로 전제로 삼아, 비어 있는 칸만 그 내용에 맞게 채워 줘.',
+    '- 다시 써 달라고 한 칸만 새로 쓰고, 나머지 칸은 적어 둔 내용을 그대로 전제로 삼아 그 내용에 맞게 채워 줘.',
     '- 재료와 조리법이 서로 어긋나지 않게 해 줘. 조리법에 등장하는 재료는 재료 목록에 있어야 하고, 재료 목록에 없는 재료를 조리법에 새로 등장시키지 마.',
-    '- 메모에 취향이나 조건(맵게, 덜 짜게 등)이 있으면 반영해 줘.',
+    '- 메모와 추가 요청에 취향이나 조건(맵게, 덜 짜게 등)이 있으면 반드시 반영해 줘.',
     '- 재료는 한 줄에 하나씩 "재료명 분량" 형식으로 적어 줘. 예: 돼지고기 앞다리살 300g / 양파 1개 / 간장 2큰술 / 다진 마늘 1작은술 / 물 500ml.',
     '- 분량 단위는 g·ml·개·쪽·대·큰술·작은술만 쓰고, 컵이나 "적당량" 같은 모호한 표기는 쓰지 마. 소금·후추만 "약간"을 허용해.',
     '- 재료 순서는 주재료, 채소 등 부재료, 양념 순으로 하고, 소금·후추·식용유 같은 기본 양념도 조리법에 쓰면 목록에 넣어 줘.',
@@ -570,7 +579,7 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
     '- 조리법 각 단계에는 불 세기(강불·중불·약불)나 익히는 시간(분) 중 하나는 넣어 주고, "양파가 투명해질 때까지"처럼 익었는지 판단할 기준도 함께 적어 줘.',
     '- 사진이 있으면 확실하지 않은 재료를 단정하지 말고, 그 음식의 일반적인 구성으로 채워 줘.',
     '- imageQuery에는 이 음식을 음식점 메뉴 사진처럼 보여 주는 사진을 찾을 영어 검색어를 3~6단어로 적어 줘. 음식 이름의 영어 표기(로마자 표기 포함)에 dish·bowl·plate 같은 말을 붙여 줘. 예: "kimchi jjigae korean stew bowl", "pasta carbonara plate dish".',
-    `- 답은 JSON으로만 해 줘: {"title":"음식 이름","ingredients":[...],"steps":[...],"imageQuery":"영어 검색어"}. 이미 채워진 칸은 빈 배열 []로 두고, 음식 이름이 이미 있으면 그대로 반환해 줘.`,
+    `- 답은 JSON으로만 해 줘: {"title":"음식 이름","ingredients":[...],"steps":[...],"imageQuery":"영어 검색어"}. 다시 쓰지 않는 칸은 빈 배열 []로 두고, 음식 이름이 이미 있으면 그대로 반환해 줘.`,
   );
 
   const parts: GeminiPart[] = [{ text: lines.join('\n') }];

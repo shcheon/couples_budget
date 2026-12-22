@@ -87,8 +87,19 @@ interface ChallengeDraft {
 }
 
 /** AI 자동완성 확인 팝업 — 누르면 바로 부르지 않고, 보낼 것·받을 것을 먼저 보여 준다 */
+interface AiPick {
+  ingredients: boolean;
+  steps: boolean;
+  photo: boolean;
+  /** 기타 — 자유 입력한 추가 요청을 프롬프트에 반영한다 */
+  etc: boolean;
+  etcText: string;
+}
+
 interface AiAsk {
   kind: 'record' | 'challenge' | 'tips';
+  /** 자동완성 항목 선택 (조언 팝업에는 없음) — 기본값은 비어 있는 항목 체크 */
+  pick?: AiPick;
   /** 팝업에 적을 설명 줄들 */
   lines: string[];
   /** 진행 중 프로그레스 아래 문구 */
@@ -697,79 +708,67 @@ export default function CookbookView({
       setChallengeError('음식 이름을 적거나 사진을 골라 주세요.');
       return;
     }
-    const wantsPhoto = challengeWantsPhoto();
-    if (
-      challengeDraft.title.trim() &&
-      challengeDraft.ingredients.trim() &&
-      challengeDraft.steps.trim() &&
-      !wantsPhoto
-    ) {
-      setChallengeError('재료와 조리법이 이미 다 채워져 있어요.');
-      return;
-    }
     if (!hasGeminiKey()) {
       setChallengeError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
       return;
     }
-    const emptyFields = [
-      !challengeDraft.ingredients.trim() ? '재료' : '',
-      !challengeDraft.steps.trim() ? '조리법' : '',
-    ]
-      .filter(Boolean)
-      .join('·');
-    const sent = challengeDraft.title.trim()
-      ? `음식 이름 “${challengeDraft.title.trim()}”${challengePhoto ? '과 고른 사진' : ''}`
-      : '고른 사진';
     setAiAsk({
       kind: 'challenge',
-      busyLabel: wantsPhoto
-        ? 'AI가 채우고 메뉴 사진도 구하는 중…'
-        : 'AI가 재료·조리법을 채우는 중…',
-      lines: [
-        `${sent}과 이미 적어 둔 재료·조리법·메모를 Gemini AI에 보내요.`,
-        emptyFields
-          ? challengeDraft.title.trim()
-            ? `비어 있는 ${emptyFields} 칸만 2인분 기준으로 채워서 돌려줘요.`
-            : `사진 속 음식을 보고 음식 이름과 비어 있는 ${emptyFields} 칸을 2인분 기준으로 채워서 돌려줘요.`
-          : '재료·조리법은 그대로 두고, 아래 사진만 구해요.',
-        ...(wantsPhoto
-          ? ['사진이 비어 있어, 음식 이름으로 음식점 메뉴 같은 사진 한 장을 구해 붙여요. 출처 표기가 필요 없는 사진(CC0·퍼블릭도메인)만 써요.']
-          : []),
-        '적어 둔 내용은 바뀌지 않고, 저장하기 전에 고칠 수 있어요.',
-      ],
+      busyLabel: 'AI가 채우는 중…',
+      lines: ['AI가 도와줄 항목을 골라 주세요.'],
+      pick: {
+        ingredients: !challengeDraft.ingredients.trim(),
+        steps: !challengeDraft.steps.trim(),
+        photo: challengeWantsPhoto(),
+        etc: false,
+        etcText: '',
+      },
     });
   };
 
-  const fillChallengeFromAi = async () => {
+  const fillChallengeFromAi = async (pick: AiPick) => {
     if (!challengeDraft || challengeAiBusy) return;
-    const wantsPhoto = challengeWantsPhoto();
+    const wantsPhoto = pick.photo;
     setChallengeAiBusy(true);
     setChallengeError('');
     try {
-      const filled = await draftFromAi({
-        title: challengeDraft.title,
-        photo: challengePhoto
-          ? { mimeType: challengePhoto.mimeType, data: challengePhoto.data }
-          : undefined,
-        ingredients: challengeDraft.ingredients,
-        steps: challengeDraft.steps,
-        memo: challengeDraft.memo,
-      });
+      /* 사진만 골랐으면 AI를 부르지 않고 이름으로 사진만 구한다 */
+      const filled =
+        pick.ingredients || pick.steps || (pick.etc && pick.etcText.trim())
+          ? await draftFromAi({
+              title: challengeDraft.title,
+              photo: challengePhoto
+                ? { mimeType: challengePhoto.mimeType, data: challengePhoto.data }
+                : undefined,
+              ingredients: challengeDraft.ingredients,
+              steps: challengeDraft.steps,
+              memo: challengeDraft.memo,
+              want: {
+                ingredients: pick.ingredients || (pick.etc && !!pick.etcText.trim()),
+                steps: pick.steps || (pick.etc && !!pick.etcText.trim()),
+              },
+              note: pick.etc ? pick.etcText : '',
+            })
+          : { title: challengeDraft.title, ingredients: '', steps: '', imageQuery: '' };
       setChallengeDraft((current) =>
         current
           ? {
               ...current,
               title: current.title.trim() || filled.title,
-              ingredients: current.ingredients.trim() ? current.ingredients : filled.ingredients,
-              steps: current.steps.trim() ? current.steps : filled.steps,
+              ingredients:
+                pick.ingredients || (pick.etc && pick.etcText.trim())
+                  ? filled.ingredients
+                  : current.ingredients,
+              steps:
+                pick.steps || (pick.etc && pick.etcText.trim()) ? filled.steps : current.steps,
             }
           : current,
       );
       if (wantsPhoto) {
-        const menuPhoto = await fetchMenuPhoto([
-          filled.imageQuery,
+        const menuPhoto = await fetchMenuPhoto(
+          [filled.imageQuery],
           filled.title || challengeDraft.title,
-        ]).catch(() => null);
+        ).catch(() => null);
         if (menuPhoto) {
           try {
             const blob = await resizePhoto(
@@ -994,75 +993,67 @@ export default function CookbookView({
       setError('음식 이름을 적거나 사진을 골라 주세요.');
       return;
     }
-    const wantsPhoto = draftWantsPhoto();
-    if (draft.title.trim() && draft.ingredients.trim() && draft.steps.trim() && !wantsPhoto) {
-      setError('재료와 조리법이 이미 다 채워져 있어요.');
-      return;
-    }
     if (!hasGeminiKey()) {
       setError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
       return;
     }
-    const emptyFields = [
-      !draft.ingredients.trim() ? '재료' : '',
-      !draft.steps.trim() ? '조리법' : '',
-    ]
-      .filter(Boolean)
-      .join('·');
-    const sent = draft.title.trim()
-      ? `음식 이름 “${draft.title.trim()}”${photo ? '과 고른 사진' : ''}`
-      : '고른 사진';
     setAiAsk({
       kind: 'record',
-      busyLabel: wantsPhoto
-        ? 'AI가 초안을 쓰고 메뉴 사진도 구하는 중…'
-        : 'AI가 재료·조리법 초안을 쓰는 중…',
-      lines: [
-        `${sent}과 이미 적어 둔 재료·조리법·메모를 Gemini AI에 보내요.`,
-        emptyFields
-          ? draft.title.trim()
-            ? `비어 있는 ${emptyFields} 칸만 2인분 기준으로 채워서 돌려줘요.`
-            : `사진 속 음식을 보고 음식 이름과 비어 있는 ${emptyFields} 칸을 2인분 기준으로 채워서 돌려줘요.`
-          : '재료·조리법은 그대로 두고, 아래 사진만 구해요.',
-        ...(wantsPhoto
-          ? ['사진이 비어 있어, 음식 이름으로 음식점 메뉴 같은 사진 한 장을 구해 붙여요. 출처 표기가 필요 없는 사진(CC0·퍼블릭도메인)만 써요.']
-          : []),
-        '적어 둔 내용은 바뀌지 않고, 저장하기 전에 고칠 수 있어요.',
-      ],
+      busyLabel: 'AI가 채우는 중…',
+      lines: ['AI가 도와줄 항목을 골라 주세요.'],
+      pick: {
+        ingredients: !draft.ingredients.trim(),
+        steps: !draft.steps.trim(),
+        photo: draftWantsPhoto(),
+        etc: false,
+        etcText: '',
+      },
     });
   };
 
-  const fillDraftFromAi = async () => {
+  const fillDraftFromAi = async (pick: AiPick) => {
     if (!draft || aiBusy) return;
-    const wantsPhoto = draftWantsPhoto();
+    const wantsPhoto = pick.photo;
     setAiBusy(true);
     setError('');
     try {
       /* 이미 적어 둔 재료·조리법·메모를 함께 보내 빈 칸만 그 내용에 맞게 채운다 */
-      const filled = await draftFromAi({
-        title: draft.title,
-        photo: photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
-        ingredients: draft.ingredients,
-        steps: draft.steps,
-        memo: draft.memo,
-      });
+      const filled =
+        pick.ingredients || pick.steps || (pick.etc && pick.etcText.trim())
+          ? await draftFromAi({
+              title: draft.title,
+              photo: photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
+              ingredients: draft.ingredients,
+              steps: draft.steps,
+              memo: draft.memo,
+              want: {
+                ingredients: pick.ingredients || (pick.etc && !!pick.etcText.trim()),
+                steps: pick.steps || (pick.etc && !!pick.etcText.trim()),
+              },
+              note: pick.etc ? pick.etcText : '',
+            })
+          : { title: draft.title, ingredients: '', steps: '', imageQuery: '' };
       setDraft((current) =>
         current
           ? {
               ...current,
               title: current.title.trim() || filled.title,
-              ingredients: current.ingredients.trim() ? current.ingredients : filled.ingredients,
-              steps: current.steps.trim() ? current.steps : filled.steps,
+              ingredients:
+                pick.ingredients || (pick.etc && pick.etcText.trim())
+                  ? filled.ingredients
+                  : current.ingredients,
+              steps:
+                pick.steps || (pick.etc && pick.etcText.trim()) ? filled.steps : current.steps,
             }
           : current,
       );
       /* 사진이 비어 있으면 메뉴 사진 한 장을 구해 붙인다.
          못 구해도 초안 채우기는 성공한 것이므로 오류로 만들지 않고 안내만 남긴다. */
       if (wantsPhoto) {
-        const menuPhoto = await fetchMenuPhoto([
-          filled.imageQuery,
+        const menuPhoto = await fetchMenuPhoto(
+          [filled.imageQuery],
           filled.title || draft.title,
-        ]).catch(() => null);
+        ).catch(() => null);
         if (menuPhoto) {
           try {
             const blob = await resizePhoto(
@@ -1103,11 +1094,7 @@ export default function CookbookView({
       kind: 'tips',
       entry,
       busyLabel: 'AI가 조언을 생각하는 중…',
-      lines: [
-        `이 기록의 음식 이름 “${entry.title}”과 재료·조리법·메모를 Gemini AI에 보내요.`,
-        '다음에 해먹을 때 더 맛있어지는 팁 3~4개를 받아 제목 아래에 보여 줘요.',
-        '기록 내용은 바뀌지 않아요.',
-      ],
+      lines: ['AI가 더 맛있어지는 팁 3~4개를 알려 줘요.'],
     });
   };
 
@@ -1130,8 +1117,9 @@ export default function CookbookView({
     if (!aiAsk || aiAskBusy) return;
     setAiAskBusy(true);
     try {
-      if (aiAsk.kind === 'record') await fillDraftFromAi();
-      else if (aiAsk.kind === 'challenge') await fillChallengeFromAi();
+      const pick = aiAsk.pick ?? { ingredients: true, steps: true, photo: false, etc: false, etcText: '' };
+      if (aiAsk.kind === 'record') await fillDraftFromAi(pick);
+      else if (aiAsk.kind === 'challenge') await fillChallengeFromAi(pick);
       else if (aiAsk.entry) await loadTips(aiAsk.entry);
     } finally {
       setAiAskBusy(false);
@@ -2173,6 +2161,64 @@ export default function CookbookView({
                 <li key={line}>{line}</li>
               ))}
             </ul>
+            {aiAsk.pick ? (
+              <div className="cb-ai-pick">
+                {(
+                  [
+                    ['ingredients', '재료'],
+                    ['steps', '조리법'],
+                    ['photo', '사진'],
+                  ] as ['ingredients' | 'steps' | 'photo', string][]
+                ).map(([key, label]) => (
+                  <label key={key} className="cb-ai-pick-item">
+                    <input
+                      type="checkbox"
+                      checked={aiAsk.pick?.[key] ?? false}
+                      disabled={aiAskBusy}
+                      onChange={(event) =>
+                        setAiAsk((current) =>
+                          current?.pick
+                            ? { ...current, pick: { ...current.pick, [key]: event.target.checked } }
+                            : current,
+                        )
+                      }
+                    />
+                    {label}
+                  </label>
+                ))}
+                <label className="cb-ai-pick-item">
+                  <input
+                    type="checkbox"
+                    checked={aiAsk.pick.etc}
+                    disabled={aiAskBusy}
+                    onChange={(event) =>
+                      setAiAsk((current) =>
+                        current?.pick
+                          ? { ...current, pick: { ...current.pick, etc: event.target.checked } }
+                          : current,
+                      )
+                    }
+                  />
+                  기타
+                </label>
+                {aiAsk.pick.etc ? (
+                  <input
+                    className="cb-ai-etc-input"
+                    type="text"
+                    value={aiAsk.pick.etcText}
+                    disabled={aiAskBusy}
+                    placeholder="예: 맵게, 1인분으로"
+                    onChange={(event) =>
+                      setAiAsk((current) =>
+                        current?.pick
+                          ? { ...current, pick: { ...current.pick, etcText: event.target.value } }
+                          : current,
+                      )
+                    }
+                  />
+                ) : null}
+              </div>
+            ) : null}
             {aiAskBusy ? (
               <div className="cb-ai-progress-wrap">
                 <div
@@ -2199,7 +2245,15 @@ export default function CookbookView({
               <button
                 className="d-primary"
                 type="button"
-                disabled={aiAskBusy}
+                disabled={
+                  aiAskBusy ||
+                  (aiAsk.pick
+                    ? !aiAsk.pick.ingredients &&
+                      !aiAsk.pick.steps &&
+                      !aiAsk.pick.photo &&
+                      !(aiAsk.pick.etc && aiAsk.pick.etcText.trim())
+                    : false)
+                }
                 autoFocus
                 onClick={() => void runAiAsk()}
               >

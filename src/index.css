@@ -11549,6 +11549,17 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: 12.5px; line-height: 1.6; color: var(--ink-2); word-break: keep-all;
 }
 .cb-ai-ask-lines li + li { margin-top: 4px; }
+.cb-ai-pick { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 14px; }
+.cb-ai-pick-item {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 13px; color: var(--ink); cursor: pointer;
+}
+.cb-ai-pick-item input { width: 17px; height: 17px; accent-color: #d97706; }
+.cb-ai-etc-input {
+  flex: 1 1 100%; margin-top: 2px; padding: 9px 11px;
+  border: 1px solid var(--line); border-radius: 10px;
+  background: var(--surface); color: var(--ink); font-size: 13px;
+}
 .cb-ai-progress-wrap { margin-top: 16px; }
 .cb-ai-progress {
   height: 6px; border-radius: 999px; overflow: hidden;

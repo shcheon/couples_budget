@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.88",
+    "date": "2026-12-22",
+    "title": "쿡북 AI 사진·팝업",
+    "items": [
+      "AI 자동완성 메뉴 사진을 위키백과·Wikimedia Commons에서 먼저 구함 (Openverse 한도 문제)",
+      "AI 자동완성 확인 팝업 문구를 두 줄로 줄임",
+      "AI 자동완성 팝업에서 재료·조리법·사진·기타(자유 입력) 항목 선택"
+    ]
+  },
+  {
     "version": "v1.19.87",
     "date": "2026-12-22",
     "title": "설정 정리",
