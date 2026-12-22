@@ -29,6 +29,7 @@ import {
 import {
   deleteCookbookPhoto,
   migrateLocalCookbookPhotos,
+  peekCookbookPhotoUrls,
   resolveCookbookPhotoUrls,
   uploadCookbookPhoto,
 } from '../lib/cookbookPhotos';
@@ -266,10 +267,30 @@ export default function CookbookView({
   /* 기록 사진 참조(local:<id>·버킷 경로)를 화면 주소로 바꾼 값 */
   const [photoUrls, setPhotoUrls] = useState<Record<string, string | null>>({});
   const [photoNote, setPhotoNote] = useState('');
-  const photoRefsKey = entries.map((entry) => entry.photoUrl).filter(Boolean).join('\n');
+  /* 보이는 기록(달력 목록·상세·수정 중) 사진만 주소를 발급받는다.
+     전체 기록을 한꺼번에 발급·다운로드하면 첫 화면이 그만큼 늦어진다. */
+  const visiblePhotoRefs = [
+    ...(tab === 'records'
+      ? entries
+          .filter((entry) => (calDate ? entry.date === calDate : entry.date.startsWith(calMonth)))
+          .map((entry) => entry.photoUrl)
+      : []),
+    selected?.photoUrl ?? '',
+    draft ? (entries.find((entry) => entry.id === draft.id)?.photoUrl ?? '') : '',
+  ].filter(Boolean);
+  const photoRefsKey = [...new Set(visiblePhotoRefs)].join('\n');
   useEffect(() => {
     const refs = photoRefsKey ? photoRefsKey.split('\n') : [];
     if (refs.length === 0) return;
+    const peeked = peekCookbookPhotoUrls(refs);
+    setPhotoUrls((current) => {
+      const next = { ...current };
+      refs.forEach((ref, index) => {
+        if (peeked[index]) next[ref] = peeked[index];
+      });
+      return next;
+    });
+    if (peeked.every(Boolean)) return;
     let alive = true;
     void resolveCookbookPhotoUrls(refs).then((urls) => {
       if (!alive) return;
@@ -604,7 +625,7 @@ export default function CookbookView({
   };
 
   /* 고른 사진 — AI 초안에도 쓰고, 기록과 함께 저장한다.
-     고를 때 긴 쪽 1600px JPEG 로 줄여 두고 저장·초안에 같은 것을 쓴다. */
+     고를 때 긴 쪽 1200px JPEG 로 줄여 두고 저장·초안에 같은 것을 쓴다. */
   const [photo, setPhoto] = useState<{
     blob: Blob;
     mimeType: string;
@@ -871,7 +892,7 @@ export default function CookbookView({
                     >
                       <span className="cb-thumb" aria-hidden="true">
                         {entry.photoUrl && photoUrls[entry.photoUrl] ? (
-                          <img src={photoUrls[entry.photoUrl] as string} alt="" />
+                          <img src={photoUrls[entry.photoUrl] as string} alt="" loading="lazy" decoding="async" />
                         ) : (
                           <IconCookbook />
                         )}
@@ -1102,7 +1123,7 @@ export default function CookbookView({
             </div>
             <div className="cb-post-photo" aria-hidden="true">
               {selected.photoUrl && photoUrls[selected.photoUrl] ? (
-                <img src={photoUrls[selected.photoUrl] as string} alt="" />
+                <img src={photoUrls[selected.photoUrl] as string} alt="" decoding="async" />
               ) : (
                 <IconCookbook />
               )}

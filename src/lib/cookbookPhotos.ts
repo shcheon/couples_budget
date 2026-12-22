@@ -13,7 +13,9 @@
 import { supabase } from './supabase';
 import {
   deleteLocalPhoto,
+  forgetSignedPhoto,
   isLocalPhoto,
+  peekPhotoUrls,
   readLocalPhoto,
   resolvePhotoUrls,
 } from './tripPhotos';
@@ -49,9 +51,10 @@ export async function uploadCookbookPhoto(
   if (rowError) throw rowError;
   const { error: uploadError } = await supabase.storage
     .from(COOKBOOK_PHOTO_BUCKET)
-    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    .upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
   if (uploadError) {
     await supabase.from('cookbook_photos').delete().eq('id', id);
+    (uploadError as { photoStage?: string }).photoStage = 'storage';
     throw uploadError;
   }
   return path;
@@ -66,6 +69,7 @@ export async function deleteCookbookPhoto(ref: string): Promise<void> {
   }
   await supabase.from('cookbook_photos').delete().eq('storage_path', ref);
   await supabase.storage.from(COOKBOOK_PHOTO_BUCKET).remove([ref]);
+  forgetSignedPhoto(COOKBOOK_PHOTO_BUCKET, ref);
 }
 
 /** 사진 참조 목록을 화면에 쓸 주소로 바꾼다 (못 찾으면 null — 자리 표시로 물러난다) */
@@ -101,4 +105,13 @@ export async function migrateLocalCookbookPhotos<T extends { id: string; photoUr
     }
   }
   return changed;
+}
+
+/** 캐시에 있는 주소만 즉시 돌려준다 (첫 화면 자리 표시 방지) */
+export function peekCookbookPhotoUrls(refs: string[]): (string | null)[] {
+  const urls = peekPhotoUrls(
+    refs.map((ref) => (/^https?:\/\//.test(ref) ? '' : ref)),
+    COOKBOOK_PHOTO_BUCKET,
+  );
+  return refs.map((ref, index) => (/^https?:\/\//.test(ref) ? ref : urls[index]));
 }

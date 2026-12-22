@@ -22,9 +22,9 @@ import { CategoryIcon, IconChevron, IconClose, IconImage, IconTrash } from './Ic
 import {
   deleteTripPhoto,
   isLocalPhoto,
-  isPhotoInfraMissing,
   isPhotoPermissionDenied,
   migrateLocalTripPhotos,
+  peekPhotoUrls,
   resizePhoto,
   resolvePhotoUrls,
   saveLocalPhoto,
@@ -36,6 +36,7 @@ import InviteDialog from './InviteDialog';
 import {
   checkDoneKeyOf,
   getTripSyncError,
+  ensureTripRowForPhoto,
   leaveTripRemote,
   pushTripFromLocal,
   pushTripSnapshot,
@@ -128,6 +129,7 @@ function tripDateText(trip: { start: string; end: string }): string {
  */
 function TripFeedCard({
   item,
+  priority = false,
   todayIso,
   myEmail,
   myName,
@@ -136,6 +138,8 @@ function TripFeedCard({
   notify,
 }: {
   item: UserTrip;
+  /** 목록 첫 카드 — 첫 사진만 즉시 불러오고 나머지는 화면에 가까워질 때 불러온다 */
+  priority?: boolean;
   todayIso: string;
   myEmail: string;
   myName: string;
@@ -151,13 +155,16 @@ function TripFeedCard({
   const [busy, setBusy] = useState(false);
   const photos = (item.photos ?? []).filter(Boolean);
   const photosKey = photos.join('\n');
-  const [photoUrls, setPhotoUrls] = useState<(string | null)[]>([]);
+  const [photoUrls, setPhotoUrls] = useState<(string | null)[]>(() => peekPhotoUrls(photos));
   useEffect(() => {
     let cancelled = false;
     if (photos.length === 0) {
       setPhotoUrls([]);
       return;
     }
+    const peeked = peekPhotoUrls(photos);
+    setPhotoUrls(peeked);
+    if (peeked.every(Boolean)) return;
     void resolvePhotoUrls(photos).then((urls) => {
       if (!cancelled) setPhotoUrls(urls);
     });
@@ -197,13 +204,16 @@ function TripFeedCard({
     let deviceOnlyReason = '';
     let denied = false;
     let failed = 0;
-    /* 원격 id 가 없으면(동기화가 아직 안 됐거나 주인 불일치로 건너뛴 여행)
-       사진 행이 가리킬 여행 행이 없어 업로드를 시도조차 못 하고 기기 저장으로
-       물러났다. 사진 넣기 전에 여행을 먼저 DB 에 올려 원격 id 를 확보한다. */
+    /* 사진 행이 가리킬 여행 행(trips)만 먼저 보장한다. 전체 스냅샷 push 가
+       자식 표 하나 때문에 실패해도 사진까지 기기 저장으로 물러나지 않게,
+       여행 행·내 멤버 행만 확인·생성하는 경로를 쓴다(ensureTripRowForPhoto).
+       원격 id 가 로컬에 남아 있어도 행이 없거나 주인 값이 어긋난 경우가 있어
+       항상 확인한다. */
     let remoteId = item.remoteId;
-    if (!remoteId && myEmail) {
-      remoteId = (await pushTripFromLocal(item, myEmail, myName).catch(() => null)) ?? undefined;
-      if (!remoteId) deviceOnlyReason = '여행 DB 동기화가 안 됐어요';
+    if (myEmail) {
+      remoteId =
+        (await ensureTripRowForPhoto(item, myEmail, myName).catch(() => null)) ?? remoteId;
+      if (!remoteId) deviceOnlyReason = '여행 행을 DB에 만들지 못했어요';
     }
     for (const file of picked) {
       try {
@@ -214,12 +224,16 @@ function TripFeedCard({
             added += 1;
             continue;
           } catch (error) {
-            if (isPhotoPermissionDenied(error)) {
+            const stage = (error as { photoStage?: string })?.photoStage;
+            /* 읽기 전용(viewer)이라 행 자체가 막힌 경우만 사진을 버린다.
+               행은 들어갔는데 파일이 막힌 경우(버킷·버킷 정책)는 기기에 남겨
+               다음 진입 마이그레이션으로 다시 올린다. */
+            if (isPhotoPermissionDenied(error) && stage !== 'storage') {
               denied = true;
               continue;
             }
-            if (!isPhotoInfraMissing(error)) throw error;
-            /* 표·버킷이 아직 없으면 기기 저장으로 물러난다 — 사유는 토스트에 남긴다 */
+            /* 그 밖의 실패(표·버킷 없음, 여행 행 없음 FK, 일시 오류)는
+               사진을 잃지 않게 기기에 저장하고 사유를 토스트에 남긴다 */
             deviceOnlyReason = String(
               (error as { message?: string })?.message ?? '사진 저장소가 준비되지 않았어요',
             ).slice(0, 80);
@@ -303,7 +317,13 @@ function TripFeedCard({
                     style={url ? undefined : { background: tripColorBackground(item.color) }}
                   >
                     {url ? (
-                      <img src={url} alt={`${item.name} 사진 ${index + 1}`} draggable={false} />
+                      <img
+                        src={url}
+                        alt={`${item.name} 사진 ${index + 1}`}
+                        draggable={false}
+                        loading={priority && index === 0 ? 'eager' : 'lazy'}
+                        decoding="async"
+                      />
                     ) : (
                       <>
                         <span className="tp-feed-slide-ico" aria-hidden="true">
@@ -399,7 +419,7 @@ function TripFeedCard({
                   {photos.map((ref, index) => (
                     <div className="tp-photo-cell" key={`${ref}-${index}`}>
                       {photoUrls[index] ? (
-                        <img src={photoUrls[index] as string} alt={`${item.name} 사진 ${index + 1}`} />
+                        <img src={photoUrls[index] as string} alt={`${item.name} 사진 ${index + 1}`} loading="lazy" decoding="async" />
                       ) : (
                         <span className="tp-photo-cell-empty" aria-hidden="true">
                           <IconImage />
@@ -3995,10 +4015,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   if (!tripOpen) {
     const todayIso = new Date().toISOString().slice(0, 10);
     const allTrips: UserTrip[] = [...userTrips].sort((a, b) => b.start.localeCompare(a.start));
-    const tripCard = (item: UserTrip) => (
+    const tripCard = (item: UserTrip, index: number) => (
       <TripFeedCard
         key={item.id}
         item={item}
+        priority={index === 0}
         todayIso={todayIso}
         myEmail={myEmail}
         myName={myName}
@@ -4899,22 +4920,28 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
     if (targets.length === 0) return;
     const signature = `${myEmail}:${targets.map((item) => `${item.id}:${(item.photos ?? []).join(',')}`).join('|')}`;
     if (photoMigrateTried.current === signature) return;
-    photoMigrateTried.current = signature;
     let cancelled = false;
     void (async () => {
+      let allMigrated = true;
       for (const target of targets) {
-        /* 원격 id 가 없는 여행은 먼저 DB 에 올려야 사진 행이 가리킬 행이 생긴다 */
+        /* 사진 행이 가리킬 여행 행만 보장한다 (전체 스냅샷 push 와 분리) */
         const remoteId =
-          target.remoteId ??
-          (await pushTripFromLocal(target, myEmail, myName).catch(() => null)) ??
-          undefined;
-        if (!remoteId) continue;
+          (await ensureTripRowForPhoto(target, myEmail, myName).catch(() => null)) ??
+          target.remoteId;
+        if (!remoteId) {
+          allMigrated = false;
+          continue;
+        }
         const migrated = await migrateLocalTripPhotos(
           remoteId,
           target.photos ?? [],
           myEmail,
         ).catch(() => null);
-        if (cancelled || !migrated) continue;
+        if (cancelled) return;
+        if (!migrated) {
+          allMigrated = false;
+          continue;
+        }
         setUserTrips((cur) =>
           cur.map((item) =>
             item.id === target.id ? { ...item, photos: migrated, remoteId } : item,
@@ -4924,6 +4951,9 @@ export default function TravelPlanView(props: Omit<TravelPlanViewProps, 'trip' |
           cur.id === target.id ? { ...cur, photos: migrated, remoteId } : cur,
         );
       }
+      /* 전부 올라갔을 때만 시도 완료로 기록한다 — 실패하면 다음 진입·변경 때
+         다시 시도한다 (예전에는 한 번 실패하면 같은 목록을 다시 안 올렸다) */
+      if (allMigrated) photoMigrateTried.current = signature;
     })();
     return () => {
       cancelled = true;

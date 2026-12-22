@@ -328,7 +328,7 @@ drop policy if exists "cookbook_photos_delete" on public.cookbook_photos;
 create policy "cookbook_photos_delete" on public.cookbook_photos
   for delete using (public.can_edit_cookbook(ledger_id));
 
--- 비공개 버킷 (앱이 올리기 전에 1600px JPEG 로 줄이므로 10MB 면 충분)
+-- 비공개 버킷 (앱이 올리기 전에 1200px JPEG 로 줄이므로 10MB 면 충분)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('cookbook-photos', 'cookbook-photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update
@@ -456,7 +456,7 @@ as $$
   select m.role
   from public.trip_members m
   where m.trip_id = target_trip
-    and lower(m.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+    and lower(m.email) = public.current_user_email()
   limit 1;
 $$;
 
@@ -470,7 +470,7 @@ as $$
   select exists (
     select 1 from public.trips t
     where t.id = target_trip
-      and lower(t.owner_email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and lower(t.owner_email) = public.current_user_email()
   ) or public.trip_role(target_trip) = 'owner';
 $$;
 
@@ -535,7 +535,7 @@ create policy "trip_photos_delete" on public.trip_photos
   for delete using (public.can_edit_trip(trip_id));
 
 -- ----------------------------------------------------------------------------
--- 4) 비공개 버킷 (앱이 올리기 전에 1600px JPEG 로 줄이므로 10MB 면 충분)
+-- 4) 비공개 버킷 (앱이 올리기 전에 1200px JPEG 로 줄이므로 10MB 면 충분)
 -- ----------------------------------------------------------------------------
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('trip-photos', 'trip-photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])

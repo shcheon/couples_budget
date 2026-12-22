@@ -909,6 +909,107 @@ export async function pushTripSnapshot(
   }
 }
 
+/**
+ * 사진 업로드 전에 여행 행(trips)만 DB 에 있는지 보장한다.
+ *
+ * 사진 행(trip_photos)은 trips 행을 가리키므로 그 행만 있으면 올릴 수 있는데,
+ * 예전에는 전체 스냅샷 push(pushTripFromLocal)가 성공해야만 업로드를 시도했다.
+ * 일정·경비 등 자식 표 하나라도 실패하면 사진까지 기기 저장으로 물러났다.
+ * 여기서는 여행 행과 내 멤버 행만 확인·생성하고, 자식 표는 건드리지 않는다.
+ * 행이 이미 있으면(초대받은 여행 포함) 그대로 쓰고, 사진 권한 판정은
+ * trip_photos 정책(can_edit_trip)에 맡긴다.
+ */
+export async function ensureTripRowForPhoto(
+  trip: SyncTrip,
+  myEmail: string,
+  myName: string,
+): Promise<string | null> {
+  if (!isEmail(myEmail)) return null;
+  const me = lower(myEmail);
+  const sample = sampleTripOf(trip.id);
+  const invitedSample = Boolean(
+    sample && trip.remoteId && trip.remoteId !== `${sample.trip.id}@${me}`,
+  );
+  const remoteId =
+    sample && !invitedSample
+      ? `${sample.trip.id}@${me}`
+      : remoteIdOf(trip, myEmail);
+  try {
+    const { data: existing, error: selectError } = await supabase
+      .from('trips')
+      .select('id,owner_email')
+      .eq('id', remoteId)
+      .maybeSingle();
+    if (selectError) return trip.remoteId ?? null;
+    if (existing) {
+      const owner = lower(String(existing.owner_email ?? ''));
+      /* 내 샘플 행(<id>@내 이메일)인데 주인 값이 다른 사람으로 남은 경우 —
+         전체 push 는 이 행을 건너뛰어 사진이 영영 기기에만 남았다.
+         내 멤버 행(editor)을 넣어 can_edit_trip 을 통과하게 복구한다.
+         (trip_members_insert 정책이 invited_by = 본인인 행을 허용한다) */
+      if (sample && !invitedSample && owner !== me) {
+        await supabase.from('trip_members').upsert(
+          {
+            trip_id: remoteId,
+            email: me,
+            display_name: myName || me,
+            role: 'editor',
+            invited_by: me,
+          },
+          { onConflict: 'trip_id,email' },
+        );
+      }
+      return remoteId;
+    }
+    /* 행이 없으면 만든다. 초대받은 여행(owner 가 다른 사람)의 행이 안 보이는
+       경우(권한 없음)에는 insert 정책(owner = 로그인 이메일)에 막혀 null 이 된다. */
+    const ownerEmail = invitedSample
+      ? lower(trip.ownerEmail || '')
+      : trip.remoteId && trip.ownerEmail && lower(trip.ownerEmail) !== me
+        ? lower(trip.ownerEmail)
+        : me;
+    if (ownerEmail !== me) return null;
+    const { error: insertError } = await supabase.from('trips').insert({
+      id: remoteId,
+      owner_email: me,
+      name: trip.name,
+      start_date: trip.start,
+      end_date: trip.end,
+      route: trip.route ?? '',
+      color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
+        trip.color ?? '',
+      )
+        ? trip.color
+        : 'orange',
+      emoji: trip.emoji ?? '',
+      overview: (trip.overview ?? '').slice(0, 500),
+      is_sample: Boolean(sample),
+    });
+    if (insertError) {
+      /* 동시에 다른 경로가 먼저 만들었으면 그 행을 쓴다 */
+      const { data: raced } = await supabase
+        .from('trips')
+        .select('id')
+        .eq('id', remoteId)
+        .maybeSingle();
+      return raced ? remoteId : null;
+    }
+    await supabase.from('trip_members').upsert(
+      {
+        trip_id: remoteId,
+        email: me,
+        display_name: myName || me,
+        role: 'owner',
+        invited_by: me,
+      },
+      { onConflict: 'trip_id,email' },
+    );
+    return remoteId;
+  } catch {
+    return trip.remoteId ?? null;
+  }
+}
+
 /** localStorage 스냅샷으로 올리기 (여행 추가·수정 직후) */
 export async function pushTripFromLocal(
   trip: SyncTrip,

@@ -303,7 +303,7 @@ drop policy if exists "cookbook_photos_delete" on public.cookbook_photos;
 create policy "cookbook_photos_delete" on public.cookbook_photos
   for delete using (public.can_edit_cookbook(ledger_id));
 
--- 비공개 버킷 (앱이 올리기 전에 1600px JPEG 로 줄이므로 10MB 면 충분)
+-- 비공개 버킷 (앱이 올리기 전에 1200px JPEG 로 줄이므로 10MB 면 충분)
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('cookbook-photos', 'cookbook-photos', false, 10485760, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update

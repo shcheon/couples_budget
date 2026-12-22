@@ -29,9 +29,12 @@ function newPhotoId(): string {
 
 /* ------------------------------------------------------------------ 리사이즈 */
 
-const MAX_SIDE = 1600;
+/* 화면 표시 폭(휴대폰 약 390 CSS px, 고해상도 3배까지 약 1170px)에 맞춰
+   긴 쪽 1200px 로 줄인다. 1600px·품질 0.82 였을 때보다 화소 수가 약 44% 적어
+   피드·썸네일에서 내려받는 양이 그만큼 준다(기존 사진은 그대로다). */
+const MAX_SIDE = 1200;
 
-/** 업로드 전 긴 쪽 1600px JPEG 로 줄인다 (원본이 작으면 그대로 다시 굽기만 한다) */
+/** 업로드 전 긴 쪽 1200px JPEG 로 줄인다 (원본이 작으면 그대로 다시 굽기만 한다) */
 export async function resizePhoto(file: File): Promise<Blob> {
   let bitmap: ImageBitmap | null = null;
   try {
@@ -89,7 +92,7 @@ async function paintToJpeg(
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   draw(ctx, w, h);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.78));
   if (!blob) throw new Error('사진을 줄이지 못했어요.');
   return blob;
 }
@@ -191,9 +194,12 @@ export async function uploadTripPhoto(
   if (rowError) throw rowError;
   const { error: uploadError } = await supabase.storage
     .from(TRIP_PHOTO_BUCKET)
-    .upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    .upload(path, blob, { contentType: 'image/jpeg', upsert: false, cacheControl: '31536000' });
   if (uploadError) {
     await supabase.from('trip_photos').delete().eq('id', id);
+    /* 행은 들어갔는데 파일이 막힌 경우(버킷 없음·버킷 정책)를 구분한다 —
+       읽기 전용으로 오인해 사진을 버리면 안 된다 */
+    (uploadError as { photoStage?: string }).photoStage = 'storage';
     throw uploadError;
   }
   return path;
@@ -207,32 +213,140 @@ export async function deleteTripPhoto(ref: string): Promise<void> {
   }
   await supabase.from('trip_photos').delete().eq('storage_path', ref);
   await supabase.storage.from(TRIP_PHOTO_BUCKET).remove([ref]);
-  signedCache.delete(`${TRIP_PHOTO_BUCKET}/${ref}`);
+  forgetSignedPhoto(TRIP_PHOTO_BUCKET, ref);
 }
 
+/* 서명 URL 캐시 — 메모리만이 아니라 localStorage 에도 둔다.
+   새로고침할 때마다 새 서명 URL 을 받으면 주소(토큰)가 달라져 브라우저가
+   같은 사진을 다시 내려받는다. 만료(1시간) 전에 같은 주소를 재사용하면
+   브라우저 캐시가 그대로 걸린다. 사진 경로는 무작위 UUID 라 주소만으로는
+   다른 사진을 열 수 없고, 만료가 지나면 버린다. */
+const SIGNED_CACHE_KEY = 'rb_signed_photo_urls';
+const SIGNED_TTL_MS = 55 * 60 * 1000;
 const signedCache = new Map<string, { url: string; until: number }>();
+let signedCacheLoaded = false;
 
-async function signedUrls(paths: string[], bucket: string): Promise<Map<string, string>> {
+function loadSignedCache(): void {
+  if (signedCacheLoaded) return;
+  signedCacheLoaded = true;
+  try {
+    const raw = localStorage.getItem(SIGNED_CACHE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw) as Record<string, { url?: string; until?: number }>;
+    const now = Date.now();
+    Object.entries(parsed).forEach(([key, value]) => {
+      if (value?.url && typeof value.until === 'number' && value.until > now) {
+        signedCache.set(key, { url: value.url, until: value.until });
+      }
+    });
+  } catch {
+    /* 캐시는 없어도 동작한다 */
+  }
+}
+
+function saveSignedCache(): void {
+  try {
+    const now = Date.now();
+    const entries = [...signedCache.entries()]
+      .filter(([, value]) => value.until > now)
+      .sort((a, b) => b[1].until - a[1].until)
+      .slice(0, 300);
+    localStorage.setItem(SIGNED_CACHE_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    /* 저장 공간이 없어도 메모리 캐시로 동작한다 */
+  }
+}
+
+export function forgetSignedPhoto(bucket: string, ref: string): void {
+  loadSignedCache();
+  if (signedCache.delete(`${bucket}/${ref}`)) saveSignedCache();
+}
+
+function cachedSignedUrl(bucket: string, path: string): string | null {
+  loadSignedCache();
+  const hit = signedCache.get(`${bucket}/${path}`);
+  return hit && hit.until > Date.now() ? hit.url : null;
+}
+
+/* 카드마다 따로 부르던 서명 URL 발급을 한 번으로 모은다.
+   여행 피드는 카드 수만큼, 쿡북은 기록 수만큼 요청이 나가 첫 사진이
+   그만큼 늦었다. 같은 틱에 모인 경로를 버킷별로 한 요청으로 발급한다. */
+interface SignedBatch {
+  paths: Set<string>;
+  waiters: { paths: string[]; resolve: (urls: Map<string, string>) => void }[];
+}
+const signedBatches = new Map<string, SignedBatch>();
+
+function flushSignedBatch(bucket: string): void {
+  const batch = signedBatches.get(bucket);
+  if (!batch) return;
+  signedBatches.delete(bucket);
+  const paths = [...batch.paths];
+  void (async () => {
+    const issued = new Map<string, string>();
+    try {
+      const { data, error } = await supabase.storage.from(bucket).createSignedUrls(paths, 3600);
+      if (!error && Array.isArray(data)) {
+        const until = Date.now() + SIGNED_TTL_MS;
+        data.forEach((item) => {
+          if (item.signedUrl && item.path) {
+            signedCache.set(`${bucket}/${item.path}`, { url: item.signedUrl, until });
+            issued.set(item.path, item.signedUrl);
+          }
+        });
+        if (issued.size > 0) saveSignedCache();
+      }
+    } catch {
+      /* 발급 실패 시 자리 표시로 물러난다 */
+    }
+    batch.waiters.forEach(({ paths: wanted, resolve }) => {
+      const out = new Map<string, string>();
+      wanted.forEach((path) => {
+        const url = issued.get(path) ?? cachedSignedUrl(bucket, path);
+        if (url) out.set(path, url);
+      });
+      resolve(out);
+    });
+  })();
+}
+
+function signedUrls(paths: string[], bucket: string): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   const missing: string[] = [];
-  const now = Date.now();
-  paths.forEach((path) => {
-    const hit = signedCache.get(`${bucket}/${path}`);
-    if (hit && hit.until > now) out.set(path, hit.url);
+  [...new Set(paths)].forEach((path) => {
+    const hit = cachedSignedUrl(bucket, path);
+    if (hit) out.set(path, hit);
     else missing.push(path);
   });
-  if (missing.length > 0) {
-    const { data, error } = await supabase.storage.from(bucket).createSignedUrls(missing, 3600);
-    if (!error && Array.isArray(data)) {
-      data.forEach((item) => {
-        if (item.signedUrl && item.path) {
-          signedCache.set(`${bucket}/${item.path}`, { url: item.signedUrl, until: now + 55 * 60 * 1000 });
-          out.set(item.path, item.signedUrl);
-        }
-      });
+  if (missing.length === 0) return Promise.resolve(out);
+  return new Promise((resolve) => {
+    let batch = signedBatches.get(bucket);
+    if (!batch) {
+      batch = { paths: new Set(), waiters: [] };
+      signedBatches.set(bucket, batch);
+      queueMicrotask(() => flushSignedBatch(bucket));
     }
-  }
-  return out;
+    missing.forEach((path) => batch.paths.add(path));
+    batch.waiters.push({
+      paths: missing,
+      resolve: (issued) => {
+        issued.forEach((url, path) => out.set(path, url));
+        resolve(out);
+      },
+    });
+  });
+}
+
+/** 캐시에 있는 주소만 즉시 돌려준다 (첫 화면에서 자리 표시가 번쩍이지 않게) */
+export function peekPhotoUrls(
+  refs: string[],
+  bucket: string = TRIP_PHOTO_BUCKET,
+): (string | null)[] {
+  return refs.map((ref) => {
+    if (!ref) return null;
+    if (isLocalPhoto(ref)) return localUrlCache.get(ref) ?? null;
+    return cachedSignedUrl(bucket, ref);
+  });
 }
 
 /** 사진 참조 목록을 화면에 쓸 주소로 바꾼다 (못 찾으면 null — 자리 표시로 물러난다) */
@@ -241,11 +355,12 @@ export async function resolvePhotoUrls(
   bucket: string = TRIP_PHOTO_BUCKET,
 ): Promise<(string | null)[]> {
   const remotePaths = refs.filter((ref) => ref && !isLocalPhoto(ref));
-  const signed = remotePaths.length > 0 ? await signedUrls(remotePaths, bucket) : new Map<string, string>();
-  return Promise.all(
+  /* 기기 사진 읽기와 서명 URL 발급을 겹쳐서 기다린다 (한쪽이 다른 쪽을 막지 않게) */
+  const signedPromise =
+    remotePaths.length > 0 ? signedUrls(remotePaths, bucket) : Promise.resolve(new Map<string, string>());
+  const localPromise = Promise.all(
     refs.map(async (ref) => {
-      if (!ref) return null;
-      if (!isLocalPhoto(ref)) return signed.get(ref) ?? null;
+      if (!ref || !isLocalPhoto(ref)) return null;
       const cached = localUrlCache.get(ref);
       if (cached) return cached;
       const blob = await readLocalPhoto(ref).catch(() => null);
@@ -255,6 +370,11 @@ export async function resolvePhotoUrls(
       return url;
     }),
   );
+  const [signed, local] = await Promise.all([signedPromise, localPromise]);
+  return refs.map((ref, index) => {
+    if (!ref) return null;
+    return isLocalPhoto(ref) ? local[index] : (signed.get(ref) ?? null);
+  });
 }
 
 /**

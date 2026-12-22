@@ -69,6 +69,23 @@ create index if not exists trip_members_email_idx on public.trip_members (lower(
 -- ----------------------------------------------------------------------------
 -- 3) 권한 판별 함수 — 가계부의 can_view_ledger / can_edit_ledger 와 같은 방식
 -- ----------------------------------------------------------------------------
+-- 로그인한 계정의 이메일 (토큰에 없으면 계정 표에서)
+create or replace function public.current_user_email()
+returns text
+language sql
+security definer
+stable
+set search_path = public
+as $$
+  select lower(coalesce(
+    nullif(auth.jwt() ->> 'email', ''),
+    (select u.email from auth.users u where u.id = auth.uid()),
+    ''
+  ));
+$$;
+
+grant execute on function public.current_user_email() to authenticated;
+
 create or replace function public.trip_role(target_trip text)
 returns text
 language sql
@@ -79,7 +96,7 @@ as $$
   select m.role
   from public.trip_members m
   where m.trip_id = target_trip
-    and lower(m.email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+    and lower(m.email) = public.current_user_email()
   limit 1;
 $$;
 
@@ -93,7 +110,7 @@ as $$
   select exists (
     select 1 from public.trips t
     where t.id = target_trip
-      and lower(t.owner_email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+      and lower(t.owner_email) = public.current_user_email()
   ) or public.trip_role(target_trip) = 'owner';
 $$;
 
