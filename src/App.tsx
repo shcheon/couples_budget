@@ -1393,7 +1393,14 @@ export default function App() {
         prefsNoteWarn: false,
       }));
       if (!push.on) {
-        setPush((prev) => ({ ...prev, prefsBusy: false }));
+        // 푸시가 꺼져 있으면 서버에 구독이 없어 이 설정이 발송 기준이 되지 않는다.
+        // 화면만 바뀐 채 저장된 것처럼 보이지 않게 그 사실을 바로 알린다.
+        setPush((prev) => ({
+          ...prev,
+          prefsBusy: false,
+          prefsNote: '이 기기 알림을 먼저 켜야 설정한 시각에 일정 알림이 와요.',
+          prefsNoteWarn: true,
+        }));
         return;
       }
       const result = await updatePushPrefs(email, wanted);

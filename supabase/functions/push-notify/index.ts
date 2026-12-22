@@ -283,19 +283,35 @@ Deno.serve(async (request) => {
     let sentTotal = 0;
     let dueTotal = 0;
     let failedTotal = 0;
+    let recipientTotal = 0;
+    let subTotal = 0;
+    let offTotal = 0;
+    let notDueTotal = 0;
+    let alreadyTotal = 0;
     for (const { event, ledgerIds } of groups.values()) {
       const emails = new Set<string>();
       for (const ledgerId of ledgerIds) {
-        const membersResponse = await rest(
-          `ledger_members?select=email&ledger_id=eq.${encodeURIComponent(ledgerId)}`,
-        );
+        const [membersResponse, ledgerResponse] = await Promise.all([
+          rest(`ledger_members?select=email&ledger_id=eq.${encodeURIComponent(ledgerId)}`),
+          rest(`ledgers?select=owner_email&id=eq.${encodeURIComponent(ledgerId)}`),
+        ]);
         const members = membersResponse.ok ? ((await membersResponse.json()) as { email?: string }[]) : [];
         members.forEach((member) => {
           const email = String(member.email ?? '').trim().toLowerCase();
           if (email) emails.add(email);
         });
+        // 가계부 주인이 멤버 행에 빠져 있어도 일정 알림 대상에서 빠지지 않게 한다.
+        const ledgers = ledgerResponse.ok
+          ? ((await ledgerResponse.json()) as { owner_email?: string }[])
+          : [];
+        const owner = String(ledgers[0]?.owner_email ?? '').trim().toLowerCase();
+        if (owner) emails.add(owner);
       }
+      recipientTotal += emails.size;
       const subs = await lookupSubscriptions([...emails]);
+      subTotal += subs.length;
+      offTotal += subs.filter((row) => !acceptsKind(row, 'calendar')).length;
+      notDueTotal += subs.filter((row) => acceptsKind(row, 'calendar') && !dueNow(row)).length;
       // 일정 알림을 꺼 뒀거나 아직 발송 시각이 안 된 구독에는 보내지 않는다.
       const dueSubs = subs.filter((row) => acceptsKind(row, 'calendar') && dueNow(row));
       const when = event.start_time ? `${String(event.start_time).slice(0, 5)} · ` : '';
@@ -319,7 +335,10 @@ Deno.serve(async (request) => {
           body: JSON.stringify({ event_id: logId, push_date: today }),
         });
         const logged = logResponse.ok ? ((await logResponse.json()) as unknown[]) : [1];
-        if (Array.isArray(logged) && logged.length === 0) continue;
+        if (Array.isArray(logged) && logged.length === 0) {
+          alreadyTotal += 1;
+          continue;
+        }
         const { sent } = await pushTo([sub], payload);
         sentTotal += sent;
         if (!sent) {
@@ -340,6 +359,12 @@ Deno.serve(async (request) => {
       due: dueTotal,
       failed: failedTotal,
       events: events.length,
+      // 진단용: 일정이 대상에 들었는지, 어디서 걸렸는지 한 번의 호출로 본다.
+      recipients: recipientTotal,
+      subscriptions: subTotal,
+      calendarOff: offTotal,
+      notDue: notDueTotal,
+      alreadyLogged: alreadyTotal,
       date: today,
       kstNow,
     });
