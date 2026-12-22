@@ -19,6 +19,12 @@
 
 ---
 
+## v1.19.79 (2026-12-22) — 쿡북 AI 오류 — 사유 표시와 자동 재시도
+
+- [Fix] 쿡북 AI 오류 사유 구분(src/lib/cookbook.ts askGeminiOnce·askGemini·aiErrorText) — 한도 초과(429)·서버 혼잡(5xx)·네트워크·빈 답·JSON 깨짐이 전부 'AI가 답하지 못했어요' 하나로 뭉개지던 것을 사유별 문구로 나누고, 일시적인 오류는 구글 안내 대기 시간만큼 쉬었다 최대 3번까지 자동 재시도함. 모르는 사유는 오류 코드를 함께 보여 줌
+- [Fix] 쿡북 AI 빈 답 방지(src/lib/cookbook.ts draftFromAi·variationTipsFromAi) — 생각(thinking) 토큰이 답을 밀어내지 않게 thinkingBudget 0과 maxOutputTokens를 지정하고, 채워 달란 칸이 비어 오면 한 번 더 물어본 뒤 온 만큼만 씀. 답 앞뒤에 설명이 붙어 와도 JSON 부분만 골라 읽음
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.79 으로 동기화
+
 ## v1.19.78 (2026-12-22) — 쿡북 기록 리스트 — 10개씩 스크롤 페이징
 
 - [Feat] 쿡북 기록 리스트 페이징(CookbookView listVisibleCount·listSentinelRef, src/index.css .cb-list-sentinel) — 리스트 보기는 처음 10개만 보여 주고 아래로 스크롤해 끝이 보이면 10개씩 더 붙임(IntersectionObserver). 달력 보기에서 리스트로 바꾸거나 쿡북 공간을 바꾸면 다시 10개부터 시작하고, 사진 주소도 보이는 기록만큼만 발급받음
