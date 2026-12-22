@@ -52,7 +52,7 @@ export default function ChangelogDialog({ onClose }: ChangelogDialogProps) {
           ))}
         </ol>
 
-        <p className="invite-note">자세한 기록은 저장소의 CHANGELOG.md 에도 있어요.</p>
+        <p className="invite-note">오래된 버전은 날짜별로 묶어 핵심만 보여 줘요.</p>
       </div>
     </div>
   );
