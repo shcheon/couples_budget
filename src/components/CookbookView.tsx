@@ -1084,11 +1084,13 @@ export default function CookbookView({
       {selected && !draft ? (
         <div className="cb-post-wrap">
           <button className="backdrop" type="button" aria-label="닫기" onClick={() => setSelected(null)} />
-          <div
+          <DragSheet
             className="cb-post"
             role="dialog"
             aria-modal="true"
             aria-labelledby="cbDetailTitle"
+            swipeDownAnywhere
+            onClose={() => setSelected(null)}
           >
             <div className="cb-post-head">
               <span className="cb-post-avatar" aria-hidden="true">
@@ -1192,7 +1194,7 @@ export default function CookbookView({
                 </button>
               ) : null}
             </div>
-          </div>
+          </DragSheet>
         </div>
       ) : null}
 
@@ -1205,6 +1207,7 @@ export default function CookbookView({
             role="dialog"
             aria-modal="true"
             aria-labelledby="cbTitle"
+            swipeDownAnywhere
             onClose={() => setDraft(null)}
           >
             <div className="grip" />

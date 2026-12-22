@@ -19,6 +19,11 @@
 
 ---
 
+## v1.19.71 (2026-12-22) — 쿡북 기록 아래로 쓸어 닫기
+
+- [UI] 쿡북 기록 아래로 쓸어 닫기(CookbookView 기록 상세 팝업·기록 추가·수정 시트, DragSheet swipeDownAnywhere) — 내용이 맨 위에 있을 때 화면 어디서든(단추·입력칸 제외) 아래로 쓸면 손가락을 따라 내려가며 닫히고, 덜 끌면 제자리로 돌아옴. 스크롤이 내려가 있거나 위·옆으로 끄는 경우는 평소 스크롤에 양보해 충돌 없음. 끌어서 닫은 직후 사진 고르기 클릭이 따라 실행되지 않게 막음
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.71 으로 동기화
+
 ## v1.19.70 (2026-12-22) — 여행 사진 스와이프·사진 캐시로 로딩 개선
 
 - [Fix] 여행 피드 사진 스와이프(TravelPlanView TripFeedCard, src/index.css .tp-feed-track·.tp-feed-slide) — 슬라이드 폭을 카드 폭으로 고정(min-width 해제)하고 가로 스와이프 방향을 트랙에 명시해, 사진을 여러 장 넣으면 점·개수 표시와 함께 좌우로 넘겨 볼 수 있게 함. 점 누르는 자리도 넓힘

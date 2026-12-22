@@ -3,6 +3,15 @@
   "updated": "2026-12-22",
   "versions": [
     {
+      "version": "v1.19.71",
+      "date": "2026-12-22",
+      "title": "쿡북 기록 아래로 쓸어 닫기",
+      "items": [
+        "[UI] 쿡북 기록 아래로 쓸어 닫기(CookbookView 기록 상세 팝업·기록 추가·수정 시트, DragSheet swipeDownAnywhere) — 내용이 맨 위에 있을 때 화면 어디서든(단추·입력칸 제외) 아래로 쓸면 손가락을 따라 내려가며 닫히고, 덜 끌면 제자리로 돌아옴. 스크롤이 내려가 있거나 위·옆으로 끄는 경우는 평소 스크롤에 양보해 충돌 없음. 끌어서 닫은 직후 사진 고르기 클릭이 따라 실행되지 않게 막음",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.71 으로 동기화"
+      ]
+    },
+    {
       "version": "v1.19.70",
       "date": "2026-12-22",
       "title": "여행 사진 스와이프·사진 캐시로 로딩 개선",
