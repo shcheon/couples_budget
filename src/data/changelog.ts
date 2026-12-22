@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.72",
+      date: "2026-12-22",
+      title: "쿡북 기록 상세 — AI 조언 상단·수정 연필 버튼",
+      items: [
+        "[UI] 쿡북 기록 상세 팝업(CookbookView cb-post) — AI 셰프의 조언을 재료·조리법 아래에서 제목·날짜 바로 아래 상단으로 올림",
+        "[UI] 쿡북 기록 상세 팝업 수정 진입(CookbookView, Icons IconEdit 신설, src/index.css .cb-post-edit) — 아래쪽 글자 수정 버튼을 없애고 우측 상단 휴지통 옆에 연필 아이콘 버튼으로 바꿈(32px 원형, 휴지통과 같은 테두리)",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.72 으로 동기화",
+      ],
+    },
+    {
       version: "v1.19.71",
       date: "2026-12-22",
       title: "쿡북 기록 아래로 쓸어 닫기",

@@ -119,6 +119,15 @@ export function IconEyeOff({ className }: IconProps) {
   );
 }
 
+export function IconEdit({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M16.9 4.6a2.1 2.1 0 0 1 3 3L8.6 18.9l-4 .9.9-4L16.9 4.6Z" fill="currentColor" fillOpacity=".12" />
+      <path d="m14.7 6.8 2.5 2.5" />
+    </Svg>
+  );
+}
+
 export function IconTrash({ className }: IconProps) {
   return (
     <Svg className={className}>

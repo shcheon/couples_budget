@@ -37,7 +37,7 @@ import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '..
 import { isLocalPhoto, isPhotoPermissionDenied, resizePhoto, saveLocalPhoto } from '../lib/tripPhotos';
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
-import { IconChevron, IconClose, IconCookbook, IconPlus, IconTrash } from './Icons';
+import { IconChevron, IconClose, IconCookbook, IconEdit, IconPlus, IconTrash } from './Icons';
 import InviteDialog, { type InviteMember } from './InviteDialog';
 
 interface CookbookViewProps {
@@ -1103,6 +1103,17 @@ export default function CookbookView({
               <div className="tp-sheet-acts">
                 {canWrite ? (
                   <button
+                    className="cb-post-edit"
+                    type="button"
+                    aria-label="이 기록 수정하기"
+                    title="이 기록 수정하기"
+                    onClick={() => openEdit(selected)}
+                  >
+                    <IconEdit />
+                  </button>
+                ) : null}
+                {canWrite ? (
+                  <button
                     className="tp-sheet-del"
                     type="button"
                     aria-label="이 기록 삭제하기"
@@ -1138,6 +1149,29 @@ export default function CookbookView({
                 {dateLabel(selected.date)}
                 {selected.cookName ? ` · ${selected.cookName}` : ''}
               </p>
+
+              <div className="cb-tips">
+                <button
+                  type="button"
+                  className="cb-ai-btn"
+                  disabled={tipsBusy}
+                  onClick={() => void loadTips(selected)}
+                >
+                  {tipsBusy ? '셰프가 생각하는 중…' : 'AI 셰프의 조언'}
+                </button>
+                {tipsError ? (
+                  <p className="form-error" role="alert">
+                    {tipsError}
+                  </p>
+                ) : null}
+                {tips?.entryId === selected.id ? (
+                  <ul>
+                    {tips.items.map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                ) : null}
+              </div>
               {selected.ingredients ? (
                 <>
                   <h4>재료</h4>
@@ -1163,35 +1197,6 @@ export default function CookbookView({
                   <h4>메모</h4>
                   <p>{selected.memo}</p>
                 </>
-              ) : null}
-
-              <div className="cb-tips">
-                <button
-                  type="button"
-                  className="cb-ai-btn"
-                  disabled={tipsBusy}
-                  onClick={() => void loadTips(selected)}
-                >
-                  {tipsBusy ? '셰프가 생각하는 중…' : 'AI 셰프의 조언'}
-                </button>
-                {tipsError ? (
-                  <p className="form-error" role="alert">
-                    {tipsError}
-                  </p>
-                ) : null}
-                {tips?.entryId === selected.id ? (
-                  <ul>
-                    {tips.items.map((tip) => (
-                      <li key={tip}>{tip}</li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
-
-              {canWrite ? (
-                <button className="save-btn" type="button" onClick={() => openEdit(selected)}>
-                  수정
-                </button>
               ) : null}
             </div>
           </DragSheet>
