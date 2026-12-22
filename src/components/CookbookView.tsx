@@ -1382,6 +1382,14 @@ export default function CookbookView({
             <div className="sheet-head">
               <h3 id="cbChallengeTitle">도전 요리 {challengeDraft.id ? '수정' : '추가'}</h3>
               <div className="tp-sheet-acts">
+                <button
+                  type="button"
+                  className="cb-ai-btn cb-ai-pin"
+                  disabled={challengeAiBusy}
+                  onClick={() => void fillChallengeFromAi()}
+                >
+                  {challengeAiBusy ? 'AI가 채우는 중…' : 'AI 자동완성'}
+                </button>
                 {challengeDraft.id ? (
                   <button
                     className="tp-sheet-del"
@@ -1438,14 +1446,6 @@ export default function CookbookView({
                   />
                 </div>
 
-                <button
-                  type="button"
-                  className="cb-ai-btn cb-ai-pin"
-                  disabled={challengeAiBusy}
-                  onClick={() => void fillChallengeFromAi()}
-                >
-                  {challengeAiBusy ? 'AI가 채우는 중…' : 'AI 자동완성'}
-                </button>
                 {!hasGeminiKey() ? (
                   <p className="cb-rec-note">설정에서 Gemini API 키를 먼저 넣어 주세요.</p>
                 ) : null}

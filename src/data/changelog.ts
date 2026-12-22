@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.76",
+      date: "2026-12-22",
+      title: "쿡북 도전 — AI 자동완성 핀 우측 상단으로",
+      items: [
+        "[UI] 쿡북 도전 추가·수정 시트 AI 핀(CookbookView cbChallengeTitle·tp-sheet-acts, src/index.css) — 음식 이름 아래 있던 'AI 자동완성' 핀을 시트 우측 상단(삭제·닫기 버튼 왼쪽)으로 옮김. 중복 없이 한 곳에만 두고, Gemini 키 안내 문구는 이름 아래에 그대로 둠",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.76 으로 동기화",
+      ],
+    },
+    {
       version: "v1.19.75",
       date: "2026-12-22",
       title: "쿡북 기록 상세 — 날짜 맨 아래, 제목 오른쪽 AI 자동완성 핀",

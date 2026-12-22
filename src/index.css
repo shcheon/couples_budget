@@ -11519,6 +11519,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 .cb-ai-btn:disabled { opacity: 0.55; cursor: default; }
 .cb-ai-pin { align-self: flex-start; margin-top: 0; }
+.tp-sheet-acts .cb-ai-pin { align-self: center; flex: none; margin: 0; padding: 6px 12px; white-space: nowrap; }
 .cb-challenge-row { cursor: default; }
 .cb-challenge-main {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px;
