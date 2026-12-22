@@ -7164,8 +7164,13 @@ html[data-theme='dark'] .brand-icon.is-baby {
 }
 .tp-feed-track {
   display: flex;
+  width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  /* 가로 스와이프는 이 트랙이, 세로 스크롤은 페이지가 맡는다 */
+  touch-action: pan-x pan-y;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   cursor: pointer;
@@ -7176,7 +7181,12 @@ html[data-theme='dark'] .brand-icon.is-baby {
 }
 .tp-feed-slide {
   position: relative;
+  /* 한 장이 카드 폭을 정확히 차지해야 스와이프 한 번에 다음 사진으로 넘어간다.
+     min-width 를 풀어 두지 않으면 사진 원본 크기가 최소 폭으로 잡혀
+     슬라이드가 카드보다 넓어지고 다음 사진이 화면 밖에 남을 수 있다. */
   flex: 0 0 100%;
+  width: 100%;
+  min-width: 0;
   scroll-snap-align: start;
   scroll-snap-stop: always;
   aspect-ratio: 4 / 5;
@@ -7273,23 +7283,24 @@ html[data-theme='dark'] .brand-icon.is-baby {
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 10px;
+  bottom: 4px;
   display: flex;
   justify-content: center;
-  gap: 5px;
+  gap: 0;
 }
 .tp-feed-dots button {
-  width: 7px;
-  height: 7px;
+  /* 보이는 점은 7px, 누르는 자리는 18px 로 넓힌다 */
+  width: 18px;
+  height: 18px;
   padding: 0;
   border: 0;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.55);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.55) 3.5px, transparent 4px);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
 .tp-feed-dots button.is-on {
-  background: #ffffff;
+  background: radial-gradient(circle, #ffffff 3.5px, transparent 4px);
 }
 .tp-feed-caption {
   display: block;

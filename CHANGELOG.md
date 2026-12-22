@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.70 (2026-12-22) — 여행 사진 스와이프·사진 캐시로 로딩 개선
+
+- [Fix] 여행 피드 사진 스와이프(TravelPlanView TripFeedCard, src/index.css .tp-feed-track·.tp-feed-slide) — 슬라이드 폭을 카드 폭으로 고정(min-width 해제)하고 가로 스와이프 방향을 트랙에 명시해, 사진을 여러 장 넣으면 점·개수 표시와 함께 좌우로 넘겨 볼 수 있게 함. 점 누르는 자리도 넓힘
+- [Fix] 사진 로딩 캐시(src/lib/tripPhotos.ts) — 서명 URL이 1시간마다 만료돼 주소가 바뀌면 같은 사진을 서버에서 다시 내려받던 것을, 한 번 본 사진 바이트를 기기 캐시(Cache Storage)에 남겨 다음부터 서버 접속 없이 바로 표시. 처음 보는 사진만 서명 URL로 받고 뒤에서 캐시에 채우며, 방금 올린 사진은 바로 캐시에 넣음(여행·쿡북 공통, 최대 240장)
+- [UI] 옆 사진 미리 불러오기(TravelPlanView TripFeedCard) — 첫 카드 두 장과 스와이프 중인 카드의 앞뒤 사진은 미리 불러와 넘겼을 때 빈 화면이 먼저 보이지 않게 함
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.70 으로 동기화
+
 ## v1.19.69 (2026-12-22) — 여행 사진 DB 저장 수정·사진 로딩 속도 개선
 
 - [Fix] 여행 사진이 기기에만 저장되던 문제 수정(TravelPlanView TripFeedCard, src/lib/tripSync.ts ensureTripRowForPhoto) — 사진 업로드가 전체 여행 스냅샷 push 성공에 묶여 있어 자식 표 하나만 실패해도 기기 저장으로 물러나던 것을, 사진 행이 가리킬 여행 행·내 멤버 행만 보장하는 경로로 분리하고 원격 id가 남아 있어도 행 존재·주인 값을 확인, 내 샘플 행 주인 불일치는 멤버 행으로 복구

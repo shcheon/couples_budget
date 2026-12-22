@@ -1639,8 +1639,10 @@ export async function syncTripsOnEnter(args: {
       const savedPhotos = localById.get(local.id)?.photos ?? [];
       local.photos = photoListLoaded
         ? [
-            ...(photoPathsByTrip.get(row.id) ?? []),
-            ...savedPhotos.filter((ref) => ref.startsWith('local:')),
+            ...new Set([
+              ...(photoPathsByTrip.get(row.id) ?? []),
+              ...savedPhotos.filter((ref) => ref.startsWith('local:')),
+            ]),
           ]
         : savedPhotos;
       writeSnapshotLocal(local, row.id, membersOf(row.id), childrenByTrip.get(row.id) ?? {});

@@ -17,6 +17,7 @@ import {
   isLocalPhoto,
   peekPhotoUrls,
   readLocalPhoto,
+  rememberPhotoBytes,
   resolvePhotoUrls,
 } from './tripPhotos';
 
@@ -57,6 +58,7 @@ export async function uploadCookbookPhoto(
     (uploadError as { photoStage?: string }).photoStage = 'storage';
     throw uploadError;
   }
+  rememberPhotoBytes(COOKBOOK_PHOTO_BUCKET, path, blob);
   return path;
 }
 

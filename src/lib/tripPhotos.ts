@@ -202,6 +202,7 @@ export async function uploadTripPhoto(
     (uploadError as { photoStage?: string }).photoStage = 'storage';
     throw uploadError;
   }
+  rememberPhotoBytes(TRIP_PHOTO_BUCKET, path, blob);
   return path;
 }
 
@@ -260,6 +261,91 @@ function saveSignedCache(): void {
 export function forgetSignedPhoto(bucket: string, ref: string): void {
   loadSignedCache();
   if (signedCache.delete(`${bucket}/${ref}`)) saveSignedCache();
+  const objectUrl = photoObjectUrls.get(`${bucket}/${ref}`);
+  if (objectUrl) {
+    URL.revokeObjectURL(objectUrl);
+    photoObjectUrls.delete(`${bucket}/${ref}`);
+  }
+  void deleteCachedPhotoBytes(bucket, ref);
+}
+
+/* 사진 바이트 자체를 기기 캐시(Cache Storage)에 둔다.
+   서명 URL 은 1시간이면 만료돼 주소(토큰)가 바뀌고, 주소가 바뀌면 브라우저
+   HTTP 캐시가 있어도 같은 사진을 서버에서 다시 내려받는다 — "매번 서버에
+   접속해서 가져오는" 느낌의 정체다. 한 번 본 사진은 바이트를 기기에 남겨
+   다음부터는 서버 접속 없이 바로 띄우고, 처음 보는 사진만 서명 URL 로
+   내려받으면서 뒤에서 캐시에 채운다. 경로는 무작위 UUID 라 사진이 바뀌는
+   일이 없어(교체는 새 경로) 만료 걱정 없이 재사용할 수 있다. */
+const PHOTO_BYTES_CACHE = 'rb-photo-bytes-v1';
+const PHOTO_BYTES_MAX = 240;
+const photoObjectUrls = new Map<string, string>();
+
+function photoBytesKey(bucket: string, ref: string): string {
+  return `https://rb-photo-cache.local/${bucket}/${ref}`;
+}
+
+async function cachedPhotoObjectUrl(bucket: string, ref: string): Promise<string | null> {
+  const memo = photoObjectUrls.get(`${bucket}/${ref}`);
+  if (memo) return memo;
+  if (typeof caches === 'undefined') return null;
+  try {
+    const cache = await caches.open(PHOTO_BYTES_CACHE);
+    const hit = await cache.match(photoBytesKey(bucket, ref));
+    if (!hit) return null;
+    const blob = await hit.blob();
+    if (blob.size === 0) return null;
+    const url = URL.createObjectURL(blob);
+    photoObjectUrls.set(`${bucket}/${ref}`, url);
+    return url;
+  } catch {
+    return null;
+  }
+}
+
+/** 서명 URL 로 받은 사진을 뒤에서 기기 캐시에 채운다 (표시는 기다리지 않는다) */
+function warmPhotoBytesCache(bucket: string, ref: string, signedUrl: string): void {
+  if (typeof caches === 'undefined') return;
+  void (async () => {
+    try {
+      const cache = await caches.open(PHOTO_BYTES_CACHE);
+      if (await cache.match(photoBytesKey(bucket, ref))) return;
+      const response = await fetch(signedUrl);
+      if (!response.ok) return;
+      await cache.put(photoBytesKey(bucket, ref), response.clone());
+      const keys = await cache.keys();
+      if (keys.length > PHOTO_BYTES_MAX) {
+        await Promise.all(keys.slice(0, keys.length - PHOTO_BYTES_MAX).map((key) => cache.delete(key)));
+      }
+    } catch {
+      /* 캐시는 없어도 서명 URL 로 표시된다 */
+    }
+  })();
+}
+
+/** 방금 올린 사진은 바이트를 이미 갖고 있으니 캐시에 바로 넣어 다시 받지 않게 한다 */
+export function rememberPhotoBytes(bucket: string, ref: string, blob: Blob): void {
+  if (typeof caches === 'undefined') return;
+  void (async () => {
+    try {
+      const cache = await caches.open(PHOTO_BYTES_CACHE);
+      await cache.put(
+        photoBytesKey(bucket, ref),
+        new Response(blob, { headers: { 'Content-Type': blob.type || 'image/jpeg' } }),
+      );
+    } catch {
+      /* 캐시는 없어도 서명 URL 로 표시된다 */
+    }
+  })();
+}
+
+async function deleteCachedPhotoBytes(bucket: string, ref: string): Promise<void> {
+  if (typeof caches === 'undefined') return;
+  try {
+    const cache = await caches.open(PHOTO_BYTES_CACHE);
+    await cache.delete(photoBytesKey(bucket, ref));
+  } catch {
+    /* 지우지 못해도 화면에서는 이미 빠졌다 */
+  }
 }
 
 function cachedSignedUrl(bucket: string, path: string): string | null {
@@ -345,7 +431,7 @@ export function peekPhotoUrls(
   return refs.map((ref) => {
     if (!ref) return null;
     if (isLocalPhoto(ref)) return localUrlCache.get(ref) ?? null;
-    return cachedSignedUrl(bucket, ref);
+    return photoObjectUrls.get(`${bucket}/${ref}`) ?? cachedSignedUrl(bucket, ref);
   });
 }
 
@@ -354,10 +440,22 @@ export async function resolvePhotoUrls(
   refs: string[],
   bucket: string = TRIP_PHOTO_BUCKET,
 ): Promise<(string | null)[]> {
-  const remotePaths = refs.filter((ref) => ref && !isLocalPhoto(ref));
+  const remotePaths = [...new Set(refs.filter((ref) => ref && !isLocalPhoto(ref)))];
+  /* 기기 캐시에 바이트가 있는 사진은 서버 접속 없이 바로 띄운다.
+     캐시에 없는 것만 서명 URL 을 발급받아 내려받고, 받은 김에 캐시에 채운다. */
+  const cachedEntries = await Promise.all(
+    remotePaths.map(async (ref) => [ref, await cachedPhotoObjectUrl(bucket, ref)] as const),
+  );
+  const cachedByRef = new Map(cachedEntries.filter(([, url]) => url) as [string, string][]);
+  const uncachedPaths = remotePaths.filter((ref) => !cachedByRef.has(ref));
   /* 기기 사진 읽기와 서명 URL 발급을 겹쳐서 기다린다 (한쪽이 다른 쪽을 막지 않게) */
   const signedPromise =
-    remotePaths.length > 0 ? signedUrls(remotePaths, bucket) : Promise.resolve(new Map<string, string>());
+    uncachedPaths.length > 0
+      ? signedUrls(uncachedPaths, bucket).then((signed) => {
+          signed.forEach((url, ref) => warmPhotoBytesCache(bucket, ref, url));
+          return signed;
+        })
+      : Promise.resolve(new Map<string, string>());
   const localPromise = Promise.all(
     refs.map(async (ref) => {
       if (!ref || !isLocalPhoto(ref)) return null;
@@ -373,7 +471,7 @@ export async function resolvePhotoUrls(
   const [signed, local] = await Promise.all([signedPromise, localPromise]);
   return refs.map((ref, index) => {
     if (!ref) return null;
-    return isLocalPhoto(ref) ? local[index] : (signed.get(ref) ?? null);
+    return isLocalPhoto(ref) ? local[index] : (cachedByRef.get(ref) ?? signed.get(ref) ?? null);
   });
 }
 

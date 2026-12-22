@@ -151,6 +151,7 @@ function TripFeedCard({
   const downXRef = useRef<number | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [slide, setSlide] = useState(0);
+  const [trackTouched, setTrackTouched] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const photos = (item.photos ?? []).filter(Boolean);
@@ -183,6 +184,7 @@ function TripFeedCard({
       : [{ key: 'dates', title: tripDateText(item), sub: '사진 단추를 눌러 사진을 넣어 보세요' }]),
   ];
   const slideCount = photos.length > 0 ? photos.length : placeholders.length;
+  const shownSlide = Math.min(slide, Math.max(0, slideCount - 1));
   const upcoming = item.end >= todayIso;
   const dday = Math.round((Date.parse(`${item.start}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
   const status = !upcoming ? '' : item.start > todayIso ? `D-${dday}` : '여행 중';
@@ -294,6 +296,7 @@ function TripFeedCard({
           }}
           onPointerDown={(event) => {
             downXRef.current = event.clientX;
+            setTrackTouched(true);
           }}
           onClick={(event) => {
             /* 좌우로 넘긴 뒤의 클릭은 상세 진입으로 치지 않는다 */
@@ -321,7 +324,14 @@ function TripFeedCard({
                         src={url}
                         alt={`${item.name} 사진 ${index + 1}`}
                         draggable={false}
-                        loading={priority && index === 0 ? 'eager' : 'lazy'}
+                        /* 지금 사진과 바로 옆 사진은 미리 불러 둔다 — 옆 사진까지
+                           지연 로딩이면 스와이프했을 때 빈 화면이 먼저 보인다 */
+                        loading={
+                          (priority && index <= 1) ||
+                          (trackTouched && Math.abs(index - slide) <= 1)
+                            ? 'eager'
+                            : 'lazy'
+                        }
                         decoding="async"
                       />
                     ) : (
@@ -353,14 +363,14 @@ function TripFeedCard({
         {slideCount > 1 ? (
           <>
             <span className="tp-feed-count" aria-hidden="true">
-              {slide + 1}/{slideCount}
+              {shownSlide + 1}/{slideCount}
             </span>
             <span className="tp-feed-dots">
               {Array.from({ length: slideCount }, (_, index) => (
                 <button
                   key={index}
                   type="button"
-                  className={index === slide ? 'is-on' : ''}
+                  className={index === shownSlide ? 'is-on' : ''}
                   aria-label={`${index + 1}번째 사진 보기`}
                   onClick={(event) => {
                     event.stopPropagation();
