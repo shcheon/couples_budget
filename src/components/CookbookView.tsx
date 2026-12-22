@@ -1031,7 +1031,6 @@ export default function CookbookView({
               </span>
               <span className="cb-post-who">
                 <b>{selected.cookName || '쿡북'}</b>
-                <small>{dateLabel(selected.date)}</small>
               </span>
               <div className="tp-sheet-acts">
                 {canWrite ? (
@@ -1077,34 +1076,34 @@ export default function CookbookView({
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
                 <h3 id="cbDetailTitle">{selected.title}</h3>
-              </div>
-              <p className="cb-detail-meta">
-                {dateLabel(selected.date)}
-                {selected.cookName ? ` · ${selected.cookName}` : ''}
-              </p>
-
-              <div className="cb-tips">
                 <button
                   type="button"
                   className="cb-ai-btn"
                   disabled={tipsBusy}
+                  aria-label="AI 셰프의 조언 받기"
+                  title="AI 셰프의 조언 받기"
                   onClick={() => void loadTips(selected)}
                 >
-                  {tipsBusy ? '셰프가 생각하는 중…' : 'AI 셰프의 조언'}
+                  {tipsBusy ? 'AI가 생각하는 중…' : 'AI 자동완성'}
                 </button>
-                {tipsError ? (
-                  <p className="form-error" role="alert">
-                    {tipsError}
-                  </p>
-                ) : null}
-                {tips?.entryId === selected.id ? (
-                  <ul>
-                    {tips.items.map((tip) => (
-                      <li key={tip}>{tip}</li>
-                    ))}
-                  </ul>
-                ) : null}
               </div>
+
+              {tipsError || tips?.entryId === selected.id ? (
+                <div className="cb-tips">
+                  {tipsError ? (
+                    <p className="form-error" role="alert">
+                      {tipsError}
+                    </p>
+                  ) : null}
+                  {tips?.entryId === selected.id ? (
+                    <ul>
+                      {tips.items.map((tip) => (
+                        <li key={tip}>{tip}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </div>
+              ) : null}
               {selected.ingredients ? (
                 <>
                   <h4>재료</h4>
@@ -1131,6 +1130,7 @@ export default function CookbookView({
                   <p>{selected.memo}</p>
                 </>
               ) : null}
+              <p className="cb-detail-meta cb-detail-date">{dateLabel(selected.date)}</p>
             </div>
           </DragSheet>
         </div>

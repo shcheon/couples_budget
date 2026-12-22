@@ -19,6 +19,12 @@
 
 ---
 
+## v1.19.75 (2026-12-22) — 쿡북 기록 상세 — 날짜 맨 아래, 제목 오른쪽 AI 자동완성 핀
+
+- [UI] 쿡북 기록 상세 팝업 날짜 위치(CookbookView cb-post) — 헤더와 제목 아래에 있던 날짜를 없애고 재료·조리법·메모 아래 제일 밑에 한 번만 보여 줌
+- [UI] 쿡북 기록 상세 팝업 AI 핀(CookbookView cb-post-title, src/index.css) — AI 셰프의 조언 버튼을 제목 행 제일 오른쪽 핀으로 옮기고 이름을 'AI 자동완성'으로 바꿈. 조언 결과·오류는 제목 아래에 그대로 표시됨
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.75 로 동기화
+
 ## v1.19.74 (2026-12-22) — 쿡북 — AI 추천 탭 제거, 도전 AI 자동완성 핀
 
 - [UI] 쿡북 AI 추천 탭 제거(CookbookView Tab·cb-stepper) — 탭을 기록·도전 2개로 줄이고 추천 목록·음식 종류 고르기 시트·추천 + 버튼을 함께 없앰. 기록 시작 안내 문구도 도전 AI 자동완성 안내로 바꿈
