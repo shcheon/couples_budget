@@ -800,12 +800,18 @@ export async function fetchPushSubscriptionPrefs(endpoint: string): Promise<Push
   }
 }
 
-/** 이 기기 구독의 알림 종류 설정을 바꾼다. 칸이 아직 없으면 'not-ready', 행이 없으면 'missing'. */
+/**
+ * 이 기기 구독의 알림 종류 설정을 바꾼다. 칸이 아직 없으면 'not-ready', 행이 없으면 'missing'.
+ * email 을 주면 같은 계정의 다른 구독 행(옛 기기·옛 endpoint)에도 같은 설정을 맞춘다 —
+ * 행마다 발송 시각이 다르면 알림이 시각마다 따로 온다 (v1.19.67).
+ */
 export async function updatePushSubscriptionPrefs(
   endpoint: string,
   prefs: PushPrefs,
+  email?: string,
 ): Promise<PushPrefsSaveResult> {
   if (!endpoint) return 'error';
+  const address = String(email ?? '').trim().toLowerCase();
   try {
     let result = await supabase
       .from(PUSH_SUBSCRIPTIONS)
@@ -816,6 +822,16 @@ export async function updatePushSubscriptionPrefs(
       })
       .eq('endpoint', endpoint)
       .select('endpoint');
+    if (!result.error && address) {
+      await supabase
+        .from(PUSH_SUBSCRIPTIONS)
+        .update({
+          notify_budget: prefs.budget,
+          notify_calendar: prefs.calendar,
+          notify_calendar_time: normalizeCalendarTime(prefs.calendarTime),
+        })
+        .eq('email', address);
+    }
     if (result.error && /column|schema/i.test(result.error.message)) {
       // 발송 시각 칸이 아직 없으면 종류만 저장한다. 기본 시각이 아닌 값을 고른 경우엔
       // 그 시각이 서버에 남지 않으므로 not-ready 로 알려 화면을 되돌리게 한다.

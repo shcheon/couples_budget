@@ -157,7 +157,7 @@ export async function updatePushPrefs(email: string, prefs: PushPrefs): Promise<
     subscription = null;
   }
   if (!subscription) return 'no-subscription';
-  const result = await updatePushSubscriptionPrefs(subscription.endpoint, prefs);
+  const result = await updatePushSubscriptionPrefs(subscription.endpoint, prefs, email);
   if (result === 'ok') return 'ok';
   if (result === 'not-ready') return 'not-ready';
   if (result === 'missing') {
@@ -249,6 +249,10 @@ const todayTimers = new Set<string>();
  * - 같은 제목·시각 일정이 여러 캘린더/가계부에 겹쳐 있어도 한 번만 띄운다.
  * - 서버 푸시로 이미 떠 있는 알림(같은 tag)이 있으면 다시 띄우지 않는다.
  * - 설정한 발송 시각 전에는 띄우지 않는다 (서버 발송과 겹치지 않게).
+ * - 발송 시각이 한참 지난 뒤 앱을 열어도 늦게 띄우지 않는다 (v1.19.67).
+ *   예전에는 시각이 지난 뒤 언제 앱을 열든 그때 띄워서, 서버 푸시(기본 09:00)와
+ *   기기 알림(설정 시각 이후 앱 연 때)이 제각각인 시각에 왔다.
+ *   이제 설정 시각부터 15분 안에만 띄우고, 그 뒤에는 그날 기기 알림을 건너뛴다.
  */
 export async function notifyTodayEvents(
   events: { id: string; title: string; start_date: string; end_date: string; start_time?: string | null }[],
@@ -275,6 +279,10 @@ export async function notifyTodayEvents(
     }
     return;
   }
+  // 설정 시각부터 15분이 지났으면 늦게 띄우지 않는다 — 알림은 정한 시각에만 온다.
+  const [wantedHour, wantedMinute] = wanted.split(':').map(Number);
+  const [nowHour, nowMinute] = nowKstTime().split(':').map(Number);
+  if (nowHour * 60 + nowMinute - (wantedHour * 60 + wantedMinute) >= 15) return;
   const todays = events.filter((event) => event.start_date <= today && today <= event.end_date);
   if (!todays.length) return;
   const key = `rb_calendar_push_${today}`;

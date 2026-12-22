@@ -9,7 +9,9 @@
 //    (테스트는 알림 종류 설정과 상관없이 보냅니다)
 // ③ 일정관리 cron 은 5분마다 `{ "calendarToday": true }` 로 부릅니다.
 //    오늘(KST) 일정이 있는 가계부 멤버 중 구독 행의 notify_calendar 가 false 가 아니고,
-//    설정한 발송 시각(notify_calendar_time, 기본 09:00)이 지난 지 5분 안인 구독에만 보냅니다.
+//    설정한 발송 시각(notify_calendar_time, 기본 09:00, 한국 시간)이 지난 지 15분 안인 구독에만 보냅니다.
+//    서버 시간(UTC)이 아니라 한국 시간으로 환산해 비교하므로, 설정 시각이 곧 한국 시간 발송 시각입니다.
+//    발송 로그가 중복을 막으므로 cron 한 번을 놓쳐도 15분 안에 따라잡고, 그 뒤에는 그날 보내지 않습니다.
 //    같은 일정은 구독(endpoint)마다 calendar_push_log 에 먼저 기록해 두 번 보내지 않습니다 (v1.19.66).
 //
 // 배포: Supabase 대시보드 -> Edge Functions -> `push-on-budget-entry` -> Code 에 이 파일을 그대로 붙여넣고 Deploy.
@@ -259,7 +261,9 @@ Deno.serve(async (request) => {
       const match = /^([01]\d|2[0-3]):([0-5]\d)/.exec(String(row.notify_calendar_time ?? '09:00'));
       const wanted = match ? Number(match[1]) * 60 + Number(match[2]) : 9 * 60;
       const diff = nowMinutes - wanted;
-      return diff >= 0 && diff < 5;
+      // cron(5분 간격)이 한두 번 늦거나 빠져도 따라잡되, 한참 늦게 보내지는 않는다.
+      // 같은 구독·일정은 calendar_push_log 가 막아 이 창 안에서 두 번 가지 않는다.
+      return diff >= 0 && diff < 15;
     };
     const eventsResponse = await rest(
       `calendar_events?select=id,ledger_id,title,start_date,end_date,start_time&start_date=lte.${today}&end_date=gte.${today}`,
@@ -315,7 +319,8 @@ Deno.serve(async (request) => {
         sentTotal += sent;
       }
     }
-    return json({ ok: true, sent: sentTotal, events: events.length, date: today });
+    const kstNow = `${String(part('hour')).padStart(2, '0')}:${String(part('minute')).padStart(2, '0')}`;
+    return json({ ok: true, sent: sentTotal, events: events.length, date: today, kstNow });
   }
 
   const record = body.record ?? {};

@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
     {
+      version: "v1.19.67",
+      date: "2026-12-22",
+      title: "일정 알림 발송 시각 바로잡기",
+      items: [
+        "[Fix] 일정 알림이 설정 시각과 다르게 오던 문제 수정(src/lib/push.ts notifyTodayEvents) — 기기 알림은 설정 시각부터 15분 안에만 띄우고, 한참 지난 뒤 앱을 열어도 늦게 띄우지 않음",
+        "[Fix] 알림 설정 저장 시 같은 계정의 다른 구독 행에도 같은 발송 시각을 맞춤(src/lib/supabase.ts updatePushSubscriptionPrefs) — 옛 구독 행의 시각으로 알림이 따로 오지 않게",
+        "[Infra] push-notify Edge Function — 한국 시간으로 환산해 설정 시각부터 15분 안에만 발송(cron 누락 따라잡기, 발송 로그로 중복 방지), 응답에 kstNow 포함 — 합본 SQL 실행·함수 재배포·5분 cron 등록 전까지 서버는 설정 시각을 모른 채 기본 09:00으로 발송",
+        "[Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.67 으로 동기화",
+      ],
+    },
+    {
       version: "v1.19.66",
       date: "2026-12-22",
       title: "일정 알림 중복 수정·발송 시각 설정",
