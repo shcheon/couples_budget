@@ -26,7 +26,6 @@ import {
 } from '../lib/cookbook';
 import {
   deleteCookbookPhoto,
-  fetchMenuPhoto,
   migrateLocalCookbookPhotos,
   peekCookbookPhotoUrls,
   resolveCookbookPhotoUrls,
@@ -90,7 +89,6 @@ interface ChallengeDraft {
 interface AiPick {
   ingredients: boolean;
   steps: boolean;
-  photo: boolean;
   /** 기타 — 자유 입력한 추가 요청을 프롬프트에 반영한다 */
   etc: boolean;
   etcText: string;
@@ -547,7 +545,6 @@ export default function CookbookView({
     preview: string;
   } | null>(null);
   const [challengePhotoRemoved, setChallengePhotoRemoved] = useState(false);
-  const [challengeAiPhotoNote, setChallengeAiPhotoNote] = useState('');
   const [challengeSaving, setChallengeSaving] = useState(false);
 
   const pickChallengePhoto = async (file: File | undefined) => {
@@ -557,7 +554,6 @@ export default function CookbookView({
       const data = await blobToBase64(blob);
       setChallengePhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
       setChallengePhotoRemoved(false);
-      setChallengeAiPhotoNote('');
       setChallengeError('');
     } catch {
       setChallengeError('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.');
@@ -673,7 +669,6 @@ export default function CookbookView({
     setChallengeError('');
     setChallengePhoto(null);
     setChallengePhotoRemoved(false);
-    setChallengeAiPhotoNote('');
     setChallengeDraft({ id: null, title: '', ingredients: '', steps: '', memo: '', ...prefill });
   };
 
@@ -681,7 +676,6 @@ export default function CookbookView({
     setChallengeError('');
     setChallengePhoto(null);
     setChallengePhotoRemoved(false);
-    setChallengeAiPhotoNote('');
     setChallengeDraft({
       id: challenge.id,
       title: challenge.title,
@@ -691,16 +685,9 @@ export default function CookbookView({
     });
   };
 
-  /* 도전 AI 자동완성 — 기록과 같다. 비어 있는 재료·조리법만 채우고,
-     사진이 비어 있으면 메뉴 사진 한 장을 구해 붙인다(적어 둔 내용은 그대로). */
+  /* 도전 AI 자동완성 — 기록과 같다. 고른 재료·조리법 항목만 채운다.
+     사진은 직접 고른 것만 쓴다(AI가 사진을 구해 붙이지 않는다). */
   const [challengeAiBusy, setChallengeAiBusy] = useState(false);
-
-  /* 도전 사진 칸이 비어 있는지 — 직접 뺀 경우는 일부러 뺀 것이라 다시 구하지 않는다 */
-  const challengeWantsPhoto = () =>
-    !!challengeDraft &&
-    !challengePhoto &&
-    !challengePhotoRemoved &&
-    !(challenges.find((item) => item.id === challengeDraft.id)?.photoUrl ?? '');
 
   const askChallengeAi = () => {
     if (!challengeDraft || challengeAiBusy) return;
@@ -719,7 +706,6 @@ export default function CookbookView({
       pick: {
         ingredients: !challengeDraft.ingredients.trim(),
         steps: !challengeDraft.steps.trim(),
-        photo: challengeWantsPhoto(),
         etc: false,
         etcText: '',
       },
@@ -728,28 +714,23 @@ export default function CookbookView({
 
   const fillChallengeFromAi = async (pick: AiPick) => {
     if (!challengeDraft || challengeAiBusy) return;
-    const wantsPhoto = pick.photo;
     setChallengeAiBusy(true);
     setChallengeError('');
     try {
-      /* 사진만 골랐으면 AI를 부르지 않고 이름으로 사진만 구한다 */
-      const filled =
-        pick.ingredients || pick.steps || (pick.etc && pick.etcText.trim())
-          ? await draftFromAi({
-              title: challengeDraft.title,
-              photo: challengePhoto
-                ? { mimeType: challengePhoto.mimeType, data: challengePhoto.data }
-                : undefined,
-              ingredients: challengeDraft.ingredients,
-              steps: challengeDraft.steps,
-              memo: challengeDraft.memo,
-              want: {
-                ingredients: pick.ingredients || (pick.etc && !!pick.etcText.trim()),
-                steps: pick.steps || (pick.etc && !!pick.etcText.trim()),
-              },
-              note: pick.etc ? pick.etcText : '',
-            })
-          : { title: challengeDraft.title, ingredients: '', steps: '', imageQuery: '' };
+      const filled = await draftFromAi({
+        title: challengeDraft.title,
+        photo: challengePhoto
+          ? { mimeType: challengePhoto.mimeType, data: challengePhoto.data }
+          : undefined,
+        ingredients: challengeDraft.ingredients,
+        steps: challengeDraft.steps,
+        memo: challengeDraft.memo,
+        want: {
+          ingredients: pick.ingredients || (pick.etc && !!pick.etcText.trim()),
+          steps: pick.steps || (pick.etc && !!pick.etcText.trim()),
+        },
+        note: pick.etc ? pick.etcText : '',
+      });
       setChallengeDraft((current) =>
         current
           ? {
@@ -764,34 +745,6 @@ export default function CookbookView({
             }
           : current,
       );
-      if (wantsPhoto) {
-        const menuPhoto = await fetchMenuPhoto(
-          [filled.imageQuery],
-          filled.title || challengeDraft.title,
-        ).catch(() => null);
-        if (menuPhoto) {
-          try {
-            const blob = await resizePhoto(
-              new File([menuPhoto.blob], 'menu-photo.jpg', { type: menuPhoto.blob.type }),
-            );
-            const data = await blobToBase64(blob);
-            setChallengePhoto({
-              blob,
-              mimeType: 'image/jpeg',
-              data,
-              preview: URL.createObjectURL(blob),
-            });
-            setChallengePhotoRemoved(false);
-            setChallengeAiPhotoNote(
-              `AI가 구한 메뉴 사진이에요 (${menuPhoto.credit}). 마음에 안 들면 다른 사진을 고르거나 빼 주세요.`,
-            );
-          } catch {
-            setChallengeAiPhotoNote('사진은 구하지 못했어요. 직접 골라 주세요.');
-          }
-        } else {
-          setChallengeAiPhotoNote('사진은 구하지 못했어요. 직접 골라 주세요.');
-        }
-      }
     } catch (failure) {
       setChallengeError(aiErrorText(failure));
     } finally {
@@ -924,7 +877,6 @@ export default function CookbookView({
     setError('');
     setPhoto(null);
     setPhotoRemoved(false);
-    setAiPhotoNote('');
     setDraft({
       id: null,
       date: todayISO(),
@@ -941,7 +893,6 @@ export default function CookbookView({
     setError('');
     setPhoto(null);
     setPhotoRemoved(false);
-    setAiPhotoNote('');
     setDraft({
       id: entry.id,
       date: entry.date || todayISO(),
@@ -963,8 +914,6 @@ export default function CookbookView({
   } | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
-  /* AI가 구해 붙인 메뉴 사진 안내 (출처 포함) — 직접 고르거나 빼면 지운다 */
-  const [aiPhotoNote, setAiPhotoNote] = useState('');
 
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
@@ -973,19 +922,11 @@ export default function CookbookView({
       const data = await blobToBase64(blob);
       setPhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
       setPhotoRemoved(false);
-      setAiPhotoNote('');
       setError('');
     } catch {
       setError('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.');
     }
   };
-
-  /* 사진 칸이 비어 있는지 — 직접 뺀 경우(photoRemoved)는 일부러 뺀 것이라 다시 구하지 않는다 */
-  const draftWantsPhoto = () =>
-    !!draft &&
-    !photo &&
-    !photoRemoved &&
-    !(draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl ?? '');
 
   const askDraftAi = () => {
     if (!draft || aiBusy) return;
@@ -1004,7 +945,6 @@ export default function CookbookView({
       pick: {
         ingredients: !draft.ingredients.trim(),
         steps: !draft.steps.trim(),
-        photo: draftWantsPhoto(),
         etc: false,
         etcText: '',
       },
@@ -1013,26 +953,23 @@ export default function CookbookView({
 
   const fillDraftFromAi = async (pick: AiPick) => {
     if (!draft || aiBusy) return;
-    const wantsPhoto = pick.photo;
     setAiBusy(true);
     setError('');
     try {
-      /* 이미 적어 둔 재료·조리법·메모를 함께 보내 빈 칸만 그 내용에 맞게 채운다 */
-      const filled =
-        pick.ingredients || pick.steps || (pick.etc && pick.etcText.trim())
-          ? await draftFromAi({
-              title: draft.title,
-              photo: photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
-              ingredients: draft.ingredients,
-              steps: draft.steps,
-              memo: draft.memo,
-              want: {
-                ingredients: pick.ingredients || (pick.etc && !!pick.etcText.trim()),
-                steps: pick.steps || (pick.etc && !!pick.etcText.trim()),
-              },
-              note: pick.etc ? pick.etcText : '',
-            })
-          : { title: draft.title, ingredients: '', steps: '', imageQuery: '' };
+      /* 이미 적어 둔 재료·조리법·메모를 함께 보내 고른 칸만 그 내용에 맞게 채운다.
+         사진은 직접 고른 것만 쓰고, AI가 사진을 구해 붙이지 않는다. */
+      const filled = await draftFromAi({
+        title: draft.title,
+        photo: photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
+        ingredients: draft.ingredients,
+        steps: draft.steps,
+        memo: draft.memo,
+        want: {
+          ingredients: pick.ingredients || (pick.etc && !!pick.etcText.trim()),
+          steps: pick.steps || (pick.etc && !!pick.etcText.trim()),
+        },
+        note: pick.etc ? pick.etcText : '',
+      });
       setDraft((current) =>
         current
           ? {
@@ -1047,31 +984,6 @@ export default function CookbookView({
             }
           : current,
       );
-      /* 사진이 비어 있으면 메뉴 사진 한 장을 구해 붙인다.
-         못 구해도 초안 채우기는 성공한 것이므로 오류로 만들지 않고 안내만 남긴다. */
-      if (wantsPhoto) {
-        const menuPhoto = await fetchMenuPhoto(
-          [filled.imageQuery],
-          filled.title || draft.title,
-        ).catch(() => null);
-        if (menuPhoto) {
-          try {
-            const blob = await resizePhoto(
-              new File([menuPhoto.blob], 'menu-photo.jpg', { type: menuPhoto.blob.type }),
-            );
-            const data = await blobToBase64(blob);
-            setPhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
-            setPhotoRemoved(false);
-            setAiPhotoNote(
-              `AI가 구한 메뉴 사진이에요 (${menuPhoto.credit}). 마음에 안 들면 다른 사진을 고르거나 빼 주세요.`,
-            );
-          } catch {
-            setAiPhotoNote('사진은 구하지 못했어요. 직접 골라 주세요.');
-          }
-        } else {
-          setAiPhotoNote('사진은 구하지 못했어요. 직접 골라 주세요.');
-        }
-      }
     } catch (failure) {
       setError(aiErrorText(failure));
     } finally {
@@ -1117,7 +1029,7 @@ export default function CookbookView({
     if (!aiAsk || aiAskBusy) return;
     setAiAskBusy(true);
     try {
-      const pick = aiAsk.pick ?? { ingredients: true, steps: true, photo: false, etc: false, etcText: '' };
+      const pick = aiAsk.pick ?? { ingredients: true, steps: true, etc: false, etcText: '' };
       if (aiAsk.kind === 'record') await fillDraftFromAi(pick);
       else if (aiAsk.kind === 'challenge') await fillChallengeFromAi(pick);
       else if (aiAsk.entry) await loadTips(aiAsk.entry);
@@ -1674,9 +1586,7 @@ export default function CookbookView({
                   />
                 </label>
                 <p className="cb-photo-note">
-                  {aiPhotoNote
-                    ? `${aiPhotoNote} `
-                    : '고른 사진은 기록과 함께 저장되고, AI 초안을 만들 때도 써요.'}
+                  고른 사진은 기록과 함께 저장되고, AI 초안을 만들 때도 써요.
                   {photo ||
                   (!photoRemoved && (draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl)) ? (
                     <>
@@ -1687,7 +1597,6 @@ export default function CookbookView({
                         onClick={() => {
                           setPhoto(null);
                           setPhotoRemoved(true);
-                          setAiPhotoNote('');
                         }}
                       >
                         사진 빼기
@@ -2034,9 +1943,7 @@ export default function CookbookView({
                   />
                 </label>
                 <p className="cb-photo-note">
-                  {challengeAiPhotoNote
-                    ? `${challengeAiPhotoNote} `
-                    : '고른 사진은 도전과 함께 저장되고, AI 자동완성 때도 써요.'}
+                  고른 사진은 도전과 함께 저장되고, AI 자동완성 때도 써요.
                   {challengePhoto ||
                   (!challengePhotoRemoved &&
                     challenges.find((item) => item.id === challengeDraft.id)?.photoUrl) ? (
@@ -2048,7 +1955,6 @@ export default function CookbookView({
                         onClick={() => {
                           setChallengePhoto(null);
                           setChallengePhotoRemoved(true);
-                          setChallengeAiPhotoNote('');
                         }}
                       >
                         사진 빼기
@@ -2167,8 +2073,7 @@ export default function CookbookView({
                   [
                     ['ingredients', '재료'],
                     ['steps', '조리법'],
-                    ['photo', '사진'],
-                  ] as ['ingredients' | 'steps' | 'photo', string][]
+                  ] as ['ingredients' | 'steps', string][]
                 ).map(([key, label]) => (
                   <label key={key} className="cb-ai-pick-item">
                     <input
@@ -2250,7 +2155,6 @@ export default function CookbookView({
                   (aiAsk.pick
                     ? !aiAsk.pick.ingredients &&
                       !aiAsk.pick.steps &&
-                      !aiAsk.pick.photo &&
                       !(aiAsk.pick.etc && aiAsk.pick.etcText.trim())
                     : false)
                 }
