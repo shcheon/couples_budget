@@ -339,6 +339,8 @@ export interface CookDraft {
   title: string;
   ingredients: string;
   steps: string;
+  /** 메뉴 사진 검색용 영어 검색어 — 사진이 비어 있을 때 사진을 구하는 데 쓴다 */
+  imageQuery: string;
 }
 
 export function hasGeminiKey(): boolean {
@@ -538,7 +540,8 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
     '- 조리법은 재료 손질부터 담기까지 4~7단계로, 한 단계에 한 문장씩 짧게 적어 줘. 단계 번호나 글머리 기호는 붙이지 마.',
     '- 조리법 각 단계에는 불 세기(강불·중불·약불)나 익히는 시간(분) 중 하나는 넣어 주고, "양파가 투명해질 때까지"처럼 익었는지 판단할 기준도 함께 적어 줘.',
     '- 사진이 있으면 확실하지 않은 재료를 단정하지 말고, 그 음식의 일반적인 구성으로 채워 줘.',
-    `- 답은 JSON으로만 해 줘: {"title":"음식 이름","ingredients":[...],"steps":[...]}. 이미 채워진 칸은 빈 배열 []로 두고, 음식 이름이 이미 있으면 그대로 반환해 줘.`,
+    '- imageQuery에는 이 음식을 음식점 메뉴 사진처럼 보여 주는 사진을 찾을 영어 검색어를 3~6단어로 적어 줘. 음식 이름의 영어 표기(로마자 표기 포함)에 dish·bowl·plate 같은 말을 붙여 줘. 예: "kimchi jjigae korean stew bowl", "pasta carbonara plate dish".',
+    `- 답은 JSON으로만 해 줘: {"title":"음식 이름","ingredients":[...],"steps":[...],"imageQuery":"영어 검색어"}. 이미 채워진 칸은 빈 배열 []로 두고, 음식 이름이 이미 있으면 그대로 반환해 줘.`,
   );
 
   const parts: GeminiPart[] = [{ text: lines.join('\n') }];
@@ -549,6 +552,7 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
       title?: unknown;
       ingredients?: unknown;
       steps?: unknown;
+      imageQuery?: unknown;
     }>(parts);
     const ingredients = needIngredients ? asLines(parsed.ingredients) : existingIngredients;
     const steps = needSteps ? asLines(parsed.steps) : existingSteps;
@@ -559,6 +563,8 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
         title: title || (typeof parsed.title === 'string' ? parsed.title.trim() : ''),
         ingredients,
         steps,
+        imageQuery:
+          typeof parsed.imageQuery === 'string' ? parsed.imageQuery.trim().slice(0, 80) : '',
       };
     }
   }

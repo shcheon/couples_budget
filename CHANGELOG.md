@@ -19,6 +19,13 @@
 
 ---
 
+## v1.19.83 (2026-12-22) — 쿡북 AI 자동완성 — 사진 비어 있으면 메뉴 사진 첨부, 일정관리 메뉴 설정 위로
+
+- [Feat] 쿡북 AI 메뉴 사진 첨부(CookbookView fillDraftFromAi·askDraftAi, src/lib/cookbookPhotos.ts fetchMenuPhoto) — 기록 추가·수정에서 AI 자동완성을 실행할 때 사진이 비어 있으면, AI가 돌려준 영어 검색어(imageQuery)로 음식점 메뉴 같은 사진 한 장을 구해 사진 칸에 붙임. 직접 뺀 사진은 다시 구하지 않고, 재료·조리법이 다 채워졌어도 사진만 구하러 실행할 수 있음. 붙인 사진은 직접 고른 사진과 똑같이 줄여 기록과 함께 저장되며, 마음에 안 들면 다른 사진 고르기·사진 빼기로 바꿀 수 있음
+- [Feat] 메뉴 사진 출처(src/lib/cookbookPhotos.ts fetchMenuPhoto) — Openverse(api.openverse.org, 키 불필요)에서 라이선스가 CC0·퍼블릭도메인인 사진만 받아 출처 표기 의무가 없고, 사진 아래에 출처를 보여 줌. 못 구하면 오류 없이 기존처럼 사진 없이 두고 직접 고르라고 안내함
+- [UI] 사이드 패널 메뉴 순서(SidePanel) — 일정관리 메뉴를 맨 위에서 설정 바로 위(쿡북 아래)로 옮김
+- [Docs] CHANGELOG · public/changelog.json · src/data/changelog.ts · APP_VERSION 을 v1.19.83 으로 동기화
+
 ## v1.19.82 (2026-12-22) — 쿡북 AI 자동완성 — 확인 팝업과 진행 프로그레스
 
 - [Feat] 쿡북 AI 자동완성 확인 팝업(CookbookView aiAsk·askDraftAi·askChallengeAi·askTipsAi) — 기록·도전 자동완성과 기록 상세 AI 핀을 누르면 바로 부르지 않고, 무엇을 Gemini AI에 보내고 무엇을 받는지(빈 재료·조리법 칸 채우기, 조언 팁 3~4개) 간략히 보여 주는 팝업에서 진행·취소를 고르게 함. 음식 이름이 없거나 이미 다 채워졌거나 키가 없으면 팝업 전에 기존 오류 문구로 안내함

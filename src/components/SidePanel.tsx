@@ -36,7 +36,7 @@ function readBabyMenu(): boolean {
 /**
  * 왼쪽에서 미끄러지는 서랍 — 두 묶음으로 나눈다.
  * ① 가계부: '가계부' 제목 아래 가계부 고르기 · 새 가계부 (번호 배지 없음)
- * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 📅 일정관리 · 🍼 2세 계획 준비 · ✈️ 여행계획 · ⚙️ 설정을
+ * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 🍼 2세 계획 준비 · ✈️ 여행계획 · 재무결산 · 쿡북 · 📅 일정관리 · ⚙️ 설정을
  *    설정 메뉴와 같은 모양으로 이어 붙인다. 계정·알림·로그아웃은 설정 화면 안에만 있다.
  */
 export default function SidePanel({
@@ -273,20 +273,6 @@ export default function SidePanel({
 
         {/* ②~⑤ 화면 이동 — 상위 제목·번호 없이, 설정처럼 메뉴 줄만 이어 붙인다 */}
         <section className="dr-sec dr-sec-plain dr-nav" aria-label="화면 이동">
-          <button
-            className={view === 'calendar' ? 'dr-quick is-on' : 'dr-quick'}
-            type="button"
-            aria-current={view === 'calendar' ? 'page' : undefined}
-            onClick={() => goView('calendar')}
-          >
-            <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cal" aria-hidden="true"><IconCalendar /></span>일정관리</b>
-            </span>
-            <span className="chev" aria-hidden="true">
-              <IconChevron />
-            </span>
-          </button>
-
           {/* 🍼 2세 계획 준비 — 서랍 머리 아이콘을 세 번 누를 때만 나타난다 (숨기면 그 화면에 있어도 사라진다) */}
           {babyMenu ? (
             <button
@@ -340,6 +326,20 @@ export default function SidePanel({
           >
             <span>
               <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cookbook" aria-hidden="true"><IconCookbook /></span>쿡북</b>
+            </span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </button>
+
+          <button
+            className={view === 'calendar' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'calendar' ? 'page' : undefined}
+            onClick={() => goView('calendar')}
+          >
+            <span>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cal" aria-hidden="true"><IconCalendar /></span>일정관리</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

@@ -26,6 +26,7 @@ import {
 } from '../lib/cookbook';
 import {
   deleteCookbookPhoto,
+  fetchMenuPhoto,
   migrateLocalCookbookPhotos,
   peekCookbookPhotoUrls,
   resolveCookbookPhotoUrls,
@@ -93,6 +94,16 @@ interface AiAsk {
   /** 기록 상세 조언일 때 대상 기록 */
   entry?: CookEntry;
 }
+
+/** 사진 blob 을 AI에 보낼 base64 로 바꾼다 */
+const blobToBase64 = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () =>
+      resolve(typeof reader.result === 'string' ? (reader.result.split(',')[1] ?? '') : '');
+    reader.onerror = () => reject(new Error('사진을 읽지 못했어요.'));
+    reader.readAsDataURL(blob);
+  });
 
 const dateLabel = (date: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
@@ -736,6 +747,7 @@ export default function CookbookView({
     setError('');
     setPhoto(null);
     setPhotoRemoved(false);
+    setAiPhotoNote('');
     setDraft({
       id: null,
       date: todayISO(),
@@ -752,6 +764,7 @@ export default function CookbookView({
     setError('');
     setPhoto(null);
     setPhotoRemoved(false);
+    setAiPhotoNote('');
     setDraft({
       id: entry.id,
       date: entry.date || todayISO(),
@@ -773,25 +786,29 @@ export default function CookbookView({
   } | null>(null);
   const [photoRemoved, setPhotoRemoved] = useState(false);
   const [aiBusy, setAiBusy] = useState(false);
+  /* AI가 구해 붙인 메뉴 사진 안내 (출처 포함) — 직접 고르거나 빼면 지운다 */
+  const [aiPhotoNote, setAiPhotoNote] = useState('');
 
   const pickPhoto = async (file: File | undefined) => {
     if (!file) return;
     try {
       const blob = await resizePhoto(file);
-      const data = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () =>
-          resolve(typeof reader.result === 'string' ? (reader.result.split(',')[1] ?? '') : '');
-        reader.onerror = () => reject(new Error('사진을 읽지 못했어요.'));
-        reader.readAsDataURL(blob);
-      });
+      const data = await blobToBase64(blob);
       setPhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
       setPhotoRemoved(false);
+      setAiPhotoNote('');
       setError('');
     } catch {
       setError('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.');
     }
   };
+
+  /* 사진 칸이 비어 있는지 — 직접 뺀 경우(photoRemoved)는 일부러 뺀 것이라 다시 구하지 않는다 */
+  const draftWantsPhoto = () =>
+    !!draft &&
+    !photo &&
+    !photoRemoved &&
+    !(entries.find((item) => item.id === draft.id)?.photoUrl ?? '');
 
   const askDraftAi = () => {
     if (!draft || aiBusy) return;
@@ -799,7 +816,8 @@ export default function CookbookView({
       setError('음식 이름을 적거나 사진을 골라 주세요.');
       return;
     }
-    if (draft.title.trim() && draft.ingredients.trim() && draft.steps.trim()) {
+    const wantsPhoto = draftWantsPhoto();
+    if (draft.title.trim() && draft.ingredients.trim() && draft.steps.trim() && !wantsPhoto) {
       setError('재료와 조리법이 이미 다 채워져 있어요.');
       return;
     }
@@ -818,12 +836,19 @@ export default function CookbookView({
       : '고른 사진';
     setAiAsk({
       kind: 'record',
-      busyLabel: 'AI가 재료·조리법 초안을 쓰는 중…',
+      busyLabel: wantsPhoto
+        ? 'AI가 초안을 쓰고 메뉴 사진도 구하는 중…'
+        : 'AI가 재료·조리법 초안을 쓰는 중…',
       lines: [
         `${sent}과 이미 적어 둔 재료·조리법·메모를 Gemini AI에 보내요.`,
-        draft.title.trim()
-          ? `비어 있는 ${emptyFields} 칸만 2인분 기준으로 채워서 돌려줘요.`
-          : `사진 속 음식을 보고 음식 이름과 비어 있는 ${emptyFields} 칸을 2인분 기준으로 채워서 돌려줘요.`,
+        emptyFields
+          ? draft.title.trim()
+            ? `비어 있는 ${emptyFields} 칸만 2인분 기준으로 채워서 돌려줘요.`
+            : `사진 속 음식을 보고 음식 이름과 비어 있는 ${emptyFields} 칸을 2인분 기준으로 채워서 돌려줘요.`
+          : '재료·조리법은 그대로 두고, 아래 사진만 구해요.',
+        ...(wantsPhoto
+          ? ['사진이 비어 있어, 음식 이름으로 음식점 메뉴 같은 사진 한 장을 구해 붙여요. 출처 표기가 필요 없는 사진(CC0·퍼블릭도메인)만 써요.']
+          : []),
         '적어 둔 내용은 바뀌지 않고, 저장하기 전에 고칠 수 있어요.',
       ],
     });
@@ -831,6 +856,7 @@ export default function CookbookView({
 
   const fillDraftFromAi = async () => {
     if (!draft || aiBusy) return;
+    const wantsPhoto = draftWantsPhoto();
     setAiBusy(true);
     setError('');
     try {
@@ -852,6 +878,31 @@ export default function CookbookView({
             }
           : current,
       );
+      /* 사진이 비어 있으면 메뉴 사진 한 장을 구해 붙인다.
+         못 구해도 초안 채우기는 성공한 것이므로 오류로 만들지 않고 안내만 남긴다. */
+      if (wantsPhoto) {
+        const menuPhoto = await fetchMenuPhoto([
+          filled.imageQuery,
+          filled.title || draft.title,
+        ]).catch(() => null);
+        if (menuPhoto) {
+          try {
+            const blob = await resizePhoto(
+              new File([menuPhoto.blob], 'menu-photo.jpg', { type: menuPhoto.blob.type }),
+            );
+            const data = await blobToBase64(blob);
+            setPhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
+            setPhotoRemoved(false);
+            setAiPhotoNote(
+              `AI가 구한 메뉴 사진이에요 (${menuPhoto.credit}). 마음에 안 들면 다른 사진을 고르거나 빼 주세요.`,
+            );
+          } catch {
+            setAiPhotoNote('사진은 구하지 못했어요. 직접 골라 주세요.');
+          }
+        } else {
+          setAiPhotoNote('사진은 구하지 못했어요. 직접 골라 주세요.');
+        }
+      }
     } catch (failure) {
       setError(aiErrorText(failure));
     } finally {
@@ -1448,7 +1499,9 @@ export default function CookbookView({
                   />
                 </label>
                 <p className="cb-photo-note">
-                  고른 사진은 기록과 함께 저장되고, AI 초안을 만들 때도 써요.
+                  {aiPhotoNote
+                    ? `${aiPhotoNote} `
+                    : '고른 사진은 기록과 함께 저장되고, AI 초안을 만들 때도 써요.'}
                   {photo ||
                   (!photoRemoved && entries.find((item) => item.id === draft.id)?.photoUrl) ? (
                     <>
@@ -1459,6 +1512,7 @@ export default function CookbookView({
                         onClick={() => {
                           setPhoto(null);
                           setPhotoRemoved(true);
+                          setAiPhotoNote('');
                         }}
                       >
                         사진 빼기
