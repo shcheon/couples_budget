@@ -3321,6 +3321,7 @@ html[data-theme='dark'] {
 
 .login-input:focus,
 .login-code:focus {
+  outline: none;
   box-shadow: inset 0 0 0 2px var(--terra);
   background: var(--card);
 }
@@ -3562,6 +3563,12 @@ html[data-theme='dark'] {
   appearance: none;
 }
 
+/* 테두리는 바깥 칸(.search:focus-within)이 그린다 — 입력칸 자체 외곽선까지
+   겹치면 테두리가 두 개로 보인다. 공통 input:focus 규칙보다 구체적이어야 한다 */
+.search-input:focus {
+  outline: none;
+}
+
 .search-input::placeholder {
   color: var(--ink-3);
 }
@@ -3791,6 +3798,7 @@ button.dr-book.is-on {
 }
 
 .dr-input:focus {
+  outline: none;
   box-shadow: inset 0 0 0 1.5px var(--terra);
   background: var(--card);
 }
@@ -5673,6 +5681,8 @@ button.day-row:active {
 /* ---------- 대시보드 지출 달력 ---------- */
 .exp-cal {
   padding-bottom: 12px;
+  /* 세로 스크롤은 그대로, 좌우 스와이프는 달 넘기기가 받는다 */
+  touch-action: pan-y;
 }
 
 /* 달력 제목 옆 핑크 점 — 이 달력의 색이 핑크임을 먼저 알린다 */
@@ -6452,6 +6462,7 @@ select.set-select {
 }
 
 .set-input:focus {
+  outline: none;
   box-shadow: inset 0 0 0 2px var(--terra);
   background: var(--card);
 }
@@ -11947,7 +11958,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 /* ---------- 정기수입/정기지출 (v1.19.11) ---------- */
 .rc-tools { padding: 10px 15px 13px; }
 /* 연도 선택 + 월 합계를 한 카드로 (v1.19.17) — 합계는 얇은 선으로만 나눈다 */
-.card.rc-tools.dash { padding: 10px 15px 13px; }
+.card.rc-tools.dash { padding: 10px 15px 13px; touch-action: pan-y; }
 .rc-summary { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line); min-width: 0; }
 /* 연간 대시보드는 월간 표와 같은 모양·숫자 크기 (v1.19.34) */
 .rc-summary.is-annual .rc-month-row .m-value b { font-size: 13.5px; }
@@ -12145,7 +12156,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 
 /* 쿡북 (v1.19.58) — 기록·도전 탭, 기록 목록·상세·추가 시트 */
-.cb-stepper { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cb-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cb-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
 .cb-viewbar { display: flex; justify-content: flex-end; }
 .cb-view-btn {
@@ -12184,6 +12195,20 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-row-main b { font-size: 13.5px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cb-row-main small { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
 .cb-rec-note { font-size: 12.5px; line-height: 1.55; color: var(--ink-3); margin: 4px 0 10px; }
+/* 피드 — 다른 사람이 공유한 기록 카드 (상세 팝업과 같은 머리·사진 모양) */
+.cb-feed-card { padding: 0; overflow: hidden; }
+.cb-feed-main {
+  display: block; width: 100%; border: 0; background: transparent; cursor: pointer;
+  padding: 0; color: var(--ink); text-align: left; font-family: inherit;
+}
+.cb-feed-head { display: flex; }
+.cb-feed-photo { display: flex; }
+.cb-feed-body { display: flex; flex-direction: column; gap: 3px; padding: 11px 14px 13px; }
+.cb-feed-body b { font-size: 14.5px; font-weight: 800; letter-spacing: -0.02em; }
+.cb-feed-memo {
+  font-size: 12.5px; line-height: 1.55; color: var(--ink-2);
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
 .cb-detail h4 { font-size: 12px; font-weight: 800; color: var(--ink-2); margin: 10px 0 4px; }
 .cb-detail ul, .cb-detail ol {
   margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.6; color: var(--ink);

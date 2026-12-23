@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import { formatAmount, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import type { BudgetEntry } from '../types';
@@ -12,6 +12,8 @@ interface ExpenseCalendarProps {
   selected: string | null;
   /** 날짜를 누르면 그 날만, 한 번 더 누르면 월 전체(null) */
   onSelect: (date: string | null) => void;
+  /** 좌우 스와이프로 달 넘기기 — 왼쪽으로 밀면 다음 달(1), 오른쪽이면 이전 달(-1) */
+  onSwipeMonth?: (dir: 1 | -1) => void;
   /** 대시보드 카드 안에 들어갈 때는 카드 테두리 없이 */
   embedded?: boolean;
 }
@@ -51,8 +53,10 @@ function compactWon(value: number, sign: '+' | '-'): string {
  * 수입·지출이 있는 날은 날짜 아래에 그날 합계를 작게 적고(수입은 파란 +금액),
  * 날짜를 누르면 그 날 내역만 걸러 본다.
  */
-export default function ExpenseCalendar({ month, entries, selected, onSelect, embedded }: ExpenseCalendarProps) {
+export default function ExpenseCalendar({ month, entries, selected, onSelect, onSwipeMonth, embedded }: ExpenseCalendarProps) {
   const cells = useMemo(() => cellsOf(month), [month]);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  const swipedAt = useRef(0);
   const today = todayISO();
 
   const daily = useMemo(() => {
@@ -75,7 +79,39 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, em
   );
 
   return (
-    <section className={embedded ? 'exp-cal is-embedded' : 'card exp-cal'} aria-label="이번 달 수입·지출 달력">
+    <section
+      className={embedded ? 'exp-cal is-embedded' : 'card exp-cal'}
+      aria-label="이번 달 수입·지출 달력"
+      onTouchStart={(event) => {
+        const touch = event.touches[0];
+        /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리라 달 넘기기가 겹치지 않게 비운다 */
+        touchStart.current =
+          touch && event.touches.length === 1 && touch.clientX > 36
+            ? { x: touch.clientX, y: touch.clientY }
+            : null;
+      }}
+      onTouchEnd={(event) => {
+        /* 좌우 스와이프 — 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달.
+           세로 스크롤과 헷갈리지 않게 가로 움직임이 더 클 때만 넘긴다. */
+        const start = touchStart.current;
+        touchStart.current = null;
+        if (!start || !onSwipeMonth) return;
+        const touch = event.changedTouches[0];
+        if (!touch) return;
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+        swipedAt.current = Date.now();
+        onSwipeMonth(dx < 0 ? 1 : -1);
+      }}
+      onClickCapture={(event) => {
+        /* 스와이프 직후 따라오는 누름은 날짜 선택으로 실행하지 않는다 */
+        if (Date.now() - swipedAt.current < 350) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
       <div className="card-head">
         <h2>수입·지출 달력</h2>
       </div>

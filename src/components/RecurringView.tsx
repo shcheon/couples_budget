@@ -305,6 +305,9 @@ export default function RecurringView({
   }, [mode, person, annualTrendPerson]);
   const trendTouch = useRef<{ x: number; y: number } | null>(null);
   const trendSwipedAt = useRef(0);
+  /* 대시보드 카드 좌우 스와이프 — 연도 이동 */
+  const dashTouch = useRef<{ x: number; y: number } | null>(null);
+  const dashSwipedAt = useRef(0);
   const trendPrevYear = useRef(year);
   const [error, setError] = useState('');
   /* 설정에서 켜는 금액 가리기 — 켜면 숫자가 별표로 보이고, 카드를 누르면 그 카드만 보인다.
@@ -1225,7 +1228,45 @@ export default function RecurringView({
 
       <div className="rc-panel">
       {/* 연도 바꾸기 · 합계 — 한 카드 안에 (사람 선택은 목록 카드에서) */}
-      <section className="card rc-tools dash" aria-label="연도 고르기, 합계" onClickCapture={cardClick('summary')}>
+      <section
+        className="card rc-tools dash"
+        aria-label="연도 고르기, 합계"
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리, 연도 버튼·선택칸 위에서는
+             스와이프를 시작하지 않는다 */
+          dashTouch.current =
+            touch &&
+            event.touches.length === 1 &&
+            touch.clientX > 36 &&
+            !(event.target as HTMLElement).closest('button, select')
+              ? { x: touch.clientX, y: touch.clientY }
+              : null;
+        }}
+        onTouchEnd={(event) => {
+          /* 좌우 스와이프 — 왼쪽으로 밀면 다음 연도, 오른쪽으로 밀면 이전 연도.
+             세로 스크롤과 헷갈리지 않게 가로 움직임이 더 클 때만 넘긴다. */
+          const start = dashTouch.current;
+          dashTouch.current = null;
+          if (!start) return;
+          const touch = event.changedTouches[0];
+          if (!touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+          dashSwipedAt.current = Date.now();
+          setYear((current) => current + (dx < 0 ? 1 : -1));
+        }}
+        onClickCapture={(event) => {
+          /* 스와이프 직후 따라오는 누름은 금액 가리기 토글로 실행하지 않는다 */
+          if (Date.now() - dashSwipedAt.current < 350) {
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
+          cardClick('summary')(event);
+        }}
+      >
         <div className="rc-year">
           <button
             type="button"

@@ -1957,6 +1957,7 @@ export default function App() {
                   entries={monthEntries}
                   selected={dayFilter}
                   onSelect={(date) => setDayFilter(date)}
+                  onSwipeMonth={(dir) => setPeriod((current) => shiftMonth(current, dir))}
                   embedded
                 />
                 {dayFilter ? (

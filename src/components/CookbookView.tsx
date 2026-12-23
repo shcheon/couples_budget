@@ -14,6 +14,7 @@ import {
   fetchCookbookMembers,
   fetchCookChallenges,
   fetchCookEntries,
+  fetchCookFeed,
   fetchMyCookbookSpaces,
   hasGeminiKey,
   newCookId,
@@ -67,7 +68,7 @@ interface CookbookViewProps {
   onMembersChange?: (names: string[]) => void;
 }
 
-type Tab = 'records' | 'challenges';
+type Tab = 'records' | 'challenges' | 'feed';
 
 interface Draft {
   id: string | null;
@@ -389,6 +390,8 @@ export default function CookbookView({
   /* null = 아직 DB 확인 전 — 확인 끝나기 전에는 기기 저장 문구를 띄우지 않는다 (v1.19.73) */
   const [synced, setSynced] = useState<boolean | null>(localOnly ? true : null);
   const [selected, setSelected] = useState<CookEntry | null>(null);
+  /* 피드에서 연 기록은 보기만 — 다른 공간 기록을 지금 공간 기준으로 고치거나 지우지 않는다 */
+  const [selectedReadOnly, setSelectedReadOnly] = useState(false);
   /* 기록 달력 — 보고 있는 달과 고른 날(null이면 그 달 전체) */
   const [calMonth, setCalMonth] = useState(currentMonth);
   const [calDate, setCalDate] = useState<string | null>(null);
@@ -444,6 +447,48 @@ export default function CookbookView({
   const [challengeError, setChallengeError] = useState('');
   /* 도전 상세 — 기록 상세처럼 가운데 뜨는 팝업으로 보여 주는 도전 */
   const [selectedChallenge, setSelectedChallenge] = useState<CookChallenge | null>(null);
+  /* 피드 — 볼 수 있는 모든 쿡북 공간에서 다른 사람이 쓴 기록 (DB에서만, 게스트는 없음) */
+  const [feed, setFeed] = useState<CookEntry[]>([]);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const [feedError, setFeedError] = useState('');
+  const [feedVisibleCount, setFeedVisibleCount] = useState(10);
+  const feedSentinelRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (tab !== 'feed') return;
+    setFeedVisibleCount(10);
+    if (localOnly) return;
+    let alive = true;
+    setFeedLoading(true);
+    setFeedError('');
+    fetchCookFeed(myEmail)
+      .then((list) => {
+        if (alive) setFeed(list);
+      })
+      .catch(() => {
+        if (alive) setFeedError('피드를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');
+      })
+      .finally(() => {
+        if (alive) setFeedLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [tab, localOnly, myEmail]);
+  useEffect(() => {
+    if (tab !== 'feed') return;
+    const sentinel = feedSentinelRef.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(
+      (observed) => {
+        if (observed.some((item) => item.isIntersecting)) {
+          setFeedVisibleCount((current) => Math.min(current + 10, feed.length));
+        }
+      },
+      { rootMargin: '240px' },
+    );
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [tab, feed.length, feedVisibleCount]);
   /* 기록 사진 참조(local:<id>·버킷 경로)를 화면 주소로 바꾼 값 */
   const [photoUrls, setPhotoUrls] = useState<Record<string, string | null>>({});
   const [photoNote, setPhotoNote] = useState('');
@@ -464,6 +509,7 @@ export default function CookbookView({
     selected?.photoUrl ?? '',
     draft ? (draft.photoUrl ?? entries.find((entry) => entry.id === draft.id)?.photoUrl ?? '') : '',
     ...(tab === 'challenges' ? challenges.map((challenge) => challenge.photoUrl) : []),
+    ...(tab === 'feed' ? feed.slice(0, feedVisibleCount).map((entry) => entry.photoUrl) : []),
     selectedChallenge?.photoUrl ?? '',
     challengeDraft
       ? (challenges.find((challenge) => challenge.id === challengeDraft.id)?.photoUrl ?? '')
@@ -1159,6 +1205,7 @@ export default function CookbookView({
       onClick={() => {
         setTips(null);
         setTipsError('');
+        setSelectedReadOnly(false);
         setSelected(entry);
       }}
     >
@@ -1179,6 +1226,53 @@ export default function CookbookView({
     </button>
   );
 
+  /* 피드 카드 — 다른 사람이 공유한 기록을 인스타 게시물처럼. 누르면 상세(보기만) */
+  const feedSpaceName = (entry: CookEntry) =>
+    entry.spaceId === ledgerId
+      ? `${ledgerName || '내 가계부'} 쿡북`
+      : invitedSpaces.find((space) => space.ledgerId === entry.spaceId)?.spaceName ||
+        '공유받은 쿡북';
+  const feedCard = (entry: CookEntry) => {
+    const author = entry.cookName || entry.createdBy.split('@')[0] || '쿡북';
+    return (
+      <article key={`${entry.spaceId}-${entry.id}`} className="card cb-feed-card">
+        <button
+          type="button"
+          className="cb-feed-main"
+          onClick={() => {
+            setTips(null);
+            setTipsError('');
+            setSelectedReadOnly(true);
+            setSelected(entry);
+          }}
+        >
+          <span className="cb-post-head cb-feed-head">
+            <span className="cb-post-avatar" aria-hidden="true">
+              {author.slice(0, 1)}
+            </span>
+            <span className="cb-post-who">
+              <b>{author}</b>
+              <small>
+                {feedSpaceName(entry)} · {dateLabel(entry.date)}
+              </small>
+            </span>
+          </span>
+          <span className="cb-post-photo cb-feed-photo" aria-hidden="true">
+            {entry.photoUrl && photoUrls[entry.photoUrl] ? (
+              <img src={photoUrls[entry.photoUrl] as string} alt="" loading="lazy" decoding="async" />
+            ) : (
+              <IconCookbook />
+            )}
+          </span>
+          <span className="cb-feed-body">
+            <b>{entry.title}</b>
+            {entry.memo ? <span className="cb-feed-memo">{entry.memo}</span> : null}
+          </span>
+        </button>
+      </article>
+    );
+  };
+
   return (
     <div className="cb">
       {invitedSpaces.length > 0 ? (
@@ -1197,11 +1291,12 @@ export default function CookbookView({
         </div>
       ) : null}
 
-      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·도전 고르기">
+      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·도전·피드 고르기">
         {(
           [
             ['records', '기록'],
             ['challenges', '도전'],
+            ['feed', '피드'],
           ] as [Tab, string][]
         ).map(([value, label]) => (
           <li key={value} className={`tp-step-unit${tab === value ? ' is-now' : ''}`}>
@@ -1361,6 +1456,38 @@ export default function CookbookView({
               )}
             </>
           )
+        ) : tab === 'feed' ? (
+          localOnly ? (
+            <section className="card tp-guide-card cb-guide" aria-label="피드 안내">
+              <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
+                <IconCookbook />
+              </span>
+              <h2>다른 사람이 공유한 요리가 모여요</h2>
+              <p>로그인해서 쿡북에 초대받으면, 함께 보는 사람이 올린 기록이 피드에 보여요.</p>
+            </section>
+          ) : feedLoading && feed.length === 0 ? (
+            <section className="card rc-empty">불러오는 중이에요…</section>
+          ) : feedError ? (
+            <section className="card rc-empty">{feedError}</section>
+          ) : feed.length === 0 ? (
+            <section className="card tp-guide-card cb-guide" aria-label="피드 안내">
+              <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
+                <IconCookbook />
+              </span>
+              <h2>아직 공유받은 기록이 없어요</h2>
+              <p>
+                함께 보는 사람이 쿡북에 기록을 올리거나, 다른 쿡북에 초대받으면 그 기록이
+                피드에 모여요.
+              </p>
+            </section>
+          ) : (
+            <>
+              {feed.slice(0, feedVisibleCount).map(feedCard)}
+              {feedVisibleCount < feed.length ? (
+                <div ref={feedSentinelRef} className="cb-list-sentinel" aria-hidden="true" />
+              ) : null}
+            </>
+          )
         ) : (
           challenges.length === 0 ? (
             <section className="card tp-guide-card cb-guide" aria-label="도전 시작 안내">
@@ -1478,7 +1605,7 @@ export default function CookbookView({
                 <b>{selected.cookName || '쿡북'}</b>
               </span>
               <div className="tp-sheet-acts">
-                {canWrite ? (
+                {canWrite && !selectedReadOnly ? (
                   <button
                     className="cb-post-edit"
                     type="button"
@@ -1489,7 +1616,7 @@ export default function CookbookView({
                     <IconEdit />
                   </button>
                 ) : null}
-                {canWrite ? (
+                {canWrite && !selectedReadOnly ? (
                   <button
                     className="tp-sheet-del"
                     type="button"

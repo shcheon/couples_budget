@@ -30,6 +30,8 @@ export interface CookEntry {
   photoUrl: string;
   createdBy: string;
   updatedAt: string;
+  /** 기록이 속한 쿡북 공간 id — DB에서 읽을 때만 채워진다 (피드에서 어느 공간인지 표시) */
+  spaceId?: string;
 }
 
 /** 도전 — 해먹고 싶은 요리 */
@@ -141,6 +143,7 @@ const toEntry = (row: EntryRow): CookEntry => ({
   photoUrl: row.photo_url ?? '',
   createdBy: row.created_by ?? '',
   updatedAt: row.updated_at ?? '',
+  spaceId: row.ledger_id,
 });
 
 const toRow = (spaceId: string, entry: CookEntry) => ({
@@ -203,6 +206,25 @@ export async function fetchCookEntries(spaceId: string): Promise<CookEntry[]> {
     .eq('ledger_id', spaceId);
   if (error) throw new Error(error.message);
   return sortEntries((Array.isArray(data) ? (data as EntryRow[]) : []).map(toEntry));
+}
+
+/**
+ * 피드 — 내가 볼 수 있는 모든 쿡북 공간(내 공간 + 초대받은 공간)에서
+ * 다른 사람이 쓴 기록만 최신순으로. 공간을 가리지 않고 읽으면 DB 권한(RLS)이
+ * 볼 수 있는 공간의 기록만 돌려주므로, 공유받지 않은 기록은 섞이지 않는다.
+ */
+export async function fetchCookFeed(myEmail: string): Promise<CookEntry[]> {
+  const { data, error } = await supabase
+    .from(ENTRIES)
+    .select(ENTRY_COLUMNS)
+    .order('date', { ascending: false, nullsFirst: false })
+    .order('updated_at', { ascending: false })
+    .limit(100);
+  if (error) throw new Error(error.message);
+  const mine = myEmail.trim().toLowerCase();
+  return (Array.isArray(data) ? (data as EntryRow[]) : [])
+    .map(toEntry)
+    .filter((entry) => entry.createdBy.trim().toLowerCase() !== mine);
 }
 
 export async function upsertCookEntry(spaceId: string, entry: CookEntry): Promise<void> {
