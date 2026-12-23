@@ -197,6 +197,8 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           rows={2}
           maxLength={MAX_MEMO_LENGTH}
           autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
           placeholder="예: 저녁 장보기"
           defaultValue={initial.memo}
           onCompositionStart={() => {

@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.95",
+    "date": "2026-12-23",
+    "title": "입력 글자색",
+    "items": [
+      "다크모드에서 조합 중인 글자만 다른 색으로 보이던 문제 수정, 메모 맞춤법 표시 끔"
+    ]
+  },
+  {
     "version": "v1.19.94",
     "date": "2026-12-23",
     "title": "가계부 메모 입력",
