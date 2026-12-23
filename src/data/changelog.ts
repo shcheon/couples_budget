@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.93",
+    "date": "2026-12-23",
+    "title": "가계부 푸시 날짜",
+    "items": [
+      "가계부 푸시 본문 앞에 거래 날짜 월/일 표시 (Edge Function 재배포 필요)"
+    ]
+  },
+  {
     "version": "v1.19.92",
     "date": "2026-12-23",
     "title": "일정 알림 대상 확인",
