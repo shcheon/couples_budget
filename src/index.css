@@ -12356,6 +12356,10 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: 15px; font-weight: 800; letter-spacing: -0.02em;
 }
 .cb-compose .cb-ai-btn { margin-top: 12px; }
+/* 도전 제목 칸도 다른 입력칸과 같은 배경색 */
+.cb-challenge-compose .cb-caption-title {
+  background: var(--paper-2); border-radius: 14px; padding: 10px 12px; border-bottom: 0;
+}
 .cb-compose-row {
   display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
 }

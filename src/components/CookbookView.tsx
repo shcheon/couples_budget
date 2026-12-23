@@ -1988,7 +1988,7 @@ export default function CookbookView({
             </div>
             <div className="sheet-body">
               <form
-                className="entry-form cb-form cb-compose"
+                className="entry-form cb-form cb-compose cb-challenge-compose"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void saveChallenge();
@@ -2024,9 +2024,6 @@ export default function CookbookView({
                     <>
                       <IconCookbook />
                       <b>사진 고르기</b>
-                      <span className="cb-compose-photo-hint">
-                        해먹고 싶은 요리 사진을 골라 주세요
-                      </span>
                     </>
                   )}
                   <input
@@ -2037,26 +2034,22 @@ export default function CookbookView({
                     onChange={(event) => void pickChallengePhoto(event.target.files?.[0])}
                   />
                 </label>
-                <p className="cb-photo-note">
-                  고른 사진은 도전과 함께 저장되고, AI 자동완성 때도 써요.
-                  {challengePhoto ||
-                  (!challengePhotoRemoved &&
-                    challenges.find((item) => item.id === challengeDraft.id)?.photoUrl) ? (
-                    <>
-                      {' '}
-                      <button
-                        type="button"
-                        className="cb-photo-remove"
-                        onClick={() => {
-                          setChallengePhoto(null);
-                          setChallengePhotoRemoved(true);
-                        }}
-                      >
-                        사진 빼기
-                      </button>
-                    </>
-                  ) : null}
-                </p>
+                {challengePhoto ||
+                (!challengePhotoRemoved &&
+                  challenges.find((item) => item.id === challengeDraft.id)?.photoUrl) ? (
+                  <p className="cb-photo-note">
+                    <button
+                      type="button"
+                      className="cb-photo-remove"
+                      onClick={() => {
+                        setChallengePhoto(null);
+                        setChallengePhotoRemoved(true);
+                      }}
+                    >
+                      사진 빼기
+                    </button>
+                  </p>
+                ) : null}
 
                 <div className="group cb-caption">
                   <label className="sr-only" htmlFor="cbChallengeName">
@@ -2067,17 +2060,12 @@ export default function CookbookView({
                     className="text-input cb-caption-title"
                     type="text"
                     maxLength={80}
-                    placeholder="음식 이름을 적어 주세요"
                     value={challengeDraft.title}
                     onChange={(event) =>
                       setChallengeDraft({ ...challengeDraft, title: event.target.value })
                     }
                   />
                 </div>
-
-                {!hasGeminiKey() ? (
-                  <p className="cb-rec-note">설정에서 Gemini API 키를 먼저 넣어 주세요.</p>
-                ) : null}
 
                 <div className="group">
                   <label className="g-label" htmlFor="cbChallengeIngredients">
@@ -2089,7 +2077,6 @@ export default function CookbookView({
                     className="text-input cb-textarea"
                     rows={3}
                     maxLength={4000}
-                    placeholder={'한 줄에 하나씩\n예: 김치 300g'}
                     value={challengeDraft.ingredients}
                     onChange={(event) =>
                       setChallengeDraft({ ...challengeDraft, ingredients: event.target.value })
@@ -2107,7 +2094,6 @@ export default function CookbookView({
                     className="text-input cb-textarea"
                     rows={4}
                     maxLength={8000}
-                    placeholder={'한 줄에 한 단계씩\n예: 김치를 볶는다'}
                     value={challengeDraft.steps}
                     onChange={(event) =>
                       setChallengeDraft({ ...challengeDraft, steps: event.target.value })
@@ -2124,7 +2110,6 @@ export default function CookbookView({
                     className="text-input cb-textarea"
                     rows={2}
                     maxLength={1000}
-                    placeholder="왜 해먹고 싶은지, 참고 링크 같은 메모"
                     value={challengeDraft.memo}
                     onChange={(event) =>
                       setChallengeDraft({ ...challengeDraft, memo: event.target.value })

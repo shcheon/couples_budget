@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.99",
+    "date": "2026-12-24",
+    "title": "도전 화면 정리",
+    "items": [
+      "도전 추가·수정 화면 힌트 문구 제거, 제목 칸 배경을 다른 입력칸과 맞춤"
+    ]
+  },
+  {
     "version": "v1.19.98",
     "date": "2026-12-23",
     "title": "정산 결제자별 공용 표시",
