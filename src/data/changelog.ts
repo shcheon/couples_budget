@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.98",
+    "date": "2026-12-23",
+    "title": "정산 결제자별 공용 표시",
+    "items": [
+      "결제자별 지출에 공용 항목도 표시 (사람 뒤에 공용 칸)",
+      "두 이름이 함께 적힌 결제자(승현, 세린)를 별도 사람이 아닌 공용으로 집계 — 1인당 금액도 바로잡음"
+    ]
+  },
+  {
     "version": "v1.19.97",
     "date": "2026-12-23",
     "title": "팝업 중 메뉴 스와이프",

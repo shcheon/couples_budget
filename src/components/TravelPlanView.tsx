@@ -2628,10 +2628,21 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   );
   const shopKeys = shopRows.map((row) => row.item.id);
 
-  /* 정산 탭 — 가계부 메인과 같은 합계·비율·내역 */
-  const costEntries = [...tripCostBase, ...extraCosts, ...linkedCosts];
+  /* 정산 탭 — 가계부 메인과 같은 합계·비율·내역.
+     결제자에 두 이름이 함께 적힌 옛 항목(예: '승현, 세린')은 별도 사람이 아니라 공용으로 본다. */
+  const payerOf = (person: string) => {
+    const name = person.trim();
+    return !name || /[,·&/]/.test(name) ? '공용' : name;
+  };
+  const costEntries = [...tripCostBase, ...extraCosts, ...linkedCosts].map((entry) => ({
+    ...entry,
+    person: payerOf(entry.person),
+  }));
   const costTotal = costEntries.reduce((sum, entry) => sum + entry.amount, 0);
-  const costPeople = [...new Set(costEntries.map((entry) => entry.person))];
+  /* 결제자별 칸 순서 — 사람은 나온 순서대로, 공용은 맨 뒤 */
+  const costPeople = [...new Set(costEntries.map((entry) => entry.person))].sort((a, b) =>
+    a === '공용' ? 1 : b === '공용' ? -1 : 0,
+  );
   const costByPerson: Record<string, number> = {};
   costEntries.forEach((entry) => {
     costByPerson[entry.person] = (costByPerson[entry.person] ?? 0) + entry.amount;
@@ -4616,8 +4627,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               <div className="mine-head">
                 <span>결제자별 지출</span>
               </div>
-              <div className="mine-grid" style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, costPeople.filter((name) => name !== '공용').length))}, minmax(0, 1fr))` }}>
-                {costPeople.filter((name) => name !== '공용').map((name) => (
+              <div className="mine-grid" style={{ gridTemplateColumns: `repeat(${Math.min(3, Math.max(1, costPeople.length))}, minmax(0, 1fr))` }}>
+                {costPeople.map((name) => (
                   <div className="mine-cell" key={name}>
                     <span className="mine-who">
                       <span className={`dot ${personTone(name)}`} />

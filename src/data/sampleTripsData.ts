@@ -5044,7 +5044,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "meta": "항공 · 1인 왕복 371,500원",
         "amount": 743000,
         "date": "2026-10-31",
-        "person": "승현, 세린"
+        "person": "공용"
       },
       {
         "id": "rentcar",
