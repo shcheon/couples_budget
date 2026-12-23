@@ -5729,6 +5729,19 @@ button.day-row:active {
   gap: 2px;
 }
 
+/* 스와이프할 때 달력이 카드 밖으로 넘치지 않게 자르고, 손가락 따라 움직인다 */
+.ec-viewport {
+  overflow: hidden;
+}
+
+.ec-slide {
+  will-change: transform;
+}
+
+.ec-slide.is-animating {
+  transition: transform 0.2s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
 .ec-day {
   min-width: 0;
   min-height: 44px;

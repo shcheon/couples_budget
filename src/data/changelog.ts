@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.102",
+    "date": "2026-12-24",
+    "title": "달력 스와이프 애니메이션",
+    "items": [
+      "가계부 달력을 스와이프하면 손가락을 따라 움직이고, 다음/이전 달이 밀려 들어옴"
+    ]
+  },
+  {
     "version": "v1.19.101",
     "date": "2026-12-24",
     "title": "쿡북 기록 안내·피드 기기 저장",

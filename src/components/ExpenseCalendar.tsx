@@ -1,4 +1,4 @@
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { formatAmount, pad2, todayISO } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import type { BudgetEntry } from '../types';
@@ -58,6 +58,49 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const swipedAt = useRef(0);
   const today = todayISO();
+  /* 스와이프 애니메이션 — 달력이 손가락을 따라 움직이고, 놓으면
+     다음/이전 달이 밀려 들어오거나 제자리로 돌아온다. */
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const animTimer = useRef<number | null>(null);
+  const animating = useRef(false);
+  const [slide, setSlide] = useState<{ x: number; animate: boolean }>({ x: 0, animate: false });
+
+  useEffect(
+    () => () => {
+      if (animTimer.current) window.clearTimeout(animTimer.current);
+    },
+    [],
+  );
+
+  const slideBack = () => {
+    setSlide({ x: 0, animate: true });
+  };
+
+  const finishSwipe = (dir: 1 | -1) => {
+    if (!onSwipeMonth) return;
+    const width = viewportRef.current?.clientWidth ?? 320;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setSlide({ x: 0, animate: false });
+      onSwipeMonth(dir);
+      return;
+    }
+    animating.current = true;
+    /* 지금 달이 밀려 나가고, 새 달이 반대쪽에서 들어온다 */
+    setSlide({ x: dir === 1 ? -width : width, animate: true });
+    animTimer.current = window.setTimeout(() => {
+      onSwipeMonth(dir);
+      setSlide({ x: dir === 1 ? width : -width, animate: false });
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setSlide({ x: 0, animate: true });
+          animTimer.current = window.setTimeout(() => {
+            animating.current = false;
+          }, 240);
+        });
+      });
+    }, 205);
+  };
 
   const daily = useMemo(() => {
     const expense = new Map<string, number>();
@@ -86,9 +129,28 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
         const touch = event.touches[0];
         /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리라 달 넘기기가 겹치지 않게 비운다 */
         touchStart.current =
-          touch && event.touches.length === 1 && touch.clientX > 36
+          touch && event.touches.length === 1 && touch.clientX > 36 && !animating.current
             ? { x: touch.clientX, y: touch.clientY }
             : null;
+      }}
+      onTouchMove={(event) => {
+        /* 손가락을 따라 달력이 함께 움직인다. 세로 스크롤이면 따라가지 않는다. */
+        const start = touchStart.current;
+        if (!start || !onSwipeMonth) return;
+        const touch = event.touches[0];
+        if (!touch) return;
+        const dx = touch.clientX - start.x;
+        const dy = touch.clientY - start.y;
+        if (Math.abs(dx) <= Math.abs(dy)) {
+          if (slide.x !== 0) slideBack();
+          return;
+        }
+        if (Math.abs(dx) > 8) swipedAt.current = Date.now();
+        setSlide({ x: dx, animate: false });
+      }}
+      onTouchCancel={() => {
+        touchStart.current = null;
+        slideBack();
       }}
       onTouchEnd={(event) => {
         /* 좌우 스와이프 — 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달.
@@ -97,12 +159,18 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
         touchStart.current = null;
         if (!start || !onSwipeMonth) return;
         const touch = event.changedTouches[0];
-        if (!touch) return;
+        if (!touch) {
+          slideBack();
+          return;
+        }
         const dx = touch.clientX - start.x;
         const dy = touch.clientY - start.y;
-        if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return;
+        if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) {
+          slideBack();
+          return;
+        }
         swipedAt.current = Date.now();
-        onSwipeMonth(dx < 0 ? 1 : -1);
+        finishSwipe(dx < 0 ? 1 : -1);
       }}
       onClickCapture={(event) => {
         /* 스와이프 직후 따라오는 누름은 날짜 선택으로 실행하지 않는다 */
@@ -116,6 +184,11 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
         <h2>수입·지출 달력</h2>
       </div>
 
+      <div className="ec-viewport" ref={viewportRef}>
+        <div
+          className={slide.animate ? 'ec-slide is-animating' : 'ec-slide'}
+          style={{ transform: `translateX(${slide.x}px)` }}
+        >
       <div className="ec-wd" aria-hidden="true">
         {WEEKDAYS.map((name) => (
           <span key={name}>{name}</span>
@@ -155,6 +228,8 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
             </button>
           );
         })}
+      </div>
+        </div>
       </div>
 
       <div className="ec-foot">
