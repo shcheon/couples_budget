@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.94",
+    "date": "2026-12-23",
+    "title": "가계부 메모 입력",
+    "items": [
+      "내역 추가·수정 메모에서 받침을 입력하면 글자가 사라지던 문제 수정"
+    ]
+  },
+  {
     "version": "v1.19.93",
     "date": "2026-12-23",
     "title": "가계부 푸시 날짜",

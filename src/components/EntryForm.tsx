@@ -28,6 +28,15 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [memoOpen, setMemoOpen] = useState(false);
+  /*
+   * 메모는 상태로 묶지 않는다 (일정 제목과 같은 방식). 상태로 묶인 입력칸은
+   * 다시 그릴 때마다 값을 되돌려 넣어, 한글 받침을 조합 중인 글자가 끊겨
+   * 사라져 보인다. 값은 입력칸 자체에 두고 저장할 때 읽으며, 글자수·자동완성
+   * 후보용으로만 따로 들고 있는다. 조합 중에는 그 값도 건드리지 않아
+   * 다시 그리기가 조합을 방해하지 않는다.
+   */
+  const [memoText, setMemoText] = useState(initial.memo);
+  const composingRef = useRef(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const memoRef = useRef<HTMLTextAreaElement>(null);
   const memoId = useId();
@@ -38,7 +47,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
     () => (people.includes(draft.person) || !draft.person ? [...people] : [...people, draft.person]),
     [people, draft.person],
   );
-  const suggestions = useMemo(() => memoSuggestions(entries, draft.memo), [entries, draft.memo]);
+  const suggestions = useMemo(() => memoSuggestions(entries, memoText), [entries, memoText]);
   const showSuggest = memoOpen && suggestions.length > 0;
 
   const changeType = (next: TxType) => {
@@ -55,14 +64,16 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (busy) return;
-    const problem = validateDraft(draft);
+    // 메모는 입력칸에서 직접 읽는다 (조합 중이던 글자까지 그대로)
+    const finalDraft = { ...draft, memo: memoRef.current?.value ?? memoText };
+    const problem = validateDraft(finalDraft);
     if (problem) {
       setError(problem);
       amountRef.current?.focus();
       return;
     }
     setBusy(true);
-    const failure = await onSave(draft);
+    const failure = await onSave(finalDraft);
     setBusy(false);
     if (failure) setError(failure);
   };
@@ -176,7 +187,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
             메모
           </label>
           <span className="memo-count">
-            {draft.memo.length}/{MAX_MEMO_LENGTH}
+            {memoText.length}/{MAX_MEMO_LENGTH}
           </span>
         </div>
         <textarea
@@ -187,10 +198,19 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           maxLength={MAX_MEMO_LENGTH}
           autoComplete="off"
           placeholder="예: 저녁 장보기"
-          value={draft.memo}
+          defaultValue={initial.memo}
+          onCompositionStart={() => {
+            composingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            composingRef.current = false;
+            setMemoText(event.currentTarget.value);
+            setMemoOpen(true);
+          }}
           onChange={(event) => {
-            const memo = event.target.value;
-            setDraft((current) => ({ ...current, memo }));
+            // 한글 조합 중에는 상태를 바꾸지 않는다 — 다시 그리기가 조합을 끊는다
+            if (composingRef.current || (event.nativeEvent as InputEvent).isComposing) return;
+            setMemoText(event.target.value);
             setMemoOpen(true);
           }}
           onFocus={() => setMemoOpen(true)}
@@ -204,7 +224,8 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
                 type="button"
                 onMouseDown={(event) => {
                   event.preventDefault();
-                  setDraft((current) => ({ ...current, memo }));
+                  if (memoRef.current) memoRef.current.value = memo;
+                  setMemoText(memo);
                   setMemoOpen(false);
                   memoRef.current?.focus();
                 }}
