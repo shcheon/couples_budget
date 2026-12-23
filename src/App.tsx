@@ -410,14 +410,19 @@ export default function App() {
 
   // 왼쪽 가장자리에서 오른쪽으로 쓸면(fade) 사이드 메뉴를 연다.
   // 단, 여행 상세에서는 같은 제스처가 목록으로 돌아가기(EdgeSwipeBack)라 메뉴를 열지 않는다.
+  // 추가·수정 팝업·시트가 열려 있을 때도 열지 않는다 — 바디 잠금(is-locked)은
+  // 쿡북·재무결산·일정 팝업처럼 걸지 않는 화면이 있어, 열린 모달 자체를 본다.
   useEffect(() => {
     if (shareToken) return;
     let startX = 0;
     let startY = 0;
     let tracking = false;
+    const modalOpen = () =>
+      document.body.classList.contains('is-locked') ||
+      document.querySelector('[aria-modal="true"]') !== null;
     const onStart = (event: TouchEvent) => {
-      // 메뉴·모달이 열려 있거나(바디 잠금) 화면이 잠겨 있으면 건드리지 않는다.
-      if (sideOpen || (view === 'trip' && tripDetailOpen) || document.body.classList.contains('is-locked')) {
+      // 메뉴·팝업·시트가 열려 있으면 건드리지 않는다.
+      if (sideOpen || (view === 'trip' && tripDetailOpen) || modalOpen()) {
         tracking = false;
         return;
       }
@@ -430,6 +435,8 @@ export default function App() {
     const onEnd = (event: TouchEvent) => {
       if (!tracking) return;
       tracking = false;
+      // 스와이프 도중 팝업이 열렸으면 메뉴를 열지 않는다.
+      if (modalOpen()) return;
       const touch = event.changedTouches[0];
       if (!touch) return;
       const dx = touch.clientX - startX;
