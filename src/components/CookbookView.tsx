@@ -17,9 +17,11 @@ import {
   fetchCookFeed,
   fetchMyCookbookSpaces,
   hasGeminiKey,
+  mergeCookFeed,
   newCookId,
   peekChallengesLocal,
   peekCookbookLocal,
+  peekCookFeedLocal,
   removeCookbookMember,
   updateCookbookMemberRole,
   upsertCookChallenge,
@@ -27,6 +29,7 @@ import {
   variationTipsFromAi,
   writeChallengesLocal,
   writeCookbookLocal,
+  writeCookFeedLocal,
   type CookChallenge,
   type CookbookMember,
   type CookEntry,
@@ -447,8 +450,11 @@ export default function CookbookView({
   const [challengeError, setChallengeError] = useState('');
   /* 도전 상세 — 기록 상세처럼 가운데 뜨는 팝업으로 보여 주는 도전 */
   const [selectedChallenge, setSelectedChallenge] = useState<CookChallenge | null>(null);
-  /* 피드 — 볼 수 있는 모든 쿡북 공간에서 다른 사람이 쓴 기록 (DB에서만, 게스트는 없음) */
-  const [feed, setFeed] = useState<CookEntry[]>([]);
+  /* 피드 — 볼 수 있는 모든 쿡북 공간에서 다른 사람이 쓴 기록 (게스트는 없음).
+     기기에 저장해 둔 피드를 먼저 보여 주고, DB에서 새로 받은 내역을 합쳐 붙인다. */
+  const [feed, setFeed] = useState<CookEntry[]>(() =>
+    localOnly ? [] : (peekCookFeedLocal(myEmail) ?? []),
+  );
   const [feedLoading, setFeedLoading] = useState(false);
   const [feedError, setFeedError] = useState('');
   const [feedVisibleCount, setFeedVisibleCount] = useState(10);
@@ -456,16 +462,27 @@ export default function CookbookView({
   useEffect(() => {
     if (tab !== 'feed') return;
     setFeedVisibleCount(10);
-    if (localOnly) return;
+    if (localOnly) {
+      setFeed([]);
+      return;
+    }
+    const cached = peekCookFeedLocal(myEmail) ?? [];
+    setFeed(cached);
     let alive = true;
-    setFeedLoading(true);
+    setFeedLoading(cached.length === 0);
     setFeedError('');
     fetchCookFeed(myEmail)
       .then((list) => {
-        if (alive) setFeed(list);
+        if (!alive) return;
+        const merged = mergeCookFeed(cached, list);
+        setFeed(merged);
+        writeCookFeedLocal(myEmail, merged);
       })
       .catch(() => {
-        if (alive) setFeedError('피드를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');
+        /* 기기 저장분이 있으면 그걸 계속 보여 주고, 없을 때만 오류를 알린다 */
+        if (alive && cached.length === 0) {
+          setFeedError('피드를 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.');
+        }
       })
       .finally(() => {
         if (alive) setFeedLoading(false);
@@ -1319,9 +1336,6 @@ export default function CookbookView({
             <section className="card rc-empty">불러오는 중이에요…</section>
           ) : entries.length === 0 ? (
             <section className="card tp-guide-card cb-guide" aria-label="쿡북 시작 안내">
-              <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
-                <IconCookbook />
-              </span>
               <h2>해먹은 요리를 기록해 보세요</h2>
               <p>
                 음식 이름이나 사진만 넣으면 AI가 재료·조리법 초안을 채워 줘요. 도전 탭에서는

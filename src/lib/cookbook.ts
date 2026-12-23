@@ -208,6 +208,10 @@ export async function fetchCookEntries(spaceId: string): Promise<CookEntry[]> {
   return sortEntries((Array.isArray(data) ? (data as EntryRow[]) : []).map(toEntry));
 }
 
+const FEED_LIMIT = 100;
+/* 기기에 남겨 둘 피드 상한 — 오래된 것부터 밀려난다 */
+const FEED_CACHE_LIMIT = 200;
+
 /**
  * 피드 — 내가 볼 수 있는 모든 쿡북 공간(내 공간 + 초대받은 공간)에서
  * 다른 사람이 쓴 기록만 최신순으로. 공간을 가리지 않고 읽으면 DB 권한(RLS)이
@@ -219,12 +223,71 @@ export async function fetchCookFeed(myEmail: string): Promise<CookEntry[]> {
     .select(ENTRY_COLUMNS)
     .order('date', { ascending: false, nullsFirst: false })
     .order('updated_at', { ascending: false })
-    .limit(100);
+    .limit(FEED_LIMIT);
   if (error) throw new Error(error.message);
   const mine = myEmail.trim().toLowerCase();
   return (Array.isArray(data) ? (data as EntryRow[]) : [])
     .map(toEntry)
     .filter((entry) => entry.createdBy.trim().toLowerCase() !== mine);
+}
+
+/* 피드 기기 저장 — 계정별로 나눠 다른 계정 기록이 섞이지 않게 한다.
+   피드 탭을 열면 이걸 먼저 보여 주고, DB에서 새로 받은 내역을 합쳐 붙인다. */
+const feedLocalKey = (email: string) => `rb_cookbook_feed:${email.trim().toLowerCase()}`;
+
+export function peekCookFeedLocal(email: string): CookEntry[] | null {
+  if (!email.trim()) return null;
+  try {
+    const raw = window.localStorage.getItem(feedLocalKey(email));
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    const mine = email.trim().toLowerCase();
+    return sortEntries(
+      (parsed as CookEntry[]).filter(
+        (entry) =>
+          entry &&
+          typeof entry.id === 'string' &&
+          entry.createdBy?.trim().toLowerCase() !== mine,
+      ),
+    );
+  } catch {
+    return null;
+  }
+}
+
+export function writeCookFeedLocal(email: string, list: CookEntry[]): void {
+  if (!email.trim()) return;
+  try {
+    window.localStorage.setItem(
+      feedLocalKey(email),
+      JSON.stringify(list.slice(0, FEED_CACHE_LIMIT)),
+    );
+  } catch {
+    /* 저장 공간이 막히면 이번 화면에서만 유지 */
+  }
+}
+
+/**
+ * 기기에 있던 피드에 새로 받은 내역을 합친다 — 새 기록은 더해지고,
+ * 고쳐진 기록은 새 내용으로 바뀐다. 받은 목록이 상한까지 꽉 찼으면
+ * 그보다 오래돼 목록 밖에 있는 기기 기록은 남기고, 목록 범위 안에 있는데
+ * 사라진 기록(삭제·공유 해제)은 지운다.
+ */
+export function mergeCookFeed(cached: CookEntry[], remote: CookEntry[]): CookEntry[] {
+  const keyOf = (entry: CookEntry) => `${entry.spaceId ?? ''}:${entry.id}`;
+  const remoteKeys = new Set(remote.map(keyOf));
+  const truncated = remote.length >= FEED_LIMIT;
+  const oldest = remote[remote.length - 1];
+  const kept = cached.filter((entry) => {
+    if (remoteKeys.has(keyOf(entry))) return false;
+    if (!truncated || !oldest) return false;
+    return (
+      entry.date < oldest.date ||
+      (entry.date === oldest.date && entry.updatedAt < oldest.updatedAt)
+    );
+  });
+  return sortEntries([...remote, ...kept]).slice(0, FEED_CACHE_LIMIT);
 }
 
 export async function upsertCookEntry(spaceId: string, entry: CookEntry): Promise<void> {
