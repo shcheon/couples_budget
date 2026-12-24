@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.33",
+    "date": "2026-12-24",
+    "title": "여행 사진 원본 비율",
+    "items": [
+      "여행 사진이 확대·잘려 보이던 것을 원본 비율 그대로 전체가 보이게 고침"
+    ]
+  },
+  {
     "version": "v2.0.32",
     "date": "2026-12-24",
     "title": "여행 카드 색상 제거",
