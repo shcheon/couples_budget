@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.17",
+    "date": "2026-12-24",
+    "title": "연도별 합계 범위 지정",
+    "items": [
+      "재무결산 연간 탭 연도별 합계에 시작·끝 연도를 골라 그 구간만 보고 합계도 구간만 더하게 함 (범위는 기기에 기억, 전체 단추로 되돌리기)"
+    ]
+  },
+  {
       "version": "v2.0.16",
       "date": "2026-12-24",
       "title": "2027 월간 항목 이체현황 복사",

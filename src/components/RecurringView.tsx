@@ -353,6 +353,27 @@ export default function RecurringView({
     saveListSort(`rb_rc_sort_${group}`, next);
   };
   /* 연도별 추이 그래프 — 기본은 접혀 있고 제목 줄을 누르면 펼쳐진다 */
+  /* 연간 탭 연도별 합계 범위 — 시작·끝 연도를 골라 그 구간만 보여 주고 합계도 구간만 더한다.
+     null 이면 데이터 있는 전체 연도. 기기에 기억해 다시 열어도 유지한다. */
+  const [yearRange, setYearRange] = useState<{ from: number | null; to: number | null }>(() => {
+    try {
+      const saved = localStorage.getItem('rb_rc_year_range');
+      const match = saved?.match(/^(\d{4}):(\d{4})$/);
+      if (match) return { from: Number(match[1]), to: Number(match[2]) };
+    } catch {
+      /* localStorage 가 막히면 전체 범위 */
+    }
+    return { from: null, to: null };
+  });
+  const changeYearRange = (from: number | null, to: number | null) => {
+    setYearRange({ from, to });
+    try {
+      if (from === null || to === null) localStorage.removeItem('rb_rc_year_range');
+      else localStorage.setItem('rb_rc_year_range', `${from}:${to}`);
+    } catch {
+      /* 저장 못 해도 이번 화면에서는 고른 범위를 쓴다 */
+    }
+  };
   const [trendOpen, setTrendOpen] = useState(false);
   /* 연간 탭은 사람 선택이 따로 없어 추이 그래프 안에서 전체/사람별을 고른다 */
   const [annualTrendPerson, setAnnualTrendPerson] = useState<string>('전체');
@@ -398,6 +419,8 @@ export default function RecurringView({
   const amt = (card: string, value: number) =>
     maskOn && !revealed.has(card) ? '***' : formatAmount(value);
   const cardClick = (card: string) => (event: MouseEvent) => {
+    /* 범위 고르기처럼 금액과 상관없는 조작은 가려진 상태에서도 바로 된다 */
+    if ((event.target as HTMLElement).closest('[data-mask-exempt]')) return;
     if (!maskOn) return;
     if (!revealed.has(card)) {
       /* 가려진 카드의 첫 누름은 숫자만 보여 주고, 안쪽 버튼·선택은 실행하지 않는다 */
@@ -607,12 +630,28 @@ export default function RecurringView({
     ...bonusPeople.map((name) => ({ name, ...annualFor(name) })),
   ];
   /* 연간 탭 맨 아래 연도별 합계 — 데이터 있는 연도만 최근 연도부터, 전체 기준.
-     맨 아래 합계 줄은 모든 연도를 더한 값이다. */
-  const annualYearRows = [
+     시작·끝 연도로 범위를 지정하면 그 구간 연도만 보여 주고,
+     맨 아래 합계 줄은 보이는 구간 연도를 더한 값이다. */
+  const annualDataYears = [
     ...new Set(
       items.filter((item) => !item.transfer && !(item.regular && item.name === '공용')).map((item) => item.year),
     ),
-  ]
+  ].sort((a, b) => a - b);
+  const rangeMin = annualDataYears[0];
+  const rangeMax = annualDataYears[annualDataYears.length - 1];
+  /* 저장해 둔 범위가 지금 데이터 밖이면 데이터 안으로 당겨서 쓴다 */
+  const rangeFrom =
+    rangeMin === undefined
+      ? undefined
+      : Math.min(Math.max(yearRange.from ?? rangeMin, rangeMin), rangeMax);
+  const rangeTo =
+    rangeMax === undefined
+      ? undefined
+      : Math.max(Math.min(yearRange.to ?? rangeMax, rangeMax), rangeFrom ?? rangeMin);
+  const rangeNarrowed =
+    rangeFrom !== undefined && (rangeFrom !== rangeMin || rangeTo !== rangeMax);
+  const annualYearRows = annualDataYears
+    .filter((forYear) => rangeFrom === undefined || (forYear >= rangeFrom && forYear <= (rangeTo ?? forYear)))
     .sort((a, b) => b - a)
     .map((forYear) => ({ year: forYear, ...annualFor(null, forYear) }));
   const annualYearsTotal = annualYearRows.reduce(
@@ -1643,7 +1682,54 @@ export default function RecurringView({
           aria-label="연도별 수입·지출·저축액 합계"
           onClickCapture={cardClick('annualYears')}
         >
-          <h2 className="rc-list-title">연도별 합계</h2>
+          <div className="rc-year-sum-head">
+            <h2 className="rc-list-title">연도별 합계</h2>
+            <div className="rc-year-range" data-mask-exempt>
+              <label>
+                <span className="sr-only">합계 시작 연도</span>
+                <select
+                  value={rangeFrom}
+                  onChange={(event) => {
+                    const from = Number(event.target.value);
+                    /* 시작이 끝보다 뒤면 끝도 함께 당겨 범위가 뒤집히지 않게 한다 */
+                    changeYearRange(from, Math.max(from, rangeTo ?? from));
+                  }}
+                >
+                  {annualDataYears.map((option) => (
+                    <option key={option} value={option}>
+                      {option}년
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span aria-hidden="true">~</span>
+              <label>
+                <span className="sr-only">합계 끝 연도</span>
+                <select
+                  value={rangeTo}
+                  onChange={(event) => {
+                    const to = Number(event.target.value);
+                    changeYearRange(Math.min(to, rangeFrom ?? to), to);
+                  }}
+                >
+                  {annualDataYears.map((option) => (
+                    <option key={option} value={option}>
+                      {option}년
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {rangeNarrowed ? (
+                <button
+                  type="button"
+                  className="rc-year-range-all"
+                  onClick={() => changeYearRange(null, null)}
+                >
+                  전체
+                </button>
+              ) : null}
+            </div>
+          </div>
           <div className="rc-month-head">
             <span>연도</span>
             <span>수입</span>

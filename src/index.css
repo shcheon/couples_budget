@@ -12111,6 +12111,22 @@ button.rc-year-sum-row {
 .rc-year-sum-row.is-selected > span:first-child { color: var(--terra-ink); font-weight: 800; }
 .rc-year-sum.is-long .m-value b { font-size: 11.5px; }
 .rc-year-sum .rc-month-row.is-total { border-top: 2px solid var(--line); }
+/* 연도별 합계 범위 고르기 — 제목 오른쪽에 시작~끝 연도 선택, 좁혀졌을 때만 전체 단추 */
+.rc-year-sum-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 4px;
+}
+.rc-year-sum-head .rc-list-title { margin: 0; }
+.rc-year-range { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 12px; }
+.rc-year-range select {
+  border: 0; border-radius: 999px; background: var(--paper-2); color: var(--ink-2);
+  font-size: 12px; font-weight: 700; padding: 4px 8px; cursor: pointer;
+  -webkit-appearance: none; appearance: none; text-align: center;
+}
+.rc-year-range-all {
+  border: 0; border-radius: 999px; background: transparent; color: var(--terra-ink);
+  font-size: 12px; font-weight: 800; padding: 4px 6px; cursor: pointer;
+}
 .rc-row-main b { font-size: 13.5px; font-weight: 700; overflow-wrap: anywhere; }
 .rc-row-main small { font-size: 11.5px; color: var(--ink-3); }
 .rc-amt { font-size: 13.5px; font-weight: 800; white-space: nowrap; font-variant-numeric: tabular-nums; }
