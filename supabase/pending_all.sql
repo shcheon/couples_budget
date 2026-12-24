@@ -718,3 +718,9 @@ alter table public.calendar_events
 -- 실행 전에도 나라는 기기에 저장되고, 실행 후 다음 동기화 때 서버에 올라간다.
 alter table public.trips
   add column if not exists country text not null default '';
+
+-- 쿡북 피드 공유 (v2.0.25)
+-- 공유하기를 누른 기록만 다른 사람 피드에 보인다. 실행 전에는 공유 표시가
+-- 기기에만 저장되고 피드에 노출되지 않으며, 실행 후 다음 저장부터 함께 간다.
+alter table public.cookbook_entries
+  add column if not exists shared boolean not null default false;

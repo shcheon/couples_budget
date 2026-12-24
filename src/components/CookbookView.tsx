@@ -565,6 +565,8 @@ export default function CookbookView({
       return next;
     });
   };
+  /* 기록 제목 검색 — 입력하면 달력·리스트 대신 제목이 맞는 기록만 보여 준다 */
+  const [recordQuery, setRecordQuery] = useState('');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   /* 도전 — 해먹고 싶은 요리. 기록과 같은 저장 방식(기기 먼저, DB 표 있으면 맞춤) */
@@ -641,11 +643,13 @@ export default function CookbookView({
     ...(tab === 'records'
       ? entries
           .filter((entry, index) =>
-            recordsView === 'list'
-              ? index < listVisibleCount
-              : calDate
-                ? entry.date === calDate
-                : entry.date.startsWith(calMonth),
+            recordQuery.trim()
+              ? entry.title.toLowerCase().includes(recordQuery.trim().toLowerCase())
+              : recordsView === 'list'
+                ? index < listVisibleCount
+                : calDate
+                  ? entry.date === calDate
+                  : entry.date.startsWith(calMonth),
           )
           .flatMap((entry) => splitCookbookPhotoRefs(entry.photoUrl))
       : []),
@@ -1132,6 +1136,7 @@ export default function CookbookView({
       steps: draft.steps.trim(),
       memo: draft.memo.trim(),
       aiTips: entries.find((item) => item.id === entryId)?.aiTips ?? '',
+      shared: entries.find((item) => item.id === entryId)?.shared ?? false,
       rating: 0,
       cookName: draft.cookName.trim(),
       photoUrl,
@@ -1373,6 +1378,28 @@ export default function CookbookView({
     }
   };
 
+  /* 피드 공유 켜고 끄기 — 공유하기를 누른 기록만 다른 사람 피드에 보인다 */
+  const [shareBusy, setShareBusy] = useState(false);
+  const toggleShare = async (entry: CookEntry) => {
+    if (shareBusy) return;
+    setShareBusy(true);
+    const updated: CookEntry = {
+      ...entry,
+      shared: !entry.shared,
+      updatedAt: new Date().toISOString(),
+    };
+    persist(entries.map((item) => (item.id === entry.id ? updated : item)));
+    setSelected((current) => (current?.id === entry.id ? updated : current));
+    if (!localOnly) {
+      try {
+        setSynced(await upsertCookEntry(spaceId, updated));
+      } catch {
+        setSynced(false);
+      }
+    }
+    setShareBusy(false);
+  };
+
   /* 확인 팝업에서 진행을 누르면 그제야 AI를 부른다. 부르는 동안 팝업에 프로그레스를 보여 주고,
      끝나면(성공이든 오류든) 팝업을 닫아 결과·오류 문구가 원래 화면에 보이게 한다. */
   const runAiAsk = async () => {
@@ -1390,6 +1417,12 @@ export default function CookbookView({
   };
 
   const lines = (text: string) => text.split('\n').map((line) => line.trim()).filter(Boolean);
+
+  /* 제목 검색 결과 — 검색 중에는 달·날짜와 상관없이 맞는 기록을 전부 보여 준다 */
+  const recordNeedle = recordQuery.trim().toLowerCase();
+  const searchedEntries = recordNeedle
+    ? entries.filter((entry) => entry.title.toLowerCase().includes(recordNeedle))
+    : entries;
 
   /* 기록 달력 목록 — 날짜를 고르면 그날만, 안 고르거나 다시 누르면 그 달 전체 */
   const monthEntries = entries.filter((entry) => entry.date.startsWith(calMonth));
@@ -1425,6 +1458,7 @@ export default function CookbookView({
         <small>
           {dateLabel(entry.date)}
           {entry.cookName ? ` · ${entry.cookName}` : ''}
+          {entry.shared ? ' · 피드 공유 중' : ''}
         </small>
       </span>
     </button>
@@ -1624,6 +1658,49 @@ export default function CookbookView({
             </section>
           ) : (
             <>
+              <div className="search cb-search">
+                <svg className="search-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <circle cx="9" cy="9" r="5.4" fill="none" stroke="currentColor" strokeWidth="1.7" />
+                  <path d="M13 13.2 17 17" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+                </svg>
+                <input
+                  className="search-input"
+                  type="search"
+                  autoComplete="off"
+                  enterKeyHint="search"
+                  placeholder="요리 제목으로 찾기"
+                  aria-label="요리 제목 검색"
+                  value={recordQuery}
+                  onChange={(event) => setRecordQuery(event.target.value)}
+                />
+                {recordQuery ? (
+                  <button
+                    className="search-clear"
+                    type="button"
+                    aria-label="검색어 지우기"
+                    onClick={() => setRecordQuery('')}
+                  >
+                    <IconClose />
+                  </button>
+                ) : null}
+              </div>
+              {recordNeedle ? (
+                <section className="card cb-list" aria-label="검색 결과">
+                  <h2 className="rc-list-title">
+                    {searchedEntries.length
+                      ? `검색 결과 ${searchedEntries.length}개`
+                      : '검색 결과'}
+                  </h2>
+                  {searchedEntries.length === 0 ? (
+                    <p className="cb-rec-note">
+                      제목에 “{recordQuery.trim()}”이 들어간 기록이 없어요.
+                    </p>
+                  ) : (
+                    searchedEntries.map(entryRow)
+                  )}
+                </section>
+              ) : (
+                <>
               <div className="cb-viewbar">
                 <button
                   className="cb-view-btn"
@@ -1743,6 +1820,8 @@ export default function CookbookView({
               </section>
                 </>
               )}
+                </>
+              )}
             </>
           )
         ) : tab === 'feed' ? (
@@ -1752,7 +1831,7 @@ export default function CookbookView({
                 <IconCookbook />
               </span>
               <h2>다른 사람이 공유한 요리가 모여요</h2>
-              <p>로그인해서 쿡북에 초대받으면, 함께 보는 사람이 올린 기록이 피드에 보여요.</p>
+              <p>로그인해서 쿡북에 초대받으면, 함께 보는 사람이 피드에 공유한 기록이 보여요.</p>
             </section>
           ) : feedLoading && feed.length === 0 ? (
             <section className="card rc-empty">불러오는 중이에요…</section>
@@ -1765,8 +1844,7 @@ export default function CookbookView({
               </span>
               <h2>아직 공유받은 기록이 없어요</h2>
               <p>
-                함께 보는 사람이 쿡북에 기록을 올리거나, 다른 쿡북에 초대받으면 그 기록이
-                피드에 모여요.
+                함께 보는 사람이 기록 상세에서 피드에 공유하기를 누른 기록만 여기에 모여요.
               </p>
             </section>
           ) : (
@@ -1934,6 +2012,24 @@ export default function CookbookView({
                 ) : null}
               </div>
 
+              {!selectedReadOnly && canWrite && !localOnly ? (
+                <div className="cb-share-row">
+                  <button
+                    type="button"
+                    className={`cb-share-btn${selected.shared ? ' is-on' : ''}`}
+                    disabled={shareBusy}
+                    aria-pressed={selected.shared}
+                    onClick={() => void toggleShare(selected)}
+                  >
+                    {selected.shared ? '피드에 공유 중 · 공유 취소' : '피드에 공유하기'}
+                  </button>
+                  <small>
+                    {selected.shared
+                      ? '함께 보는 사람 피드에 이 기록이 보여요.'
+                      : '누른 기록만 함께 보는 사람 피드에 보여요.'}
+                  </small>
+                </div>
+              ) : null}
               {tipsError ? (
                 <div className="cb-tips">
                   <p className="form-error" role="alert">
@@ -2167,7 +2263,7 @@ export default function CookbookView({
                 </div>
 
                 <button className="save-btn" type="submit" disabled={saving}>
-                  {saving ? '저장 중…' : draft.id ? '수정 저장' : '기록 공유하기'}
+                  {saving ? '저장 중…' : draft.id ? '수정 저장' : '기록 저장하기'}
                 </button>
               </form>
             </div>

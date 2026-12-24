@@ -24,6 +24,8 @@ export interface CookEntry {
   memo: string;
   /** AI 요리팁 — 한 줄에 하나 (없으면 빈 문자열) */
   aiTips: string;
+  /** 피드 공유 — 공유하기를 누른 기록만 다른 사람 피드에 보인다 (기본 false) */
+  shared: boolean;
   /** 0(평가 없음)~5 */
   rating: number;
   /** 만든 사람 이름 */
@@ -68,10 +70,22 @@ const CHALLENGE_COLUMNS =
 const CHALLENGE_COLUMNS_NO_PHOTO =
   'ledger_id,id,title,ingredients,steps,memo,created_by,updated_at';
 const ENTRY_COLUMNS =
+  'ledger_id,id,date,title,ingredients,steps,memo,ai_tips,shared,rating,cook_name,photo_url,created_by,updated_at';
+/** shared 칸이 아직 없는 DB(아래 SQL 실행 전)용 */
+const ENTRY_COLUMNS_NO_SHARED =
   'ledger_id,id,date,title,ingredients,steps,memo,ai_tips,rating,cook_name,photo_url,created_by,updated_at';
-/** ai_tips 칸이 아직 없는 DB(아래 SQL 실행 전)용 */
+/** ai_tips 칸이 아직 없는 DB용 */
 const ENTRY_COLUMNS_NO_TIPS =
+  'ledger_id,id,date,title,ingredients,steps,memo,shared,rating,cook_name,photo_url,created_by,updated_at';
+/** ai_tips·shared 칸이 둘 다 아직 없는 DB용 */
+const ENTRY_COLUMNS_BARE =
   'ledger_id,id,date,title,ingredients,steps,memo,rating,cook_name,photo_url,created_by,updated_at';
+const ENTRY_COLUMN_VARIANTS = [
+  ENTRY_COLUMNS,
+  ENTRY_COLUMNS_NO_SHARED,
+  ENTRY_COLUMNS_NO_TIPS,
+  ENTRY_COLUMNS_BARE,
+];
 const MEMBER_COLUMNS = 'ledger_id,email,display_name,role,space_name,created_at';
 
 type EntryRow = {
@@ -83,6 +97,7 @@ type EntryRow = {
   steps: string | null;
   memo: string | null;
   ai_tips?: string | null;
+  shared?: boolean | null;
   rating: number | null;
   cook_name: string | null;
   photo_url: string | null;
@@ -145,6 +160,7 @@ const toEntry = (row: EntryRow): CookEntry => ({
   steps: row.steps ?? '',
   memo: row.memo ?? '',
   aiTips: row.ai_tips ?? '',
+  shared: row.shared === true,
   rating: Math.max(0, Math.min(5, row.rating ?? 0)),
   cookName: row.cook_name ?? '',
   photoUrl: row.photo_url ?? '',
@@ -162,6 +178,7 @@ const toRow = (spaceId: string, entry: CookEntry) => ({
   steps: entry.steps.slice(0, 8000),
   memo: entry.memo.slice(0, 1000),
   ai_tips: (entry.aiTips ?? '').slice(0, 4000),
+  shared: entry.shared === true,
   rating: Math.max(0, Math.min(5, Math.round(entry.rating))),
   cook_name: entry.cookName.slice(0, 20),
   photo_url: entry.photoUrl.slice(0, 2000),
@@ -187,7 +204,7 @@ export function peekCookbookLocal(spaceId: string): CookEntry[] | null {
     return sortEntries(
       (parsed as CookEntry[])
         .filter((entry) => entry && typeof entry.id === 'string')
-        .map((entry) => ({ ...entry, aiTips: entry.aiTips ?? '' })),
+        .map((entry) => ({ ...entry, aiTips: entry.aiTips ?? '', shared: entry.shared === true })),
     );
   } catch {
     return null;
@@ -210,17 +227,18 @@ export function newCookId(): string {
 
 /** DB 기록 읽기 — 표가 없거나 막히면 던진다 (호출 쪽에서 기기 저장으로 버틴다) */
 export async function fetchCookEntries(spaceId: string): Promise<CookEntry[]> {
-  const first = await supabase.from(ENTRIES).select(ENTRY_COLUMNS).eq('ledger_id', spaceId);
-  if (!first.error) {
-    return sortEntries((Array.isArray(first.data) ? (first.data as EntryRow[]) : []).map(toEntry));
+  /* ai_tips·shared 칸이 아직 없으면(SQL 실행 전) 그 칸 없이 읽는다 — 기록 자체는 보여야 한다 */
+  let lastError = '';
+  for (const columns of ENTRY_COLUMN_VARIANTS) {
+    const { data, error } = await supabase.from(ENTRIES).select(columns).eq('ledger_id', spaceId);
+    if (!error) {
+      return sortEntries(
+        (Array.isArray(data) ? (data as unknown as EntryRow[]) : []).map(toEntry),
+      );
+    }
+    lastError = error.message;
   }
-  /* ai_tips 칸이 아직 없으면(SQL 실행 전) 팁 없이 읽는다 — 기록 자체는 보여야 한다 */
-  const { data, error } = await supabase
-    .from(ENTRIES)
-    .select(ENTRY_COLUMNS_NO_TIPS)
-    .eq('ledger_id', spaceId);
-  if (error) throw new Error(error.message);
-  return sortEntries((Array.isArray(data) ? (data as unknown as EntryRow[]) : []).map(toEntry));
+  throw new Error(lastError);
 }
 
 const FEED_LIMIT = 100;
@@ -229,24 +247,31 @@ const FEED_CACHE_LIMIT = 200;
 
 /**
  * 피드 — 내가 볼 수 있는 모든 쿡북 공간(내 공간 + 초대받은 공간)에서
- * 다른 사람이 쓴 기록만 최신순으로. 공간을 가리지 않고 읽으면 DB 권한(RLS)이
- * 볼 수 있는 공간의 기록만 돌려주므로, 공유받지 않은 기록은 섞이지 않는다.
+ * 다른 사람이 쓴 기록 중 공유하기를 누른(shared) 것만 최신순으로.
+ * 공간을 가리지 않고 읽으면 DB 권한(RLS)이 볼 수 있는 공간의 기록만
+ * 돌려주므로, 초대받지 않은 공간 기록은 섞이지 않는다.
+ * shared 칸이 아직 없으면(SQL 실행 전) 공유 표시를 알 수 없으니
+ * 아무것도 노출하지 않는다.
  */
 export async function fetchCookFeed(myEmail: string): Promise<CookEntry[]> {
   const query = (columns: string) =>
     supabase
       .from(ENTRIES)
       .select(columns)
+      .eq('shared', true)
       .order('date', { ascending: false, nullsFirst: false })
       .order('updated_at', { ascending: false })
       .limit(FEED_LIMIT);
   const first = await query(ENTRY_COLUMNS);
   const { data, error } = first.error ? await query(ENTRY_COLUMNS_NO_TIPS) : first;
-  if (error) throw new Error(error.message);
+  if (error) {
+    if (/shared/i.test(error.message)) return [];
+    throw new Error(error.message);
+  }
   const mine = myEmail.trim().toLowerCase();
   return (Array.isArray(data) ? (data as unknown as EntryRow[]) : [])
     .map(toEntry)
-    .filter((entry) => entry.createdBy.trim().toLowerCase() !== mine);
+    .filter((entry) => entry.shared && entry.createdBy.trim().toLowerCase() !== mine);
 }
 
 /* 피드 기기 저장 — 계정별로 나눠 다른 계정 기록이 섞이지 않게 한다.
@@ -267,9 +292,10 @@ export function peekCookFeedLocal(email: string): CookEntry[] | null {
           (entry) =>
             entry &&
             typeof entry.id === 'string' &&
+            entry.shared === true &&
             entry.createdBy?.trim().toLowerCase() !== mine,
         )
-        .map((entry) => ({ ...entry, aiTips: entry.aiTips ?? '' })),
+        .map((entry) => ({ ...entry, aiTips: entry.aiTips ?? '', shared: entry.shared === true })),
     );
   } catch {
     return null;
@@ -299,7 +325,7 @@ export function mergeCookFeed(cached: CookEntry[], remote: CookEntry[]): CookEnt
   const remoteKeys = new Set(remote.map(keyOf));
   const truncated = remote.length >= FEED_LIMIT;
   const oldest = remote[remote.length - 1];
-  const kept = cached.filter((entry) => {
+  const kept = cached.filter((entry) => entry.shared).filter((entry) => {
     if (remoteKeys.has(keyOf(entry))) return false;
     if (!truncated || !oldest) return false;
     return (
@@ -311,21 +337,33 @@ export function mergeCookFeed(cached: CookEntry[], remote: CookEntry[]): CookEnt
 }
 
 /**
- * 기록 저장. ai_tips 칸이 아직 없으면 팁만 빼고 저장하고 false 를 돌려준다
- * (나머지는 DB에, AI 요리팁은 이 기기에만 있는 상태 — SQL 실행 후 다음 저장부터 함께 간다).
+ * 기록 저장. ai_tips·shared 칸이 아직 없으면 그 칸만 빼고 저장하고 false 를 돌려준다
+ * (나머지는 DB에, AI 요리팁·공유 표시는 이 기기에만 있는 상태 —
+ * SQL 실행 후 다음 저장부터 함께 간다. 공유 표시는 칸이 생기기 전에는
+ * 다른 사람 피드에 노출되지 않는다).
  */
 export async function upsertCookEntry(spaceId: string, entry: CookEntry): Promise<boolean> {
   const row = toRow(spaceId, entry);
-  const { error } = await supabase
-    .from(ENTRIES)
-    .upsert(row, { onConflict: 'ledger_id,id' });
-  if (!error) return true;
   const { ai_tips: _aiTips, ...withoutTips } = row;
-  const retry = await supabase
-    .from(ENTRIES)
-    .upsert(withoutTips, { onConflict: 'ledger_id,id' });
-  if (retry.error) throw new Error(retry.error.message);
-  return !entry.aiTips;
+  const { shared: _shared, ...withoutShared } = row;
+  const { ai_tips: _tips2, shared: _shared2, ...bare } = row;
+  const attempts: { row: object; droppedTips: boolean; droppedShared: boolean }[] = [
+    { row, droppedTips: false, droppedShared: false },
+    { row: withoutShared, droppedTips: false, droppedShared: true },
+    { row: withoutTips, droppedTips: true, droppedShared: false },
+    { row: bare, droppedTips: true, droppedShared: true },
+  ];
+  let lastError = '';
+  for (const attempt of attempts) {
+    const { error } = await supabase
+      .from(ENTRIES)
+      .upsert(attempt.row, { onConflict: 'ledger_id,id' });
+    if (!error) {
+      return !(attempt.droppedTips && entry.aiTips) && !(attempt.droppedShared && entry.shared);
+    }
+    lastError = error.message;
+  }
+  throw new Error(lastError);
 }
 
 export async function deleteCookEntry(spaceId: string, id: string): Promise<void> {
