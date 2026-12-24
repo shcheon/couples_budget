@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.16",
+      "date": "2026-12-24",
+      "title": "2027 월간 항목 이체현황 복사",
+      "items": [
+        "2027년 월간 정기 항목을 이체현황 항목으로 한 번 복사 (월간 원본은 그대로, 복사본을 지워도 다시 안 생김)"
+      ]
+    },
+  {
       "version": "v2.0.15",
       "date": "2026-12-24",
       "title": "재무결산 이체현황 데이터 분리",

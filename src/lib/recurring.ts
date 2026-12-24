@@ -40,8 +40,11 @@ export const RECURRING_PEOPLE = ['승현', '세린', '공용'] as const;
 const TABLE = 'recurring_items';
 const SEED_MARKER = '__seeded__';
 const BONUS_MARKER = '__bonus_seeded__';
+/* 2027년 월간 정기 항목을 이체현황으로 한 번 복사했다는 표시 */
+const TRANSFER_2027_MARKER = '__transfer_2027_copied__';
 const localKey = (ledgerId: string) => `rb_recurring:${ledgerId}`;
 const bonusLocalKey = (ledgerId: string) => `rb_recurring_bonus_seeded:${ledgerId}`;
+const transfer2027LocalKey = (ledgerId: string) => `rb_recurring_transfer_2027:${ledgerId}`;
 
 function normalize(raw: unknown): RecurringItem | null {
   const row = (raw ?? {}) as Record<string, unknown>;
@@ -207,6 +210,80 @@ function markBonusSeededLocal(ledgerId: string): void {
   }
 }
 
+function transfer2027CopiedLocal(ledgerId: string): boolean {
+  try {
+    return window.localStorage.getItem(transfer2027LocalKey(ledgerId)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markTransfer2027CopiedLocal(ledgerId: string): void {
+  try {
+    window.localStorage.setItem(transfer2027LocalKey(ledgerId), '1');
+  } catch {
+    /* 무시 */
+  }
+}
+
+/**
+ * 2027년 월간 정기 항목을 이체현황 항목으로 복사한다 (한 번만 — 표시 행이 막는다).
+ * 이미 같은 이름·용도·수입/지출·금액의 이체 항목이 있으면 그만큼 빼고 복사해
+ * 중복이 생기지 않게 하고, 복사본 id 는 원본 id 로 고정해 다른 기기에서
+ * 다시 복사해도 같은 행으로 합쳐진다. 월간 원본은 그대로 둔다.
+ */
+function withTransfer2027Copy(items: RecurringItem[]): {
+  items: RecurringItem[];
+  added: RecurringItem[];
+  sourceCount: number;
+} {
+  const source = sortRecurring(
+    items.filter(
+      (item) => item.year === 2027 && item.regular && !item.transfer && item.name !== '공용',
+    ),
+  );
+  if (source.length === 0) return { items, added: [], sourceCount: 0 };
+  const signature = (item: RecurringItem) =>
+    `${item.name}|${item.purpose}|${item.kind}|${item.amount}`;
+  const existing = new Map<string, number>();
+  for (const item of items) {
+    if (item.year === 2027 && item.transfer) {
+      existing.set(signature(item), (existing.get(signature(item)) ?? 0) + 1);
+    }
+  }
+  const ids = new Set(items.map((item) => item.id));
+  const base =
+    items
+      .filter((item) => item.year === 2027 && item.transfer && item.sortOrder != null)
+      .reduce((max, item) => Math.max(max, item.sortOrder as number), -10) + 10;
+  const added: RecurringItem[] = [];
+  source.forEach((item, index) => {
+    const left = existing.get(signature(item)) ?? 0;
+    if (left > 0) {
+      existing.set(signature(item), left - 1);
+      return;
+    }
+    const id = `transfer-2027-${item.id}`;
+    if (ids.has(id)) return;
+    added.push({
+      ...item,
+      id,
+      regular: true,
+      transfer: true,
+      sortOrder: base + index * 10,
+    });
+  });
+  return { items: [...items, ...added], added, sourceCount: source.length };
+}
+
+/** 기기 저장만 쓰는 경로(게스트·DB 연결 실패)에서의 2027 이체 복사 — 기기 표시로 한 번만 */
+function withLocalTransfer2027Copy(ledgerId: string, items: RecurringItem[]): RecurringItem[] {
+  if (transfer2027CopiedLocal(ledgerId)) return items;
+  const copied = withTransfer2027Copy(items);
+  if (copied.sourceCount > 0) markTransfer2027CopiedLocal(ledgerId);
+  return copied.items;
+}
+
 /**
  * 목록 불러오기. DB 가 기준이고, DB 가 비어 있으면 초기 데이터(또는 이 기기에
  * 남아 있던 목록)를 DB 에 올려 맞춘다. 비정기 수입 초기 데이터는 표시 행
@@ -223,6 +300,7 @@ export async function loadRecurring(
     /* 게스트 모드 — DB를 건드리지 않고 이 기기 저장만 쓴다 */
     let items = local ?? [...RECURRING_SEED, ...BONUS_SEED];
     if (local !== null && !bonusSeededLocal(ledgerId)) items = withBonusSeed(items).items;
+    items = withLocalTransfer2027Copy(ledgerId, items);
     writeLocal(ledgerId, items);
     markBonusSeededLocal(ledgerId);
     return { items: sortRecurring(items), synced: true };
@@ -251,6 +329,7 @@ export async function loadRecurring(
   if (error) {
     let items = local ?? [...RECURRING_SEED, ...BONUS_SEED];
     if (local !== null && !bonusSeededLocal(ledgerId)) items = withBonusSeed(items).items;
+    items = withLocalTransfer2027Copy(ledgerId, items);
     writeLocal(ledgerId, items);
     markBonusSeededLocal(ledgerId);
     return { items: sortRecurring(items), synced: false };
@@ -258,6 +337,9 @@ export async function loadRecurring(
   const rows = Array.isArray(data) ? data : [];
   const seeded = rows.some((row) => String((row as { id?: unknown }).id) === SEED_MARKER);
   const bonusSeeded = rows.some((row) => String((row as { id?: unknown }).id) === BONUS_MARKER);
+  const transfer2027Copied = rows.some(
+    (row) => String((row as { id?: unknown }).id) === TRANSFER_2027_MARKER,
+  );
   const localOrder = new Map(
     (local ?? [])
       .filter((item) => item.sortOrder != null)
@@ -299,6 +381,20 @@ export async function loadRecurring(
         synced = synced && ok;
       }
     }
+    /* 2027년 월간 정기 항목을 이체현황으로 한 번 복사한다 — 표시 행이 있으면
+       이미 복사한 것이니, 복사본을 지워도 다시 살아나지 않는다 */
+    if (!transfer2027Copied && canWrite) {
+      const copied = withTransfer2027Copy(items);
+      if (copied.sourceCount > 0) {
+        items = copied.items;
+        const ok = await upsertRows([
+          markerRow(ledgerId, TRANSFER_2027_MARKER),
+          ...copied.added.map((item) => toRow(ledgerId, item)),
+        ]);
+        synced = synced && ok;
+        if (ok) markTransfer2027CopiedLocal(ledgerId);
+      }
+    }
     writeLocal(ledgerId, items);
     markBonusSeededLocal(ledgerId);
     return { items: sortRecurring(items), synced };
@@ -306,12 +402,18 @@ export async function loadRecurring(
   /* DB 가 비어 있는 첫 열기 — 이 기기 목록이 있으면 그걸, 없으면 초기 데이터를 올린다 */
   let items = local ?? [...RECURRING_SEED, ...BONUS_SEED];
   if (local !== null && !bonusSeededLocal(ledgerId)) items = withBonusSeed(items).items;
+  const copied2027 = transfer2027CopiedLocal(ledgerId)
+    ? { items, added: [] as RecurringItem[], sourceCount: 0 }
+    : withTransfer2027Copy(items);
+  items = copied2027.items;
+  if (copied2027.sourceCount > 0) markTransfer2027CopiedLocal(ledgerId);
   writeLocal(ledgerId, items);
   markBonusSeededLocal(ledgerId);
   if (canWrite) {
     const ok = await upsertRows([
       markerRow(ledgerId, SEED_MARKER),
       markerRow(ledgerId, BONUS_MARKER),
+      ...(copied2027.sourceCount > 0 ? [markerRow(ledgerId, TRANSFER_2027_MARKER)] : []),
       ...items.map((item) => toRow(ledgerId, item)),
     ]);
     if (!ok) return { items: sortRecurring(items), synced: false };
