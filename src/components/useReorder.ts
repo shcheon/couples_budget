@@ -31,6 +31,8 @@ export interface ReorderRowProps {
 export interface ReorderOptions {
   /** 이 줄 안의 `[data-drag-handle]`(손잡이)에서 시작한 눌림만 끈다 — 섹션 · 분류 카드용 */
   handleOnly?: boolean;
+  /** 여러 열 격자(사진 격자 등) — 놓을 자리를 가로·세로 모두 보고 읽기 순서로 계산한다 */
+  grid?: boolean;
 }
 
 export interface ReorderApi {
@@ -51,7 +53,12 @@ export default function useReorder(onReorder: (listId: string, next: string[]) =
   const [over, setOver] = useState<string | null>(null);
   const hold = useRef<number | null>(null);
   const origin = useRef({ x: 0, y: 0 });
-  const current = useRef<{ listId: string; key: string; keys: string[] }>({ listId: '', key: '', keys: [] });
+  const current = useRef<{ listId: string; key: string; keys: string[]; grid: boolean }>({
+    listId: '',
+    key: '',
+    keys: [],
+    grid: false,
+  });
   const insertAt = useRef(-1);
   const active = useRef(false);
   const blockClickUntil = useRef(0);
@@ -122,7 +129,12 @@ export default function useReorder(onReorder: (listId: string, next: string[]) =
     let overKey: string | null = rows.length > 0 ? rows[rows.length - 1].getAttribute('data-drag-key') : null;
     for (let i = 0; i < rows.length; i += 1) {
       const rect = rows[i].getBoundingClientRect();
-      if (event.clientY < rect.top + rect.height / 2) {
+      /* 격자는 읽기 순서로 — 위 줄이면 그 칸 앞, 같은 줄이면 칸 가운데보다 왼쪽일 때 그 칸 앞 */
+      const before = current.current.grid
+        ? event.clientY < rect.top ||
+          (event.clientY < rect.bottom && event.clientX < rect.left + rect.width / 2)
+        : event.clientY < rect.top + rect.height / 2;
+      if (before) {
         at = i;
         overKey = rows[i].getAttribute('data-drag-key');
         break;
@@ -143,7 +155,7 @@ export default function useReorder(onReorder: (listId: string, next: string[]) =
       /* 안쪽에 끌기 줄이 있으면 그 줄이 맡는다 (섹션 안의 카드 · 분류 안의 항목) */
       const owner = target.closest('[data-drag-key]');
       if (owner && owner !== event.currentTarget) return;
-      current.current = { listId, key, keys };
+      current.current = { listId, key, keys, grid: Boolean(options?.grid) };
       origin.current = { x: event.clientX, y: event.clientY };
       /* 포인터 캡처는 드래그가 시작될 때 건다 — 누르자마자 걸면 짧게 누를 때 click 이 줄(li)로 가버려
          안쪽 단추(체크 항목 토글 등)가 눌리지 않는다 (v1.18.3) */

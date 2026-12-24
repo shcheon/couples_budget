@@ -8280,6 +8280,23 @@ html[data-theme='dark'] .brand-icon.is-baby {
   outline: 2px solid var(--trip-ink);
   outline-offset: -2px;
 }
+/* 격자 사진 꾹 눌러 끌어 순서 바꾸기 (v2.0.37) */
+.tp-photos-cell {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.tp-photos-cell.is-dragging {
+  position: relative;
+  z-index: 3;
+  opacity: 0.55;
+  transform: scale(1.04);
+  box-shadow: 0 12px 26px -12px rgba(15, 23, 32, 0.45);
+}
+.tp-photos-cell.is-over {
+  outline: 2px solid var(--trip-ink);
+  outline-offset: -2px;
+}
 
 /* 사진 전체 보기 (v2.0.35) — 큰 사진을 누르면 화면 가득, 좌우로 넘겨 본다 */
 .tp-photo-viewer {

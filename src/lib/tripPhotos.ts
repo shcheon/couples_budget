@@ -206,6 +206,27 @@ export async function uploadTripPhoto(
   return path;
 }
 
+/**
+ * 사진 순서 저장 — 클라우드 사진 행의 sort_order 를 새 순서대로 맞춘다.
+ * 기기 사진(local:)은 서버 행이 없어 건너뛰고, 올릴 때 그 자리 순서로 들어간다.
+ * 실제로 바뀐 행 수를 돌려준다 — 읽기 전용이면 0이라 화면에서 안내할 수 있다.
+ */
+export async function updateTripPhotoOrder(photos: string[]): Promise<number> {
+  let changed = 0;
+  await Promise.all(
+    photos.map(async (ref, index) => {
+      if (isLocalPhoto(ref)) return;
+      const { data, error } = await supabase
+        .from('trip_photos')
+        .update({ sort_order: index })
+        .eq('storage_path', ref)
+        .select('storage_path');
+      if (!error && Array.isArray(data)) changed += data.length;
+    }),
+  );
+  return changed;
+}
+
 /** 사진 한 장 삭제 — 기기 사진은 기기에서, 클라우드 사진은 행·파일 모두 (실패해도 화면에서는 뺀다) */
 export async function deleteTripPhoto(ref: string): Promise<void> {
   if (isLocalPhoto(ref)) {
