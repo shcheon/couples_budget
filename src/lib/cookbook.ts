@@ -28,7 +28,7 @@ export interface CookEntry {
   rating: number;
   /** 만든 사람 이름 */
   cookName: string;
-  /** 사진 참조 — `local:<id>`(이 기기) 또는 비공개 버킷 경로(src/lib/cookbookPhotos.ts) */
+  /** 사진 참조 — 최대 3장, 줄바꿈으로 이음. `local:<id>`(이 기기) 또는 비공개 버킷 경로 */
   photoUrl: string;
   createdBy: string;
   updatedAt: string;
@@ -45,7 +45,7 @@ export interface CookChallenge {
   /** 조리법 — 한 줄에 한 단계 (비어 있을 수 있음) */
   steps: string;
   memo: string;
-  /** 사진 참조 — 기록과 같은 방식(`local:<id>` 또는 비공개 버킷 경로) */
+  /** 사진 참조 — 기록과 같은 방식(최대 3장, 줄바꿈으로 이음) */
   photoUrl: string;
   createdBy: string;
   updatedAt: string;
@@ -120,7 +120,7 @@ const challengeToRow = (spaceId: string, challenge: CookChallenge) => ({
   ingredients: challenge.ingredients.slice(0, 4000),
   steps: challenge.steps.slice(0, 8000),
   memo: challenge.memo.slice(0, 1000),
-  photo_url: challenge.photoUrl.slice(0, 500),
+  photo_url: challenge.photoUrl.slice(0, 2000),
   created_by: challenge.createdBy.slice(0, 120),
   updated_at: challenge.updatedAt || new Date().toISOString(),
 });
@@ -164,7 +164,7 @@ const toRow = (spaceId: string, entry: CookEntry) => ({
   ai_tips: (entry.aiTips ?? '').slice(0, 4000),
   rating: Math.max(0, Math.min(5, Math.round(entry.rating))),
   cook_name: entry.cookName.slice(0, 20),
-  photo_url: entry.photoUrl.slice(0, 500),
+  photo_url: entry.photoUrl.slice(0, 2000),
   created_by: entry.createdBy.slice(0, 120),
   updated_at: entry.updatedAt || new Date().toISOString(),
 });

@@ -35,10 +35,14 @@ import {
   type CookEntry,
 } from '../lib/cookbook';
 import {
+  COOKBOOK_PHOTO_MAX,
   deleteCookbookPhoto,
+  deleteCookbookPhotos,
+  joinCookbookPhotoRefs,
   migrateLocalCookbookPhotos,
   peekCookbookPhotoUrls,
   resolveCookbookPhotoUrls,
+  splitCookbookPhotoRefs,
   uploadCookbookPhoto,
 } from '../lib/cookbookPhotos';
 import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
@@ -81,8 +85,8 @@ interface Draft {
   steps: string;
   memo: string;
   cookName: string;
-  /** 도전에서 옮겨 온 사진 참조 — 기록 저장 때 그대로 이어받는다 */
-  photoUrl?: string;
+  /** 이미 있는 사진 참조들(최대 3장) — 수정·도전에서 옮겨 올 때 채워지고, 한 장씩 뺄 수 있다 */
+  photoRefs: string[];
   /** 도전에서 옮겨 온 경우 그 도전 id — 저장하면 도전 목록에서 지운다 */
   fromChallengeId?: string;
 }
@@ -93,6 +97,16 @@ interface ChallengeDraft {
   ingredients: string;
   steps: string;
   memo: string;
+  /** 이미 있는 사진 참조들(최대 3장) */
+  photoRefs: string[];
+}
+
+/** 작성 화면에서 새로 고른 사진 한 장 */
+interface PickedPhoto {
+  blob: Blob;
+  mimeType: string;
+  data: string;
+  preview: string;
 }
 
 /** AI 자동완성 확인 팝업 — 누르면 바로 부르지 않고, 보낼 것·받을 것을 먼저 보여 준다 */
@@ -521,16 +535,18 @@ export default function CookbookView({
                 ? entry.date === calDate
                 : entry.date.startsWith(calMonth),
           )
-          .map((entry) => entry.photoUrl)
+          .flatMap((entry) => splitCookbookPhotoRefs(entry.photoUrl))
       : []),
-    selected?.photoUrl ?? '',
-    draft ? (draft.photoUrl ?? entries.find((entry) => entry.id === draft.id)?.photoUrl ?? '') : '',
-    ...(tab === 'challenges' ? challenges.map((challenge) => challenge.photoUrl) : []),
-    ...(tab === 'feed' ? feed.slice(0, feedVisibleCount).map((entry) => entry.photoUrl) : []),
-    selectedChallenge?.photoUrl ?? '',
-    challengeDraft
-      ? (challenges.find((challenge) => challenge.id === challengeDraft.id)?.photoUrl ?? '')
-      : '',
+    ...splitCookbookPhotoRefs(selected?.photoUrl ?? ''),
+    ...(draft?.photoRefs ?? []),
+    ...(tab === 'challenges'
+      ? challenges.flatMap((challenge) => splitCookbookPhotoRefs(challenge.photoUrl))
+      : []),
+    ...(tab === 'feed'
+      ? feed.slice(0, feedVisibleCount).flatMap((entry) => splitCookbookPhotoRefs(entry.photoUrl))
+      : []),
+    ...splitCookbookPhotoRefs(selectedChallenge?.photoUrl ?? ''),
+    ...(challengeDraft?.photoRefs ?? []),
   ].filter(Boolean);
   const photoRefsKey = [...new Set(visiblePhotoRefs)].join('\n');
   useEffect(() => {
@@ -599,7 +615,7 @@ export default function CookbookView({
         setSynced(true);
         /* 기기에만 있던 사진 올리기 — 사진 저장소 SQL 실행 후 진입하면
            local: 참조를 클라우드 경로로 바꿔 함께 보는 사람과 공유한다 */
-        if (myEmail && canWrite && merged.some((entry) => isLocalPhoto(entry.photoUrl))) {
+        if (myEmail && canWrite && merged.some((entry) => splitCookbookPhotoRefs(entry.photoUrl).some(isLocalPhoto))) {
           const changed = await migrateLocalCookbookPhotos(spaceId, merged, myEmail).catch(
             () => [],
           );
@@ -664,7 +680,7 @@ export default function CookbookView({
         writeChallengesLocal(spaceId, merged);
         setChallengeSynced(true);
         /* 기기에만 있던 도전 사진 올리기 — 기록 사진과 같은 방식 */
-        if (myEmail && canWrite && merged.some((item) => isLocalPhoto(item.photoUrl))) {
+        if (myEmail && canWrite && merged.some((item) => splitCookbookPhotoRefs(item.photoUrl).some(isLocalPhoto))) {
           const changed = await migrateLocalCookbookPhotos(spaceId, merged, myEmail).catch(
             () => [],
           );
@@ -693,24 +709,29 @@ export default function CookbookView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [spaceId, localOnly]);
 
-  /* 도전 사진 — 기록 사진과 같은 방식(1200px로 줄여 저장, AI 자동완성에도 쓴다) */
-  const [challengePhoto, setChallengePhoto] = useState<{
-    blob: Blob;
-    mimeType: string;
-    data: string;
-    preview: string;
-  } | null>(null);
-  const [challengePhotoRemoved, setChallengePhotoRemoved] = useState(false);
+  /* 도전 사진 — 기록 사진과 같은 방식(1200px로 줄여 저장, AI 자동완성에도 쓴다).
+     이미 있는 사진은 challengeDraft.photoRefs, 새로 고른 사진은 여기 쌓인다. 합쳐 최대 3장. */
+  const [challengePhotos, setChallengePhotos] = useState<PickedPhoto[]>([]);
   const [challengeSaving, setChallengeSaving] = useState(false);
 
-  const pickChallengePhoto = async (file: File | undefined) => {
-    if (!file) return;
+  const pickChallengePhotos = async (files: FileList | null) => {
+    if (!files?.length || !challengeDraft) return;
+    const room = COOKBOOK_PHOTO_MAX - challengeDraft.photoRefs.length - challengePhotos.length;
+    if (room <= 0) {
+      setChallengeError(`사진은 ${COOKBOOK_PHOTO_MAX}장까지 넣을 수 있어요.`);
+      return;
+    }
     try {
-      const blob = await resizePhoto(file);
-      const data = await blobToBase64(blob);
-      setChallengePhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
-      setChallengePhotoRemoved(false);
-      setChallengeError('');
+      const picked: PickedPhoto[] = [];
+      for (const file of [...files].slice(0, room)) {
+        const blob = await resizePhoto(file);
+        const data = await blobToBase64(blob);
+        picked.push({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
+      }
+      setChallengePhotos((current) => [...current, ...picked].slice(0, COOKBOOK_PHOTO_MAX));
+      setChallengeError(
+        files.length > room ? `사진은 ${COOKBOOK_PHOTO_MAX}장까지 넣을 수 있어요.` : '',
+      );
     } catch {
       setChallengeError('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.');
     }
@@ -729,41 +750,45 @@ export default function CookbookView({
       return;
     }
     const challengeId = challengeDraft.id ?? newCookId();
-    const oldPhotoUrl =
-      challenges.find((item) => item.id === challengeDraft.id)?.photoUrl ?? '';
-    /* 사진 저장 — 기록과 같다. 클라우드에 올리고, 안 되면 이 기기에 저장한다. */
-    let photoUrl = challengePhotoRemoved ? '' : oldPhotoUrl;
+    const oldPhotoRefs = splitCookbookPhotoRefs(
+      challenges.find((item) => item.id === challengeDraft.id)?.photoUrl ?? '',
+    );
+    /* 사진 저장 — 기록과 같다. 새로 고른 사진은 클라우드에 올리고, 안 되면 이 기기에 저장한다. */
+    const photoRefs = [...challengeDraft.photoRefs];
+    const newRefs: string[] = [];
     let deviceOnlyPhoto = false;
-    if (challengePhoto) {
+    if (challengePhotos.length > 0) {
       setChallengeSaving(true);
       try {
-        if (!localOnly && myEmail) {
-          try {
-            photoUrl = await uploadCookbookPhoto(
-              spaceId,
-              challengeId,
-              challengePhoto.blob,
-              myEmail,
-            );
-          } catch (failure) {
-            if (isPhotoPermissionDenied(failure)) {
-              setChallengeError('읽기 전용이라 사진을 올릴 수 없어요. 사진을 빼고 저장해 주세요.');
-              return;
+        for (const picked of challengePhotos) {
+          if (!localOnly && myEmail) {
+            try {
+              newRefs.push(
+                await uploadCookbookPhoto(spaceId, challengeId, picked.blob, myEmail),
+              );
+            } catch (failure) {
+              if (isPhotoPermissionDenied(failure)) {
+                for (const ref of newRefs) void deleteCookbookPhoto(ref).catch(() => undefined);
+                setChallengeError('읽기 전용이라 사진을 올릴 수 없어요. 사진을 빼고 저장해 주세요.');
+                return;
+              }
+              newRefs.push(await saveLocalPhoto(picked.blob));
+              deviceOnlyPhoto = true;
             }
-            photoUrl = await saveLocalPhoto(challengePhoto.blob);
+          } else {
+            newRefs.push(await saveLocalPhoto(picked.blob));
             deviceOnlyPhoto = true;
           }
-        } else {
-          photoUrl = await saveLocalPhoto(challengePhoto.blob);
-          deviceOnlyPhoto = true;
         }
       } catch {
+        for (const ref of newRefs) void deleteCookbookPhoto(ref).catch(() => undefined);
         setChallengeError('사진을 저장하지 못했어요. 다른 사진으로 다시 해 주세요.');
         return;
       } finally {
         setChallengeSaving(false);
       }
     }
+    const photoUrl = joinCookbookPhotoRefs([...photoRefs, ...newRefs]);
     const challenge: CookChallenge = {
       id: challengeId,
       title,
@@ -797,9 +822,11 @@ export default function CookbookView({
         setChallengeSynced(false);
       }
     }
-    /* 사진을 바꿨거나 뺐으면 옛 사진 정리 */
-    if (oldPhotoUrl && oldPhotoUrl !== challenge.photoUrl) {
-      void deleteCookbookPhoto(oldPhotoUrl).catch(() => undefined);
+    /* 뺀 옛 사진 정리 */
+    for (const ref of oldPhotoRefs) {
+      if (!splitCookbookPhotoRefs(challenge.photoUrl).includes(ref)) {
+        void deleteCookbookPhoto(ref).catch(() => undefined);
+      }
     }
   };
 
@@ -817,27 +844,34 @@ export default function CookbookView({
     }
     /* 기록으로 옮겨 간 사진은 기록이 이어 쓰므로 지우지 않는다 */
     if (!keepPhoto && challenge.photoUrl) {
-      void deleteCookbookPhoto(challenge.photoUrl).catch(() => undefined);
+      void deleteCookbookPhotos(challenge.photoUrl).catch(() => undefined);
     }
   };
 
   const openChallengeAdd = (prefill?: Partial<ChallengeDraft>) => {
     setChallengeError('');
-    setChallengePhoto(null);
-    setChallengePhotoRemoved(false);
-    setChallengeDraft({ id: null, title: '', ingredients: '', steps: '', memo: '', ...prefill });
+    setChallengePhotos([]);
+    setChallengeDraft({
+      id: null,
+      title: '',
+      ingredients: '',
+      steps: '',
+      memo: '',
+      photoRefs: [],
+      ...prefill,
+    });
   };
 
   const openChallengeEdit = (challenge: CookChallenge) => {
     setChallengeError('');
-    setChallengePhoto(null);
-    setChallengePhotoRemoved(false);
+    setChallengePhotos([]);
     setChallengeDraft({
       id: challenge.id,
       title: challenge.title,
       ingredients: challenge.ingredients,
       steps: challenge.steps,
       memo: challenge.memo,
+      photoRefs: splitCookbookPhotoRefs(challenge.photoUrl),
     });
   };
 
@@ -847,7 +881,7 @@ export default function CookbookView({
 
   const askChallengeAi = () => {
     if (!challengeDraft || challengeAiBusy) return;
-    if (!challengeDraft.title.trim() && !challengePhoto) {
+    if (!challengeDraft.title.trim() && challengePhotos.length === 0) {
       setChallengeError('음식 이름을 적거나 사진을 골라 주세요.');
       return;
     }
@@ -875,8 +909,8 @@ export default function CookbookView({
     try {
       const filled = await draftFromAi({
         title: challengeDraft.title,
-        photo: challengePhoto
-          ? { mimeType: challengePhoto.mimeType, data: challengePhoto.data }
+        photo: challengePhotos[0]
+          ? { mimeType: challengePhotos[0].mimeType, data: challengePhotos[0].data }
           : undefined,
         ingredients: challengeDraft.ingredients,
         steps: challengeDraft.steps,
@@ -916,7 +950,7 @@ export default function CookbookView({
       ingredients: challenge.ingredients,
       steps: challenge.steps,
       memo: challenge.memo,
-      photoUrl: challenge.photoUrl,
+      photoRefs: splitCookbookPhotoRefs(challenge.photoUrl),
       fromChallengeId: challenge.id,
     });
   };
@@ -936,39 +970,48 @@ export default function CookbookView({
       return;
     }
     const entryId = draft.id ?? newCookId();
-    const oldPhotoUrl =
-      draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl ?? '';
-    /* 사진 저장 — 클라우드(비공개 버킷)에 올리고, 표·버킷이 아직 없거나
+    const oldPhotoRefs = splitCookbookPhotoRefs(
+      entries.find((item) => item.id === draft.id)?.photoUrl ??
+        (draft.fromChallengeId
+          ? (challenges.find((item) => item.id === draft.fromChallengeId)?.photoUrl ?? '')
+          : ''),
+    );
+    /* 사진 저장 — 새로 고른 사진은 클라우드(비공개 버킷)에 올리고, 표·버킷이 아직 없거나
        게스트·오프라인이면 이 기기(IndexedDB)에 저장해 바로 보여 준다.
        SQL 실행 후 진입하면 기기 사진이 자동으로 올라간다. */
-    let photoUrl = photoRemoved ? '' : oldPhotoUrl;
+    const newRefs: string[] = [];
     let deviceOnlyPhoto = false;
-    if (photo) {
+    if (photos.length > 0) {
       setSaving(true);
       try {
-        if (!localOnly && myEmail) {
-          try {
-            photoUrl = await uploadCookbookPhoto(spaceId, entryId, photo.blob, myEmail);
-          } catch (failure) {
-            if (isPhotoPermissionDenied(failure)) {
-              setError('읽기 전용이라 사진을 올릴 수 없어요. 사진을 빼고 저장해 주세요.');
-              return;
+        for (const picked of photos) {
+          if (!localOnly && myEmail) {
+            try {
+              newRefs.push(await uploadCookbookPhoto(spaceId, entryId, picked.blob, myEmail));
+            } catch (failure) {
+              if (isPhotoPermissionDenied(failure)) {
+                for (const ref of newRefs) void deleteCookbookPhoto(ref).catch(() => undefined);
+                setError('읽기 전용이라 사진을 올릴 수 없어요. 사진을 빼고 저장해 주세요.');
+                return;
+              }
+              /* 표·버킷이 아직 없거나 오프라인이면 기기 저장으로 물러난다 */
+              newRefs.push(await saveLocalPhoto(picked.blob));
+              deviceOnlyPhoto = true;
             }
-            /* 표·버킷이 아직 없거나 오프라인이면 기기 저장으로 물러난다 */
-            photoUrl = await saveLocalPhoto(photo.blob);
+          } else {
+            newRefs.push(await saveLocalPhoto(picked.blob));
             deviceOnlyPhoto = true;
           }
-        } else {
-          photoUrl = await saveLocalPhoto(photo.blob);
-          deviceOnlyPhoto = true;
         }
       } catch {
+        for (const ref of newRefs) void deleteCookbookPhoto(ref).catch(() => undefined);
         setError('사진을 저장하지 못했어요. 다른 사진으로 다시 해 주세요.');
         return;
       } finally {
         setSaving(false);
       }
     }
+    const photoUrl = joinCookbookPhotoRefs([...draft.photoRefs, ...newRefs]);
     const entry: CookEntry = {
       id: entryId,
       date: draft.date || todayISO(),
@@ -1008,9 +1051,11 @@ export default function CookbookView({
         setSynced(false);
       }
     }
-    /* 사진을 바꿨거나 뺐으면 옛 사진 정리 */
-    if (oldPhotoUrl && oldPhotoUrl !== entry.photoUrl) {
-      void deleteCookbookPhoto(oldPhotoUrl).catch(() => undefined);
+    /* 뺀 옛 사진 정리 */
+    for (const ref of oldPhotoRefs) {
+      if (!splitCookbookPhotoRefs(entry.photoUrl).includes(ref)) {
+        void deleteCookbookPhoto(ref).catch(() => undefined);
+      }
     }
   };
 
@@ -1026,13 +1071,12 @@ export default function CookbookView({
         setSynced(false);
       }
     }
-    if (entry.photoUrl) void deleteCookbookPhoto(entry.photoUrl).catch(() => undefined);
+    if (entry.photoUrl) void deleteCookbookPhotos(entry.photoUrl).catch(() => undefined);
   };
 
   const openAdd = (prefill?: Partial<Draft>) => {
     setError('');
-    setPhoto(null);
-    setPhotoRemoved(false);
+    setPhotos([]);
     setDraft({
       id: null,
       date: todayISO(),
@@ -1041,14 +1085,14 @@ export default function CookbookView({
       steps: '',
       memo: '',
       cookName: myName,
+      photoRefs: [],
       ...prefill,
     });
   };
 
   const openEdit = (entry: CookEntry) => {
     setError('');
-    setPhoto(null);
-    setPhotoRemoved(false);
+    setPhotos([]);
     setDraft({
       id: entry.id,
       date: entry.date || todayISO(),
@@ -1057,28 +1101,32 @@ export default function CookbookView({
       steps: entry.steps,
       memo: entry.memo,
       cookName: entry.cookName,
+      photoRefs: splitCookbookPhotoRefs(entry.photoUrl),
     });
   };
 
-  /* 고른 사진 — AI 초안에도 쓰고, 기록과 함께 저장한다.
-     고를 때 긴 쪽 1200px JPEG 로 줄여 두고 저장·초안에 같은 것을 쓴다. */
-  const [photo, setPhoto] = useState<{
-    blob: Blob;
-    mimeType: string;
-    data: string;
-    preview: string;
-  } | null>(null);
-  const [photoRemoved, setPhotoRemoved] = useState(false);
+  /* 고른 사진들 — AI 초안에도 쓰고(첫 장), 기록과 함께 저장한다.
+     고를 때 긴 쪽 1200px JPEG 로 줄여 두고 저장·초안에 같은 것을 쓴다.
+     이미 있는 사진은 draft.photoRefs, 합쳐 최대 3장. */
+  const [photos, setPhotos] = useState<PickedPhoto[]>([]);
   const [aiBusy, setAiBusy] = useState(false);
 
-  const pickPhoto = async (file: File | undefined) => {
-    if (!file) return;
+  const pickPhotos = async (files: FileList | null) => {
+    if (!files?.length || !draft) return;
+    const room = COOKBOOK_PHOTO_MAX - draft.photoRefs.length - photos.length;
+    if (room <= 0) {
+      setError(`사진은 ${COOKBOOK_PHOTO_MAX}장까지 넣을 수 있어요.`);
+      return;
+    }
     try {
-      const blob = await resizePhoto(file);
-      const data = await blobToBase64(blob);
-      setPhoto({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
-      setPhotoRemoved(false);
-      setError('');
+      const picked: PickedPhoto[] = [];
+      for (const file of [...files].slice(0, room)) {
+        const blob = await resizePhoto(file);
+        const data = await blobToBase64(blob);
+        picked.push({ blob, mimeType: 'image/jpeg', data, preview: URL.createObjectURL(blob) });
+      }
+      setPhotos((current) => [...current, ...picked].slice(0, COOKBOOK_PHOTO_MAX));
+      setError(files.length > room ? `사진은 ${COOKBOOK_PHOTO_MAX}장까지 넣을 수 있어요.` : '');
     } catch {
       setError('사진을 읽지 못했어요. 다른 사진으로 다시 해 주세요.');
     }
@@ -1086,7 +1134,7 @@ export default function CookbookView({
 
   const askDraftAi = () => {
     if (!draft || aiBusy) return;
-    if (!draft.title.trim() && !photo) {
+    if (!draft.title.trim() && photos.length === 0) {
       setError('음식 이름을 적거나 사진을 골라 주세요.');
       return;
     }
@@ -1116,7 +1164,7 @@ export default function CookbookView({
          사진은 직접 고른 것만 쓰고, AI가 사진을 구해 붙이지 않는다. */
       const filled = await draftFromAi({
         title: draft.title,
-        photo: photo ? { mimeType: photo.mimeType, data: photo.data } : undefined,
+        photo: photos[0] ? { mimeType: photos[0].mimeType, data: photos[0].data } : undefined,
         ingredients: draft.ingredients,
         steps: draft.steps,
         memo: draft.memo,
@@ -1240,8 +1288,8 @@ export default function CookbookView({
       }}
     >
       <span className="cb-thumb" aria-hidden="true">
-        {entry.photoUrl && photoUrls[entry.photoUrl] ? (
-          <img src={photoUrls[entry.photoUrl] as string} alt="" loading="lazy" decoding="async" />
+        {firstPhotoSrc(entry.photoUrl) ? (
+          <img src={firstPhotoSrc(entry.photoUrl) as string} alt="" loading="lazy" decoding="async" />
         ) : (
           <IconCookbook />
         )}
@@ -1287,8 +1335,8 @@ export default function CookbookView({
             </span>
           </span>
           <span className="cb-post-photo cb-feed-photo" aria-hidden="true">
-            {entry.photoUrl && photoUrls[entry.photoUrl] ? (
-              <img src={photoUrls[entry.photoUrl] as string} alt="" loading="lazy" decoding="async" />
+            {firstPhotoSrc(entry.photoUrl) ? (
+              <img src={firstPhotoSrc(entry.photoUrl) as string} alt="" loading="lazy" decoding="async" />
             ) : (
               <IconCookbook />
             )}
@@ -1301,6 +1349,93 @@ export default function CookbookView({
       </article>
     );
   };
+
+  /* 목록·피드 썸네일은 첫 장만 */
+  const firstPhotoSrc = (photoUrl: string): string | null => {
+    const first = splitCookbookPhotoRefs(photoUrl)[0];
+    return first ? (photoUrls[first] ?? null) : null;
+  };
+
+  /* 상세 사진 — 여러 장이면 옆으로 넘겨 본다. 사진이 없으면 placeholder 를 정한 쪽만 빈 칸을 보여 준다 */
+  const detailPhotos = (photoUrl: string, showEmpty: boolean) => {
+    const refs = splitCookbookPhotoRefs(photoUrl);
+    if (refs.length === 0) {
+      return showEmpty ? (
+        <div className="cb-post-photo" aria-hidden="true">
+          <IconCookbook />
+        </div>
+      ) : null;
+    }
+    return (
+      <div className="cb-post-photos" aria-hidden="true">
+        {refs.map((ref) => (
+          <div className="cb-post-photo" key={ref}>
+            {photoUrls[ref] ? (
+              <img src={photoUrls[ref] as string} alt="" decoding="async" />
+            ) : (
+              <IconCookbook />
+            )}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  /* 작성 화면 사진 칸 — 있는 사진·새로 고른 사진을 나란히, 한 장씩 빼기, 최대 3장까지 추가 */
+  const composePhotos = (options: {
+    refs: string[];
+    picked: PickedPhoto[];
+    label: string;
+    onRemoveRef: (ref: string) => void;
+    onRemovePicked: (index: number) => void;
+    onPick: (files: FileList | null) => void;
+  }) => (
+    <div className="cb-compose-photos">
+      {options.refs.map((ref) => (
+        <span className="cb-compose-thumb" key={ref}>
+          {photoUrls[ref] ? <img src={photoUrls[ref] as string} alt="" /> : <IconCookbook />}
+          <button
+            type="button"
+            className="cb-compose-thumb-x"
+            aria-label="이 사진 빼기"
+            onClick={() => options.onRemoveRef(ref)}
+          >
+            <IconClose />
+          </button>
+        </span>
+      ))}
+      {options.picked.map((picked, index) => (
+        <span className="cb-compose-thumb" key={picked.preview}>
+          <img src={picked.preview} alt="" />
+          <button
+            type="button"
+            className="cb-compose-thumb-x"
+            aria-label="이 사진 빼기"
+            onClick={() => options.onRemovePicked(index)}
+          >
+            <IconClose />
+          </button>
+        </span>
+      ))}
+      {options.refs.length + options.picked.length < COOKBOOK_PHOTO_MAX ? (
+        <label className="cb-compose-thumb cb-compose-add">
+          <IconCookbook />
+          <b>{options.refs.length + options.picked.length === 0 ? '사진 고르기' : '사진 추가'}</b>
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            className="sr-only"
+            aria-label={options.label}
+            onChange={(event) => {
+              options.onPick(event.target.files);
+              event.target.value = '';
+            }}
+          />
+        </label>
+      ) : null}
+    </div>
+  );
 
   return (
     <div className="cb">
@@ -1540,9 +1675,9 @@ export default function CookbookView({
                     onClick={() => setSelectedChallenge(challenge)}
                   >
                     <span className="cb-thumb" aria-hidden="true">
-                      {challenge.photoUrl && photoUrls[challenge.photoUrl] ? (
+                      {firstPhotoSrc(challenge.photoUrl) ? (
                         <img
-                          src={photoUrls[challenge.photoUrl] as string}
+                          src={firstPhotoSrc(challenge.photoUrl) as string}
                           alt=""
                           loading="lazy"
                           decoding="async"
@@ -1664,13 +1799,7 @@ export default function CookbookView({
                 </button>
               </div>
             </div>
-            <div className="cb-post-photo" aria-hidden="true">
-              {selected.photoUrl && photoUrls[selected.photoUrl] ? (
-                <img src={photoUrls[selected.photoUrl] as string} alt="" decoding="async" />
-              ) : (
-                <IconCookbook />
-              )}
-            </div>
+            {detailPhotos(selected.photoUrl, true)}
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
                 <h3 id="cbDetailTitle">{selected.title}</h3>
@@ -1808,53 +1937,16 @@ export default function CookbookView({
                   </p>
                 ) : null}
 
-                {/* 인스타 게시물처럼 사진 먼저 크게, 아래에 설명을 적는다 */}
-                <label className="cb-compose-photo">
-                  {photo?.preview ||
-                  (!photoRemoved &&
-                    photoUrls[(draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl) ?? '']) ? (
-                    <>
-                      <img
-                        src={
-                          photo?.preview ||
-                          (photoUrls[
-                            (draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl) ?? ''
-                          ] as string)
-                        }
-                        alt=""
-                      />
-                      <span className="cb-compose-photo-chip">다른 사진 고르기</span>
-                    </>
-                  ) : (
-                    <>
-                      <IconCookbook />
-                      <b>사진 고르기</b>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    aria-label="요리 사진 고르기"
-                    onChange={(event) => void pickPhoto(event.target.files?.[0])}
-                  />
-                </label>
-                {photo ||
-                (!photoRemoved &&
-                  (draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl)) ? (
-                  <p className="cb-photo-note">
-                    <button
-                      type="button"
-                      className="cb-photo-remove"
-                      onClick={() => {
-                        setPhoto(null);
-                        setPhotoRemoved(true);
-                      }}
-                    >
-                      사진 빼기
-                    </button>
-                  </p>
-                ) : null}
+                {composePhotos({
+                  refs: draft.photoRefs,
+                  picked: photos,
+                  label: '요리 사진 고르기',
+                  onRemoveRef: (ref) =>
+                    setDraft({ ...draft, photoRefs: draft.photoRefs.filter((item) => item !== ref) }),
+                  onRemovePicked: (index) =>
+                    setPhotos((current) => current.filter((_, itemIndex) => itemIndex !== index)),
+                  onPick: (files) => void pickPhotos(files),
+                })}
 
                 <div className="group cb-caption">
                   <label className="g-label" htmlFor="cbName">
@@ -2010,13 +2102,7 @@ export default function CookbookView({
                 </button>
               </div>
             </div>
-            <div className="cb-post-photo" aria-hidden="true">
-              {selectedChallenge.photoUrl && photoUrls[selectedChallenge.photoUrl] ? (
-                <img src={photoUrls[selectedChallenge.photoUrl] as string} alt="" />
-              ) : (
-                <IconCookbook />
-              )}
-            </div>
+            {detailPhotos(selectedChallenge.photoUrl, false)}
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
                 <h3 id="cbChallengeDetailTitle">{selectedChallenge.title}</h3>
@@ -2143,56 +2229,21 @@ export default function CookbookView({
                   </p>
                 ) : null}
 
-                {/* 인스타 게시물처럼 사진 먼저 크게, 아래에 설명을 적는다 */}
-                <label className="cb-compose-photo">
-                  {challengePhoto?.preview ||
-                  (!challengePhotoRemoved &&
-                    photoUrls[
-                      challenges.find((item) => item.id === challengeDraft.id)?.photoUrl ?? ''
-                    ]) ? (
-                    <>
-                      <img
-                        src={
-                          challengePhoto?.preview ||
-                          (photoUrls[
-                            challenges.find((item) => item.id === challengeDraft.id)?.photoUrl ??
-                              ''
-                          ] as string)
-                        }
-                        alt=""
-                      />
-                      <span className="cb-compose-photo-chip">다른 사진 고르기</span>
-                    </>
-                  ) : (
-                    <>
-                      <IconCookbook />
-                      <b>사진 고르기</b>
-                    </>
-                  )}
-                  <input
-                    type="file"
-                    accept="image/*"
-                    className="sr-only"
-                    aria-label="도전 요리 사진 고르기"
-                    onChange={(event) => void pickChallengePhoto(event.target.files?.[0])}
-                  />
-                </label>
-                {challengePhoto ||
-                (!challengePhotoRemoved &&
-                  challenges.find((item) => item.id === challengeDraft.id)?.photoUrl) ? (
-                  <p className="cb-photo-note">
-                    <button
-                      type="button"
-                      className="cb-photo-remove"
-                      onClick={() => {
-                        setChallengePhoto(null);
-                        setChallengePhotoRemoved(true);
-                      }}
-                    >
-                      사진 빼기
-                    </button>
-                  </p>
-                ) : null}
+                {composePhotos({
+                  refs: challengeDraft.photoRefs,
+                  picked: challengePhotos,
+                  label: '도전 요리 사진 고르기',
+                  onRemoveRef: (ref) =>
+                    setChallengeDraft({
+                      ...challengeDraft,
+                      photoRefs: challengeDraft.photoRefs.filter((item) => item !== ref),
+                    }),
+                  onRemovePicked: (index) =>
+                    setChallengePhotos((current) =>
+                      current.filter((_, itemIndex) => itemIndex !== index),
+                    ),
+                  onPick: (files) => void pickChallengePhotos(files),
+                })}
 
                 <div className="group cb-caption">
                   <label className="g-label" htmlFor="cbChallengeName">

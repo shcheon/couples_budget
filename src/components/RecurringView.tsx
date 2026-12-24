@@ -512,6 +512,31 @@ export default function RecurringView({
     { name: '전체', ...annualFor(null) },
     ...bonusPeople.map((name) => ({ name, ...annualFor(name) })),
   ];
+  /* 연간 탭 맨 아래 연도별 합계 — 데이터 있는 연도만 최근 연도부터, 전체 기준.
+     맨 아래 합계 줄은 모든 연도를 더한 값이다. */
+  const annualYearRows = [
+    ...new Set(
+      items.filter((item) => !(item.regular && item.name === '공용')).map((item) => item.year),
+    ),
+  ]
+    .sort((a, b) => b - a)
+    .map((forYear) => ({ year: forYear, ...annualFor(null, forYear) }));
+  const annualYearsTotal = annualYearRows.reduce(
+    (sum, row) => ({
+      incomeTotal: sum.incomeTotal + row.incomeTotal,
+      expenseTotal: sum.expenseTotal + row.expenseTotal,
+      saving: sum.saving + row.saving,
+    }),
+    { incomeTotal: 0, expenseTotal: 0, saving: 0 },
+  );
+  /* 연도별 합계 숫자가 1억 단위면 대시보드처럼 함께 줄여 다 보이게 한다 */
+  const annualYearsLong =
+    (!maskOn || revealed.has('annualYears')) &&
+    [...annualYearRows, annualYearsTotal].some((row) =>
+      [row.incomeTotal, row.expenseTotal, row.saving].some(
+        (value) => Math.abs(value) >= 100_000_000,
+      ),
+    );
   /* 상단 숫자가 1억 단위(9자리)면 세 숫자 크기를 함께 줄여 다 보이게 한다 */
   const summaryLong =
     (!maskOn || revealed.has('summary')) &&
@@ -1414,6 +1439,46 @@ export default function RecurringView({
       </section>
 
       {trendCard}
+
+      {mode === 'annual' && annualYearRows.length > 0 ? (
+        <section
+          className={`card rc-list rc-year-sum${annualYearsLong ? ' is-long' : ''}`}
+          aria-label="연도별 수입·지출·저축액 합계"
+          onClickCapture={cardClick('annualYears')}
+        >
+          <h2 className="rc-list-title">연도별 합계</h2>
+          <div className="rc-month-head">
+            <span>연도</span>
+            <span>수입</span>
+            <span>지출</span>
+            <span>저축액</span>
+          </div>
+          {annualYearRows.map((row) => (
+            <button
+              type="button"
+              key={row.year}
+              className={`rc-month-row rc-year-sum-row${row.year === year ? ' is-selected' : ''}`}
+              aria-label={`${row.year}년으로 보기`}
+              onClick={() => setYear(row.year)}
+            >
+              <span>{row.year}년</span>
+              <span className="m-value inc"><b>{amt('annualYears', row.incomeTotal)}</b><i>원</i></span>
+              <span className="m-value exp"><b>{amt('annualYears', row.expenseTotal)}</b><i>원</i></span>
+              <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
+                <b>{amt('annualYears', row.saving)}</b><i>원</i>
+              </span>
+            </button>
+          ))}
+          <div className="rc-month-row is-total">
+            <span>합계</span>
+            <span className="m-value inc"><b>{amt('annualYears', annualYearsTotal.incomeTotal)}</b><i>원</i></span>
+            <span className="m-value exp"><b>{amt('annualYears', annualYearsTotal.expenseTotal)}</b><i>원</i></span>
+            <span className={`m-value${annualYearsTotal.saving < 0 ? ' is-neg' : ' inc'}`}>
+              <b>{amt('annualYears', annualYearsTotal.saving)}</b><i>원</i>
+            </span>
+          </div>
+        </section>
+      ) : null}
 
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
