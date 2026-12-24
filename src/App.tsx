@@ -48,6 +48,14 @@ import {
 } from './lib/guest';
 import { hasOnboarded, saveOnboarded } from './lib/onboarding';
 import { useMaskRecurring } from './lib/maskRecurring';
+import {
+  applyEntryOps,
+  applyEventOps,
+  flushOutbox,
+  isOnline,
+  pendingCount,
+  queueOp,
+} from './lib/offline';
 import type { InfoKind } from './data/info';
 import {
   buildEntry,
@@ -223,6 +231,25 @@ function writeEntriesCache(ledgerId: string, list: BudgetEntry[]): void {
   } catch { /* 무시 */ }
 }
 
+const calendarCacheKey = (ledgerId: string) => `rb_calendar:${ledgerId}`;
+
+function readCalendarCache(ledgerId: string): CalendarEvent[] {
+  if (!ledgerId) return [];
+  try {
+    const parsed: unknown = JSON.parse(localStorage.getItem(calendarCacheKey(ledgerId)) ?? 'null');
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as CalendarEvent[]).filter((event) => event && event.ledger_id === ledgerId);
+  } catch {
+    return [];
+  }
+}
+
+function writeCalendarCache(ledgerId: string, list: CalendarEvent[]): void {
+  try {
+    localStorage.setItem(calendarCacheKey(ledgerId), JSON.stringify(list));
+  } catch { /* 무시 */ }
+}
+
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
   return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' || saved === 'cookbook' ? saved : 'budget';
@@ -278,7 +305,9 @@ export default function App() {
   const [entries, setEntries] = useState<BudgetEntry[]>(() =>
     isGuestMode() ? [] : readEntriesCache(readLedgerId()),
   );
-  const [calendar, setCalendar] = useState<CalendarEvent[]>([]);
+  const [calendar, setCalendar] = useState<CalendarEvent[]>(() =>
+    isGuestMode() ? [] : readCalendarCache(readLedgerId()),
+  );
   const [calendarNote, setCalendarNote] = useState<string | null>(null);
   const [sync, setSync] = useState<SyncState>('loading');
   const [syncedAt, setSyncedAt] = useState<number | null>(null);
@@ -395,6 +424,11 @@ export default function App() {
   const [renaming, setRenaming] = useState(false);
   const [infoKind, setInfoKind] = useState<InfoKind | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  /* 오프라인 모드 — 인터넷이 끊기면 자동 진입, 다시 연결되면 모아 둔 변경을 올린다 */
+  const [online, setOnline] = useState<boolean>(isOnline);
+  const [pendingOps, setPendingOps] = useState(0);
+  /* 재연결 때 여행·재무결산·쿡북 화면을 다시 열어 진입 동기화를 다시 돌리는 신호 */
+  const [onlineTick, setOnlineTick] = useState(0);
   const [shareBusy, setShareBusy] = useState(false);
 
   const [gcalToken, setGcalToken] = useState<string | null>(() =>
@@ -452,6 +486,13 @@ export default function App() {
   useEffect(() => {
     gcalTokenRef.current = gcalToken;
   }, [gcalToken]);
+
+  useEffect(() => {
+    if (!guestMode && currentLedgerId && calendar.length > 0 &&
+        calendar.every((event) => event.ledger_id === currentLedgerId)) {
+      writeCalendarCache(currentLedgerId, calendar);
+    }
+  }, [calendar, currentLedgerId, guestMode]);
 
   const email = guestMode ? '' : myEmail(session ?? null);
   const ledgerIdRef = useRef(currentLedgerId);
@@ -635,7 +676,7 @@ export default function App() {
     }
     if (!silent) setSync('loading');
     try {
-      const list = await fetchEntries(ledgerId);
+      const list = applyEntryOps(await fetchEntries(ledgerId), ledgerId, myEmail(sessionRef.current ?? null));
       if (ledgerIdRef.current !== ledgerId) return;
       const previous = entriesRef.current;
       const changed =
@@ -649,6 +690,41 @@ export default function App() {
       setSync(entriesRef.current.length > 0 ? 'stale' : 'error');
     }
   }, []);
+
+  /* 오프라인 → 온라인: 모아 둔 변경을 올리고 최신을 내려받는다.
+     여행·재무결산·쿡북은 진입 때 동기화하는 구조라, 팝업이 없을 때만
+     화면을 다시 열어 그 동기화(사진 올리기 포함)를 다시 돌린다. */
+  useEffect(() => {
+    setPendingOps(pendingCount(email));
+    if (!email || guestMode) return;
+    let alive = true;
+    const syncNow = async (announce: boolean) => {
+      const result = await flushOutbox(email);
+      if (!alive) return;
+      setPendingOps(result.remaining);
+      if (result.flushed > 0 || result.skipped > 0) {
+        void refresh(true);
+        if (announce) showToast('다시 연결돼 오프라인 변경을 동기화했어요.');
+      }
+    };
+    if (isOnline()) void syncNow(false);
+    const onOnline = () => {
+      setOnline(true);
+      void syncNow(true);
+      const modalOpen =
+        document.body.classList.contains('is-locked') ||
+        document.querySelector('[aria-modal="true"]') !== null;
+      if (!modalOpen && !tripDetailOpenRef.current) setOnlineTick((tick) => tick + 1);
+    };
+    const onOffline = () => setOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      alive = false;
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, [email, guestMode, refresh, showToast]);
 
   /** 구글 캘린더에서 이 달 앞뒤 일정을 받아 표에 미러링한다(한 달에 한 번). */
   const mirrorGoogle = useCallback(async (ledgerId: string, list: CalendarEvent[], month: string) => {
@@ -676,12 +752,16 @@ export default function App() {
       const to = `${shiftMonth(month, 2)}-28`;
       let cached: CalendarEvent[] = [];
       try {
-        cached = await fetchCalendarEvents(ledgerId, from, to);
+        cached = applyEventOps(await fetchCalendarEvents(ledgerId, from, to), ledgerId, myEmail(sessionRef.current ?? null));
         if (ledgerIdRef.current !== ledgerId) return;
         setCalendar(cached);
+        writeCalendarCache(ledgerId, cached);
       } catch {
         if (ledgerIdRef.current !== ledgerId) return;
-        setCalendar([]);
+        /* 오프라인 — 기기에 저장해 둔 일정과 아직 안 올라간 변경을 보여 준다 */
+        setCalendar(
+          applyEventOps(readCalendarCache(ledgerId), ledgerId, myEmail(sessionRef.current ?? null)),
+        );
       }
 
       const token = gcalTokenRef.current;
@@ -957,7 +1037,14 @@ export default function App() {
               });
               return built;
             })()
-          : await upsertEntry(built);
+          : !isOnline()
+            ? (() => {
+                setPendingOps(
+                  queueOp({ kind: 'entry-upsert', email, at: new Date().toISOString(), entry: built }),
+                );
+                return built;
+              })()
+            : await upsertEntry(built);
         setEntries((prev) => sortEntries([...prev.filter((item) => item.id !== saved.id), saved]));
         setSync('ok');
         setSyncedAt(Date.now());
@@ -969,19 +1056,19 @@ export default function App() {
         if (base) {
           /* v1.18.0 — 수정은 어느 화면이든 `수정 완료` 한 줄만 */
           setEditing(null);
-          showToast('수정 완료');
+          showToast(!guestMode && !isOnline() ? '오프라인 · 기기에 저장했어요.' : '수정 완료');
         } else {
           // 저장한 달이 화면에 보이도록 기간을 맞추고, 추가 시트는 닫는다.
           setPeriod(monthOf(saved.tx_date));
           setAddOpen(false);
-          showToast('내역을 저장했어요.');
+          showToast(!guestMode && !isOnline() ? '오프라인 · 기기에 저장했어요.' : '내역을 저장했어요.');
         }
         return null;
       } catch {
         return '저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite, showToast, guestMode],
+    [currentLedgerId, canWrite, showToast, guestMode, email],
   );
 
   const handleDelete = useCallback(
@@ -990,6 +1077,17 @@ export default function App() {
         if (guestMode) {
           const store = loadGuestWorkspace();
           updateGuestWorkspace({ entries: store.entries.filter((item) => item.id !== entry.id) });
+        } else if (!isOnline()) {
+          /* 삭제 기록을 큐에 남겨 온라인 때 서버 행을 지운다 — 되살아나지 않게 */
+          setPendingOps(
+            queueOp({
+              kind: 'entry-delete',
+              email,
+              at: new Date().toISOString(),
+              id: entry.id,
+              ledgerId: entry.ledger_id,
+            }),
+          );
         } else {
           await deleteEntry(entry.id);
         }
@@ -1004,7 +1102,7 @@ export default function App() {
         setPendingDelete(null);
       }
     },
-    [guestMode, showToast],
+    [guestMode, showToast, email],
   );
 
   /* ------------------------------------------------------------ 일정 */
@@ -1014,7 +1112,7 @@ export default function App() {
       if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
       if (!canWrite) return '읽기 전용이라 일정을 고칠 수 없어요.';
 
-      const token = guestMode ? null : gcalTokenRef.current;
+      const token = guestMode || !isOnline() ? null : gcalTokenRef.current;
       const baseParts = base?.gcal_id ? splitGcalId(base.gcal_id) : null;
       // 고치는 일정은 원래 있던 캘린더에, 새 일정은 고른 캘린더(기본: 내 캘린더)에.
       const calendarId = baseParts?.calendarId ?? (draft.calendar_id || PRIMARY_CALENDAR);
@@ -1074,7 +1172,14 @@ export default function App() {
               });
               return event;
             })()
-          : await saveCalendarEvent(event);
+          : !isOnline()
+            ? (() => {
+                setPendingOps(
+                  queueOp({ kind: 'event-upsert', email, at: new Date().toISOString(), event }),
+                );
+                return event;
+              })()
+            : await saveCalendarEvent(event);
         const next = saved ?? event;
         setCalendar((prev) => [
           ...prev.filter(
@@ -1093,13 +1198,13 @@ export default function App() {
         return '일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
       }
     },
-    [currentLedgerId, canWrite, myName, showToast, gcalCalendars, guestMode],
+    [currentLedgerId, canWrite, myName, showToast, gcalCalendars, guestMode, email],
   );
 
   const handleDeleteEvent = useCallback(
     async (event: CalendarEvent): Promise<string | null> => {
       if (!canWrite) return '읽기 전용이라 일정을 지울 수 없어요.';
-      const token = guestMode ? null : gcalTokenRef.current;
+      const token = guestMode || !isOnline() ? null : gcalTokenRef.current;
       if (token && event.gcal_id) {
         try {
           await deleteGcalEvent(token, event.gcal_id);
@@ -1119,6 +1224,16 @@ export default function App() {
         if (guestMode) {
           const store = loadGuestWorkspace();
           updateGuestWorkspace({ calendar: store.calendar.filter((item) => item.id !== event.id) });
+        } else if (!isOnline()) {
+          setPendingOps(
+            queueOp({
+              kind: 'event-delete',
+              email,
+              at: new Date().toISOString(),
+              id: event.id,
+              ledgerId: event.ledger_id,
+            }),
+          );
         } else {
           await deleteCalendarEvent(event.id);
         }
@@ -1130,7 +1245,7 @@ export default function App() {
         return '일정을 지우지 못했어요. 잠시 뒤 다시 해 주세요.';
       }
     },
-    [canWrite, showToast, guestMode],
+    [canWrite, showToast, guestMode, email],
   );
 
   const connectGoogleCalendar = useCallback(async () => {
@@ -1905,6 +2020,14 @@ export default function App() {
           ) : null}
         </header>
 
+        {!online || pendingOps > 0 ? (
+          <p className="offline-banner" role="status">
+            {!online
+              ? '오프라인 · 기기에 저장 중이에요'
+              : `동기화 대기 ${pendingOps}건 · 연결되면 자동으로 올라가요`}
+          </p>
+        ) : null}
+
         {guestMode ? (
           <p className="guest-banner" role="status">
             <span>게스트 모드 · 이 기기에만 저장돼요</span>
@@ -1914,7 +2037,7 @@ export default function App() {
           </p>
         ) : null}
 
-        <div className="view-fade" key={`${view}-${currentLedgerId}`}>
+        <div className="view-fade" key={`${view}-${currentLedgerId}-${onlineTick}`}>
           {view === 'trip' ? (
             <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={handleTripDetailOpenChange} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (

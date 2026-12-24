@@ -449,6 +449,7 @@ const isTransient = (code: string): boolean =>
 
 /** 고른 제공자로 묻는다. 서버에 저장된 키가 있으면 먼저 내려받아 쓴다 */
 export async function askAi(parts: AiPart[]): Promise<string> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('ai-offline');
   const settings = await syncAiSettings();
   const provider = settings.provider;
   const key = settings.keys[provider].trim();
@@ -492,6 +493,7 @@ export function aiErrorText(failure: unknown): string {
   if (/^ai-http-(500|502|503|504)/.test(code)) {
     return 'AI 서버가 잠시 붐벼요. 잠시 뒤 다시 해 주세요.';
   }
+  if (code === 'ai-offline') return '오프라인이라 AI를 쓸 수 없어요. 인터넷에 연결되면 다시 해 주세요.';
   if (code === 'ai-network') return 'AI에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.';
   if (code.startsWith('ai-empty')) return 'AI 답이 비어 왔어요. 다시 한 번 해 주세요.';
   if (code === 'ai-parse') return 'AI 답 형식이 깨져 왔어요. 다시 한 번 해 주세요.';
