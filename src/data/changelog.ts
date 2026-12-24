@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.35",
+    "date": "2026-12-25",
+    "title": "사진 전체 보기",
+    "items": [
+      "여행 사진 탭에서 큰 사진을 누르면 전체 보기로 열림 (좌우로 넘기기, ×·빈 곳 눌러 닫기)"
+    ]
+  },
+  {
     "version": "v2.0.34",
     "date": "2026-12-24",
     "title": "사진 탭 바로 이동",
