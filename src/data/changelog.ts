@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.11",
+      "date": "2026-12-24",
+      "title": "AI 요리팁 글자색",
+      "items": [
+        "쿡북 기록 상세의 AI 요리팁 제목·항목을 황갈색으로 표시해 재료·조리법과 구분 (다크모드는 밝은 황갈색)"
+      ]
+    },
+  {
       "version": "v2.0.10",
       "date": "2026-12-24",
       "title": "서비스 소개·약관 다듬기",

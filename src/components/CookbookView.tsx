@@ -1831,14 +1831,14 @@ export default function CookbookView({
                 </div>
               ) : null}
               {selected.aiTips ? (
-                <>
+                <section className="cb-ai-tips">
                   <h4>AI 요리팁</h4>
                   <ul>
                     {lines(selected.aiTips).map((tip) => (
                       <li key={tip}>{tip}</li>
                     ))}
                   </ul>
-                </>
+                </section>
               ) : null}
               {selected.ingredients ? (
                 <>
