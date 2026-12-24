@@ -592,22 +592,10 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
   snap.extraFoods
     .filter((food) => food.id)
     .forEach((food, index) => foods.push(foodRow(rid(food.id), food, false, 100 + index)));
-  /* 이탈리아 샘플 경비(노션 지출내역 중 경비 15건)도 trip_costs 행으로 올린다.
-     일비 4건은 trip_foods 로 가므로 여기 넣지 않는다(정산 중복 방지).
-     id 가 안정적인 slug 라 예전 sample:cost-<번호> 행은 push 때 deleteStale 로 지워진다.
-     내려받을 때는 sample:cost- 행을 직접 입력으로 되돌리지 않아 정산 중복을 막는다. */
-  const sampleCosts: Row[] = sample
-    ? sample.costItems.map((item) => ({
-        id: sampleRid(`cost-${item.id}`),
-        trip_id: remoteId,
-        title: item.title,
-        memo: item.meta,
-        amount: intOf(item.amount),
-        category: item.meta.split(' · ')[0] || '기타',
-        person: item.person,
-        spent_on: item.date,
-      }))
-    : [];
+  /* 샘플 경비(노션 지출내역)는 trip_costs 행으로 올리지 않는다 (v1.19.110).
+     경비 탭 카드와 짝지어진 항목은 카드 행(trip_transport·trip_stays)으로 이미
+     올라가고, 짝지어지지 않은 항목은 정산에만 남는 연동 안 된 데이터라 지운다.
+     예전에 올라간 sample:cost- 행은 push 때 deleteStale 로 지워진다. */
   /* 일비와 같은 항목이 경비 목록에도 있으면 올리지 않는다. 분류·결제자가 복사본 쪽에서
      다르게 남아 있어도 잡히게 제목·금액만으로 판정하고, 고친 샘플 일비도 포함한다 (v1.19.108) */
   const foodLikes = [
@@ -621,7 +609,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       amount: item.amount,
     })),
   ];
-  const costs: Row[] = [...sampleCosts, ...snap.extraCosts
+  const costs: Row[] = snap.extraCosts
     .filter(
       (cost) =>
         cost.id &&
@@ -642,7 +630,7 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
       category: cost.category || '기타',
       person: cost.person || '공용',
       spent_on: isoFromShown(cost.date, trip),
-    }))];
+    }));
 
   /* 체크 분류 · 항목 */
   const builtinGroups = sample
@@ -1422,10 +1410,11 @@ function writeSnapshotLocal(
  * 샘플 경비·일비 행 맞추기 (v1.18.75) — 앱 업데이트로 샘플 항목이 늘거나
  * 줄어도 이미 DB 에 올라간 여행은 원격 우선이라 옛 행이 남는다. 화면·합산은
  * 샘플 데이터가 기준이라 바로 고쳐지지만, DB 도 따라오게 진입 때 맞춘다.
- * 경비(sample:cost-)는 직접 고치는 경로가 없어 샘플 값으로 upsert 하고,
- * 일비(sample:food-)는 고친 값·숨김이 있을 수 있어 빠진 행만 넣고 기존
- * 행은 건드리지 않는다. 샘플에서 빠진 행은 양쪽 다 지운다. 주인일 때만
- * 돌려 초대받은 사람의 진입이 주인 DB 를 바꾸지 않게 한다.
+ * 경비(sample:cost-) 행은 경비 탭 카드와 연동되지 않은 데이터라 더 이상
+ * 만들지 않고, 예전에 올라간 행은 진입 때 지운다 (v1.19.110). 일비
+ * (sample:food-)는 고친 값·숨김이 있을 수 있어 빠진 행만 넣고 기존 행은
+ * 건드리지 않으며, 샘플에서 빠진 행은 지운다. 주인일 때만 돌려 초대받은
+ * 사람의 진입이 주인 DB 를 바꾸지 않게 한다.
  */
 async function reconcileSampleCostFoodRows(
   remoteId: string,
@@ -1434,45 +1423,16 @@ async function reconcileSampleCostFoodRows(
 ): Promise<void> {
   const strip = (rowId: string) => rowId.slice(remoteId.length + 1);
 
-  const costRows: Row[] = sample.costItems.map((item) => ({
-    id: `${remoteId}:sample:cost-${item.id}`,
-    trip_id: remoteId,
-    title: item.title,
-    memo: item.meta,
-    amount: intOf(item.amount),
-    category: item.meta.split(' · ')[0] || '기타',
-    person: item.person,
-    spent_on: item.date,
-  }));
   const remoteCosts = (children.trip_costs ?? []).filter((row) =>
     strip(String(row.id)).startsWith('sample:cost-'),
   );
-  const costStale =
-    remoteCosts.length !== costRows.length ||
-    costRows.some((want) => {
-      const have = remoteCosts.find((row) => String(row.id) === String(want.id));
-      return (
-        !have ||
-        String(have.title ?? '') !== String(want.title) ||
-        String(have.memo ?? '') !== String(want.memo) ||
-        Number(have.amount ?? 0) !== Number(want.amount) ||
-        String(have.category ?? '') !== String(want.category) ||
-        String(have.person ?? '') !== String(want.person) ||
-        String(have.spent_on ?? '').slice(0, 10) !== String(want.spent_on ?? '')
-      );
-    });
-  if (costStale) {
-    await upsertRows('trip_costs', costRows, 'id');
-    const keep = new Set(costRows.map((row) => String(row.id)));
-    for (const row of remoteCosts) {
-      if (keep.has(String(row.id))) continue;
-      const { error } = await supabase
-        .from('trip_costs')
-        .delete()
-        .eq('trip_id', remoteId)
-        .eq('id', String(row.id));
-      if (error) reportSyncError('trip_costs', 'delete(샘플 맞추기)', error);
-    }
+  for (const row of remoteCosts) {
+    const { error } = await supabase
+      .from('trip_costs')
+      .delete()
+      .eq('trip_id', remoteId)
+      .eq('id', String(row.id));
+    if (error) reportSyncError('trip_costs', 'delete(연동 안 된 샘플 경비)', error);
   }
 
   const remoteFoodIds = new Set(

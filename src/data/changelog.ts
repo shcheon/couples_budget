@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.110",
+    "date": "2026-12-24",
+    "title": "정산 연동 안 된 경비 삭제",
+    "items": [
+      "경비 탭 카드와 연동되지 않은 샘플 경비(보험·통신 등)는 정산 경비 지출 내역·합계에서 빠지고, DB에 남은 행도 지워짐"
+    ]
+  },
+  {
     "version": "v1.19.109",
     "date": "2026-12-24",
     "title": "팝업 휴지통·닫기 단추",

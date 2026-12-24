@@ -47,7 +47,7 @@ import {
 } from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
 import { personTone } from '../lib/people';
-import type { TripCheckItem, TripCostItem, TripDay, TripTag } from '../data/tripItaly';
+import type { TripCheckItem, TripDay, TripTag } from '../data/tripItaly';
 import { SAMPLE_TRIPS, isSampleTripId, sampleTripOf } from '../data/sampleTrips';
 
 type TripTabKey = 'plan' | 'budget' | 'food' | 'check' | 'settle';
@@ -1941,35 +1941,6 @@ interface TripCostEntry {
   sourceId?: string;
 }
 
-/** 여행 경비 카테고리 → 가계부 카테고리 (비율 막대·아이콘을 가계부와 같게)
-    앞의 두 가지는 지출내역 meta 의 앞머리(`항공 · 아시아나항공`)이고, 뒤의 것은 예시 카테고리 이름이다. */
-const TRIP_COST_TO_LEDGER: Record<string, string> = {
-  항공: '항공·이동',
-  교통: '교통·차량',
-  숙소: '숙박',
-  관광: '투어·입장권',
-  경비: '기타',
-  '통신·보험': '기타',
-  '경비·환전': '기타',
-  '교통·렌트': '교통·차량',
-};
-
-/** 노션 지출내역을 가계부 내역 한 줄씩으로 */
-function tripCostBaseOf(items: TripCostItem[]): TripCostEntry[] {
-  return items.map((item) => {
-  const [rawCategory, ...rest] = item.meta.split(' · ');
-  return {
-    id: `c-${item.id}`,
-    title: item.title,
-    memo: rest.join(' · ') || rawCategory,
-    amount: item.amount,
-    category: TRIP_COST_TO_LEDGER[rawCategory] ?? '기타',
-    person: item.person,
-      date: item.date ? item.date.slice(5).replace('-', '.') : '날짜 미정',
-    };
-  });
-}
-
 function readList<T>(key: string): T[] {
   try {
     const raw = window.localStorage.getItem(guestKey(key));
@@ -2564,7 +2535,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* 정산 줄 목록 — 결제자별 지출·경비 내역·총 지출이 모두 이 줄들을 합친 값이라
      공용 합계가 아래 내역의 공용 배지 합과 어긋나지 않는다 (v1.19.105).
      샘플 항공편·렌트카·현지 교통·숙소 카드는 노션 경비 항목과 금액으로 짝지어 실제
-     결제자를 붙이고, 카드에 없는 경비 항목(투어·보험·통신 등)은 자기 줄로 넣는다.
+     결제자를 붙이는 데만 쓰고, 경비 탭 카드와 짝지어지지 않은 샘플 경비 항목
+     (투어·보험·통신 등)은 정산에 넣지 않는다 — 원래 탭에 없어 고치거나 지울 수 없는
+     연동 안 된 데이터가 정산에만 남기 때문이다 (v1.19.110).
      저장해 두지 않고 매번 만들어 내므로, 원래 탭에서 지우면 정산에서도 함께 사라진다. */
   const expenseSectionName = (kind: string) =>
     kind === 'flight' ? '항공편' : kind === 'car' ? '렌트카' : kind === 'transit' ? '현지 교통' : '숙소';
@@ -2697,15 +2670,12 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           (title.trim().replace(/\s+/g, ' ') === food.name.trim().replace(/\s+/g, ' ') &&
             amount === food.amount),
       );
-    /* 카드와 짝지어지지 않은 경비 항목(투어·보험·통신·기타)도 정산 줄에 넣는다 */
-    const restCostEntries = tripCostBaseOf(pool.filter((row) => !row.used).map((row) => row.item)).filter(
-      (entry) => !isFoodCopy(entry.id, entry.title, entry.amount),
-    );
+    /* 카드와 짝지어지지 않은 샘플 경비 항목은 정산 줄에 넣지 않는다 (v1.19.110).
+       정산에서 직접 추가한 경비(extraCosts)는 정산 탭에서 지울 수 있어 그대로 둔다. */
     const ownCosts = extraCosts.filter((cost) => !isFoodCopy(cost.id, cost.title, cost.amount));
     return [
       ...sampleTransportEntries,
       ...sampleStayEntries,
-      ...restCostEntries,
       ...extraTransport.map((card) => ({
         id: `t-${card.id}`,
         title: card.title,
