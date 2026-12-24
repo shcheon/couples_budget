@@ -46,6 +46,7 @@ import {
   type TripSyncError,
 } from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
+import { countryFlag, countryName, searchCountries } from '../lib/countries';
 import { personTone } from '../lib/people';
 import type { TripCheckItem, TripDay, TripTag } from '../data/tripItaly';
 import { SAMPLE_TRIPS, isSampleTripId, sampleTripOf } from '../data/sampleTrips';
@@ -77,6 +78,8 @@ interface UserTrip {
   colorChosen?: boolean;
   /** 여행 개요 (최대 500자) */
   overview?: string;
+  /** 여행 나라 ISO 코드 두 글자 (예: JP) — 국기 표기에 쓴다 (v2.0.24) */
+  country?: string;
   /**
    * 여행 사진 참조 목록 — 피드 카드에서 좌우로 넘긴다 (v1.19.63).
    * `local:<id>` 는 이 기기 저장, 그 외는 비공개 버킷 경로 (src/lib/tripPhotos.ts)
@@ -272,7 +275,10 @@ function TripFeedCard({
             {item.emoji || item.name.trim().slice(0, 1) || '여'}
           </span>
           <span className="tp-feed-who">
-            <b>{item.name}</b>
+            <b>
+              {item.country ? <span className="tp-country-flag" aria-label={countryName(item.country)}>{countryFlag(item.country)} </span> : null}
+              {item.name}
+            </b>
             <small>{tripDateText(item)}</small>
             {photos.length === 0 && (item.route || item.overview?.trim()) ? (
               <small>{item.route || item.overview?.trim()}</small>
@@ -394,7 +400,10 @@ function TripFeedCard({
       </div>
 
       <button className="tp-feed-caption" type="button" onClick={onOpen}>
-        <b>{item.name}</b>
+        <b>
+          {item.country ? <span className="tp-country-flag" aria-label={countryName(item.country)}>{countryFlag(item.country)} </span> : null}
+          {item.name}
+        </b>
         <span>{item.overview?.trim() || item.route || tripDateText(item)}</span>
       </button>
         </>
@@ -2196,7 +2205,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* DB 동기화 마지막 실패 — 여행 목록 상단 배너로 보여 준다 (v1.18.67) */
   const [syncError, setSyncError] = useState<TripSyncError | null>(() => getTripSyncError());
   useEffect(() => subscribeTripSyncError(setSyncError), []);
-  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; overview: string; editing?: boolean } | null>(null);
+  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; overview: string; country: string; countryQuery: string; editing?: boolean } | null>(null);
+  const [countryListOpen, setCountryListOpen] = useState(false);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);
@@ -3245,7 +3255,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         if (!tripOpen) {
           const today = new Date().toISOString().slice(0, 10);
           setTripFormError('');
-          setTripForm({ name: '', start: today, end: today, route: '', color: 'orange', overview: '' });
+          setCountryListOpen(false);
+          setTripForm({ name: '', start: today, end: today, route: '', color: 'orange', overview: '', country: '', countryQuery: '' });
           return;
         }
         if (tab === 'check') {
@@ -3915,6 +3926,63 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               onChange={(event) => setTripForm({ ...tripForm, name: event.target.value })}
             />
           </label>
+          <div className="tp-field tp-country-field">
+            <span>나라</span>
+            <div className="tp-country-box">
+              {tripForm.country ? (
+                <span className="tp-country-flag" aria-hidden="true">{countryFlag(tripForm.country)}</span>
+              ) : null}
+              <input
+                className="tp-input tp-country-input"
+                value={tripForm.countryQuery}
+                maxLength={30}
+                placeholder="나라 검색 (예: 일본)"
+                aria-label="나라 검색"
+                onFocus={() => setCountryListOpen(true)}
+                onChange={(event) => {
+                  setCountryListOpen(true);
+                  setTripForm({ ...tripForm, countryQuery: event.target.value, country: event.target.value.trim() ? tripForm.country : '' });
+                }}
+              />
+              {tripForm.country || tripForm.countryQuery ? (
+                <button
+                  className="tp-country-clear"
+                  type="button"
+                  aria-label="나라 지우기"
+                  onClick={() => {
+                    setTripForm({ ...tripForm, country: '', countryQuery: '' });
+                    setCountryListOpen(true);
+                  }}
+                >
+                  <IconClose />
+                </button>
+              ) : null}
+            </div>
+            {countryListOpen ? (
+              <div className="tp-country-list" role="listbox" aria-label="나라 목록">
+                {searchCountries(tripForm.countryQuery === countryName(tripForm.country) ? '' : tripForm.countryQuery).map((option) => (
+                  <button
+                    key={option.code}
+                    type="button"
+                    role="option"
+                    aria-selected={tripForm.country === option.code}
+                    className={`tp-country-option${tripForm.country === option.code ? ' is-on' : ''}`}
+                    onClick={() => {
+                      setTripForm({ ...tripForm, country: option.code, countryQuery: option.name });
+                      setCountryListOpen(false);
+                    }}
+                  >
+                    <span className="tp-country-flag" aria-hidden="true">{option.flag}</span>
+                    <span>{option.name}</span>
+                    <small>{option.code}</small>
+                  </button>
+                ))}
+                {searchCountries(tripForm.countryQuery).length === 0 ? (
+                  <p className="tp-country-empty">찾는 나라가 없어요</p>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
           <div className="tp-field-row">
             <div className="tp-field">
               <span>
@@ -3981,6 +4049,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 setTripFormError('여행 날짜를 확인해 주세요.');
                 return;
               }
+              if (tripForm.countryQuery.trim() && tripForm.countryQuery.trim() !== countryName(tripForm.country)) {
+                setTripFormError('나라는 목록에서 골라 주세요.');
+                setCountryListOpen(true);
+                return;
+              }
               const saved: UserTrip = {
                 ...trip,
                 id: tripForm.editing ? trip.id : `trip-${Date.now().toString(36)}`,
@@ -3991,6 +4064,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 color: tripForm.color,
                 colorChosen: true,
                 overview: tripForm.overview.trim().slice(0, 500),
+                country: tripForm.country,
                 dateText: undefined,
               };
               setTripForm(null);
@@ -4133,16 +4207,21 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             title="전체일정 수정"
             onClick={() => {
               setTripFormError('');
-              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', editing: true });
+              setCountryListOpen(false);
+              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', country: trip.country ?? '', countryQuery: countryName(trip.country), editing: true });
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 setTripFormError('');
-                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', editing: true });
+                setCountryListOpen(false);
+                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', country: trip.country ?? '', countryQuery: countryName(trip.country), editing: true });
               }
             }}
           >
-            <h2 className="tp-hero-name">{trip.name}</h2>
+            <h2 className="tp-hero-name">
+              {trip.country ? <span className="tp-country-flag" aria-label={countryName(trip.country)}>{countryFlag(trip.country)} </span> : null}
+              {trip.name}
+            </h2>
             <p className="tp-hero-meta">
               {tripDateText(trip).split(' · ')[0]}
               <span className="tp-nights-tag">{tripNights(trip)}박 {tripNights(trip) + 1}일</span>

@@ -35,6 +35,8 @@ export interface SampleTripInfo {
   route: string;
   overview?: string;
   color?: string;
+  /** 여행 나라 ISO 코드 (v2.0.24) — 여러 나라를 도는 여행은 비워 둔다 */
+  country?: string;
 }
 
 export interface SampleTripData {
@@ -68,6 +70,24 @@ const ITALY_SAMPLE: SampleTripData = {
 };
 
 export const SAMPLE_TRIPS: SampleTripData[] = [ITALY_SAMPLE, ...NOTION_SAMPLE_TRIPS];
+
+/* 샘플 여행 나라 (v2.0.24) — 유럽처럼 여러 나라를 도는 여행은 비워 둔다 */
+const SAMPLE_COUNTRY: Record<string, string> = {
+  'ganghwa-2022': 'KR',
+  'nhatrang-2023': 'VN',
+  'anniversary-2024': 'KR',
+  'tokyo-2024': 'JP',
+  'australia-2024': 'AU',
+  'fukuoka-2024': 'JP',
+  'italy-2025': 'IT',
+  'phuket-2025-11': 'TH',
+  'jeju-2026-03': 'KR',
+  'jeju-jungmun-2026-08': 'KR',
+  'japan-2026-10': 'JP',
+};
+SAMPLE_TRIPS.forEach((sample) => {
+  sample.trip.country = SAMPLE_COUNTRY[sample.trip.id];
+});
 
 /** 카드 색상 순환 순서 (TravelPlanView TRIP_COLORS 와 같은 키) */
 export const SAMPLE_TRIP_COLORS = [

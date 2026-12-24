@@ -50,6 +50,10 @@ create table if not exists public.trips (
 
 alter table public.trips add column if not exists overview text not null default '';
 
+-- 여행 나라 ISO 코드 두 글자 (v2.0.24) — 국기 표기에 쓴다
+alter table public.trips
+  add column if not exists country text not null default '';
+
 -- ----------------------------------------------------------------------------
 -- 2) trip_members — 여행별 함께 보는 사람 (v1.18.41 표와 같은 모양, 있으면 그대로)
 -- ----------------------------------------------------------------------------

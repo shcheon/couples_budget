@@ -99,6 +99,8 @@ export interface SyncTrip {
   /** 사용자가 카드 색상을 직접 골랐는지 (로컬 전용, DB 에는 안 올림) */
   colorChosen?: boolean;
   overview?: string;
+  /** 여행 나라 ISO 코드 두 글자 (v2.0.24) — 빈 문자열은 지운 상태 */
+  country?: string;
   /**
    * 여행 사진 참조 목록 — 클라우드 경로는 trip_photos 표에서, `local:` 참조는
    * 이 기기 저장분이라 동기화 때 로컬 값을 그대로 이어 붙인다 (v1.19.63)
@@ -338,6 +340,17 @@ export function readLocalSnapshot(trip: SyncTrip, myName: string, myEmail: strin
 
 const lower = (text: string) => text.trim().toLowerCase();
 const isEmail = (text: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(text.trim());
+
+/** trips.country 칸이 아직 없는 DB(SQL 실행 전) 오류인지 (v2.0.24) */
+function isMissingCountryColumn(error: unknown): boolean {
+  const e = error as { code?: string; message?: string } | null;
+  if (!e) return false;
+  return (
+    e.code === 'PGRST204' ||
+    e.code === '42703' ||
+    /country/.test(String(e.message ?? ''))
+  );
+}
 
 /** 원격 trips.id — 주인 이메일을 붙여 사용자끼리 충돌하지 않게 한다 */
 function remoteIdOf(trip: SyncTrip, myEmail: string): string {
@@ -807,25 +820,35 @@ export async function pushTripSnapshot(
         .maybeSingle();
       if (existing && lower(String(existing.owner_email ?? '')) !== ownerEmail) return null;
     }
-    const { error: tripError } = await supabase.from('trips').upsert(
-      {
-        id: remoteId,
-        owner_email: ownerEmail,
-        name: trip.name,
-        start_date: trip.start,
-        end_date: trip.end,
-        route: trip.route ?? '',
-        color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
-          pushColor ?? '',
-        )
-          ? pushColor
-          : 'orange',
-        emoji: trip.emoji ?? '',
-        overview: (trip.overview ?? '').slice(0, 500),
-        is_sample: Boolean(sample),
-      },
-      { onConflict: 'id' },
-    );
+    const tripRow = {
+      id: remoteId,
+      owner_email: ownerEmail,
+      name: trip.name,
+      start_date: trip.start,
+      end_date: trip.end,
+      route: trip.route ?? '',
+      color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
+        pushColor ?? '',
+      )
+        ? pushColor
+        : 'orange',
+      emoji: trip.emoji ?? '',
+      overview: (trip.overview ?? '').slice(0, 500),
+      /* 샘플 여행은 지정 나라를, 직접 지운 상태('')는 그대로 올린다 */
+      country: trip.country ?? sample?.trip.country ?? '',
+      is_sample: Boolean(sample),
+    };
+    let { error: tripError } = await supabase
+      .from('trips')
+      .upsert(tripRow, { onConflict: 'id' });
+    if (tripError && isMissingCountryColumn(tripError)) {
+      /* country 칸이 아직 없으면(SQL 실행 전) 나라만 빼고 다시 올린다 —
+         나라는 기기에 남아 있고 SQL 실행 후 다음 동기화 때 올라간다 */
+      const { country: _country, ...withoutCountry } = tripRow;
+      ({ error: tripError } = await supabase
+        .from('trips')
+        .upsert(withoutCountry, { onConflict: 'id' }));
+    }
     if (tripError) {
       /* 보이지 않는 내 샘플 행(owner_email 불일치)과의 충돌은 위 사전 확인으로
          못 잡는다. 오류 배너를 계속 띄우지 않고 조용히 건너뛴다.
@@ -980,7 +1003,7 @@ export async function ensureTripRowForPhoto(
         ? lower(trip.ownerEmail)
         : me;
     if (ownerEmail !== me) return null;
-    const { error: insertError } = await supabase.from('trips').insert({
+    const insertRow = {
       id: remoteId,
       owner_email: me,
       name: trip.name,
@@ -994,8 +1017,14 @@ export async function ensureTripRowForPhoto(
         : 'orange',
       emoji: trip.emoji ?? '',
       overview: (trip.overview ?? '').slice(0, 500),
+      country: trip.country ?? sample?.trip.country ?? '',
       is_sample: Boolean(sample),
-    });
+    };
+    let { error: insertError } = await supabase.from('trips').insert(insertRow);
+    if (insertError && isMissingCountryColumn(insertError)) {
+      const { country: _country, ...withoutCountry } = insertRow;
+      ({ error: insertError } = await supabase.from('trips').insert(withoutCountry));
+    }
     if (insertError) {
       /* 동시에 다른 경로가 먼저 만들었으면 그 행을 쓴다 */
       const { data: raced } = await supabase
@@ -1099,6 +1128,8 @@ interface RemoteTripRow {
   color: string;
   emoji: string;
   overview: string;
+  /** country 칸이 아직 없는 DB(SQL 실행 전)면 undefined */
+  country?: string;
   is_sample: boolean;
 }
 interface RemoteMemberRow {
@@ -1534,7 +1565,7 @@ export async function syncTripsOnEnter(args: {
         : mine && row.id.endsWith(`@${lower(myEmail)}`)
           ? row.id.slice(0, row.id.length - lower(myEmail).length - 1)
           : row.id;
-      const localSaved = sample ? localById.get(sample.trip.id) : undefined;
+      const localSaved = sample ? localById.get(sample.trip.id) : localById.get(localId);
       return {
         id: localId,
         name: row.name,
@@ -1551,6 +1582,12 @@ export async function syncTripsOnEnter(args: {
               : row.color || 'orange',
         colorChosen: localSaved?.colorChosen,
         overview: row.overview || undefined,
+        /* country 칸이 아직 없으면(undefined) 기기 값·샘플 지정 나라를 유지하고,
+           칸이 있으면 빈 문자열(지운 상태)까지 서버 값을 따른다 */
+        country:
+          row.country !== undefined
+            ? row.country || (sample && localSaved?.country === undefined ? sample.trip.country ?? '' : row.country)
+            : localSaved?.country ?? sample?.trip.country,
         remoteId: row.id,
         ownerEmail: lower(row.owner_email),
       };

@@ -713,3 +713,8 @@ alter table public.budget_entries
   add column if not exists updated_at timestamptz not null default now();
 alter table public.calendar_events
   add column if not exists updated_at timestamptz not null default now();
+
+-- 여행 나라·국기 표기 (v2.0.24)
+-- 실행 전에도 나라는 기기에 저장되고, 실행 후 다음 동기화 때 서버에 올라간다.
+alter table public.trips
+  add column if not exists country text not null default '';

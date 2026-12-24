@@ -11212,6 +11212,87 @@ html[data-theme='dark'] .tp-transit-tag.is-metro {
   letter-spacing: -0.01em;
 }
 
+/* 여행 나라 검색·국기 (v2.0.24) */
+.tp-country-flag {
+  font-size: 1.05em;
+  line-height: 1;
+}
+.tp-country-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tp-country-box .tp-country-flag {
+  position: absolute;
+  left: 10px;
+  font-size: 16px;
+  pointer-events: none;
+}
+.tp-country-box .tp-country-input {
+  padding-left: 36px;
+  padding-right: 34px;
+}
+.tp-country-box:not(:has(.tp-country-flag)) .tp-country-input {
+  padding-left: 12px;
+}
+.tp-country-clear {
+  position: absolute;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-3);
+  cursor: pointer;
+}
+.tp-country-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--card);
+}
+.tp-country-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.tp-country-option .tp-country-flag {
+  font-size: 17px;
+}
+.tp-country-option small {
+  margin-left: auto;
+  color: var(--ink-3);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.tp-country-option.is-on {
+  background: var(--paper-2, var(--card));
+  font-weight: 800;
+}
+.tp-country-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--ink-3);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
 /* 저장된 메모의 줄바꿈을 화면에서도 그대로 (v1.18.0) */
 .tp-stay-note,
 .tp-leg-memo,
@@ -12110,6 +12191,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
 /* 연도별 합계 — 월간·비정기·연간 모두 추이 카드 우상단 리스트 아이콘을 누르면 추이 밑에 나온다.
    연도 칸을 조금 넓히고, 연도 줄을 누르면 그 연도로 본다 */
 .rc-year-sum { padding: 6px 15px 12px; }
+/* 추이 카드 안에서 그래프와 스위칭되는 리스트 (v2.0.24) — 카드 여백은 추이 카드가 맡는다 */
+.rc-trend .rc-year-sum { padding: 2px 0 8px; }
 .rc-year-sum .rc-month-head, .rc-year-sum .rc-month-row {
   grid-template-columns: 52px repeat(3, minmax(0, 1fr));
 }
