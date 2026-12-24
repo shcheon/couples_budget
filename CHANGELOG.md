@@ -6,6 +6,10 @@
 
 ---
 
+## v2.0.4 (2026-12-24) — 정산 교통 공용 표시
+
+- 도쿄 나리타 익스프레스(2인) 정산 결제자를 세린에서 공용으로 고침
+
 ## v2.0.3 (2026-12-24) — 쿡북 추가·수정 팝업 정렬
 
 - [Fix] CookbookView 쿡북 기록·도전 추가·수정 팝업 정렬 — 제목 칸(.cb-caption-title) 글자 크기·높이를 다른 입력 칸과 맞추고(11.5px·33px), 해먹은 날 date 칸 왼쪽 정렬·높이 통일(.cb-compose-row .text-input), 헤더 부제 한 줄 고정(.cb-compose-head .cb-post-who small), AI 자동완성 알약(.cb-ai-pin) 32px 정렬, 다크 테마 AI 버튼 대비 보정

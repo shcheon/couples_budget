@@ -1490,7 +1490,7 @@ export const NOTION_SAMPLE_TRIPS: SampleTripData[] = [
         "meta": "교통 · 45,000원 x 2인, 실제 결제 10,000엔",
         "amount": 90000,
         "date": "2024-02-26",
-        "person": "세린"
+        "person": "공용"
       },
       {
         "id": "esim",
