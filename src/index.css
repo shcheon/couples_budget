@@ -12107,7 +12107,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .rc-month-row .m-value b { font-size: 13.5px; }
 .rc-month-row .m-value.is-neg { color: var(--red); }
 .rc-summary.is-long .rc-month-row .m-value b { font-size: 11.5px; }
-/* 연도별 합계 — 월간·비정기·연간 모두 추이 밑에 접힌 상태로, 제목 줄을 누르면 펼쳐진다.
+/* 연도별 합계 — 월간·비정기·연간 모두 추이 카드 우상단 리스트 아이콘을 누르면 추이 밑에 나온다.
    연도 칸을 조금 넓히고, 연도 줄을 누르면 그 연도로 본다 */
 .rc-year-sum { padding: 6px 15px 12px; }
 .rc-year-sum .rc-month-head, .rc-year-sum .rc-month-row {
@@ -12122,9 +12122,10 @@ button.rc-year-sum-row {
 .rc-year-sum .rc-month-row.is-total { border-top: 2px solid var(--line); }
 /* 연도별 합계 범위 고르기 — 제목 오른쪽에 시작~끝 연도 선택, 좁혀졌을 때만 전체 단추 */
 .rc-year-sum-head {
-  display: flex; align-items: center; justify-content: flex-end; gap: 8px;
-  margin-bottom: 4px;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 4px 0;
 }
+.rc-year-sum-head .rc-list-title { margin: 0; }
 .rc-year-range { display: flex; align-items: center; gap: 4px; color: var(--ink-3); font-size: 12px; }
 .rc-year-range select {
   border: 0; border-radius: 999px; background: var(--paper-2); color: var(--ink-2);
@@ -12185,11 +12186,20 @@ button.rc-year-sum-row {
 /* 연도별 추이 그래프 — 기본 접힘, 제목 줄을 누르면 펼침 (v1.19.28) */
 .rc-trend { padding: 6px 15px; }
 .rc-trend-head {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  width: 100%; border: 0; background: transparent; cursor: pointer;
+  display: flex; align-items: center; gap: 2px;
+  width: 100%; padding: 4px 0; color: var(--ink);
+}
+.rc-trend-toggle {
+  flex: 1; min-width: 0; border: 0; background: transparent; cursor: pointer;
   padding: 8px 0; text-align: left; color: var(--ink);
 }
 .rc-trend-head .rc-list-title { margin: 0; }
+/* 연도별 합계 리스트 보기 — 추이 카드 우상단 아이콘 단추, 켜지면 색이 들어온다 (v2.0.23) */
+.rc-year-sum-btn { flex: none; }
+.rc-trend-chev-btn {
+  display: grid; place-items: center; flex: none; width: 30px; height: 30px;
+  border: 0; border-radius: 999px; background: transparent; cursor: pointer; padding: 0;
+}
 .rc-trend-chev {
   flex: none; width: 18px; height: 18px; color: var(--ink-3);
   transform: rotate(90deg); transition: transform 0.18s ease;

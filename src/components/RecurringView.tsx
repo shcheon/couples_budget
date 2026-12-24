@@ -32,7 +32,7 @@ import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
 import useReorder from './useReorder';
 import InviteDialog, { type InviteMember } from './InviteDialog';
-import { IconCheck, IconChevron, IconClose, IconFilter, IconPlus, IconTrash } from './Icons';
+import { IconCheck, IconChevron, IconClose, IconFilter, IconList, IconPlus, IconTrash } from './Icons';
 
 interface RecurringViewProps {
   ledgerId: string;
@@ -375,7 +375,8 @@ export default function RecurringView({
     }
   };
   const [trendOpen, setTrendOpen] = useState(false);
-  /* 연도별 합계 — 월간·비정기·연간 모두 추이 밑에, 기본은 접혀 있다. 탭을 바꾸면 다시 접힌다 */
+  /* 연도별 합계 — 월간·비정기·연간 모두 추이 카드 우상단 리스트 아이콘을 누르면 추이 밑에 나온다.
+     기본은 숨겨져 있고, 탭을 바꾸면 다시 숨긴다 */
   const [yearSumOpen, setYearSumOpen] = useState(false);
   useEffect(() => {
     setYearSumOpen(false);
@@ -821,15 +822,37 @@ export default function RecurringView({
   const trendMasked = maskOn && !revealed.has('trend');
   const trendCard = (
     <section className="card rc-trend" aria-label="연도별 추이 그래프">
-      <button
-        type="button"
-        className="rc-trend-head"
-        aria-expanded={trendOpen}
-        onClick={() => setTrendOpen(!trendOpen)}
-      >
-        <span className="rc-list-title">연도별 추이</span>
-        <IconChevron className={trendOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
-      </button>
+      <div className="rc-trend-head">
+        <button
+          type="button"
+          className="rc-trend-toggle"
+          aria-expanded={trendOpen}
+          onClick={() => setTrendOpen(!trendOpen)}
+        >
+          <span className="rc-list-title">연도별 추이</span>
+        </button>
+        {yearSumRows.length > 0 ? (
+          <button
+            type="button"
+            className={`rc-sort-btn rc-year-sum-btn${yearSumOpen ? ' is-on' : ''}`}
+            aria-label="연도별 합계 리스트 보기"
+            aria-pressed={yearSumOpen}
+            title="연도별 합계"
+            onClick={() => setYearSumOpen(!yearSumOpen)}
+          >
+            <IconList />
+          </button>
+        ) : null}
+        <button
+          type="button"
+          className="rc-trend-chev-btn"
+          aria-label={trendOpen ? '연도별 추이 접기' : '연도별 추이 펼치기'}
+          aria-expanded={trendOpen}
+          onClick={() => setTrendOpen(!trendOpen)}
+        >
+          <IconChevron className={trendOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
+        </button>
+      </div>
       {trendOpen ? (
         <>
           {mode === 'annual' ? (
@@ -1699,25 +1722,15 @@ export default function RecurringView({
 
       {mode === 'transfer' ? null : trendCard}
 
-      {mode !== 'transfer' && yearSumRows.length > 0 ? (
+      {mode !== 'transfer' && yearSumOpen && yearSumRows.length > 0 ? (
         <section
           className={`card rc-list rc-year-sum${yearSumLong ? ' is-long' : ''}`}
           aria-label="연도별 수입·지출·저축액 합계"
           onClickCapture={cardClick('yearSum')}
         >
-          <button
-            type="button"
-            className="rc-trend-head"
-            aria-expanded={yearSumOpen}
-            data-mask-exempt
-            onClick={() => setYearSumOpen(!yearSumOpen)}
-          >
-            <span className="rc-list-title">연도별 합계</span>
-            <IconChevron className={yearSumOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
-          </button>
-          {yearSumOpen ? (
             <>
               <div className="rc-year-sum-head">
+                <span className="rc-list-title">연도별 합계</span>
                 <div className="rc-year-range" data-mask-exempt>
                   <label>
                     <span className="sr-only">합계 시작 연도</span>
@@ -1795,7 +1808,6 @@ export default function RecurringView({
                 </span>
               </div>
             </>
-          ) : null}
         </section>
       ) : null}
 

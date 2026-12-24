@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.23",
+    "date": "2026-12-24",
+    "title": "연도별 합계 리스트 아이콘",
+    "items": [
+      "재무결산 연도별 추이 카드 우상단에 리스트 보기 아이콘을 넣어, 누르면 연도별 합계가 추이 밑에 나오고 다시 누르면 숨겨짐"
+    ]
+  },
+  {
     "version": "v2.0.22",
     "date": "2026-12-24",
     "title": "연도별 합계 모든 탭 접힘",
