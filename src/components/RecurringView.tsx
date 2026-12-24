@@ -32,7 +32,7 @@ import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
 import useReorder from './useReorder';
 import InviteDialog, { type InviteMember } from './InviteDialog';
-import { IconChevron, IconClose, IconPlus, IconTrash } from './Icons';
+import { IconCheck, IconChevron, IconClose, IconFilter, IconPlus, IconTrash } from './Icons';
 
 interface RecurringViewProps {
   ledgerId: string;
@@ -325,9 +325,11 @@ export default function RecurringView({
     loadListSort('rb_rc_sort_regular'),
   );
   const [bonusSort, setBonusSort] = useState<ListSort>(() => loadListSort('rb_rc_sort_bonus'));
+  /* 카드 우측 상단 필터 단추를 누르면 열리는 정렬 고르기 메뉴 */
+  const [sortMenuOpen, setSortMenuOpen] = useState(false);
   const changeListSort = (regular: boolean, key: ListSortKey) => {
     const cur = regular ? regularSort : bonusSort;
-    /* 같은 칩을 다시 누르면 방향만 뒤집고, 새로 고르면 용도는 가나다순·금액은 큰 순부터 */
+    /* 같은 항목을 다시 고르면 방향만 뒤집고, 새로 고르면 용도는 가나다순·금액은 큰 순부터 */
     const next: ListSort =
       key === 'default'
         ? { key, dir: 'asc' }
@@ -1290,35 +1292,75 @@ export default function RecurringView({
     </div>
   );
 
-  /* 정렬 칩 — 사람 칩 아래 한 줄. 용도·금액순일 때는 꾹 눌러 순서 바꾸기를 잠근다
+  /* 목록 카드 머리 — 제목 왼쪽, 우측 상단 필터 단추를 누르면 정렬 기준을 고른다.
+     용도·금액순일 때는 꾹 눌러 순서 바꾸기를 잠근다
      (보이는 순서가 저장 순서가 아니라서 끌면 헷갈린다) */
-  const sortChips = (regular: boolean) => {
+  const listHead = (regular: boolean, title: string) => {
     const cur = regular ? regularSort : bonusSort;
+    const curLabel =
+      cur.key === 'default'
+        ? '기본순'
+        : `${cur.key === 'purpose' ? '용도순' : '금액순'} ${cur.dir === 'asc' ? '↑' : '↓'}`;
     return (
-      <div
-        className="chips rc-card-sort"
-        role="tablist"
-        aria-label={regular ? '정기수입/지출 정렬 고르기' : '비정기 수입/지출 정렬 고르기'}
-      >
-        {(
-          [
-            ['default', '기본순'],
-            ['purpose', '용도순'],
-            ['amount', '금액순'],
-          ] as [ListSortKey, string][]
-        ).map(([key, label]) => (
+      <div className="rc-list-head">
+        <h2 className="rc-list-title">{title}</h2>
+        <div className="rc-sort-wrap">
           <button
-            key={key}
             type="button"
-            role="tab"
-            aria-selected={cur.key === key}
-            className={cur.key === key ? 'p-chip is-on' : 'p-chip'}
-            onClick={() => changeListSort(regular, key)}
+            className={`rc-sort-btn${cur.key !== 'default' ? ' is-on' : ''}`}
+            aria-label={`${title} 정렬 고르기 (지금 ${curLabel})`}
+            aria-haspopup="menu"
+            aria-expanded={sortMenuOpen}
+            onClick={() => setSortMenuOpen((open) => !open)}
           >
-            {label}
-            {cur.key === key && key !== 'default' ? (cur.dir === 'asc' ? ' ↑' : ' ↓') : ''}
+            <IconFilter />
           </button>
-        ))}
+          {sortMenuOpen ? (
+            <>
+              <button
+                type="button"
+                className="rc-sort-backdrop"
+                aria-label="정렬 고르기 닫기"
+                onClick={() => setSortMenuOpen(false)}
+              />
+              <div
+                className="rc-sort-menu"
+                role="menu"
+                aria-label={regular ? '정기수입/지출 정렬 고르기' : '비정기 수입/지출 정렬 고르기'}
+              >
+                {(
+                  [
+                    ['default', '기본순'],
+                    ['purpose', '용도순'],
+                    ['amount', '금액순'],
+                  ] as [ListSortKey, string][]
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="menuitemradio"
+                    aria-checked={cur.key === key}
+                    className={`rc-sort-item${cur.key === key ? ' is-on' : ''}`}
+                    onClick={() => {
+                      changeListSort(regular, key);
+                      setSortMenuOpen(false);
+                    }}
+                  >
+                    <span className="rc-sort-check">
+                      {cur.key === key ? <IconCheck /> : null}
+                    </span>
+                    {label}
+                    {cur.key === key && key !== 'default'
+                      ? cur.dir === 'asc'
+                        ? ' ↑'
+                        : ' ↓'
+                      : ''}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : null}
+        </div>
       </div>
     );
   };
@@ -1589,9 +1631,8 @@ export default function RecurringView({
         <section className="card rc-empty">불러오는 중이에요…</section>
       ) : mode === 'annual' ? null : mode === 'regular' ? (
         <section className="card rc-list" aria-label="정기수입/지출 목록" onClickCapture={cardClick('list')}>
-          <h2 className="rc-list-title">정기수입/지출</h2>
+          {listHead(true, '정기수입/지출')}
           {personChips}
-          {sortChips(true)}
           {regularVisible.length > 0 ? (
             <div data-drag-list="rc-regular">
               {regularVisible.map((item) => row(item, regularVisible))}
@@ -1604,9 +1645,8 @@ export default function RecurringView({
         </section>
       ) : (
         <section className="card rc-list" aria-label="비정기 수입/지출 목록" onClickCapture={cardClick('list')}>
-          <h2 className="rc-list-title">비정기 수입/지출</h2>
+          {listHead(false, '비정기 수입/지출')}
           {personChips}
-          {sortChips(false)}
           {bonuses.length > 0 ? (
             <div data-drag-list="rc-bonus">{bonuses.map((item) => row(item, bonuses))}</div>
           ) : (

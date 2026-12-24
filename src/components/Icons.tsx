@@ -99,6 +99,18 @@ export function IconList({ className }: IconProps) {
   );
 }
 
+export function IconFilter({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path
+        d="M4 5h16l-6.2 7.1v5.1l-3.6 1.9v-7L4 5Z"
+        fill="currentColor"
+        fillOpacity=".12"
+      />
+    </Svg>
+  );
+}
+
 export function IconUsers({ className }: IconProps) {
   return (
     <Svg className={className}>

@@ -12037,7 +12037,37 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 /* 사람 이름 선택은 목록 카드 안에서 (v1.19.21) */
 .rc-card-people { margin: 6px 0 2px; }
-.rc-card-sort { margin: 6px 0 2px; }
+/* 목록 카드 머리 — 제목 왼쪽, 우측 상단 필터 단추로 정렬 기준 고르기 (v2.0.13) */
+.rc-list-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rc-list-head .rc-list-title { margin: 0; }
+.rc-sort-wrap { position: relative; flex: none; }
+.rc-sort-btn {
+  display: grid; place-items: center; width: 30px; height: 30px;
+  border: 0; border-radius: 999px; background: transparent;
+  color: var(--ink-3); cursor: pointer; padding: 0;
+}
+.rc-sort-btn svg { width: 19px; height: 19px; }
+.rc-sort-btn:active { opacity: 0.7; }
+.rc-sort-btn.is-on { color: var(--terra); background: var(--paper-2); }
+.rc-sort-backdrop {
+  position: fixed; inset: 0; z-index: 58; border: 0; padding: 0;
+  background: transparent; cursor: default;
+}
+.rc-sort-menu {
+  position: absolute; top: calc(100% + 4px); right: 0; z-index: 59;
+  min-width: 128px; padding: 5px; border-radius: 14px;
+  background: var(--card); box-shadow: 0 0 0 1px var(--line), var(--shadow);
+}
+.rc-sort-item {
+  display: flex; align-items: center; gap: 6px; width: 100%;
+  border: 0; border-radius: 10px; background: transparent; cursor: pointer;
+  padding: 8px 10px; font-size: 13px; font-weight: 600; color: var(--ink-2);
+  text-align: left; white-space: nowrap;
+}
+.rc-sort-item:active { background: var(--paper-2); }
+.rc-sort-item.is-on { color: var(--terra); font-weight: 700; }
+.rc-sort-check { display: grid; place-items: center; width: 16px; height: 16px; flex: none; }
+.rc-sort-check svg { width: 15px; height: 15px; }
 .rc-empty { text-align: center; color: var(--ink-3); font-size: 13px; padding: 22px 15px; }
 .rc-list { padding: 13px 15px 7px; }
 .rc-list-title { font-size: 13px; font-weight: 800; color: var(--ink-2); margin: 0 0 4px; }

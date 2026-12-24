@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.13",
+      "date": "2026-12-24",
+      "title": "재무결산 정렬 필터 단추",
+      "items": [
+        "재무결산 월간·비정기 목록 카드 우측 상단에 필터 단추를 넣어 눌러서 정렬 기준(기본순·용도순·금액순)을 고르게 함 (기존 정렬 칩 줄 제거)"
+      ]
+    },
+  {
       "version": "v2.0.12",
       "date": "2026-12-24",
       "title": "AI 요리팁 지우기",
