@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.103",
+    "date": "2026-12-24",
+    "title": "숫자 크기 자동·달력 크기",
+    "items": [
+      "숫자 크기가 자동으로 모바일에서는 크게, PC에서는 더 크게 표시됨 (설정에서 직접 고른 크기는 그대로 유지)",
+      "달력이 PC에서는 날짜 칸과 글자가 크게, 모바일에서는 기존 크기로 표시됨"
+    ]
+  },
+  {
     "version": "v1.19.102",
     "date": "2026-12-24",
     "title": "달력 스와이프 애니메이션",

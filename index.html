@@ -20,6 +20,18 @@
           var meta = document.querySelector('meta[name="theme-color"]');
           if (meta) meta.setAttribute('content', '#17171C');
         }
+        /* 숫자 크기 — 저장값(rb_num_size)이 없거나 'auto'면 너비로 정한다
+           (모바일 크게 13px · PC(600px 이상) 더 크게 14.5px).
+           단계·기준은 src/lib/numSize.ts 와 같아야 한다. */
+        var numPx = { small: 10.5, normal: 11.5, large: 13, xlarge: 14.5 };
+        var numSize = null;
+        try {
+          numSize = localStorage.getItem('rb_num_size');
+        } catch (e) {
+          /* 저장소가 막혀 있으면 자동으로 둔다 */
+        }
+        if (!numPx[numSize]) numSize = window.innerWidth >= 600 ? 'xlarge' : 'large';
+        document.documentElement.style.setProperty('--num-size', numPx[numSize] + 'px');
       })();
     </script>
     <meta

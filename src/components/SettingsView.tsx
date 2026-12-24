@@ -12,7 +12,7 @@ import {
 } from '../lib/gemini';
 import { useTheme } from '../lib/theme';
 import { useMaskRecurring } from '../lib/maskRecurring';
-import { NUM_SIZES, useNumSize, type NumSize } from '../lib/numSize';
+import { NUM_SIZES, numSizePx, resolveNumSize, useNumSize, type NumSize } from '../lib/numSize';
 
 interface SettingsViewProps {
   myName: string;
@@ -368,12 +368,15 @@ function ThemeRow() {
 
 /**
  * 숫자 폰트 크기 — 모든 화면 표시 숫자(--num-size)를 단계로 고른다.
- * 보통이 기존 11.5px이고, 고른 값은 이 기기에 저장된다.
+ * 기본은 자동(모바일 크게·PC 더 크게)이고, 직접 고른 단계는 너비가 바뀌어도 그대로다.
+ * 고른 값은 이 기기에 저장된다.
  */
 function NumSizeRow() {
   const [size, setSize] = useNumSize();
   const [open, setOpen] = useState(false);
-  const current = NUM_SIZES.find((item) => item.key === size) ?? NUM_SIZES[1];
+  const current = NUM_SIZES.find((item) => item.key === size) ?? NUM_SIZES[0];
+  const resolved = NUM_SIZES.find((item) => item.key === resolveNumSize(size));
+  const badge = size === 'auto' && resolved ? `자동 · ${resolved.label}` : current.label;
 
   const pick = (next: NumSize) => {
     setSize(next);
@@ -390,7 +393,7 @@ function NumSizeRow() {
         onClick={() => setOpen(true)}
       >
         <span className="set-row-name">숫자 폰트 크기</span>
-        <span className="set-badge">{current.label}</span>
+        <span className="set-badge">{badge}</span>
         <span className="chev" aria-hidden="true">
           <IconChevron />
         </span>
@@ -410,7 +413,7 @@ function NumSizeRow() {
               >
                 <span className="set-mode-txt">
                   <b>{item.label}</b>
-                  <i className="set-num-preview" style={{ fontSize: item.px }}>
+                  <i className="set-num-preview" style={{ fontSize: numSizePx(item.key) }}>
                     123,456,789원
                   </i>
                 </span>
@@ -424,7 +427,8 @@ function NumSizeRow() {
             ))}
           </div>
           <p className="set-note">
-            모든 화면에 보이는 금액·합계 숫자 크기가 바뀌어요. 고른 값은 이 기기에 저장돼요.
+            자동은 모바일에서 크게, PC에서 더 크게 보여요. 직접 고른 크기는 화면 너비가 바뀌어도
+            그대로예요. 고른 값은 이 기기에 저장돼요.
           </p>
         </SettingsDialog>
       ) : null}

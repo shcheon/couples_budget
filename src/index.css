@@ -12402,3 +12402,87 @@ html[data-theme='dark'] .brand-icon.is-settings {
   display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
 }
 .cb-compose-row .group { min-width: 0; }
+
+/* ---------- 달력 크기: PC(넓은 화면)에서 크게 (v1.19.103) ----------
+   모바일은 기존 크기 그대로, 600px 이상에서는 날짜 칸 높이와 글자를 키운다.
+   가계부 수입·지출 달력(.ec-*) · 일정관리/쿡북 달력(.sc-*) · 날짜 선택 달력(.cal-*) 모두 적용. */
+@media (min-width: 600px) {
+  .ec-wd span,
+  .sc-wd span,
+  .cal-wd span {
+    font-size: 12px;
+    padding: 4px 0;
+  }
+  .ec-grid,
+  .sc-grid,
+  .cal-grid {
+    gap: 4px;
+  }
+  .ec-day {
+    min-height: 58px;
+    padding: 6px 2px 5px;
+    border-radius: 12px;
+  }
+  .ec-num {
+    font-size: 14px;
+  }
+  .ec-amt {
+    font-size: 10.5px;
+  }
+  .ec-foot {
+    font-size: 12px;
+  }
+  .sc-day {
+    min-height: 64px;
+    padding: 5px 2px 5px;
+    border-radius: 12px;
+  }
+  .cb-cal .sc-day {
+    min-height: 58px;
+  }
+  .sc-num {
+    font-size: 14.5px;
+  }
+  .sc-hol {
+    font-size: 10px;
+  }
+  .sc-dots i {
+    width: 5px;
+    height: 5px;
+  }
+  .cb-cal-head b {
+    font-size: 16px;
+  }
+  .cal {
+    padding: 16px 16px 14px;
+  }
+  .cal-head b {
+    font-size: 15.5px;
+  }
+  .cal-nav {
+    width: 38px;
+    height: 38px;
+    font-size: 20px;
+  }
+  .cal-day {
+    min-height: 44px;
+    font-size: 15px;
+  }
+  .tp-cal .cal-head b {
+    font-size: 17px;
+  }
+  .tp-cal .cal-wd span {
+    font-size: 12.5px;
+  }
+  .tp-cal .cal-day {
+    min-height: 50px;
+    font-size: 16px;
+  }
+  .cal-hol {
+    font-size: 13px;
+  }
+  .cal-today {
+    font-size: 13px;
+    padding: 9px 16px;
+  }
+}
