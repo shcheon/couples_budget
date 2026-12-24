@@ -251,6 +251,112 @@ function MarkedTextarea({
   );
 }
 
+/**
+ * 사진 여러 장 — 인스타 게시물처럼 옆으로 넘겨 보고, 점과 장수(1/3)로
+ * 몇 장인지·지금 몇 번째인지 보여 준다. 피드 카드와 상세 팝업이 함께 쓴다.
+ */
+function CookbookPhotoCarousel({
+  refs,
+  photoUrls,
+  label,
+  onTap,
+}: {
+  refs: string[];
+  photoUrls: Record<string, string | null>;
+  label: string;
+  /** 사진 눌러 상세 열기 (피드 카드) — 넘긴 뒤의 클릭은 열기로 치지 않는다 */
+  onTap?: () => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const downXRef = useRef<number | null>(null);
+  const [slide, setSlide] = useState(0);
+  const shown = Math.min(slide, refs.length - 1);
+  const goSlide = (index: number) => {
+    const el = trackRef.current;
+    if (el) el.scrollTo({ left: index * el.clientWidth, behavior: 'smooth' });
+    setSlide(index);
+  };
+  return (
+    <div className="cb-carousel">
+      <div
+        className="cb-carousel-track"
+        ref={trackRef}
+        role={onTap ? 'button' : undefined}
+        tabIndex={onTap ? 0 : undefined}
+        aria-label={refs.length > 1 ? `${label} 사진 ${refs.length}장 — 좌우로 넘기기` : `${label} 사진`}
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          if (el.clientWidth > 0) {
+            setSlide(
+              Math.min(refs.length - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))),
+            );
+          }
+        }}
+        onPointerDown={(event) => {
+          downXRef.current = event.clientX;
+        }}
+        onClick={
+          onTap
+            ? (event) => {
+                if (downXRef.current !== null && Math.abs(event.clientX - downXRef.current) > 12) {
+                  return;
+                }
+                onTap();
+              }
+            : undefined
+        }
+        onKeyDown={
+          onTap
+            ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault();
+                  onTap();
+                }
+              }
+            : undefined
+        }
+      >
+        {refs.map((ref, index) => (
+          <div className="cb-post-photo cb-carousel-slide" key={ref}>
+            {photoUrls[ref] ? (
+              <img
+                src={photoUrls[ref] as string}
+                alt=""
+                draggable={false}
+                loading={index === 0 ? 'eager' : 'lazy'}
+                decoding="async"
+              />
+            ) : (
+              <IconCookbook />
+            )}
+          </div>
+        ))}
+      </div>
+      {refs.length > 1 ? (
+        <>
+          <span className="cb-carousel-count" aria-hidden="true">
+            {shown + 1}/{refs.length}
+          </span>
+          <span className="cb-carousel-dots">
+            {refs.map((ref, index) => (
+              <button
+                key={ref}
+                type="button"
+                className={index === shown ? 'is-on' : ''}
+                aria-label={`${index + 1}번째 사진 보기`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  goSlide(index);
+                }}
+              />
+            ))}
+          </span>
+        </>
+      ) : null}
+    </div>
+  );
+}
+
 export default function CookbookView({
   ledgerId,
   canWrite: ledgerCanWrite,
@@ -1313,13 +1419,7 @@ export default function CookbookView({
         setSelected(entry);
       }}
     >
-      <span className="cb-thumb" aria-hidden="true">
-        {firstPhotoSrc(entry.photoUrl) ? (
-          <img src={firstPhotoSrc(entry.photoUrl) as string} alt="" loading="lazy" decoding="async" />
-        ) : (
-          <IconCookbook />
-        )}
-      </span>
+      {thumbWithCount(entry.photoUrl)}
       <span className="cb-row-main">
         <b>{entry.title}</b>
         <small>
@@ -1338,17 +1438,15 @@ export default function CookbookView({
         '공유받은 쿡북';
   const feedCard = (entry: CookEntry) => {
     const author = entry.cookName || entry.createdBy.split('@')[0] || '쿡북';
+    const refs = splitCookbookPhotoRefs(entry.photoUrl);
+    const open = () => {
+      setTipsError('');
+      setSelectedReadOnly(true);
+      setSelected(entry);
+    };
     return (
       <article key={`${entry.spaceId}-${entry.id}`} className="card cb-feed-card">
-        <button
-          type="button"
-          className="cb-feed-main"
-          onClick={() => {
-            setTipsError('');
-            setSelectedReadOnly(true);
-            setSelected(entry);
-          }}
-        >
+        <button type="button" className="cb-feed-main" onClick={open}>
           <span className="cb-post-head cb-feed-head">
             <span className="cb-post-avatar" aria-hidden="true">
               {author.slice(0, 1)}
@@ -1360,13 +1458,22 @@ export default function CookbookView({
               </small>
             </span>
           </span>
-          <span className="cb-post-photo cb-feed-photo" aria-hidden="true">
-            {firstPhotoSrc(entry.photoUrl) ? (
-              <img src={firstPhotoSrc(entry.photoUrl) as string} alt="" loading="lazy" decoding="async" />
-            ) : (
+        </button>
+        {refs.length > 0 ? (
+          <CookbookPhotoCarousel
+            refs={refs}
+            photoUrls={photoUrls}
+            label={entry.title}
+            onTap={open}
+          />
+        ) : (
+          <button type="button" className="cb-feed-main" onClick={open} aria-label={`${entry.title} 상세 보기`}>
+            <span className="cb-post-photo cb-feed-photo" aria-hidden="true">
               <IconCookbook />
-            )}
-          </span>
+            </span>
+          </button>
+        )}
+        <button type="button" className="cb-feed-main" onClick={open}>
           <span className="cb-feed-body">
             <b>{entry.title}</b>
             {entry.memo ? <span className="cb-feed-memo">{entry.memo}</span> : null}
@@ -1376,14 +1483,21 @@ export default function CookbookView({
     );
   };
 
-  /* 목록·피드 썸네일은 첫 장만 */
-  const firstPhotoSrc = (photoUrl: string): string | null => {
-    const first = splitCookbookPhotoRefs(photoUrl)[0];
-    return first ? (photoUrls[first] ?? null) : null;
+  /* 목록 썸네일은 첫 장 + 여러 장이면 장수 배지 (인스타 목록의 겹친 사진 표시처럼) */
+  const thumbWithCount = (photoUrl: string) => {
+    const refs = splitCookbookPhotoRefs(photoUrl);
+    const src = refs[0] ? (photoUrls[refs[0]] ?? null) : null;
+    return (
+      <span className="cb-thumb" aria-hidden="true">
+        {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <IconCookbook />}
+        {refs.length > 1 ? <span className="cb-thumb-count">{refs.length}</span> : null}
+      </span>
+    );
   };
 
-  /* 상세 사진 — 여러 장이면 옆으로 넘겨 본다. 사진이 없으면 placeholder 를 정한 쪽만 빈 칸을 보여 준다 */
-  const detailPhotos = (photoUrl: string, showEmpty: boolean) => {
+  /* 상세 사진 — 여러 장이면 인스타처럼 넘겨 보고 점·장수가 보인다.
+     사진이 없으면 placeholder 를 정한 쪽만 빈 칸을 보여 준다 */
+  const detailPhotos = (photoUrl: string, showEmpty: boolean, label: string) => {
     const refs = splitCookbookPhotoRefs(photoUrl);
     if (refs.length === 0) {
       return showEmpty ? (
@@ -1392,19 +1506,7 @@ export default function CookbookView({
         </div>
       ) : null;
     }
-    return (
-      <div className="cb-post-photos" aria-hidden="true">
-        {refs.map((ref) => (
-          <div className="cb-post-photo" key={ref}>
-            {photoUrls[ref] ? (
-              <img src={photoUrls[ref] as string} alt="" decoding="async" />
-            ) : (
-              <IconCookbook />
-            )}
-          </div>
-        ))}
-      </div>
-    );
+    return <CookbookPhotoCarousel refs={refs} photoUrls={photoUrls} label={label} />;
   };
 
   /* 작성 화면 사진 칸 — 있는 사진·새로 고른 사진을 나란히, 한 장씩 빼기, 최대 3장까지 추가 */
@@ -1700,18 +1802,7 @@ export default function CookbookView({
                     className="cb-challenge-main"
                     onClick={() => setSelectedChallenge(challenge)}
                   >
-                    <span className="cb-thumb" aria-hidden="true">
-                      {firstPhotoSrc(challenge.photoUrl) ? (
-                        <img
-                          src={firstPhotoSrc(challenge.photoUrl) as string}
-                          alt=""
-                          loading="lazy"
-                          decoding="async"
-                        />
-                      ) : (
-                        <IconCookbook />
-                      )}
-                    </span>
+                    {thumbWithCount(challenge.photoUrl)}
                     <span className="cb-row-main">
                       <b>{challenge.title}</b>
                       {challenge.memo ? <small>{challenge.memo}</small> : null}
@@ -1825,7 +1916,7 @@ export default function CookbookView({
                 </button>
               </div>
             </div>
-            {detailPhotos(selected.photoUrl, true)}
+            {detailPhotos(selected.photoUrl, true, selected.title)}
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
                 <h3 id="cbDetailTitle">{selected.title}</h3>
@@ -2142,7 +2233,7 @@ export default function CookbookView({
                 </button>
               </div>
             </div>
-            {detailPhotos(selectedChallenge.photoUrl, false)}
+            {detailPhotos(selectedChallenge.photoUrl, false, selectedChallenge.title)}
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
                 <h3 id="cbChallengeDetailTitle">{selectedChallenge.title}</h3>

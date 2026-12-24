@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.18",
+    "date": "2026-12-24",
+    "title": "쿡북 사진 여러 장 인스타식 표시",
+    "items": [
+      "쿡북 피드 카드·상세 팝업에서 사진 여러 장을 인스타처럼 옆으로 넘겨 보고 점·장수(1/3)로 위치를 보여 줌 (기록·도전 목록 썸네일에는 장수 배지)"
+    ]
+  },
+  {
     "version": "v2.0.17",
     "date": "2026-12-24",
     "title": "연도별 합계 범위 지정",
