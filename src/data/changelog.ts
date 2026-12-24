@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.7",
+    "date": "2026-12-24",
+    "title": "재무결산 목록 정렬",
+    "items": [
+      "재무결산 월간 정기수입/지출·비정기 수입/지출 카드에 기본순·용도순·금액순 정렬 칩을 넣음 (같은 칩 다시 누르면 방향 바뀜, 카드별로 기억)"
+    ]
+  },
+  {
     "version": "v2.0.6",
     "date": "2026-12-24",
     "title": "재무결산 연도별 합계 · 쿡북 사진 3장",

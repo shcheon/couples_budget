@@ -99,6 +99,51 @@ const loadTrendChart = (): TrendChart => {
   return 'bar';
 };
 
+/* 목록 정렬 — 기본순(꾹 눌러 바꾼 순서) · 용도순 · 금액순. 월간·비정기 따로 기억한다.
+   용도·금액 칩을 다시 누르면 오름/내림이 바뀐다. */
+type ListSortKey = 'default' | 'purpose' | 'amount';
+interface ListSort {
+  key: ListSortKey;
+  dir: 'asc' | 'desc';
+}
+const loadListSort = (store: string): ListSort => {
+  try {
+    const saved = localStorage.getItem(store);
+    if (saved === 'purpose:asc' || saved === 'purpose:desc') {
+      return { key: 'purpose', dir: saved.endsWith('desc') ? 'desc' : 'asc' };
+    }
+    if (saved === 'amount:asc' || saved === 'amount:desc') {
+      return { key: 'amount', dir: saved.endsWith('desc') ? 'desc' : 'asc' };
+    }
+  } catch {
+    /* localStorage 가 막히면 기본순 */
+  }
+  return { key: 'default', dir: 'asc' };
+};
+const saveListSort = (store: string, sort: ListSort) => {
+  try {
+    if (sort.key === 'default') localStorage.removeItem(store);
+    else localStorage.setItem(store, `${sort.key}:${sort.dir}`);
+  } catch {
+    /* 저장 못 해도 이번 화면 정렬은 된다 */
+  }
+};
+const applyListSort = (list: RecurringItem[], sort: ListSort): RecurringItem[] => {
+  if (sort.key === 'default') return list;
+  const sign = sort.dir === 'asc' ? 1 : -1;
+  return [...list].sort((a, b) => {
+    const main =
+      sort.key === 'purpose'
+        ? a.purpose.localeCompare(b.purpose, 'ko')
+        : a.amount - b.amount;
+    return (
+      sign * main ||
+      a.purpose.localeCompare(b.purpose, 'ko') ||
+      a.name.localeCompare(b.name, 'ko')
+    );
+  });
+};
+
 interface Draft {
   id: string | null;
   regular: boolean;
@@ -275,6 +320,24 @@ export default function RecurringView({
   const [copyYear, setCopyYear] = useState<number | null>(null);
   const [copyPicked, setCopyPicked] = useState<ReadonlySet<string> | null>(null);
   const [mode, setMode] = useState<Mode>('regular');
+  /* 목록 정렬 — 월간·비정기 카드가 각자 기억한다 */
+  const [regularSort, setRegularSort] = useState<ListSort>(() =>
+    loadListSort('rb_rc_sort_regular'),
+  );
+  const [bonusSort, setBonusSort] = useState<ListSort>(() => loadListSort('rb_rc_sort_bonus'));
+  const changeListSort = (regular: boolean, key: ListSortKey) => {
+    const cur = regular ? regularSort : bonusSort;
+    /* 같은 칩을 다시 누르면 방향만 뒤집고, 새로 고르면 용도는 가나다순·금액은 큰 순부터 */
+    const next: ListSort =
+      key === 'default'
+        ? { key, dir: 'asc' }
+        : cur.key === key
+          ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
+          : { key, dir: key === 'amount' ? 'desc' : 'asc' };
+    if (regular) setRegularSort(next);
+    else setBonusSort(next);
+    saveListSort(regular ? 'rb_rc_sort_regular' : 'rb_rc_sort_bonus', next);
+  };
   /* 연도별 추이 그래프 — 기본은 접혀 있고 제목 줄을 누르면 펼쳐진다 */
   const [trendOpen, setTrendOpen] = useState(false);
   /* 연간 탭은 사람 선택이 따로 없어 추이 그래프 안에서 전체/사람별을 고른다 */
@@ -438,8 +501,14 @@ export default function RecurringView({
       ),
     [items, year, person],
   );
-  const regularVisible = visible.filter((item) => item.regular);
-  const bonuses = visible.filter((item) => !item.regular);
+  const regularVisible = applyListSort(
+    visible.filter((item) => item.regular),
+    regularSort,
+  );
+  const bonuses = applyListSort(
+    visible.filter((item) => !item.regular),
+    bonusSort,
+  );
   /* 월간 상단 대시보드 — 전체 금액의 수입·지출·저축액.
      전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 보여 준다. */
   const monthlyFor = (name: string | null, forYear: number = year) => {
@@ -1221,14 +1290,49 @@ export default function RecurringView({
     </div>
   );
 
-  const row = (item: RecurringItem, list: RecurringItem[]) => (
+  /* 정렬 칩 — 사람 칩 아래 한 줄. 용도·금액순일 때는 꾹 눌러 순서 바꾸기를 잠근다
+     (보이는 순서가 저장 순서가 아니라서 끌면 헷갈린다) */
+  const sortChips = (regular: boolean) => {
+    const cur = regular ? regularSort : bonusSort;
+    return (
+      <div
+        className="chips rc-card-sort"
+        role="tablist"
+        aria-label={regular ? '정기수입/지출 정렬 고르기' : '비정기 수입/지출 정렬 고르기'}
+      >
+        {(
+          [
+            ['default', '기본순'],
+            ['purpose', '용도순'],
+            ['amount', '금액순'],
+          ] as [ListSortKey, string][]
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={cur.key === key}
+            className={cur.key === key ? 'p-chip is-on' : 'p-chip'}
+            onClick={() => changeListSort(regular, key)}
+          >
+            {label}
+            {cur.key === key && key !== 'default' ? (cur.dir === 'asc' ? ' ↑' : ' ↓') : ''}
+          </button>
+        ))}
+      </div>
+    );
+  };
+
+  const row = (item: RecurringItem, list: RecurringItem[]) => {
+    const sorted = (item.regular ? regularSort : bonusSort).key !== 'default';
+    return (
     <button
       key={item.id}
       type="button"
       className={`rc-row${reorder.rowClass(item.id) ? ` ${reorder.rowClass(item.id)}` : ''}`}
       onClick={() => openEdit(item)}
       disabled={!canWrite}
-      {...(canWrite
+      {...(canWrite && !sorted
         ? reorder.rowProps(item.regular ? 'rc-regular' : 'rc-bonus', item.id, list.map((cur) => cur.id))
         : {})}
     >
@@ -1251,7 +1355,8 @@ export default function RecurringView({
         {amt('list', item.amount)}원
       </span>
     </button>
-  );
+    );
+  };
 
   return (
     <div className={maskOn ? 'rc is-masked' : 'rc'}>
@@ -1486,6 +1591,7 @@ export default function RecurringView({
         <section className="card rc-list" aria-label="정기수입/지출 목록" onClickCapture={cardClick('list')}>
           <h2 className="rc-list-title">정기수입/지출</h2>
           {personChips}
+          {sortChips(true)}
           {regularVisible.length > 0 ? (
             <div data-drag-list="rc-regular">
               {regularVisible.map((item) => row(item, regularVisible))}
@@ -1500,6 +1606,7 @@ export default function RecurringView({
         <section className="card rc-list" aria-label="비정기 수입/지출 목록" onClickCapture={cardClick('list')}>
           <h2 className="rc-list-title">비정기 수입/지출</h2>
           {personChips}
+          {sortChips(false)}
           {bonuses.length > 0 ? (
             <div data-drag-list="rc-bonus">{bonuses.map((item) => row(item, bonuses))}</div>
           ) : (
