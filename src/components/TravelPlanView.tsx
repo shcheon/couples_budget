@@ -121,8 +121,8 @@ function tripDateText(trip: { start: string; end: string }): string {
 }
 /**
  * 여행 목록 피드 카드 (v1.19.62 인스타식, v1.19.63 사진 넣기) — 머리줄 · 큰 사진
- * 자리(좌우 넘기기) · 설명으로 구성한다. 사진이 없으면 여행 색 그라데이션 자리
- * (표지 · 여정 · 개요/날짜)를 슬라이드로 보여 준다. 사진 단추를 누르면 사진
+ * 자리(좌우 넘기기) · 설명으로 구성한다. 등록된 사진이 없으면 큰 표지 자리 없이
+ * 한 줄 목록으로 보여 준다(v2.0.5). 사진 단추를 누르면 사진
  * 넣기·지우기 시트가 열리고, 카드를 누르면 상세 일정으로 들어간다.
  * 사진은 클라우드(비공개 버킷)에 올리되, 표·버킷이 아직 없거나 게스트면
  * 이 기기에만 저장한다(src/lib/tripPhotos.ts).
@@ -176,14 +176,7 @@ function TripFeedCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [photosKey]);
 
-  const placeholders: { key: string; title: string; sub: string }[] = [
-    { key: 'cover', title: item.name, sub: item.route || tripDateText(item) },
-    ...(item.route ? [{ key: 'route', title: '여정', sub: item.route }] : []),
-    ...(item.overview?.trim()
-      ? [{ key: 'overview', title: '여행 이야기', sub: item.overview.trim() }]
-      : [{ key: 'dates', title: tripDateText(item), sub: '사진 단추를 눌러 사진을 넣어 보세요' }]),
-  ];
-  const slideCount = photos.length > 0 ? photos.length : placeholders.length;
+  const slideCount = photos.length;
   const shownSlide = Math.min(slide, Math.max(0, slideCount - 1));
   const upcoming = item.end >= todayIso;
   const dday = Math.round((Date.parse(`${item.start}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
@@ -272,18 +265,36 @@ function TripFeedCard({
   };
 
   return (
-    <article className="tp-feed-card">
-      <button className="tp-feed-head" type="button" onClick={onOpen} aria-label={`${item.name} 상세 일정 보기`}>
-        <span className="tp-feed-avatar" style={{ background: tripColorBackground(item.color) }} aria-hidden="true">
-          {item.emoji || item.name.trim().slice(0, 1) || '여'}
-        </span>
-        <span className="tp-feed-who">
-          <b>{item.name}</b>
-          <small>{tripDateText(item)}</small>
-        </span>
-        {status ? <span className="tp-feed-status">{status}</span> : null}
-      </button>
+    <article className={`tp-feed-card${photos.length === 0 ? ' is-list' : ''}`}>
+      <div className="tp-feed-list-row">
+        <button className="tp-feed-head" type="button" onClick={onOpen} aria-label={`${item.name} 상세 일정 보기`}>
+          <span className="tp-feed-avatar" style={{ background: tripColorBackground(item.color) }} aria-hidden="true">
+            {item.emoji || item.name.trim().slice(0, 1) || '여'}
+          </span>
+          <span className="tp-feed-who">
+            <b>{item.name}</b>
+            <small>{tripDateText(item)}</small>
+            {photos.length === 0 && (item.route || item.overview?.trim()) ? (
+              <small>{item.route || item.overview?.trim()}</small>
+            ) : null}
+          </span>
+          {status ? <span className="tp-feed-status">{status}</span> : null}
+        </button>
+        {photos.length === 0 ? (
+          <button
+            className="tp-feed-photo-btn is-list"
+            type="button"
+            aria-label={`${item.name} 사진 넣기`}
+            onClick={() => setSheetOpen(true)}
+          >
+            <IconImage />
+            <span>사진</span>
+          </button>
+        ) : null}
+      </div>
 
+      {photos.length > 0 ? (
+        <>
       <div className="tp-feed-media">
         <div
           className="tp-feed-track"
@@ -311,8 +322,7 @@ function TripFeedCard({
             }
           }}
         >
-          {photos.length > 0
-            ? photos.map((ref, index) => {
+          {photos.map((ref, index) => {
                 const url = photoUrls[index];
                 return (
                   <div
@@ -346,20 +356,7 @@ function TripFeedCard({
                     )}
                   </div>
                 );
-              })
-            : placeholders.map((ph, index) => (
-                <div
-                  className={`tp-feed-slide is-placeholder is-v${index % 3}`}
-                  key={ph.key}
-                  style={{ background: tripColorBackground(item.color) }}
-                >
-                  <span className="tp-feed-slide-ico" aria-hidden="true">
-                    <CategoryIcon name="항공·이동" />
-                  </span>
-                  <b>{ph.title}</b>
-                  <span>{ph.sub}</span>
-                </div>
-              ))}
+              })}
         </div>
         {slideCount > 1 ? (
           <>
@@ -400,6 +397,8 @@ function TripFeedCard({
         <b>{item.name}</b>
         <span>{item.overview?.trim() || item.route || tripDateText(item)}</span>
       </button>
+        </>
+      ) : null}
 
       {sheetOpen ? (
         <div className="sheet-wrap">
@@ -1678,6 +1677,7 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
     { key: 'amount', label: '금액', money: true },
     { key: 'memo', label: '메모' },
   ],
+  /* 경비는 모두 공용으로 표시하므로 결제자 칸이 없다 (v2.0.5) */
   cost: [
     { key: 'amount', label: '금액', money: true },
     { key: 'title', label: '항목' },
@@ -1685,15 +1685,6 @@ const ADD_FIELDS: Record<AddKind, AddField[]> = {
       key: 'category',
       label: '카테고리',
       options: EXPENSE_CATEGORIES.map((c) => ({ value: c.name, label: c.name })),
-    },
-    {
-      key: 'person',
-      label: '결제자',
-      options: [
-        { value: '승현', label: '승현' },
-        { value: '세린', label: '세린' },
-        { value: '공용', label: '공용' },
-      ],
     },
     { key: 'date', label: '날짜', date: true },
     { key: 'memo', label: '메모' },
@@ -2176,7 +2167,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
     memo: pick(values, 'memo') || undefined,
     amount: numberFrom(pick(values, 'amount')),
     category: pick(values, 'category') || '기타',
-    person: pick(values, 'person') || '공용',
+    person: '공용',
     date: formatDay(pick(values, 'date')) || '날짜 미정',
     extra: true,
   };
@@ -2535,10 +2526,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   /* 정산 줄 목록 — 결제자별 지출·경비 내역·총 지출이 모두 이 줄들을 합친 값이라
      공용 합계가 아래 내역의 공용 배지 합과 어긋나지 않는다 (v1.19.105).
-     샘플 항공편·렌트카·현지 교통·숙소 카드는 노션 경비 항목과 금액으로 짝지어 실제
-     결제자를 붙이는 데만 쓰고, 경비 탭 카드와 짝지어지지 않은 샘플 경비 항목
-     (투어·보험·통신 등)은 정산에 넣지 않는다 — 원래 탭에 없어 고치거나 지울 수 없는
-     연동 안 된 데이터가 정산에만 남기 때문이다 (v1.19.110).
+     경비 내역은 등록된 결제자와 상관없이 모두 공용으로 표시한다 (v2.0.5).
+     경비 탭 카드와 짝지어지지 않은 샘플 경비 항목(투어·보험·통신 등)은 정산에
+     넣지 않는다 — 원래 탭에 없어 고치거나 지울 수 없는 연동 안 된 데이터가
+     정산에만 남기 때문이다 (v1.19.110).
      저장해 두지 않고 매번 만들어 내므로, 원래 탭에서 지우면 정산에서도 함께 사라진다. */
   const expenseSectionName = (kind: string) =>
     kind === 'flight' ? '항공편' : kind === 'car' ? '렌트카' : kind === 'transit' ? '현지 교통' : '숙소';
@@ -2551,71 +2542,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     ].filter(Boolean);
   };
   const settleEntries: TripCostEntry[] = (() => {
-    const pool = (sample?.costItems ?? []).map((item) => ({
-      item,
-      head: item.meta.split(' · ')[0],
-      used: false,
-    }));
-    /* 카드 금액과 같은 경비 항목 찾기 — 두 사람 몫이 한 카드로 합쳐졌으면 합이 같은
-       항목들을 함께 묶어 결제자별로 나눈다 */
-    const matchCostItems = (amount: number, heads: string[]) => {
-      if (amount <= 0) return [];
-      const free = pool.filter((row) => !row.used && heads.includes(row.head));
-      const single = free.find((row) => row.item.amount === amount);
-      if (single) {
-        single.used = true;
-        return [single.item];
-      }
-      const pick = (start: number, left: number, acc: typeof free): typeof free | null => {
-        if (left === 0) return acc.length > 1 ? acc : null;
-        if (acc.length >= 4) return null;
-        for (let i = start; i < free.length; i += 1) {
-          if (free[i].item.amount > left) continue;
-          const found = pick(i + 1, left - free[i].item.amount, [...acc, free[i]]);
-          if (found) return found;
-        }
-        return null;
-      };
-      const group = pick(0, amount, []);
-      if (group) {
-        group.forEach((row) => {
-          row.used = true;
-        });
-        return group.map((row) => row.item);
-      }
-      const anyHead = pool.find((row) => !row.used && row.item.amount === amount);
-      if (anyHead) {
-        anyHead.used = true;
-        return [anyHead.item];
-      }
-      return [];
-    };
-    /* 샘플 카드 한 장 → 정산 줄. 짝지은 경비 항목이 있으면 그 결제자로, 여럿이면 나눠서.
-       카드 금액을 고쳤으면 고친 금액을 같은 비율로 나눈다 */
+    /* 샘플 카드 한 장 → 정산 줄 한 줄. 경비는 모두 공용이라 결제자별로 나누지 않는다 */
     const cardEntries = (
       base: Omit<TripCostEntry, 'amount' | 'person'>,
-      originalAmount: number,
       amount: number,
-      heads: string[],
-    ): TripCostEntry[] => {
-      const matched = matchCostItems(originalAmount, heads);
-      if (!matched.length) return [{ ...base, amount, person: '공용' }];
-      let rest = amount;
-      return matched.map((item, index) => {
-        const share =
-          index === matched.length - 1
-            ? rest
-            : Math.round((amount * item.amount) / Math.max(1, originalAmount));
-        rest -= share;
-        return {
-          ...base,
-          id: matched.length > 1 ? `${base.id}-${item.id}` : base.id,
-          title: matched.length > 1 ? item.title : base.title,
-          amount: share,
-          person: item.person,
-        };
-      });
-    };
+    ): TripCostEntry[] => [{ ...base, amount, person: '공용' }];
     const sampleTransportEntries = tripTransport.flatMap((card) => {
       const edited = transportEdits[card.key];
       const legsAmount = (card.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
@@ -2634,9 +2565,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           source: 'transport' as const,
           sourceId: card.key,
         },
-        originalAmount,
         edited?.amount || originalAmount,
-        kind === 'flight' ? ['항공'] : ['교통', '교통·렌트'],
       );
       return deletedTransportSamples.includes(card.key) ? [] : entries;
     });
@@ -2653,9 +2582,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           source: 'booking' as const,
           sourceId: id,
         },
-        stay.price,
         edited.price,
-        ['숙소'],
       );
       return deletedStaySamples.includes(id) ? [] : entries;
     });
@@ -2683,7 +2610,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         memo: card.when,
         amount: card.amount ?? 0,
         category: expenseSectionName(transportKindOf(card)),
-        person: card.person ?? '공용',
+        person: '공용',
         date: card.when ?? '날짜 미정',
         source: 'transport' as const,
         sourceId: card.id,
@@ -2699,7 +2626,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         source: 'booking' as const,
         sourceId: stay.id,
       })),
-      ...ownCosts,
+      ...ownCosts.map((cost) => ({ ...cost, person: '공용' })),
       ...allFoods.map((food) => ({
         id: `f-${food.id}`,
         title: food.name,
@@ -2743,14 +2670,15 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const shopKeys = shopRows.map((row) => row.item.id);
 
   /* 정산 탭 — 가계부 메인과 같은 합계·비율·내역.
-     결제자에 두 이름이 함께 적힌 옛 항목(예: '승현, 세린')은 별도 사람이 아니라 공용으로 본다. */
+     경비 내역은 모두 공용으로 표시하고, 일비만 결제자별로 나눈다 (v2.0.5).
+     일비 결제자에 두 이름이 함께 적힌 옛 항목(예: '승현, 세린')은 공용으로 본다. */
   const payerOf = (person: string) => {
     const name = person.trim();
     return !name || /[,·&/]/.test(name) ? '공용' : name;
   };
   const costEntries = settleEntries.map((entry) => ({
     ...entry,
-    person: payerOf(entry.person),
+    person: entry.source === 'food' ? payerOf(entry.person) : '공용',
   }));
   const costTotal = costEntries.reduce((sum, entry) => sum + entry.amount, 0);
   /* 결제자별 칸 순서 — 사람은 나온 순서대로, 공용은 맨 뒤 */
@@ -4102,6 +4030,27 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         notify={notify}
       />
     );
+    /* 사진 없는 여행이 이어지면 한 목록 카드에 줄로 묶는다 (v2.0.5) */
+    const tripNodes: ReturnType<typeof tripCard>[] = [];
+    let listRun: { item: UserTrip; index: number }[] = [];
+    const flushListRun = () => {
+      if (listRun.length === 0) return;
+      const run = listRun;
+      listRun = [];
+      tripNodes.push(
+        <div className="tp-trip-list" key={`list-${run[0].item.id}`}>
+          {run.map(({ item, index }) => tripCard(item, index))}
+        </div>,
+      );
+    };
+    allTrips.forEach((item, index) => {
+      if ((item.photos ?? []).filter(Boolean).length === 0) listRun.push({ item, index });
+      else {
+        flushListRun();
+        tripNodes.push(tripCard(item, index));
+      }
+    });
+    flushListRun();
     return (
       <div className="tp">
         {syncError ? (
@@ -4118,7 +4067,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         ) : null}
         <section className="tp-list-sec" aria-label="여행 목록">
           {allTrips.length > 0 ? (
-            allTrips.map(tripCard)
+            tripNodes
           ) : (
             emptyGuide('여행', '항공·이동')
           )}

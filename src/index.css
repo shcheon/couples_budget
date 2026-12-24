@@ -8098,6 +8098,37 @@ html[data-theme='dark'] .brand-icon.is-baby {
   width: 16px;
   height: 16px;
 }
+
+/* 사진 없는 여행 — 큰 표지 자리 없이 한 줄 목록 (v2.0.5) */
+.tp-trip-list {
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.tp-trip-list .tp-feed-card.is-list {
+  border-radius: 0;
+  box-shadow: none;
+}
+.tp-trip-list .tp-feed-card.is-list + .tp-feed-card.is-list {
+  border-top: 1px solid var(--line);
+}
+.tp-feed-list-row {
+  display: flex;
+  align-items: center;
+}
+.tp-feed-list-row .tp-feed-head {
+  flex: 1;
+  min-width: 0;
+  width: auto;
+}
+.tp-feed-photo-btn.is-list {
+  position: static;
+  flex: none;
+  margin-right: 12px;
+  background: var(--trip-soft);
+  color: var(--trip-ink);
+}
 .tp-photo-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
