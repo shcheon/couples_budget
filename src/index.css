@@ -12406,6 +12406,15 @@ button.rc-year-sum-row {
 .cb-tips ul { margin-top: 0; }
 /* AI 요리팁 — 제목·항목 글자를 AI 색으로 (라이트·다크 값은 --ai-ink) */
 .cb-detail .cb-ai-tips h4, .cb-detail .cb-ai-tips ul { color: var(--ai-ink); }
+.cb-ai-tips-head { display: flex; align-items: center; gap: 8px; }
+.cb-ai-tips-head h4 { flex: 1; min-width: 0; }
+.cb-ai-tips-del {
+  flex: none; border: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(217, 119, 6, 0.12); color: var(--ai-ink);
+  font-size: 11px; font-weight: 800; padding: 4px 10px; margin-top: 6px;
+}
+.cb-ai-tips-del:disabled { opacity: 0.55; cursor: default; }
+html[data-theme='dark'] .cb-ai-tips-del { background: var(--warn-soft); }
 .cb-form .text-input { font-size: 11.5px; padding: 10px 12px; text-align: left; }
 .cb-form .g-label { text-align: left; }
 .cb-textarea { resize: vertical; line-height: 1.55; font-family: inherit; }

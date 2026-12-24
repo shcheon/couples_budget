@@ -1247,6 +1247,26 @@ export default function CookbookView({
     }
   };
 
+  /* AI 요리팁 지우기 — 내용이 안 맞을 때 팁만 비우고 기록은 그대로 둔다 */
+  const clearTips = async (entry: CookEntry) => {
+    if (tipsBusy || !entry.aiTips) return;
+    const updated: CookEntry = {
+      ...entry,
+      aiTips: '',
+      updatedAt: new Date().toISOString(),
+    };
+    persist(entries.map((item) => (item.id === entry.id ? updated : item)));
+    setSelected((current) => (current?.id === entry.id ? updated : current));
+    setTipsError('');
+    if (!localOnly) {
+      try {
+        setSynced(await upsertCookEntry(spaceId, updated));
+      } catch {
+        setSynced(false);
+      }
+    }
+  };
+
   /* 확인 팝업에서 진행을 누르면 그제야 AI를 부른다. 부르는 동안 팝업에 프로그레스를 보여 주고,
      끝나면(성공이든 오류든) 팝업을 닫아 결과·오류 문구가 원래 화면에 보이게 한다. */
   const runAiAsk = async () => {
@@ -1832,7 +1852,21 @@ export default function CookbookView({
               ) : null}
               {selected.aiTips ? (
                 <section className="cb-ai-tips">
-                  <h4>AI 요리팁</h4>
+                  <div className="cb-ai-tips-head">
+                    <h4>AI 요리팁</h4>
+                    {!selectedReadOnly && canWrite ? (
+                      <button
+                        type="button"
+                        className="cb-ai-tips-del"
+                        disabled={tipsBusy}
+                        aria-label="AI 요리팁 지우기"
+                        title="AI 요리팁 지우기"
+                        onClick={() => void clearTips(selected)}
+                      >
+                        지우기
+                      </button>
+                    ) : null}
+                  </div>
                   <ul>
                     {lines(selected.aiTips).map((tip) => (
                       <li key={tip}>{tip}</li>

@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.12",
+      "date": "2026-12-24",
+      "title": "AI 요리팁 지우기",
+      "items": [
+        "쿡북 기록 상세 AI 요리팁 옆에 지우기 단추를 넣어 안 맞는 팁만 비울 수 있게 함 (기록은 그대로)"
+      ]
+    },
+  {
       "version": "v2.0.11",
       "date": "2026-12-24",
       "title": "AI 요리팁 글자색",
