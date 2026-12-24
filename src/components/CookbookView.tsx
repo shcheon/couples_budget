@@ -1761,6 +1761,14 @@ export default function CookbookView({
                 </small>
               </span>
               <div className="tp-sheet-acts">
+                <button
+                  type="button"
+                  className="cb-ai-btn cb-ai-pin"
+                  disabled={aiBusy}
+                  onClick={askDraftAi}
+                >
+                  {aiBusy ? 'AI가 채우는 중…' : 'AI 자동완성'}
+                </button>
                 {draft.id ? (
                   <button
                     className="tp-sheet-del"
@@ -1821,9 +1829,6 @@ export default function CookbookView({
                     <>
                       <IconCookbook />
                       <b>사진 고르기</b>
-                      <span className="cb-compose-photo-hint">
-                        해먹은 요리 사진을 골라 주세요
-                      </span>
                     </>
                   )}
                   <input
@@ -1834,28 +1839,25 @@ export default function CookbookView({
                     onChange={(event) => void pickPhoto(event.target.files?.[0])}
                   />
                 </label>
-                <p className="cb-photo-note">
-                  고른 사진은 기록과 함께 저장되고, AI 초안을 만들 때도 써요.
-                  {photo ||
-                  (!photoRemoved && (draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl)) ? (
-                    <>
-                      {' '}
-                      <button
-                        type="button"
-                        className="cb-photo-remove"
-                        onClick={() => {
-                          setPhoto(null);
-                          setPhotoRemoved(true);
-                        }}
-                      >
-                        사진 빼기
-                      </button>
-                    </>
-                  ) : null}
-                </p>
+                {photo ||
+                (!photoRemoved &&
+                  (draft.photoUrl ?? entries.find((item) => item.id === draft.id)?.photoUrl)) ? (
+                  <p className="cb-photo-note">
+                    <button
+                      type="button"
+                      className="cb-photo-remove"
+                      onClick={() => {
+                        setPhoto(null);
+                        setPhotoRemoved(true);
+                      }}
+                    >
+                      사진 빼기
+                    </button>
+                  </p>
+                ) : null}
 
                 <div className="group cb-caption">
-                  <label className="sr-only" htmlFor="cbName">
+                  <label className="g-label" htmlFor="cbName">
                     음식 이름
                   </label>
                   <input
@@ -1863,20 +1865,10 @@ export default function CookbookView({
                     className="text-input cb-caption-title"
                     type="text"
                     maxLength={80}
-                    placeholder="음식 이름을 적어 주세요"
                     value={draft.title}
                     onChange={(event) => setDraft({ ...draft, title: event.target.value })}
                   />
                 </div>
-
-                <button
-                  type="button"
-                  className="cb-ai-btn"
-                  disabled={aiBusy}
-                  onClick={askDraftAi}
-                >
-                  {aiBusy ? 'AI가 초안 쓰는 중…' : 'AI로 재료·조리법 초안 채우기'}
-                </button>
 
                 <div className="group">
                   <label className="g-label" htmlFor="cbIngredients">
@@ -1888,7 +1880,6 @@ export default function CookbookView({
                     className="text-input cb-textarea"
                     rows={3}
                     maxLength={4000}
-                    placeholder={'한 줄에 하나씩\n예: 김치 300g'}
                     value={draft.ingredients}
                     onChange={(event) => setDraft({ ...draft, ingredients: event.target.value })}
                   />
@@ -1904,7 +1895,6 @@ export default function CookbookView({
                     className="text-input cb-textarea"
                     rows={4}
                     maxLength={8000}
-                    placeholder={'한 줄에 한 단계씩\n예: 김치를 볶는다'}
                     value={draft.steps}
                     onChange={(event) => setDraft({ ...draft, steps: event.target.value })}
                   />
@@ -1919,7 +1909,6 @@ export default function CookbookView({
                     className="text-input cb-textarea"
                     rows={2}
                     maxLength={1000}
-                    placeholder="다음에 바꿀 점 같은 메모"
                     value={draft.memo}
                     onChange={(event) => setDraft({ ...draft, memo: event.target.value })}
                   />
@@ -1948,7 +1937,6 @@ export default function CookbookView({
                     className="text-input"
                     type="text"
                     maxLength={20}
-                    placeholder="예: 승현"
                     value={draft.cookName}
                     onChange={(event) => setDraft({ ...draft, cookName: event.target.value })}
                   />
@@ -2079,8 +2067,8 @@ export default function CookbookView({
         </div>
       ) : null}
 
-      {/* 도전 추가·수정 — 기록 추가·수정과 같은 인스타식 구조(사진 먼저, 아래에 설명).
-          AI 자동완성 핀만 우측 상단에 둔다. */}
+      {/* 도전 추가·수정 — 기록 추가·수정과 같은 배치(사진 먼저, 제목·재료·조리법·메모,
+          AI 자동완성 핀은 우측 상단). 기록에만 해먹은 날·만든 사람 줄이 더 있다. */}
       {challengeDraft ? (
         <div className="sheet-wrap">
           <button
@@ -2144,7 +2132,7 @@ export default function CookbookView({
             </div>
             <div className="sheet-body">
               <form
-                className="entry-form cb-form cb-compose cb-challenge-compose"
+                className="entry-form cb-form cb-compose"
                 onSubmit={(event) => {
                   event.preventDefault();
                   void saveChallenge();
@@ -2208,7 +2196,7 @@ export default function CookbookView({
                 ) : null}
 
                 <div className="group cb-caption">
-                  <label className="sr-only" htmlFor="cbChallengeName">
+                  <label className="g-label" htmlFor="cbChallengeName">
                     음식 이름
                   </label>
                   <input

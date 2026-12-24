@@ -12364,7 +12364,8 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-photo-note { font-size: 11px; color: var(--ink-3); margin: 6px 0 0; }
 .cb-photo-remove { font: inherit; font-weight: 800; color: var(--ink-2); text-decoration: underline; }
 
-/* 기록 작성 — 인스타 게시물처럼 사진 먼저, 아래에 설명 (v1.19.64, 사진 높이 제한 v1.19.68) */
+/* 기록·도전 작성 — 같은 배치: 사진 먼저, 아래에 제목·재료·조리법·메모
+   (v1.19.64, 사진 높이 제한 v1.19.68, 배치 통일 v2.0.2) */
 .cb-compose-head { justify-content: flex-start; gap: 10px; }
 .cb-compose-head .tp-sheet-acts { margin-left: auto; }
 .cb-compose-photo {
@@ -12377,7 +12378,6 @@ html[data-theme='dark'] .brand-icon.is-settings {
 }
 .cb-compose-photo svg { width: 44px; height: 44px; }
 .cb-compose-photo b { font-size: 14px; font-weight: 800; color: var(--ink); }
-.cb-compose-photo-hint { font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
 .cb-compose-photo img {
   position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
 }
@@ -12388,15 +12388,10 @@ html[data-theme='dark'] .brand-icon.is-settings {
   font-size: 11.5px; font-weight: 800;
 }
 .cb-compose .cb-caption { margin-top: 12px; }
+/* 제목 칸도 다른 입력칸과 같은 배경색·모양, 글자만 크게 */
 .cb-compose .cb-caption-title {
-  background: transparent; border-radius: 0; padding: 2px 0 8px;
-  border-bottom: 1px solid var(--line);
+  background: var(--paper-2); border-radius: 14px; padding: 10px 12px;
   font-size: 15px; font-weight: 800; letter-spacing: -0.02em;
-}
-.cb-compose .cb-ai-btn { margin-top: 12px; }
-/* 도전 제목 칸도 다른 입력칸과 같은 배경색 */
-.cb-challenge-compose .cb-caption-title {
-  background: var(--paper-2); border-radius: 14px; padding: 10px 12px; border-bottom: 0;
 }
 .cb-compose-row {
   display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
