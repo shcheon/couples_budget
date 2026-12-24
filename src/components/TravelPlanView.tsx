@@ -2685,22 +2685,23 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       );
       return deletedStaySamples.includes(id) ? [] : entries;
     });
+    /* 일비 탭에 적은 항목이 경비 쪽에도 같은 내용으로 남아 있으면(옛 동기화 잔재)
+       경비 쪽 복사본은 빼서 일비 내역에만 보이게 한다. v1.19.106 에서는 분류·결제자까지
+       같아야 복사본으로 봤는데, 복사본 쪽 분류·결제자가 다르게 남아 있으면 그대로
+       중복으로 보여서 제목·금액만으로 판정한다 (v1.19.108) */
+    const isFoodCopy = (id: string, title: string, amount: number) =>
+      allFoods.some(
+        (food) =>
+          id === food.id ||
+          id === `c-${food.id}` ||
+          (title.trim().replace(/\s+/g, ' ') === food.name.trim().replace(/\s+/g, ' ') &&
+            amount === food.amount),
+      );
     /* 카드와 짝지어지지 않은 경비 항목(투어·보험·통신·기타)도 정산 줄에 넣는다 */
-    const restCostEntries = tripCostBaseOf(pool.filter((row) => !row.used).map((row) => row.item));
-    /* 일비 탭에 적은 항목이 경비 목록에도 같은 내용으로 남아 있으면(옛 동기화 잔재)
-       경비 쪽 복사본은 빼서, 일비 기타 항목이 경비에 잡히지 않게 한다 (v1.19.106) */
-    const ownCosts = extraCosts.filter(
-      (cost) =>
-        !allFoods.some(
-          (food) =>
-            cost.id === food.id ||
-            (cost.category === '기타' &&
-              (food.category ?? '식비') === '기타' &&
-              cost.title.trim() === food.name.trim() &&
-              cost.amount === food.amount &&
-              cost.person.trim() === food.person.trim()),
-        ),
+    const restCostEntries = tripCostBaseOf(pool.filter((row) => !row.used).map((row) => row.item)).filter(
+      (entry) => !isFoodCopy(entry.id, entry.title, entry.amount),
     );
+    const ownCosts = extraCosts.filter((cost) => !isFoodCopy(cost.id, cost.title, cost.amount));
     return [
       ...sampleTransportEntries,
       ...sampleStayEntries,

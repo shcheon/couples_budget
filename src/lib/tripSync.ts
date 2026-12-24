@@ -608,9 +608,11 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
         spent_on: item.date,
       }))
     : [];
-  /* 일비와 같은 항목이 경비 목록에도 있으면 올리지 않는다 (v1.19.106) */
+  /* 일비와 같은 항목이 경비 목록에도 있으면 올리지 않는다. 분류·결제자가 복사본 쪽에서
+     다르게 남아 있어도 잡히게 제목·금액만으로 판정하고, 고친 샘플 일비도 포함한다 (v1.19.108) */
   const foodLikes = [
     ...snap.extraFoods,
+    ...Object.values(snap.foodEdits),
     ...(sample?.dailyItems ?? []).map((item) => ({
       id: item.id,
       name: item.name,
@@ -626,11 +628,9 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
         !foodLikes.some(
           (food) =>
             cost.id === food.id ||
-            ((cost.category || '기타') === '기타' &&
-              food.category === '기타' &&
-              (cost.title || '').trim() === food.name.trim() &&
-              intOf(cost.amount) === intOf(food.amount) &&
-              (cost.person || '공용').trim() === food.person.trim()),
+            ((cost.title || '').trim().replace(/\s+/g, ' ') ===
+              food.name.trim().replace(/\s+/g, ' ') &&
+              intOf(cost.amount) === intOf(food.amount)),
         ),
     )
     .map((cost) => ({
@@ -1334,6 +1334,7 @@ function writeSnapshotLocal(
      일비 탭 기타 항목이 정산 경비에 잡히던 잔재 정리 (v1.19.106) */
   const foodLikes = [
     ...extraFoods,
+    ...Object.values(foodEdits),
     ...(sample?.dailyItems ?? []).map((item) => ({
       id: item.id,
       name: item.name,
@@ -1359,11 +1360,8 @@ function writeSnapshotLocal(
         !foodLikes.some(
           (food) =>
             cost.id === food.id ||
-            (cost.category === '기타' &&
-              food.category === '기타' &&
-              cost.title.trim() === food.name.trim() &&
-              cost.amount === food.amount &&
-              cost.person.trim() === food.person.trim()),
+            (cost.title.trim().replace(/\s+/g, ' ') === food.name.trim().replace(/\s+/g, ' ') &&
+              cost.amount === food.amount),
         ),
     );
   writeLocal(k('rb_trip_cost_add'), extraCosts);
