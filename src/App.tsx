@@ -299,9 +299,66 @@ export default function App() {
   const [cookbookMateNames, setCookbookMateNames] = useState<string[]>([]);
   const [tripLeaveSignal, setTripLeaveSignal] = useState(0);
   const [tripMateNames, setTripMateNames] = useState<string[]>([]);
+  /* 여행 상세는 주소가 바뀌지 않는 화면이라, 열 때 브라우저 기록을 한 칸 쌓아 둔다.
+     그래야 PC 브라우저 뒤로가기가 앱을 떠나거나 아무 일도 하지 않고 여행 목록으로 돌아가고,
+     앞으로가기를 누르면 상세로 다시 들어온다. */
+  const viewRef = useRef(view);
+  const tripDetailOpenRef = useRef(false);
+  const tripHistoryBackPendingRef = useRef(false);
+  const tripHistoryIgnorePopRef = useRef(false);
   useEffect(() => {
-    if (view !== 'trip') setTripDetailOpen(false);
+    viewRef.current = view;
   }, [view]);
+  const historyIsTripDetail = useCallback(() => {
+    const state = window.history.state as { rbTripDetail?: unknown } | null;
+    return state?.rbTripDetail === true;
+  }, []);
+  const handleTripDetailOpenChange = useCallback(
+    (open: boolean) => {
+      tripDetailOpenRef.current = open;
+      setTripDetailOpen(open);
+      if (open) {
+        /* 화면에서 닫아 기록 이동이 아직 끝나지 않았는데 곧바로 다른 여행을 열면,
+           그 이동이 새 상세를 닫지 않게 기록을 새로 쌓고 다음 popstate 한 번은 건너뛴다. */
+        if (!historyIsTripDetail() || tripHistoryBackPendingRef.current) {
+          if (tripHistoryBackPendingRef.current) tripHistoryIgnorePopRef.current = true;
+          tripHistoryBackPendingRef.current = false;
+          window.history.pushState({ rbTripDetail: true }, '', window.location.href);
+        }
+      } else if (historyIsTripDetail() && !tripHistoryBackPendingRef.current) {
+        /* 가장자리 스와이프 등으로 화면에서 닫을 때도 쌓아 둔 기록을 함께 되돌린다.
+           남겨 두면 다음 브라우저 뒤로가기가 목록에서 한 번 헛돈다. */
+        tripHistoryBackPendingRef.current = true;
+        window.history.back();
+      }
+    },
+    [historyIsTripDetail],
+  );
+  useEffect(() => {
+    if (shareToken) return;
+    const onPopState = (event: PopStateEvent) => {
+      if (tripHistoryIgnorePopRef.current) {
+        tripHistoryIgnorePopRef.current = false;
+        tripHistoryBackPendingRef.current = false;
+        const state = event.state as { rbTripDetail?: unknown } | null;
+        if (tripDetailOpenRef.current && viewRef.current === 'trip' && state?.rbTripDetail !== true) {
+          window.history.pushState({ rbTripDetail: true }, '', window.location.href);
+        }
+        return;
+      }
+      tripHistoryBackPendingRef.current = false;
+      const state = event.state as { rbTripDetail?: unknown } | null;
+      const open = viewRef.current === 'trip' && state?.rbTripDetail === true;
+      tripDetailOpenRef.current = open;
+      setTripDetailOpen(open);
+      window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [shareToken]);
+  useEffect(() => {
+    if (view !== 'trip' && tripDetailOpen) handleTripDetailOpenChange(false);
+  }, [view, tripDetailOpen, handleTripDetailOpenChange]);
   /** 사이드 패널에서 같은 메뉴를 다시 골라도 스크롤을 맨 위로 되돌리는 신호 */
   const [viewScrollReset, setViewScrollReset] = useState(0);
   const firstScrollResetRef = useRef(true);
@@ -1843,7 +1900,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}`}>
           {view === 'trip' ? (
-            <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={setTripDetailOpen} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
+            <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={handleTripDetailOpenChange} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>
           ) : view === 'recurring' && !noLedger ? (
