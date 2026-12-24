@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.3",
+    "date": "2026-12-24",
+    "title": "쿡북 추가·수정 팝업 정렬",
+    "items": [
+      "[Fix] CookbookView 쿡북 기록·도전 추가·수정 팝업 정렬 — 제목 칸(.cb-caption-title) 글자 크기·높이를 다른 입력 칸과 맞추고(11.5px·33px), 해먹은 날 date 칸 왼쪽 정렬·높이 통일(.cb-compose-row .text-input), 헤더 부제 한 줄 고정(.cb-compose-head .cb-post-who small), AI 자동완성 알약(.cb-ai-pin) 32px 정렬, 다크 테마 AI 버튼 대비 보정"
+    ]
+  },
+  {
     "version": "v2.0.2",
     "date": "2026-12-24",
     "title": "쿡북 기록·도전 화면 배치 통일",

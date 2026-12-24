@@ -1915,33 +1915,32 @@ export default function CookbookView({
                 </div>
 
                 <div className="cb-compose-row">
-                <div className="group">
-                  <label className="g-label" htmlFor="cbDate">
-                    해먹은 날
-                  </label>
-                  <input
-                    id="cbDate"
-                    className="text-input"
-                    type="date"
-                    value={draft.date}
-                    onChange={(event) => setDraft({ ...draft, date: event.target.value })}
-                  />
-                </div>
+                  <div className="group">
+                    <label className="g-label" htmlFor="cbDate">
+                      해먹은 날
+                    </label>
+                    <input
+                      id="cbDate"
+                      className="text-input"
+                      type="date"
+                      value={draft.date}
+                      onChange={(event) => setDraft({ ...draft, date: event.target.value })}
+                    />
+                  </div>
 
-                <div className="group">
-                  <label className="g-label" htmlFor="cbCook">
-                    만든 사람
-                  </label>
-                  <input
-                    id="cbCook"
-                    className="text-input"
-                    type="text"
-                    maxLength={20}
-                    value={draft.cookName}
-                    onChange={(event) => setDraft({ ...draft, cookName: event.target.value })}
-                  />
-                </div>
-
+                  <div className="group">
+                    <label className="g-label" htmlFor="cbCook">
+                      만든 사람
+                    </label>
+                    <input
+                      id="cbCook"
+                      className="text-input"
+                      type="text"
+                      maxLength={20}
+                      value={draft.cookName}
+                      onChange={(event) => setDraft({ ...draft, cookName: event.target.value })}
+                    />
+                  </div>
                 </div>
 
                 <button className="save-btn" type="submit" disabled={saving}>
@@ -2093,7 +2092,7 @@ export default function CookbookView({
               <span className="cb-post-who">
                 <b>도전 요리</b>
                 <small id="cbChallengeTitle">
-                  {challengeDraft.id ? '도전 수정' : '새 도전'} · 해먹고 싶은 요리
+                  {challengeDraft.id ? '도전 수정' : '새 도전'}
                 </small>
               </span>
               <div className="tp-sheet-acts">

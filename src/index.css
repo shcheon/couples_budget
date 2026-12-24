@@ -12365,9 +12365,22 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .cb-photo-remove { font: inherit; font-weight: 800; color: var(--ink-2); text-decoration: underline; }
 
 /* 기록·도전 작성 — 같은 배치: 사진 먼저, 아래에 제목·재료·조리법·메모
-   (v1.19.64, 사진 높이 제한 v1.19.68, 배치 통일 v2.0.2) */
+   (v1.19.64, 사진 높이 제한 v1.19.68, 배치 통일 v2.0.2, 정렬 다듬기 v2.0.3) */
 .cb-compose-head { justify-content: flex-start; gap: 10px; }
 .cb-compose-head .tp-sheet-acts { margin-left: auto; }
+/* 아바타 링의 바깥 틈은 시트 표면색 — 카드색(var(--card))으로 두면 어두운 테마에서 검은 띠가 돈다 */
+.cb-compose-head .cb-post-avatar {
+  box-shadow: 0 0 0 2px var(--sheet-bg), 0 0 0 3.5px rgba(217, 119, 6, 0.55);
+}
+/* 제목 줄은 한 줄로만 — 수정 팝업에서 단추가 셋(AI·휴지통·X)이라 폭이 좁아져도 줄바꿈으로 헤더가 커지지 않게 */
+.cb-compose-head .cb-post-who small {
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 헤더 AI 자동완성 알약 — 휴지통(.tp-sheet-del 32px)과 높이를 맞춰 나란히 놓여도 높낮이가 어긋나지 않게 */
+.tp-sheet-acts .cb-ai-pin {
+  display: inline-flex; align-items: center; height: 32px;
+  padding: 0 12px; font-size: 11.5px; line-height: 1;
+}
 .cb-compose-photo {
   position: relative; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 6px;
@@ -12387,16 +12400,40 @@ html[data-theme='dark'] .brand-icon.is-settings {
   background: rgba(17, 24, 39, 0.62); color: #fff;
   font-size: 11.5px; font-weight: 800;
 }
-.cb-compose .cb-caption { margin-top: 12px; }
-/* 제목 칸도 다른 입력칸과 같은 배경색·모양, 글자만 크게 */
+/* 사진 아래 첫 칸도 다른 입력 항목(.group 11px)과 같은 간격으로 */
+.cb-compose .cb-caption { margin-top: 11px; }
+/* 제목 칸 — 다른 입력칸과 같은 배경색·모양·높이(33px)·글자 크기(11.5px, 레이블과 같은 크기 v1.19.10),
+   글자만 굵게 */
 .cb-compose .cb-caption-title {
   background: var(--paper-2); border-radius: 14px; padding: 10px 12px;
-  font-size: 15px; font-weight: 800; letter-spacing: -0.02em;
+  font-size: 11.5px; font-weight: 800; letter-spacing: -0.02em;
 }
 .cb-compose-row {
   display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
 }
 .cb-compose-row .group { min-width: 0; }
+/* 한 줄 2열 칸(해먹은 날·만든 사람) 높이 맞춤 — 브라우저 기본 date 칸이 2.5px 더 높아
+   아래 가장자리가 어긋나던 것 */
+.cb-compose-row .text-input { height: 33px; min-height: 33px; box-sizing: border-box; }
+/* 해먹은 날 날짜 칸 — iOS WebKit 이 안쪽 값을 가운데 정렬하는 기본 동작을 막고(여행 시트 v1.17.4 와 같게)
+   글자 크기는 다른 입력칸을 그대로 물려받게 한다 (v2.0.3) */
+.cb-compose-row input[type='date'].text-input {
+  -webkit-appearance: none; appearance: none;
+  display: block; width: 100%; min-width: 0; max-width: 100%;
+  padding: 0 12px; line-height: normal; text-align: left;
+}
+.cb-compose-row input[type='date']::-webkit-date-and-time-value {
+  font-size: inherit; text-align: left;
+}
+.cb-compose-row input[type='date']::-webkit-datetime-edit {
+  text-align: left; justify-content: flex-start; padding: 0;
+}
+.cb-compose-row input[type='date']::-webkit-calendar-picker-indicator { margin-left: auto; }
+/* 다크 테마 — AI 알약(#b45309)이 어두운 시트 위에서 묻히지 않게 밝은 황갈색 글자 */
+html[data-theme='dark'] .cb-ai-btn,
+html[data-theme='dark'] .cb-rec-save {
+  background: var(--warn-soft); color: var(--warn);
+}
 
 /* ---------- 달력 크기: PC(넓은 화면)에서 크게 (v1.19.103) ----------
    모바일은 기존 크기 그대로, 600px 이상에서는 날짜 칸 높이와 글자를 키운다.
@@ -12532,9 +12569,10 @@ html[data-theme='dark'] .brand-icon.is-settings {
   .sheet .amount-input {
     font-size: 22px;
   }
-  .sheet .cb-compose .cb-caption-title {
-    font-size: 17px;
-  }
+  /* 시트 좌우 여백이 22px 로 늘어나므로 사진도 같은 폭만큼만 밖으로 */
+  .sheet .cb-compose-photo { margin-left: -22px; margin-right: -22px; }
+  /* PC 글자(13.5px)에 맞춘 2열 칸 높이 — 제목 칸(34px)과 같게 */
+  .sheet .cb-compose-row .text-input { height: 34px; min-height: 34px; }
   .sheet .date-btn,
   .dialog .date-btn,
   .sheet .seg-btn,
