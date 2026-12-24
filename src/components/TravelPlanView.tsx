@@ -2221,7 +2221,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const tripChecks = sample?.checks ?? [];
   const tripCheckItems: TripCheckItem[] = tripChecks.flatMap((group) => group.items);
   const tripShops = sample?.shops ?? [];
-  const tripCostBase = sample ? tripCostBaseOf(sample.costItems) : [];
   const checkGroups: TripCheckGroup[] = sample
     ? [...sample.checks.map((group) => ({ key: group.key, emoji: group.emoji, title: group.title })), { key: 'shop', emoji: '🛍️', title: '쇼핑' }]
     : [
@@ -2562,43 +2561,172 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     : [];
   const allFoods: TripExtraFood[] = [...sampleFoods, ...extraFoods];
 
-  /* 경비(항공편·렌트카·현지 교통·숙소) · 일비에서 금액을 적어 추가한 줄은 정산에 자동으로 따라온다.
+  /* 정산 줄 목록 — 결제자별 지출·경비 내역·총 지출이 모두 이 줄들을 합친 값이라
+     공용 합계가 아래 내역의 공용 배지 합과 어긋나지 않는다 (v1.19.105).
+     샘플 항공편·렌트카·현지 교통·숙소 카드는 노션 경비 항목과 금액으로 짝지어 실제
+     결제자를 붙이고, 카드에 없는 경비 항목(투어·보험·통신 등)은 자기 줄로 넣는다.
      저장해 두지 않고 매번 만들어 내므로, 원래 탭에서 지우면 정산에서도 함께 사라진다. */
-  const linkedCosts: TripCostEntry[] = [
-    ...extraTransport.map((card) => ({
-      id: `t-${card.id}`,
-      title: card.title,
-      memo: card.when,
-      amount: card.amount ?? 0,
-      category: card.costCategory ?? '기타',
-      person: card.person ?? '공용',
-      date: card.when ?? '날짜 미정',
-      source: 'transport' as const,
-      sourceId: card.id,
-    })),
-    ...extraStays.map((stay) => ({
-      id: `b-${stay.id}`,
-      title: `${stay.name} 숙소`,
-      memo: stay.dates,
-      amount: stay.price,
-      category: '숙박',
-      person: '공용',
-      date: stay.dates,
-      source: 'booking' as const,
-      sourceId: stay.id,
-    })),
-    ...allFoods.map((food) => ({
-      id: `f-${food.id}`,
-      title: food.name,
-      memo: food.memo,
-      amount: food.amount,
-      category: food.category ?? '식비',
-      person: food.person,
-      date: food.date,
-      source: 'food' as const,
-      sourceId: food.id,
-    })),
-  ].filter((entry) => entry.amount > 0);
+  const expenseSectionName = (kind: string) =>
+    kind === 'flight' ? '항공편' : kind === 'car' ? '렌트카' : kind === 'transit' ? '현지 교통' : '숙소';
+  /* 숙소 정산 줄 아래 정보 — 숙박 시작일(박수) → 메모 순서, 날짜 기간은 빼고 보여 준다 (v1.19.4) */
+  const stayDetailLines = (stay: TripStayView): string[] => {
+    const start = (stay.dates ?? '').split('~')[0]?.trim() ?? '';
+    return [
+      start ? `${stayDatesText(start, trip.start)}${stay.nights ? ` (${stay.nights})` : ''}` : '',
+      stay.memo ?? '',
+    ].filter(Boolean);
+  };
+  const settleEntries: TripCostEntry[] = (() => {
+    const pool = (sample?.costItems ?? []).map((item) => ({
+      item,
+      head: item.meta.split(' · ')[0],
+      used: false,
+    }));
+    /* 카드 금액과 같은 경비 항목 찾기 — 두 사람 몫이 한 카드로 합쳐졌으면 합이 같은
+       항목들을 함께 묶어 결제자별로 나눈다 */
+    const matchCostItems = (amount: number, heads: string[]) => {
+      if (amount <= 0) return [];
+      const free = pool.filter((row) => !row.used && heads.includes(row.head));
+      const single = free.find((row) => row.item.amount === amount);
+      if (single) {
+        single.used = true;
+        return [single.item];
+      }
+      const pick = (start: number, left: number, acc: typeof free): typeof free | null => {
+        if (left === 0) return acc.length > 1 ? acc : null;
+        if (acc.length >= 4) return null;
+        for (let i = start; i < free.length; i += 1) {
+          if (free[i].item.amount > left) continue;
+          const found = pick(i + 1, left - free[i].item.amount, [...acc, free[i]]);
+          if (found) return found;
+        }
+        return null;
+      };
+      const group = pick(0, amount, []);
+      if (group) {
+        group.forEach((row) => {
+          row.used = true;
+        });
+        return group.map((row) => row.item);
+      }
+      const anyHead = pool.find((row) => !row.used && row.item.amount === amount);
+      if (anyHead) {
+        anyHead.used = true;
+        return [anyHead.item];
+      }
+      return [];
+    };
+    /* 샘플 카드 한 장 → 정산 줄. 짝지은 경비 항목이 있으면 그 결제자로, 여럿이면 나눠서.
+       카드 금액을 고쳤으면 고친 금액을 같은 비율로 나눈다 */
+    const cardEntries = (
+      base: Omit<TripCostEntry, 'amount' | 'person'>,
+      originalAmount: number,
+      amount: number,
+      heads: string[],
+    ): TripCostEntry[] => {
+      const matched = matchCostItems(originalAmount, heads);
+      if (!matched.length) return [{ ...base, amount, person: '공용' }];
+      let rest = amount;
+      return matched.map((item, index) => {
+        const share =
+          index === matched.length - 1
+            ? rest
+            : Math.round((amount * item.amount) / Math.max(1, originalAmount));
+        rest -= share;
+        return {
+          ...base,
+          id: matched.length > 1 ? `${base.id}-${item.id}` : base.id,
+          title: matched.length > 1 ? item.title : base.title,
+          amount: share,
+          person: item.person,
+        };
+      });
+    };
+    const sampleTransportEntries = tripTransport.flatMap((card) => {
+      const edited = transportEdits[card.key];
+      const legsAmount = (card.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
+      const rowAmount = card.rows
+        .filter((row) => row.label === '요금')
+        .flatMap((row) => row.lines)
+        .reduce((sum, line) => sum + [...line.matchAll(/([0-9][0-9,]*)원/g)].reduce((acc, m) => acc + Number(m[1].replace(/,/g, '')), 0), 0);
+      const originalAmount = legsAmount || card.amount || rowAmount;
+      const kind = transportKindOf(card);
+      const entries = cardEntries(
+        {
+          id: `sample-t-${card.key}`,
+          title: edited?.title ?? card.title,
+          category: expenseSectionName(kind),
+          date: edited?.when ?? '날짜 미정',
+          source: 'transport' as const,
+          sourceId: card.key,
+        },
+        originalAmount,
+        edited?.amount || originalAmount,
+        kind === 'flight' ? ['항공'] : ['교통', '교통·렌트'],
+      );
+      return deletedTransportSamples.includes(card.key) ? [] : entries;
+    });
+    const sampleStayEntries = tripStays.flatMap((stay, index) => {
+      const id = `stay-${index}`;
+      const edited = stayEdits[id] ?? stay;
+      const entries = cardEntries(
+        {
+          id: `sample-b-${id}`,
+          title: `${edited.name} 숙소`,
+          detailLines: stayDetailLines(edited),
+          category: '숙소',
+          date: edited.dates,
+          source: 'booking' as const,
+          sourceId: id,
+        },
+        stay.price,
+        edited.price,
+        ['숙소'],
+      );
+      return deletedStaySamples.includes(id) ? [] : entries;
+    });
+    /* 카드와 짝지어지지 않은 경비 항목(투어·보험·통신·기타)도 정산 줄에 넣는다 */
+    const restCostEntries = tripCostBaseOf(pool.filter((row) => !row.used).map((row) => row.item));
+    return [
+      ...sampleTransportEntries,
+      ...sampleStayEntries,
+      ...restCostEntries,
+      ...extraTransport.map((card) => ({
+        id: `t-${card.id}`,
+        title: card.title,
+        memo: card.when,
+        amount: card.amount ?? 0,
+        category: expenseSectionName(transportKindOf(card)),
+        person: card.person ?? '공용',
+        date: card.when ?? '날짜 미정',
+        source: 'transport' as const,
+        sourceId: card.id,
+      })),
+      ...extraStays.map((stay) => ({
+        id: `b-${stay.id}`,
+        title: `${stay.name} 숙소`,
+        detailLines: stayDetailLines(stay),
+        amount: stay.price,
+        category: '숙소',
+        person: '공용',
+        date: stay.dates,
+        source: 'booking' as const,
+        sourceId: stay.id,
+      })),
+      ...extraCosts,
+      ...allFoods.map((food) => ({
+        id: `f-${food.id}`,
+        title: food.name,
+        memo: food.memo,
+        amount: food.amount,
+        category: food.category ?? '식비',
+        person: food.person,
+        date: food.date,
+        source: 'food' as const,
+        sourceId: food.id,
+      })),
+    ].filter((entry) => entry.amount > 0);
+  })();
 
   /** 일비 줄 — 기본은 날짜 내림차순(최신 내역이 위로). 꾸 눌러 바꾼 순서가 있으면 그 순서를 지키되,
       저장된 순서에 없는 새 내역은 자기 날짜 자리에 끼어든다 (v1.18.3) */
@@ -2634,7 +2762,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     const name = person.trim();
     return !name || /[,·&/]/.test(name) ? '공용' : name;
   };
-  const costEntries = [...tripCostBase, ...extraCosts, ...linkedCosts].map((entry) => ({
+  const costEntries = settleEntries.map((entry) => ({
     ...entry,
     person: payerOf(entry.person),
   }));
@@ -2677,88 +2805,24 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     }
   }
 
-  /* 정산 아래 내역 — 기본은 경비 지출 내역, 달력 날짜를 고르면 그날 일비 내역 (v1.18.11) */
-  /* 경비 탭에서 입력한 항목(항공편·렌트카·현지 교통·숙소)만 — 샘플 기본 경비는 빼고 보여 준다 */
-  const expenseSectionName = (kind: string) =>
-    kind === 'flight' ? '항공편' : kind === 'car' ? '렌트카' : kind === 'transit' ? '현지 교통' : '숙소';
-  const sampleTransportCosts: TripCostEntry[] = tripTransport
-    .filter((card) => !deletedTransportSamples.includes(card.key))
-    .map((card) => {
-      const edited = transportEdits[card.key];
-      const legsAmount = (card.legs ?? []).reduce((sum, leg) => sum + (leg.amount ?? 0), 0);
-      const rowAmount = card.rows
-        .filter((row) => row.label === '요금')
-        .flatMap((row) => row.lines)
-        .reduce((sum, line) => sum + [...line.matchAll(/([0-9][0-9,]*)원/g)].reduce((acc, m) => acc + Number(m[1].replace(/,/g, '')), 0), 0);
-      return {
-        id: `sample-t-${card.key}`,
-        title: edited?.title ?? card.title,
-        amount: edited?.amount || legsAmount || card.amount || rowAmount,
-        category: expenseSectionName(transportKindOf(card)),
-        person: edited?.person ?? '공용',
-        date: edited?.when ?? '날짜 미정',
-        source: 'transport' as const,
-        sourceId: card.key,
-      };
-    });
-  /* 숙소 정산 줄 아래 정보 — 숙박 시작일(박수) → 메모 순서, 날짜 기간은 빼고 보여 준다 (v1.19.4) */
-  const stayDetailLines = (stay: TripStayView): string[] => {
-    const start = (stay.dates ?? '').split('~')[0]?.trim() ?? '';
-    return [
-      start ? `${stayDatesText(start, trip.start)}${stay.nights ? ` (${stay.nights})` : ''}` : '',
-      stay.memo ?? '',
-    ].filter(Boolean);
-  };
-  const sampleStayCosts: TripCostEntry[] = tripStays
-    .map((stay, index) => ({ id: `stay-${index}`, stay: stayEdits[`stay-${index}`] ?? stay }))
-    .filter((entry) => !deletedStaySamples.includes(entry.id))
-    .map((entry) => ({
-      id: `sample-b-${entry.id}`,
-      title: `${entry.stay.name} 숙소`,
-      detailLines: stayDetailLines(entry.stay),
-      amount: entry.stay.price,
-      category: '숙소',
-      person: '공용',
-      date: entry.stay.dates,
-      source: 'booking' as const,
-      sourceId: entry.id,
-    }));
-  const expenseEntries: TripCostEntry[] = [
-    ...sampleTransportCosts,
-    ...sampleStayCosts,
-    ...extraTransport.map((card) => ({
-      id: `t-${card.id}`,
-      title: card.title,
-      memo: card.when,
-      amount: card.amount ?? 0,
-      category: expenseSectionName(transportKindOf(card)),
-      person: card.person ?? '공용',
-      date: card.when ?? '날짜 미정',
-      source: 'transport' as const,
-      sourceId: card.id,
-    })),
-    ...extraStays.map((stay) => ({
-      id: `b-${stay.id}`,
-      title: `${stay.name} 숙소`,
-      detailLines: stayDetailLines(stay),
-      amount: stay.price,
-      category: '숙소',
-      person: '공용',
-      date: stay.dates,
-      source: 'booking' as const,
-      sourceId: stay.id,
-    })),
-  ];
-  /* 경비 항목별 합계 + 경비 전체 합계 — 일비 지출내역 달력 위에 보여 준다 (v1.18.14) */
-  /* 금액이 없는(계획·미정) 경비 카드는 지출 내역에 0원으로 띄우지 않는다 (v1.19.11) */
-  const expenseEntriesShown = expenseEntries.filter((entry) => entry.amount > 0);
+  /* 정산 아래 내역 — 기본은 경비 지출 내역, 달력 날짜를 고르면 그날 일비 내역 (v1.18.11).
+     경비 내역도 결제자별 지출과 같은 정산 줄에서 뽑아 합계가 서로 맞는다 (v1.19.105) */
+  const expenseEntriesShown = costEntries.filter((entry) => entry.source !== 'food');
   const expenseTotal = expenseEntriesShown.reduce((sum, entry) => sum + entry.amount, 0);
+  /* 경비 항목별 합계 + 경비 전체 합계 — 일비 지출내역 달력 위에 보여 준다 (v1.18.14).
+     항공편·렌트카·현지 교통·숙소를 먼저, 나머지 분류는 금액 큰 순으로 */
   const expenseByCategory = [...expenseEntriesShown.reduce((map, entry) => {
     map.set(entry.category, (map.get(entry.category) ?? 0) + entry.amount);
     return map;
   }, new Map<string, number>()).entries()]
     .map(([name, amount]) => ({ name, amount }))
-    .sort((a, b) => ['항공편', '렌트카', '현지 교통', '숙소'].indexOf(a.name) - ['항공편', '렌트카', '현지 교통', '숙소'].indexOf(b.name));
+    .sort((a, b) => {
+      const order = ['항공편', '렌트카', '현지 교통', '숙소'];
+      const ai = order.indexOf(a.name);
+      const bi = order.indexOf(b.name);
+      if (ai !== -1 || bi !== -1) return (ai === -1 ? order.length : ai) - (bi === -1 ? order.length : bi);
+      return b.amount - a.amount;
+    });
   /* 일비 지출 내역은 일비 탭에서 작성한 항목만 */
   const foodEntries = costEntries.filter((entry) => entry.source === 'food');
   const settleDayEntries =

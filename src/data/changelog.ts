@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.105",
+    "date": "2026-12-24",
+    "title": "여행 정산 공용 합계",
+    "items": [
+      "결제자별 지출과 경비·일비 내역이 같은 줄을 합친 값이라 공용 합계가 내역 배지 합과 맞음",
+      "경비 내역에 투어·보험·통신 등 카드에 없는 경비도 함께 표시되고, 숙소·렌트카 배지가 실제 결제자로 표시됨"
+    ]
+  },
+  {
     "version": "v1.19.104",
     "date": "2026-12-24",
     "title": "팝업 글자 크기·재무결산 순서 바꾸기",
