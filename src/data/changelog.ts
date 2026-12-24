@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.32",
+    "date": "2026-12-24",
+    "title": "여행 카드 색상 제거",
+    "items": [
+      "새 여행 추가·전체일정 수정에서 카드 색상 고르기를 빼고, 여행 카드는 다른 카드와 같은 배경으로 통일"
+    ]
+  },
+  {
     "version": "v2.0.31",
     "date": "2026-12-24",
     "title": "요리일지 공유 버튼",

@@ -95,9 +95,6 @@ export interface SyncTrip {
   route: string;
   emoji?: string;
   dateText?: string;
-  color?: string;
-  /** 사용자가 카드 색상을 직접 골랐는지 (로컬 전용, DB 에는 안 올림) */
-  colorChosen?: boolean;
   overview?: string;
   /** 여행 나라 ISO 코드 두 글자 (v2.0.24) — 빈 문자열은 지운 상태 */
   country?: string;
@@ -803,11 +800,6 @@ export async function pushTripSnapshot(
     sample && !invitedSample
       ? `${sample.trip.id}@${ownerEmail}`
       : remoteIdOf({ ...trip, ownerEmail }, myEmail);
-  /* 샘플 카드 색상 — 직접 고른 색이 없으면 목록 순서대로 지정된 색을 쓴다 */
-  const pushColor =
-    sample && !trip.colorChosen && (!trip.color || trip.color === 'orange')
-      ? sample.trip.color
-      : trip.color;
   try {
     /* 내 샘플 행(<id>@내 이메일)이 DB 에 있는데 owner_email 이 다른 값이면
        upsert 의 update 경로가 RLS(can_edit_trip)에 막혀 42501 이 난다.
@@ -827,11 +819,6 @@ export async function pushTripSnapshot(
       start_date: trip.start,
       end_date: trip.end,
       route: trip.route ?? '',
-      color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
-        pushColor ?? '',
-      )
-        ? pushColor
-        : 'orange',
       emoji: trip.emoji ?? '',
       overview: (trip.overview ?? '').slice(0, 500),
       /* 샘플 여행은 지정 나라를, 직접 지운 상태('')는 그대로 올린다 */
@@ -1010,11 +997,6 @@ export async function ensureTripRowForPhoto(
       start_date: trip.start,
       end_date: trip.end,
       route: trip.route ?? '',
-      color: ['orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown'].includes(
-        trip.color ?? '',
-      )
-        ? trip.color
-        : 'orange',
       emoji: trip.emoji ?? '',
       overview: (trip.overview ?? '').slice(0, 500),
       country: trip.country ?? sample?.trip.country ?? '',
@@ -1125,7 +1107,6 @@ interface RemoteTripRow {
   start_date: string;
   end_date: string;
   route: string;
-  color: string;
   emoji: string;
   overview: string;
   /** country 칸이 아직 없는 DB(SQL 실행 전)면 undefined */
@@ -1573,14 +1554,6 @@ export async function syncTripsOnEnter(args: {
         end: row.end_date,
         route: row.route ?? '',
         emoji: row.emoji || undefined,
-        /* 직접 고른 색 우선, 아니면 지정 색상(원격 기본 orange 는 지정 색으로) */
-        color:
-          localSaved?.colorChosen && localSaved.color
-            ? localSaved.color
-            : sample && (!row.color || row.color === 'orange')
-              ? sample.trip.color
-              : row.color || 'orange',
-        colorChosen: localSaved?.colorChosen,
         overview: row.overview || undefined,
         /* country 칸이 아직 없으면(undefined) 기기 값·샘플 지정 나라를 유지하고,
            칸이 있으면 빈 문자열(지운 상태)까지 서버 값을 따른다 */
@@ -1693,16 +1666,6 @@ export async function syncTripsOnEnter(args: {
       const sample = sampleTripOf(row.id);
       if (sample && lower(row.owner_email) === lower(myEmail)) {
         await reconcileSampleCostFoodRows(row.id, sample, childrenByTrip.get(row.id) ?? {});
-        /* 지정 색상을 DB 에도 맞춘다 (직접 고른 색이 있으면 건드리지 않는다) */
-        const localSaved = localById.get(sample.trip.id);
-        if (
-          !localSaved?.colorChosen &&
-          sample.trip.color &&
-          (!row.color || row.color === 'orange') &&
-          row.color !== sample.trip.color
-        ) {
-          await supabase.from('trips').update({ color: sample.trip.color }).eq('id', row.id);
-        }
       }
     }
     /* 마이그레이션했거나 아직 못 올린 로컬 여행은 목록에 남긴다 */

@@ -34,7 +34,6 @@ export interface SampleTripInfo {
   end: string;
   route: string;
   overview?: string;
-  color?: string;
   /** 여행 나라 ISO 코드 (v2.0.24) — 여러 나라를 도는 여행은 비워 둔다 */
   country?: string;
 }
@@ -88,19 +87,6 @@ const SAMPLE_COUNTRY: Record<string, string> = {
 SAMPLE_TRIPS.forEach((sample) => {
   sample.trip.country = SAMPLE_COUNTRY[sample.trip.id];
 });
-
-/** 카드 색상 순환 순서 (TravelPlanView TRIP_COLORS 와 같은 키) */
-export const SAMPLE_TRIP_COLORS = [
-  'orange', 'teal', 'blue', 'purple', 'pink', 'green', 'navy', 'brown',
-] as const;
-
-/* 목록 표시 순서(시작일 최신순)대로 색상을 하나씩 순환 지정한다 (v1.18.76).
-   사용자가 직접 고른 색은 호출 쪽에서 이 값보다 우선한다. */
-[...SAMPLE_TRIPS]
-  .sort((a, b) => b.trip.start.localeCompare(a.trip.start))
-  .forEach((sample, index) => {
-    sample.trip.color = SAMPLE_TRIP_COLORS[index % SAMPLE_TRIP_COLORS.length];
-  });
 
 const SAMPLE_BY_ID = new Map(SAMPLE_TRIPS.map((sample) => [sample.trip.id, sample]));
 

@@ -7897,10 +7897,10 @@ html[data-theme='dark'] .brand-icon.is-baby {
   width: 38px;
   height: 38px;
   border-radius: 50%;
-  color: #ffffff;
+  background: var(--paper-2);
+  color: var(--ink-2);
   font-size: 15px;
   font-weight: 800;
-  box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.55);
 }
 .tp-feed-who {
   flex: 1;
@@ -7983,7 +7983,8 @@ html[data-theme='dark'] .brand-icon.is-baby {
   justify-content: center;
   gap: 8px;
   padding: 28px;
-  color: #ffffff;
+  background: var(--trip-soft);
+  color: var(--ink-2);
   text-align: center;
 }
 .tp-feed-slide.is-placeholder::after {
@@ -8014,7 +8015,8 @@ html[data-theme='dark'] .brand-icon.is-baby {
   width: 52px;
   height: 52px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.22);
+  background: var(--card);
+  color: var(--ink-3);
 }
 .tp-feed-slide-ico svg {
   width: 26px;
@@ -12067,27 +12069,12 @@ html[data-theme='dark'] .brand-icon.is-settings {
 .tp-list-sec { display: flex; flex-direction: column; gap: 14px; }
 
 
-/* 여행 카드 색상 선택 (v1.18.48) */
-.tp-color-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.tp-color-swatch { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; padding: 0; }
-.tp-color-swatch.is-on { border-color: var(--ink); box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--ink); }
-
-
 /* 빈 탭 가이드 카드 (v1.18.49) */
 .tp-guide-card { margin: 12px 0; }
 
 
 /* 가이드 카드 위 여백 축소 (v1.18.51) */
 .tp-guide-card { margin: 0; padding: 16px 16px 15px; }
-
-
-/* 일정 대시보드 카드에 여행 색상 반영 (v1.18.53) */
-.tp-hero.is-colored { color: #ffffff; }
-.tp-hero.is-colored .tp-hero-name { color: #ffffff; }
-.tp-hero.is-colored .tp-hero-meta { color: rgba(255,255,255,.92); }
-.tp-hero.is-colored .tp-nights-tag { background: rgba(255,255,255,.24); color: #ffffff; }
-.tp-hero.is-colored .tp-course-lines button { color: rgba(255,255,255,.88); }
-.tp-hero.is-colored .tp-course-lines button.is-on { background: rgba(255,255,255,.24); color: #ffffff; }
 
 
 /* 빈 상태 가이드 카드 통일 (v1.18.55) */
@@ -12111,7 +12098,7 @@ html[data-theme='dark'] .brand-icon.is-settings {
 
 
 /* 여행 개요 (v1.18.58) */
-.tp-hero-overview { margin: 8px 0 0; font-size: 13px; line-height: 1.55; font-weight: 600; color: rgba(255,255,255,0.92); white-space: pre-wrap; word-break: break-word; }
+.tp-hero-overview { margin: 8px 0 0; font-size: 13px; line-height: 1.55; font-weight: 600; color: var(--ink-2); white-space: pre-wrap; word-break: break-word; }
 
 
 /* AI 연결 방법 툴팁 (v1.18.59) */

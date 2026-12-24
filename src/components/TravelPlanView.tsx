@@ -73,10 +73,6 @@ interface UserTrip {
   route: string;
   emoji?: string;
   dateText?: string;
-  /** 카드 색상 키 (TRIP_COLORS) */
-  color?: string;
-  /** 사용자가 카드 색상을 직접 골랐는지 (샘플 지정 색상보다 우선) */
-  colorChosen?: boolean;
   /** 여행 개요 (최대 500자) */
   overview?: string;
   /** 여행 나라 ISO 코드 두 글자 (예: JP) — 국기 표기에 쓴다 (v2.0.24) */
@@ -92,20 +88,6 @@ interface UserTrip {
   ownerEmail?: string;
 }
 
-const TRIP_COLORS: { key: string; label: string; background: string }[] = [
-  { key: 'orange', label: '주황', background: 'linear-gradient(152deg, #ffbe7d 0%, #e8843c 55%, #c6682a 100%)' },
-  { key: 'teal', label: '청록', background: 'linear-gradient(152deg, #5fd3c4 0%, #00a89a 55%, #00796f 100%)' },
-  { key: 'blue', label: '파랑', background: 'linear-gradient(152deg, #7db8ff 0%, #3b82f6 55%, #1d4ed8 100%)' },
-  { key: 'purple', label: '보라', background: 'linear-gradient(152deg, #c4a7f5 0%, #8b5cf6 55%, #6d28d9 100%)' },
-  { key: 'pink', label: '분홍', background: 'linear-gradient(152deg, #ffb3c8 0%, #f06595 55%, #c2255c 100%)' },
-  { key: 'green', label: '초록', background: 'linear-gradient(152deg, #a9e5a0 0%, #51b04c 55%, #2f7d32 100%)' },
-  { key: 'navy', label: '남색', background: 'linear-gradient(152deg, #5b7bb4 0%, #2c4a7c 55%, #16283f 100%)' },
-  { key: 'brown', label: '갈색', background: 'linear-gradient(152deg, #d9b48f 0%, #a9744f 55%, #7a4a2b 100%)' },
-];
-
-function tripColorBackground(color?: string): string {
-  return TRIP_COLORS.find((item) => item.key === color)?.background ?? TRIP_COLORS[0].background;
-}
 const TRIPS_KEY = 'rb_trips';
 const TRIP_WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
@@ -273,7 +255,7 @@ function TripFeedCard({
       <div className="tp-feed-list-row">
         <button className="tp-feed-head" type="button" onClick={onOpen} aria-label={`${item.name} 상세 일정 보기`}>
           {photos.length > 0 ? (
-            <span className="tp-feed-avatar" style={{ background: tripColorBackground(item.color) }} aria-hidden="true">
+            <span className="tp-feed-avatar" aria-hidden="true">
               {item.emoji || item.name.trim().slice(0, 1) || '여'}
             </span>
           ) : null}
@@ -337,7 +319,6 @@ function TripFeedCard({
                   <div
                     className={`tp-feed-slide${url ? '' : ' is-placeholder is-v0'}`}
                     key={`${ref}-${index}`}
-                    style={url ? undefined : { background: tripColorBackground(item.color) }}
                   >
                     {url ? (
                       <img
@@ -2447,7 +2428,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* DB 동기화 마지막 실패 — 여행 목록 상단 배너로 보여 준다 (v1.18.67) */
   const [syncError, setSyncError] = useState<TripSyncError | null>(() => getTripSyncError());
   useEffect(() => subscribeTripSyncError(setSyncError), []);
-  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; color: string; overview: string; country: string; countryQuery: string; editing?: boolean } | null>(null);
+  const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; overview: string; country: string; countryQuery: string; editing?: boolean } | null>(null);
   const [countryListOpen, setCountryListOpen] = useState(false);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
@@ -3498,7 +3479,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           const today = new Date().toISOString().slice(0, 10);
           setTripFormError('');
           setCountryListOpen(false);
-          setTripForm({ name: '', start: today, end: today, route: '', color: 'orange', overview: '', country: '', countryQuery: '' });
+          setTripForm({ name: '', start: today, end: today, route: '', overview: '', country: '', countryQuery: '' });
           return;
         }
         if (tab === 'check') {
@@ -4263,24 +4244,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             />
             <span className="tp-charcount">{tripForm.overview.length}/500</span>
           </label>
-          <div className="tp-field">
-            <span>카드 색상</span>
-            <div className="tp-color-row" role="radiogroup" aria-label="카드 색상">
-              {TRIP_COLORS.map((item) => (
-                <button
-                  key={item.key}
-                  type="button"
-                  role="radio"
-                  aria-checked={tripForm.color === item.key}
-                  aria-label={item.label}
-                  title={item.label}
-                  className={`tp-color-swatch${tripForm.color === item.key ? ' is-on' : ''}`}
-                  style={{ background: item.background }}
-                  onClick={() => setTripForm({ ...tripForm, color: item.key })}
-                />
-              ))}
-            </div>
-          </div>
           <button
             className="tp-form-save"
             type="button"
@@ -4296,15 +4259,17 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 setCountryListOpen(true);
                 return;
               }
+              const { color: _oldColor, colorChosen: _oldColorChosen, ...tripWithoutColor } = trip as UserTrip & {
+                color?: string;
+                colorChosen?: boolean;
+              };
               const saved: UserTrip = {
-                ...trip,
+                ...tripWithoutColor,
                 id: tripForm.editing ? trip.id : `trip-${Date.now().toString(36)}`,
                 name,
                 start: tripForm.start,
                 end: tripForm.end,
                 route: tripForm.editing ? trip.route : '',
-                color: tripForm.color,
-                colorChosen: true,
                 overview: tripForm.overview.trim().slice(0, 500),
                 country: tripForm.country,
                 dateText: undefined,
@@ -4441,8 +4406,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       {tab === 'plan' ? (
         <div className="tp-panel" role="tabpanel" aria-label="일정">
           <section
-            className="tp-hero is-editable is-colored"
-            style={{ background: tripColorBackground(trip.color) }}
+            className="tp-hero is-editable"
             aria-label="전체 여행일정"
             role="button"
             tabIndex={0}
@@ -4450,13 +4414,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             onClick={() => {
               setTripFormError('');
               setCountryListOpen(false);
-              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', country: trip.country ?? '', countryQuery: countryName(trip.country), editing: true });
+              setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, overview: trip.overview ?? '', country: trip.country ?? '', countryQuery: countryName(trip.country), editing: true });
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
                 setTripFormError('');
                 setCountryListOpen(false);
-                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, color: trip.color ?? 'orange', overview: trip.overview ?? '', country: trip.country ?? '', countryQuery: countryName(trip.country), editing: true });
+                setTripForm({ name: trip.name, start: trip.start, end: trip.end, route: trip.route, overview: trip.overview ?? '', country: trip.country ?? '', countryQuery: countryName(trip.country), editing: true });
               }
             }}
           >
@@ -5191,24 +5155,23 @@ function initialTrips(): { trips: UserTrip[]; hidden: string[] } {
     const saved = byId.get(sample.trip.id);
     byId.delete(sample.trip.id);
     if (hidden.includes(sample.trip.id)) return;
-    trips.push(
-      saved
-        ? {
-            ...sample.trip,
-            ...saved,
-            id: sample.trip.id,
-            /* 직접 고른 색 우선, 저장된 기본 orange 는 지정 색상으로 */
-            color:
-              saved.colorChosen && saved.color
-                ? saved.color
-                : !saved.color || saved.color === 'orange'
-                  ? sample.trip.color
-                  : saved.color,
-          }
-        : { ...sample.trip },
-    );
+    if (saved) {
+      const { color: _oldColor, colorChosen: _oldColorChosen, ...savedWithoutColor } = saved as UserTrip & {
+        color?: string;
+        colorChosen?: boolean;
+      };
+      trips.push({ ...sample.trip, ...savedWithoutColor, id: sample.trip.id });
+    } else {
+      trips.push({ ...sample.trip });
+    }
   });
-  byId.forEach((trip) => trips.push(trip));
+  byId.forEach((trip) => {
+    const { color: _oldColor, colorChosen: _oldColorChosen, ...tripWithoutColor } = trip as UserTrip & {
+      color?: string;
+      colorChosen?: boolean;
+    };
+    trips.push(tripWithoutColor);
+  });
   trips.sort((a, b) => b.start.localeCompare(a.start));
   return { trips, hidden };
 }
