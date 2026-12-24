@@ -50,6 +50,7 @@ import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '..
 import { isLocalPhoto, isPhotoPermissionDenied, resizePhoto, saveLocalPhoto } from '../lib/tripPhotos';
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
+import PhotoViewer from './PhotoViewer';
 import {
   IconCalendar,
   IconCheck,
@@ -266,8 +267,8 @@ function CookbookPhotoCarousel({
   refs: string[];
   photoUrls: Record<string, string | null>;
   label: string;
-  /** 사진 눌러 상세 열기 (피드 카드) — 넘긴 뒤의 클릭은 열기로 치지 않는다 */
-  onTap?: () => void;
+  /** 사진 눌러 전체 보기 열기 — 지금 사진 번호를 넘기고, 넘긴 뒤의 클릭은 열기로 치지 않는다 */
+  onTap?: (index: number) => void;
 }) {
   const trackRef = useRef<HTMLDivElement>(null);
   const downXRef = useRef<number | null>(null);
@@ -285,7 +286,13 @@ function CookbookPhotoCarousel({
         ref={trackRef}
         role={onTap ? 'button' : undefined}
         tabIndex={onTap ? 0 : undefined}
-        aria-label={refs.length > 1 ? `${label} 사진 ${refs.length}장 — 좌우로 넘기기` : `${label} 사진`}
+        aria-label={
+          onTap
+            ? `${label} 사진 — 눌러서 전체 보기${refs.length > 1 ? ', 좌우로 넘기기' : ''}`
+            : refs.length > 1
+              ? `${label} 사진 ${refs.length}장 — 좌우로 넘기기`
+              : `${label} 사진`
+        }
         onScroll={(event) => {
           const el = event.currentTarget;
           if (el.clientWidth > 0) {
@@ -303,7 +310,7 @@ function CookbookPhotoCarousel({
                 if (downXRef.current !== null && Math.abs(event.clientX - downXRef.current) > 12) {
                   return;
                 }
-                onTap();
+                onTap(shown);
               }
             : undefined
         }
@@ -312,7 +319,7 @@ function CookbookPhotoCarousel({
             ? (event) => {
                 if (event.key === 'Enter' || event.key === ' ') {
                   event.preventDefault();
-                  onTap();
+                  onTap(shown);
                 }
               }
             : undefined
@@ -639,6 +646,12 @@ export default function CookbookView({
   /* 기록 사진 참조(local:<id>·버킷 경로)를 화면 주소로 바꾼 값 */
   const [photoUrls, setPhotoUrls] = useState<Record<string, string | null>>({});
   const [photoNote, setPhotoNote] = useState('');
+  /* 사진 전체 보기 — 피드·상세에서 사진을 누르면 전체화면으로 연다 (v2.0.36) */
+  const [photoViewer, setPhotoViewer] = useState<{
+    title: string;
+    refs: string[];
+    slide: number;
+  } | null>(null);
   /* 보이는 기록(달력 목록·상세·수정 중) 사진만 주소를 발급받는다.
      전체 기록을 한꺼번에 발급·다운로드하면 첫 화면이 그만큼 늦어진다. */
   const visiblePhotoRefs = [
@@ -1470,7 +1483,7 @@ export default function CookbookView({
     </button>
   );
 
-  /* 피드 카드 — 다른 사람이 공유한 기록을 인스타 게시물처럼. 누르면 상세(보기만) */
+  /* 피드 카드 — 다른 사람이 공유한 기록을 인스타 게시물처럼. 사진은 전체 보기, 다른 부분은 상세(보기만) */
   const feedCard = (entry: CookEntry) => {
     const author = entry.cookName || entry.createdBy.split('@')[0] || '요리일지';
     const refs = splitCookbookPhotoRefs(entry.photoUrl);
@@ -1499,7 +1512,7 @@ export default function CookbookView({
             refs={refs}
             photoUrls={photoUrls}
             label={entry.title}
-            onTap={open}
+            onTap={(index) => setPhotoViewer({ title: entry.title, refs, slide: index })}
           />
         ) : (
           <button type="button" className="cb-feed-main" onClick={open} aria-label={`${entry.title} 상세 보기`}>
@@ -1541,7 +1554,14 @@ export default function CookbookView({
         </div>
       ) : null;
     }
-    return <CookbookPhotoCarousel refs={refs} photoUrls={photoUrls} label={label} />;
+    return (
+      <CookbookPhotoCarousel
+        refs={refs}
+        photoUrls={photoUrls}
+        label={label}
+        onTap={(index) => setPhotoViewer({ title: label, refs, slide: index })}
+      />
+    );
   };
 
   /* 작성 화면 사진 칸 — 있는 사진·새로 고른 사진을 나란히, 한 장씩 빼기, 최대 3장까지 추가 */
@@ -2665,6 +2685,18 @@ export default function CookbookView({
             </div>
           </div>
         </div>
+      ) : null}
+      {photoViewer ? (
+        <PhotoViewer
+          name={photoViewer.title}
+          photos={photoViewer.refs}
+          photoUrls={photoViewer.refs.map((ref) => photoUrls[ref] ?? null)}
+          slide={photoViewer.slide}
+          onSlideChange={(index) =>
+            setPhotoViewer((current) => (current ? { ...current, slide: index } : current))
+          }
+          onClose={() => setPhotoViewer(null)}
+        />
       ) : null}
     </div>
   );

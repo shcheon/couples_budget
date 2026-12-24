@@ -12,10 +12,10 @@
  * - ✅ 체크 항목과 🛍️ 쇼핑 리스트는 눌러서 토글할 수 있고, 준비율이 함께 바뀐다.
  */
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ConfirmDialog from './ConfirmDialog';
 import DragSheet from './DragSheet';
+import PhotoViewer from './PhotoViewer';
 import EdgeSwipeBack from './EdgeSwipeBack';
 import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
@@ -110,7 +110,8 @@ function tripDateText(trip: { start: string; end: string }): string {
  * 여행 목록 피드 카드 (v1.19.62 인스타식, v1.19.63 사진 넣기) — 머리줄 · 큰 사진
  * 자리(좌우 넘기기) · 설명으로 구성한다. 등록된 사진이 없으면 큰 표지 자리 없이
  * 한 줄 목록으로 보여 준다(v2.0.5). 사진 단추를 누르면 사진
- * 넣기·지우기 시트가 열리고, 카드를 누르면 상세 일정으로 들어간다.
+ * 넣기·지우기 시트가 열리고, 사진을 누르면 전체 보기가 열리며(v2.0.36),
+ * 머리줄·설명 등 다른 부분을 누르면 상세 일정으로 들어간다.
  * 사진은 클라우드(비공개 버킷)에 올리되, 표·버킷이 아직 없거나 게스트면
  * 이 기기에만 저장한다(src/lib/tripPhotos.ts).
  */
@@ -135,10 +136,11 @@ function TripFeedCard({
   notify: (message: string) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const downXRef = useRef<number | null>(null);
+  const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [slide, setSlide] = useState(0);
   const [trackTouched, setTrackTouched] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const photos = (item.photos ?? []).filter(Boolean);
@@ -175,6 +177,19 @@ function TripFeedCard({
     if (!track) return;
     track.scrollTo({ left: index * track.clientWidth, behavior: 'smooth' });
   };
+
+  /* 사진을 누르면 전체 보기로 연다. 스와이프한 뒤의 클릭은 열지 않는다. */
+  const openViewer = () => {
+    if (!photoUrls[shownSlide]) return;
+    setViewerOpen(true);
+  };
+
+  const closeViewer = useCallback(() => {
+    setViewerOpen(false);
+    // 전체 보기에서 넘긴 사진 위치를 목록 카드에도 맞춘다
+    const track = trackRef.current;
+    if (track) track.scrollTo({ left: shownSlide * track.clientWidth, behavior: 'auto' });
+  }, [shownSlide]);
 
   const addFiles = async (files: FileList | null) => {
     const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
@@ -293,24 +308,26 @@ function TripFeedCard({
           ref={trackRef}
           role="button"
           tabIndex={0}
-          aria-label={`${item.name} 사진 — 눌러서 상세 일정 보기, 좌우로 넘기기`}
+          aria-label={`${item.name} 사진 — 눌러서 전체 보기, 좌우로 넘기기`}
           onScroll={(event) => {
             const el = event.currentTarget;
             if (el.clientWidth > 0) setSlide(Math.min(slideCount - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
           }}
           onPointerDown={(event) => {
-            downXRef.current = event.clientX;
+            tapStartRef.current = { x: event.clientX, y: event.clientY };
             setTrackTouched(true);
           }}
           onClick={(event) => {
-            /* 좌우로 넘긴 뒤의 클릭은 상세 진입으로 치지 않는다 */
-            if (downXRef.current !== null && Math.abs(event.clientX - downXRef.current) > 12) return;
-            onOpen();
+            const start = tapStartRef.current;
+            tapStartRef.current = null;
+            /* 좌우로 넘긴 뒤의 클릭은 전체 보기를 열지 않는다 */
+            if (start && Math.hypot(event.clientX - start.x, event.clientY - start.y) > 10) return;
+            openViewer();
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter' || event.key === ' ') {
               event.preventDefault();
-              onOpen();
+              openViewer();
             }
           }}
         >
@@ -392,6 +409,17 @@ function TripFeedCard({
         <span>{item.overview?.trim() || item.route || tripDateText(item)}</span>
       </button>
         </>
+      ) : null}
+
+      {viewerOpen ? (
+        <PhotoViewer
+          name={item.name}
+          photos={photos}
+          photoUrls={photoUrls}
+          slide={shownSlide}
+          onSlideChange={setSlide}
+          onClose={closeViewer}
+        />
       ) : null}
 
       {sheetOpen ? (
@@ -496,7 +524,6 @@ function TripPhotosPanel({
   notify: (message: string) => void;
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
-  const viewerTrackRef = useRef<HTMLDivElement | null>(null);
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [slide, setSlide] = useState(0);
@@ -546,28 +573,6 @@ function TripPhotosPanel({
     const track = trackRef.current;
     if (track) track.scrollTo({ left: shownSlide * track.clientWidth, behavior: 'auto' });
   }, [shownSlide]);
-
-  // 전체 보기를 열 때 지금 사진 자리로 바로 맞춘다 (첫 사진이 잠깐 보이지 않게)
-  useLayoutEffect(() => {
-    if (!viewerOpen) return;
-    const track = viewerTrackRef.current;
-    if (track) track.scrollTo({ left: shownSlide * track.clientWidth, behavior: 'auto' });
-    // 열 때 한 번만 맞춘다 — 이후 위치는 스와이프가 맡는다
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewerOpen]);
-
-  useEffect(() => {
-    if (!viewerOpen) return;
-    document.body.classList.add('is-locked');
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') closeViewer();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.classList.remove('is-locked');
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [viewerOpen, closeViewer]);
 
   const addFiles = async (files: FileList | null) => {
     const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
@@ -764,88 +769,16 @@ function TripPhotosPanel({
             ? '일부 사진은 아직 이 기기에만 있어요. 사진 저장소가 준비되면 자동으로 올라가요.'
             : '사진은 함께 보는 사람만 볼 수 있게 저장돼요.'}
       </p>
-      {viewerOpen
-        ? createPortal(
-            <div
-              className="tp-photo-viewer"
-              role="dialog"
-              aria-modal="true"
-              aria-label={`${item.name} 사진 전체 보기`}
-            >
-              <div
-                className="tp-photo-viewer-track"
-                ref={viewerTrackRef}
-                aria-label={`${item.name} 사진 — 좌우로 넘기기`}
-                onScroll={(event) => {
-                  const el = event.currentTarget;
-                  if (el.clientWidth > 0)
-                    setSlide(
-                      Math.min(slideCount - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))),
-                    );
-                }}
-              >
-                {photos.map((ref, index) => {
-                  const url = photoUrls[index];
-                  return (
-                    <div
-                      className="tp-photo-viewer-slide"
-                      key={`${ref}-${index}`}
-                      onClick={(event) => {
-                        // 사진 밖 빈 곳을 누르면 닫는다
-                        if (event.target === event.currentTarget) closeViewer();
-                      }}
-                    >
-                      {url ? (
-                        <img
-                          src={url}
-                          alt={`${item.name} 사진 ${index + 1}`}
-                          draggable={false}
-                          loading={Math.abs(index - shownSlide) <= 1 ? 'eager' : 'lazy'}
-                          decoding="async"
-                        />
-                      ) : (
-                        <span className="tp-photo-viewer-loading">사진을 불러오는 중이에요</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-              {slideCount > 1 ? (
-                <>
-                  <span className="tp-feed-count tp-photo-viewer-count" aria-hidden="true">
-                    {shownSlide + 1}/{slideCount}
-                  </span>
-                  <span className="tp-feed-dots tp-photo-viewer-dots">
-                    {Array.from({ length: slideCount }, (_, index) => (
-                      <button
-                        key={index}
-                        type="button"
-                        className={index === shownSlide ? 'is-on' : ''}
-                        aria-label={`${index + 1}번째 사진 보기`}
-                        onClick={() =>
-                          viewerTrackRef.current?.scrollTo({
-                            left: index * viewerTrackRef.current.clientWidth,
-                            behavior: 'auto',
-                          })
-                        }
-                      />
-                    ))}
-                  </span>
-                </>
-              ) : null}
-              <button
-                className="tp-photo-viewer-close"
-                type="button"
-                aria-label="전체 보기 닫기"
-                title="닫기"
-                onClick={closeViewer}
-              >
-                <IconClose />
-              </button>
-            </div>,
-            document.body,
-          )
-        : null}
+      {viewerOpen ? (
+        <PhotoViewer
+          name={item.name}
+          photos={photos}
+          photoUrls={photoUrls}
+          slide={shownSlide}
+          onSlideChange={setSlide}
+          onClose={closeViewer}
+        />
+      ) : null}
     </section>
   );
 }
