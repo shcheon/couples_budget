@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 /**
- * 재무결산 금액 가리기 — ⚙️ 설정에서 켜는 옵션.
+ * 재무결산 금액 가리기 — 재무결산 머리 오른쪽 눈 단추로 켜고 끈다.
  *
  * 켜면 재무결산 화면의 금액이 별표(***)로 보이고, 카드 영역을 누르면 그 카드의
  * 숫자가 보인다. 고른 값은 localStorage `rb_mask_recurring` 에 남는다(기본 꺼짐).

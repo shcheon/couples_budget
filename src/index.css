@@ -965,6 +965,8 @@ select:-webkit-autofill {
 
 /* ---------- 머리 ---------- */
 .top {
+  display: flex;
+  align-items: center;
   /* 왼쪽 플로팅 메뉴 단추(가장자리 10 + 너비 40)만큼 왼쪽을 비운다
      — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 4px 떨어진다 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
@@ -5659,6 +5661,17 @@ button.day-row:active {
   padding: 0;
   cursor: pointer;
   transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease, transform 0.14s ease;
+}
+
+.head-eye {
+  margin-left: auto;
+  width: 36px;
+  height: 36px;
+}
+
+.head-eye svg {
+  width: 21px;
+  height: 21px;
 }
 
 .head-icon svg {

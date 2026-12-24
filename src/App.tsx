@@ -19,7 +19,7 @@ const TravelPlanView = lazyWithRetry(loadTravelPlanView);
 const RecurringView = lazyWithRetry(loadRecurringView);
 const CookbookView = lazyWithRetry(loadCookbookView);
 import InfoDialog from './components/InfoDialog';
-import { CategoryIcon, IconBaby, IconCalendar, IconCookbook, IconEye, IconGear, IconPlus, IconBanknote } from './components/Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconCookbook, IconEye, IconEyeOff, IconGear, IconPlus, IconBanknote } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
 import ConfirmDialog from './components/ConfirmDialog';
 import DayEntries from './components/DayEntries';
@@ -47,6 +47,7 @@ import {
   updateGuestWorkspace,
 } from './lib/guest';
 import { hasOnboarded, saveOnboarded } from './lib/onboarding';
+import { useMaskRecurring } from './lib/maskRecurring';
 import type { InfoKind } from './data/info';
 import {
   buildEntry,
@@ -293,6 +294,8 @@ export default function App() {
   const [recurringCanInvite, setRecurringCanInvite] = useState(false);
   /** 재무결산을 함께 보는 사람 이름 — RecurringView가 알려 준다 (머리 아바타) */
   const [recurringMateNames, setRecurringMateNames] = useState<string[]>([]);
+  /** 재무결산 금액 가리기 — 머리 오른쪽 눈 단추로 켜고 끈다 */
+  const [maskRecurring, setMaskRecurring] = useMaskRecurring();
   /** 머리 `쿡북` 제목 옆 초대 아이콘 → CookbookView 초대 창 열기 신호 */
   const [cookbookInviteSignal, setCookbookInviteSignal] = useState(0);
   const [cookbookCanInvite, setCookbookCanInvite] = useState(false);
@@ -1888,6 +1891,18 @@ export default function App() {
               </div>
             </div>
           </div>
+          {view === 'recurring' ? (
+            <button
+              className="head-icon head-eye"
+              type="button"
+              aria-label={maskRecurring ? '금액 보이기' : '금액 가리기'}
+              aria-pressed={maskRecurring}
+              title={maskRecurring ? '금액 보이기' : '금액 가리기'}
+              onClick={() => setMaskRecurring(!maskRecurring)}
+            >
+              {maskRecurring ? <IconEyeOff /> : <IconEye />}
+            </button>
+          ) : null}
         </header>
 
         {guestMode ? (

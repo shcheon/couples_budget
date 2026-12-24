@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.8",
+      "date": "2026-12-24",
+      "title": "AI 연결 3개 모델·키 서버 저장 · 금액 가리기 눈 단추",
+      "items": [
+          "AI 연결에 Codex·Claude·Gemini 키 입력 칸과 사용할 AI·모델 선택을 넣음 (쿡북 AI가 고른 제공자로 동작)",
+          "AI 키를 로그인 계정으로 서버에 저장해 PC·모바일이 함께 씀 (본인만 읽음, 게스트는 기기 저장)",
+          "재무결산 금액 가리기를 설정에서 빼고 재무결산 머리 오른쪽 눈 단추로 옮김"
+      ]
+  },
+  {
     "version": "v2.0.7",
     "date": "2026-12-24",
     "title": "재무결산 목록 정렬",

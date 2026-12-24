@@ -17,6 +17,7 @@ import {
   fetchCookFeed,
   fetchMyCookbookSpaces,
   hasGeminiKey,
+  syncAiKeys,
   mergeCookFeed,
   newCookId,
   peekChallengesLocal,
@@ -283,6 +284,11 @@ export default function CookbookView({
   useEffect(() => {
     setSpaceId(ledgerId);
   }, [ledgerId]);
+
+  /* 다른 기기에서 넣은 AI 키를 서버에서 내려받아 둔다 */
+  useEffect(() => {
+    syncAiKeys();
+  }, []);
 
   useEffect(() => {
     if (localOnly || !myEmail) return;
@@ -886,7 +892,7 @@ export default function CookbookView({
       return;
     }
     if (!hasGeminiKey()) {
-      setChallengeError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
+      setChallengeError('설정 → AI 연결에서 API 키를 먼저 넣어 주세요.');
       return;
     }
     setAiAsk({
@@ -1139,7 +1145,7 @@ export default function CookbookView({
       return;
     }
     if (!hasGeminiKey()) {
-      setError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
+      setError('설정 → AI 연결에서 API 키를 먼저 넣어 주세요.');
       return;
     }
     setAiAsk({
@@ -1202,7 +1208,7 @@ export default function CookbookView({
   const askTipsAi = (entry: CookEntry) => {
     if (tipsBusy) return;
     if (!hasGeminiKey()) {
-      setTipsError('설정에서 Gemini API 키를 먼저 넣어 주세요.');
+      setTipsError('설정 → AI 연결에서 API 키를 먼저 넣어 주세요.');
       return;
     }
     setAiAsk({

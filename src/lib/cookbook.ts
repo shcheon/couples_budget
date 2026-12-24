@@ -5,10 +5,10 @@
  * (cookbook_entries, supabase/cookbook.sql)가 있으면 그쪽과 맞춘다.
  * 표가 아직 없으면(SQL 미실행) 기기에만 저장되고 화면에 그 사실을 알린다.
  * 초대 멤버십은 cookbook_members 로 가계부·재무결산과 따로 관리한다.
- * AI는 설정의 Gemini 키(rb_gemini_api_key)를 그대로 쓴다.
+ * AI는 설정 → AI 연결에서 고른 제공자(Codex·Claude·Gemini)의 키를 쓴다.
  */
 
-import { readGeminiKey, readGeminiModel } from './gemini';
+import { aiErrorText, askAi, hasAiKey, syncAiSettings, type AiPart } from './ai';
 import { guestKey } from './guest';
 import { supabase } from './supabase';
 
@@ -478,7 +478,7 @@ export async function removeCookbookMember(spaceId: string, email: string): Prom
   if (error) throw new Error(error.message);
 }
 
-/* ---------- AI (Gemini) ---------- */
+/* ---------- AI (Codex·Claude·Gemini) ---------- */
 
 export interface CookDraft {
   title: string;
@@ -487,113 +487,15 @@ export interface CookDraft {
 }
 
 export function hasGeminiKey(): boolean {
-  return readGeminiKey().trim().length > 0;
+  return hasAiKey();
 }
 
-interface GeminiPart {
-  text?: string;
-  inlineData?: { mimeType: string; data: string };
+/** 서버에 저장된 AI 키를 이 기기로 내려받아 둔다 (다른 기기에서 넣은 키) */
+export function syncAiKeys(): void {
+  void syncAiSettings();
 }
 
-/*
- * AI 오류는 코드로 구분해 던지고 aiErrorText가 사유별 문구로 바꾼다.
- * 예전에는 한도 초과(429)·서버 혼잡(503)·네트워크·빈 답·JSON 깨짐이 전부
- * "AI가 답하지 못했어요" 하나로 뭉개져 원인을 알 수 없었다.
- * 일시적인 오류(429·5xx·네트워크·빈 답)는 잠깐 쉬었다 자동 재시도한다.
- */
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-interface GeminiErrorBody {
-  error?: {
-    message?: string;
-    status?: string;
-    details?: { '@type'?: string; retryDelay?: string }[];
-  };
-}
-
-/** 구글 오류 본문에서 재시도 대기 시간(초)을 읽는다. 없으면 null */
-function retryDelayMs(body: GeminiErrorBody): number | null {
-  for (const detail of body.error?.details ?? []) {
-    const match = detail.retryDelay?.match(/^([\d.]+)s$/);
-    if (match) return Math.min(Number(match[1]) * 1000, 15000);
-  }
-  return null;
-}
-
-async function askGeminiOnce(parts: GeminiPart[]): Promise<string> {
-  const key = readGeminiKey().trim();
-  if (!key) throw new Error('no-key');
-  const model = readGeminiModel();
-  let response: Response;
-  try {
-    response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model.id}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts }],
-          generationConfig: {
-            responseMimeType: 'application/json',
-            maxOutputTokens: 4096,
-            /*
-             * Gemini 3 계열은 temperature 가 폐지됐고 thinkingBudget 0 도 거부하므로
-             * (3.5 Flash-Lite 는 400), 모델별 가장 낮은 thinkingLevel 을 쓴다.
-             * 생각 토큰이 답을 밀어내 빈 답이 오는 일을 막고 응답을 빠르게 한다.
-             */
-            thinkingConfig: { thinkingLevel: model.thinkingLevel },
-          },
-        }),
-      },
-    );
-  } catch {
-    throw new Error('ai-network');
-  }
-  if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as GeminiErrorBody;
-    const message = body.error?.message ?? '';
-    if ((response.status === 400 && /api key/i.test(message)) || response.status === 403) {
-      throw new Error(`bad-key:${message.slice(0, 120)}`);
-    }
-    const wait = retryDelayMs(body);
-    throw new Error(`ai-http-${response.status}${wait ? `:${wait}` : ''}`);
-  }
-  const body = (await response.json().catch(() => null)) as {
-    candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[];
-    promptFeedback?: { blockReason?: string };
-  } | null;
-  const text = (body?.candidates?.[0]?.content?.parts ?? [])
-    .map((part) => part.text ?? '')
-    .join('')
-    .trim();
-  if (!text) {
-    const reason = body?.promptFeedback?.blockReason ?? body?.candidates?.[0]?.finishReason ?? '';
-    throw new Error(`ai-empty${reason ? `:${reason}` : ''}`);
-  }
-  return text;
-}
-
-const isTransient = (code: string): boolean =>
-  code === 'ai-network' ||
-  code.startsWith('ai-empty') ||
-  /^ai-http-(429|500|502|503|504)(:|$)/.test(code);
-
-async function askGemini(parts: GeminiPart[]): Promise<string> {
-  let lastFailure: unknown;
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    try {
-      return await askGeminiOnce(parts);
-    } catch (failure) {
-      lastFailure = failure;
-      const code = failure instanceof Error ? failure.message : '';
-      if (!isTransient(code) || attempt === 2) throw failure;
-      /* 구글이 알려 준 대기 시간이 있으면 그만큼, 없으면 1.5초→3.5초 쉬고 다시 */
-      const hinted = Number(code.split(':')[1]);
-      await sleep(Number.isFinite(hinted) && hinted > 0 ? hinted : attempt === 0 ? 1500 : 3500);
-    }
-  }
-  throw lastFailure;
-}
+export { aiErrorText };
 
 function parseJson<T>(text: string): T {
   const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
@@ -608,12 +510,12 @@ function parseJson<T>(text: string): T {
 }
 
 /** 답 형식이 깨져 오면 한 번 더 물어본다 */
-async function askGeminiJson<T>(parts: GeminiPart[]): Promise<T> {
+async function askAiJson<T>(parts: AiPart[]): Promise<T> {
   try {
-    return parseJson<T>(await askGemini(parts));
+    return parseJson<T>(await askAi(parts));
   } catch (failure) {
     if (failure instanceof Error && failure.message === 'ai-parse') {
-      return parseJson<T>(await askGemini(parts));
+      return parseJson<T>(await askAi(parts));
     }
     throw failure;
   }
@@ -695,11 +597,11 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
     `- 답은 JSON으로만 해 줘: {"title":"음식 이름","ingredients":[...],"steps":[...]}. 다시 쓰지 않는 칸은 빈 배열 []로 두고, 음식 이름이 이미 있으면 그대로 반환해 줘.`,
   );
 
-  const parts: GeminiPart[] = [{ text: lines.join('\n') }];
+  const parts: AiPart[] = [{ text: lines.join('\n') }];
   if (request.photo) parts.push({ inlineData: request.photo });
   /* 채워 달란 칸이 비어 오면 한 번 더 묻고, 그래도 일부만 오면 온 만큼만 쓴다 */
   for (let attempt = 0; ; attempt += 1) {
-    const parsed = await askGeminiJson<{
+    const parsed = await askAiJson<{
       title?: unknown;
       ingredients?: unknown;
       steps?: unknown;
@@ -741,30 +643,9 @@ export async function variationTipsFromAi(entry: CookEntry): Promise<string[]> {
     '- 메모에 아쉬웠던 점이 적혀 있으면 그걸 해결하는 팁을 먼저 넣어 줘.',
     '- 답은 JSON으로만 해 줘: {"tips":["팁", ...]}',
   );
-  const parsed = await askGeminiJson<{ tips?: unknown }>([{ text: lines.join('\n') }]);
+  const parsed = await askAiJson<{ tips?: unknown }>([{ text: lines.join('\n') }]);
   const tips = asLines(parsed.tips).split('\n').filter(Boolean);
   if (!tips.length) throw new Error('ai-empty:EMPTY_FIELDS');
   return tips;
 }
 
-export function aiErrorText(failure: unknown): string {
-  const code = failure instanceof Error ? failure.message : '';
-  if (code === 'no-key') return '설정에서 Gemini API 키를 먼저 넣어 주세요.';
-  if (code.startsWith('bad-key')) {
-    return 'Gemini API 키를 확인해 주세요. 설정에서 다시 넣을 수 있어요.';
-  }
-  if (code.startsWith('ai-http-404')) {
-    return '고른 AI 모델을 쓸 수 없어요. 설정 → AI 연결에서 다른 모델로 바꿔 주세요.';
-  }
-  if (code.startsWith('ai-http-429')) {
-    return 'AI 사용 한도에 걸렸어요. 1분쯤 뒤에 다시 해 주세요.';
-  }
-  if (/^ai-http-(500|502|503|504)/.test(code)) {
-    return 'AI 서버가 잠시 붐벼요. 잠시 뒤 다시 해 주세요.';
-  }
-  if (code === 'ai-network') return 'AI에 연결하지 못했어요. 인터넷 연결을 확인해 주세요.';
-  if (code.startsWith('ai-empty')) return 'AI 답이 비어 왔어요. 다시 한 번 해 주세요.';
-  if (code === 'ai-parse') return 'AI 답 형식이 깨져 왔어요. 다시 한 번 해 주세요.';
-  /* 모르는 사유는 코드를 함께 보여 줘 다음에 원인을 바로 알 수 있게 한다 */
-  return `AI가 답하지 못했어요${code ? ` (${code})` : ''}. 잠시 뒤 다시 해 주세요.`;
-}

@@ -680,3 +680,22 @@ create extension if not exists pg_net;
 -- 재무결산 목록 순서 (v1.19.104)
 alter table public.recurring_items
   add column if not exists sort_order double precision;
+
+-- AI 연결 키 서버 저장 (v2.0.8) — 본인만 읽고 쓰는 표
+create table if not exists public.ai_settings (
+  email text primary key,
+  provider text not null default 'gemini',
+  codex_key text not null default '',
+  codex_model text not null default '',
+  claude_key text not null default '',
+  claude_model text not null default '',
+  gemini_key text not null default '',
+  gemini_model text not null default '',
+  updated_at timestamptz not null default now()
+);
+alter table public.ai_settings enable row level security;
+drop policy if exists ai_settings_own on public.ai_settings;
+create policy ai_settings_own on public.ai_settings
+  for all
+  using (lower(email) = public.current_user_email())
+  with check (lower(email) = public.current_user_email());
