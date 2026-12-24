@@ -252,7 +252,8 @@ function AiRow({ guest }: { guest: boolean }) {
                 </option>
               ))}
             </select>
-            {AI_PROVIDERS.map((item) => (
+            {/* 사용할 AI를 먼저 고르면 그 AI의 키·모델 칸만 보인다 */}
+            {AI_PROVIDERS.filter((item) => item.id === provider).map((item) => (
               <div key={item.id}>
                 <label className="set-label" htmlFor={`${uid}-${item.id}-key`}>
                   {item.keyLabel}
