@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.28",
+    "date": "2026-12-24",
+    "title": "연도별 합계 사람별 보기",
+    "items": [
+      "재무결산 연도별 합계 리스트에서 전체·사람별로 골라 볼 수 있게 함 (공용은 비정기·연간만)"
+    ]
+  },
+  {
     "version": "v2.0.27",
     "date": "2026-12-24",
     "title": "요리일지 이름 변경",

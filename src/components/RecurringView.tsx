@@ -378,6 +378,8 @@ export default function RecurringView({
   /* 연도별 합계 — 추이 카드 우상단 리스트 아이콘을 누르면 그래프가 사라지고 리스트로 스위칭된다.
      기본은 그래프고, 탭을 바꾸면 다시 그래프로 돌아간다 */
   const [yearSumOpen, setYearSumOpen] = useState(false);
+  /* 연도별 합계 리스트 사람 선택 — 전체가 기본이고, 고른 사람 금액만 연도별로 보여 준다 */
+  const [yearSumPerson, setYearSumPerson] = useState<string>('전체');
   useEffect(() => {
     setYearSumOpen(false);
   }, [mode]);
@@ -531,6 +533,19 @@ export default function RecurringView({
       setAnnualTrendPerson('전체');
     }
   }, [people, annualTrendPerson]);
+  useEffect(() => {
+    if (
+      yearSumPerson !== '전체' &&
+      yearSumPerson !== '공용' &&
+      !people.includes(yearSumPerson)
+    ) {
+      setYearSumPerson('전체');
+    }
+  }, [people, yearSumPerson]);
+  /* 공용은 월간 합계에 없어 월간으로 가면 전체로 되돌린다 */
+  useEffect(() => {
+    if (mode === 'regular' && yearSumPerson === '공용') setYearSumPerson('전체');
+  }, [mode, yearSumPerson]);
 
   const visible = useMemo(
     () =>
@@ -635,19 +650,30 @@ export default function RecurringView({
     { name: '전체', ...annualFor(null) },
     ...bonusPeople.map((name) => ({ name, ...annualFor(name) })),
   ];
-  /* 연도별 합계 — 월간·비정기·연간 모두 연도별 추이 밑에 전체 기준으로 보여 준다.
+  /* 연도별 합계 — 월간·비정기·연간 모두 연도별 추이 리스트에서 보여 준다.
+     전체가 기본이고, 사람을 고르면 그 사람 금액만 보여 준다 (공용은 비정기·연간만).
      월간은 월 합계, 비정기는 그해 합계, 연간은 연간 합계로 추이 그래프와 같은 값이다.
      시작·끝 연도로 범위를 지정하면 그 구간 연도만 보여 주고,
      맨 아래 합계 줄은 보이는 구간 연도를 더한 값이다. */
+  /* 사람을 골라 그 사람 연도가 없어도 리스트 버튼·사람 선택은 남아야 한다 */
+  const yearSumHasData = items.some((item) =>
+    mode === 'bonus'
+      ? groupOf(item) === 'bonus'
+      : mode === 'regular'
+        ? item.regular && !item.transfer && item.name !== '공용'
+        : !item.transfer && !(item.regular && item.name === '공용'),
+  );
   const yearSumDataYears = [
     ...new Set(
       items
-        .filter((item) =>
-          mode === 'bonus'
-            ? groupOf(item) === 'bonus'
-            : mode === 'regular'
-              ? item.regular && !item.transfer && item.name !== '공용'
-              : !item.transfer && !(item.regular && item.name === '공용'),
+        .filter(
+          (item) =>
+            (yearSumPerson === '전체' || matchesPerson(item.name, yearSumPerson)) &&
+            (mode === 'bonus'
+              ? groupOf(item) === 'bonus'
+              : mode === 'regular'
+                ? item.regular && !item.transfer && item.name !== '공용'
+                : !item.transfer && !(item.regular && item.name === '공용')),
         )
         .map((item) => item.year),
     ),
@@ -670,14 +696,14 @@ export default function RecurringView({
     .sort((a, b) => b - a)
     .map((forYear) => {
       if (mode === 'bonus') {
-        const row = bonusFor(null, forYear);
+        const row = bonusFor(yearSumPerson === '전체' ? null : yearSumPerson, forYear);
         return { year: forYear, income: row.income, expense: row.expense, saving: row.saving };
       }
       if (mode === 'regular') {
-        const row = monthlyFor(null, forYear);
+        const row = monthlyFor(yearSumPerson === '전체' ? null : yearSumPerson, forYear);
         return { year: forYear, income: row.income, expense: row.expense, saving: row.balance };
       }
-      const row = annualFor(null, forYear);
+      const row = annualFor(yearSumPerson === '전체' ? null : yearSumPerson, forYear);
       return { year: forYear, income: row.incomeTotal, expense: row.expenseTotal, saving: row.saving };
     });
   const yearSumTotal = yearSumRows.reduce(
@@ -875,6 +901,29 @@ export default function RecurringView({
             ) : null}
           </div>
         </div>
+        <div
+          className="chips rc-trend-people"
+          role="tablist"
+          aria-label="연도별 합계 사람 고르기"
+          data-mask-exempt
+          onClick={(event) => event.stopPropagation()}
+        >
+          {['전체', ...(mode === 'regular' ? people : bonusPeople)].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={yearSumPerson === tab}
+              className={yearSumPerson === tab ? 'p-chip is-on' : 'p-chip'}
+              onClick={() => setYearSumPerson(tab)}
+            >
+              {tab}
+            </button>
+          ))}
+        </div>
+        {yearSumRows.length === 0 ? (
+          <p className="rc-none">고른 사람의 연도별 데이터가 없어요.</p>
+        ) : null}
         <div className="rc-month-head">
           <span>연도</span>
           <span>수입</span>
@@ -919,7 +968,7 @@ export default function RecurringView({
         >
           <span className="rc-list-title">연도별 추이</span>
         </button>
-        {yearSumRows.length > 0 ? (
+        {yearSumHasData ? (
           <button
             type="button"
             className={`rc-sort-btn rc-year-sum-btn${yearSumOpen ? ' is-on' : ''}`}
@@ -945,7 +994,7 @@ export default function RecurringView({
         </button>
       </div>
       {trendOpen ? (
-        yearSumOpen && yearSumRows.length > 0 ? (
+        yearSumOpen && yearSumHasData ? (
           yearSumBody
         ) : (
         <>
