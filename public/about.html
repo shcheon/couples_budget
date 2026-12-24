@@ -6,29 +6,29 @@
     <meta name="theme-color" content="#F2F4F6" />
     <meta
       name="description"
-      content="리치봉봉 — 부부·가족·모임이 함께 쓰는 무료 가계부. 수입·지출 대시보드와 개인별 잔액, 여행 계획·경비 정산, 정기수입·지출과 연간 저축액을 보는 재무결산, 로그인 없이 쓰는 게스트 모드까지."
+      content="리치봉봉 — 부부·가족·모임이 함께 쓰는 무료 가계부. 같은 장부를 같이 보고, 여행 경비를 결제자별로 정산하고, 1년 저축액을 결산하고, 해먹은 요리를 쿡북에 기록하세요. 로그인 없이 게스트로 바로 시작."
     />
     <meta
       name="keywords"
-      content="리치봉봉, 부부 가계부, 공유 가계부, 가족 가계부, 여행 경비 정산, 여행 가계부, 재무결산, 정기수입, 정기지출, 연간 저축, 게스트 가계부"
+      content="리치봉봉, 부부 가계부, 공유 가계부, 가족 가계부, 여행 경비 정산, 여행 가계부, 재무결산, 연간 저축, 쿡북, 요리 기록, AI 요리팁, 게스트 가계부"
     />
     <link rel="canonical" href="https://shcheon.github.io/couples_budget/about.html" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="리치봉봉" />
-    <meta property="og:title" content="리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산" />
+    <meta property="og:title" content="리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산, 쿡북" />
     <meta
       property="og:description"
-      content="부부·가족·모임이 함께 쓰는 무료 가계부. 여행 경비 정산과 연간 저축액 결산, 로그인 없이 쓰는 게스트 모드까지."
+      content="돈 얘기, 각자 계산하지 말고 같이 보세요. 함께 쓰는 가계부, 여행 정산, 연간 저축 결산, 요리 기록 쿡북까지 무료로."
     />
     <meta property="og:url" content="https://shcheon.github.io/couples_budget/about.html" />
     <meta property="og:image" content="https://shcheon.github.io/couples_budget/icon-512.png" />
     <meta name="twitter:card" content="summary" />
-    <meta name="twitter:title" content="리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산" />
+    <meta name="twitter:title" content="리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산, 쿡북" />
     <meta
       name="twitter:description"
-      content="부부·가족·모임이 함께 쓰는 무료 가계부. 여행 경비 정산과 연간 저축액 결산, 게스트 모드까지."
+      content="돈 얘기, 각자 계산하지 말고 같이 보세요. 함께 쓰는 가계부, 여행 정산, 연간 저축 결산, 요리 기록 쿡북까지 무료로."
     />
-    <title>리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산</title>
+    <title>리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산, 쿡북</title>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
@@ -38,7 +38,7 @@
         "applicationCategory": "FinanceApplication",
         "operatingSystem": "Web",
         "inLanguage": "ko",
-        "description": "부부·가족·모임이 함께 쓰는 무료 가계부. 수입·지출 대시보드, 여행 계획·경비 정산, 정기수입·지출과 연간 저축액을 보는 재무결산, 게스트 모드를 제공합니다.",
+        "description": "부부·가족·모임이 함께 쓰는 무료 가계부. 수입·지출 대시보드, 여행 계획·경비 정산, 연간 저축액을 보는 재무결산, 요리 기록 쿡북과 AI 요리팁, 게스트 모드를 제공합니다.",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "KRW" }
       }
     </script>
@@ -142,6 +142,20 @@
       .years { display: flex; gap: 12px; padding: 6px 6px 0; font-size: 10px; color: var(--ink-3); font-weight: 700; }
       .years span { flex: 1; text-align: center; }
 
+      /* 왜 리치봉봉 */
+      .why { padding-bottom: clamp(28px, 5vw, 48px); }
+      .why h2 { margin: 0 0 6px; font-size: clamp(20px, 3vw, 26px); font-weight: 900; letter-spacing: -0.03em; text-align: center; }
+      .why .sub { margin: 0 auto 16px; text-align: center; font-size: 13px; color: var(--ink-2); max-width: 52ch; word-break: keep-all; }
+      .why-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 14px; }
+      .why-card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 20px 18px; box-shadow: var(--shadow); }
+      .why-card .no { font-size: 11px; font-weight: 900; color: var(--blue-ink); letter-spacing: 0.08em; }
+      .why-card h3 { margin: 6px 0 6px; font-size: 16px; font-weight: 800; letter-spacing: -0.02em; word-break: keep-all; }
+      .why-card p { margin: 0; font-size: 13px; color: var(--ink-2); word-break: keep-all; }
+      .photos { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+      .photos i { display: block; aspect-ratio: 1; border-radius: 10px; }
+      .tip { margin-top: 10px; background: var(--blue-soft); border-radius: 12px; padding: 9px 11px; font-size: 11.5px; color: var(--ink-2); }
+      .tip b { color: var(--blue-ink); }
+
       /* 핵심만 */
       .core { padding-bottom: clamp(32px, 6vw, 56px); }
       .core h2 { margin: 0 0 14px; font-size: clamp(20px, 3vw, 26px); font-weight: 900; letter-spacing: -0.03em; text-align: center; }
@@ -187,12 +201,34 @@
     <main>
       <section class="hero">
         <div class="wrap">
-          <h1>함께 쓰는 경비,<br /><em>한 장에</em> 모아요</h1>
-          <p class="lede">부부·가족·모임이 같은 장부를 보는 무료 가계부. 여행 정산부터 연간 저축액까지.</p>
+          <h1>돈 얘기, 각자 계산하지 말고<br /><em>같이 보세요</em></h1>
+          <p class="lede">누가 얼마 썼는지, 여행 정산은 얼마인지, 올해 얼마 모았는지 — 물어보지 않아도 같은 화면에 답이 있어요. 부부·가족·모임이 함께 쓰는 무료 가계부, 리치봉봉입니다.</p>
           <div class="cta-row">
             <a class="btn" href="./">가계부 시작하기 <span aria-hidden="true">→</span></a>
           </div>
           <p class="micro">로그인 없이 게스트로 바로 · Google 로그인으로 함께 쓰기 · 무료</p>
+        </div>
+      </section>
+
+      <section class="wrap why" aria-label="왜 리치봉봉인가요">
+        <h2>왜 리치봉봉인가요?</h2>
+        <p class="sub">혼자 쓰는 가계부는 많지만, 함께 쓰는 돈은 같이 봐야 정리됩니다. 리치봉봉은 처음부터 둘이·여럿이 쓰는 장부로 만들었어요.</p>
+        <div class="why-grid">
+          <article class="why-card">
+            <span class="no">01</span>
+            <h3>같은 장부를, 같은 숫자로</h3>
+            <p>한 사람이 적으면 다른 사람 화면에도 바로 보여요. 이번 달 수입·지출·잔액과 누가 얼마 썼는지가 한 화면에 모이니, “그 돈 어디 갔어?”라고 물을 일이 줄어듭니다.</p>
+          </article>
+          <article class="why-card">
+            <span class="no">02</span>
+            <h3>여행 정산, 계산기 없이</h3>
+            <p>항공·숙소 같은 경비와 현지에서 쓴 일비를 나눠 적으면, 결제자별로 누가 누구에게 얼마를 주면 되는지 자동으로 정리돼요. 여행 사진과 일정까지 한곳에 남습니다.</p>
+          </article>
+          <article class="why-card">
+            <span class="no">03</span>
+            <h3>1년 뒤가 보이는 결산</h3>
+            <p>매달 나가는 정기 지출과 보너스 같은 비정기 수입을 모아 연간 저축액을 계산해요. 연도별 합계와 추이 그래프로 우리 집 돈이 어디로 가는지 한눈에 보입니다.</p>
+          </article>
         </div>
       </section>
 
@@ -222,15 +258,15 @@
               <span><i style="background: #6e8af7"></i>교통 14%</span>
             </div>
             <div class="rows">
-              <div class="row"><span class="t">마트 · 계란, 양파</span><span class="who">승현</span><span class="amt">-8,960</span></div>
-              <div class="row"><span class="t">동네 카페</span><span class="who">세린</span><span class="amt">-9,500</span></div>
+              <div class="row"><span class="t">마트 · 계란, 양파</span><span class="who">나</span><span class="amt">-8,960</span></div>
+              <div class="row"><span class="t">동네 카페</span><span class="who">파트너</span><span class="amt">-9,500</span></div>
             </div>
           </div>
         </article>
 
         <article class="screen">
           <h2>여행 계획 · 정산</h2>
-          <p class="one">일정·항공·숙소·사진을 담고, 경비와 일비를 나눠 결제자별로 정산.</p>
+          <p class="one">사진이 있으면 피드로, 없으면 목록으로. 경비는 공용으로, 일비는 결제자별로 정산.</p>
           <div class="mock" aria-hidden="true">
             <div class="mock-top"><b>제주 여행</b><span>2026.03.13 ~ 03.16</span></div>
             <div class="tabs"><span>일정</span><span>경비</span><span>일비</span><span class="on">정산</span></div>
@@ -238,20 +274,20 @@
               <div class="row"><span class="t">항공편</span><span class="amt">-284,000</span></div>
               <div class="row"><span class="t">숙소 3박</span><span class="amt">-390,000</span></div>
               <div class="row"><span class="t">현지 식비·교통</span><span class="amt">-212,400</span></div>
-              <div class="row"><span class="t">승현 → 세린</span><span class="amt neg">43,200원</span></div>
+              <div class="row"><span class="t">정산할 금액</span><span class="amt neg">43,200원</span></div>
             </div>
           </div>
         </article>
 
         <article class="screen">
           <h2>재무결산</h2>
-          <p class="one">정기·비정기 수입과 지출을 모아 1년 저축액을 계산.</p>
+          <p class="one">정기·비정기를 모아 연간 저축액과 연도별 합계·추이를 한눈에. 금액은 눈 단추로 가릴 수 있어요.</p>
           <div class="mock" aria-hidden="true">
             <div class="mock-top"><b>2026년 연간</b><span>월간 · 비정기 · 연간</span></div>
             <div class="metrics">
-              <div><i>수입</i><b class="inc">139,200,000</b></div>
-              <div><i>지출</i><b class="exp">56,388,000</b></div>
-              <div><i>저축액</i><b>82,812,000</b></div>
+              <div><i>수입</i><b class="inc">72,000,000</b></div>
+              <div><i>지출</i><b class="exp">41,200,000</b></div>
+              <div><i>저축액</i><b>30,800,000</b></div>
             </div>
             <div class="chart">
               <div class="col"><i style="height: 62%; background: #2ac769"></i><i style="height: 34%; background: #f04452"></i><i style="height: 46%; background: #3182f6"></i></div>
@@ -261,17 +297,37 @@
             <div class="years"><span>2024</span><span>2025</span><span>2026</span></div>
           </div>
         </article>
+        <article class="screen">
+          <h2>쿡북</h2>
+          <p class="one">해먹은 요리를 사진 3장까지 기록하고, 도전할 요리를 모아 두세요. 함께 쓰는 사람의 기록은 피드로 봐요.</p>
+          <div class="mock" aria-hidden="true">
+            <div class="mock-top"><b>오늘의 기록</b><span>기록 · 도전 · 피드</span></div>
+            <div class="photos">
+              <i style="background: linear-gradient(140deg, #ffd9a0, #ff8a3d)"></i>
+              <i style="background: linear-gradient(140deg, #b7e4c7, #2ac769)"></i>
+              <i style="background: linear-gradient(140deg, #ffc7df, #f472b6)"></i>
+            </div>
+            <div class="rows">
+              <div class="row"><span class="t">김치찌개</span><span class="who">나</span><span class="amt">오늘</span></div>
+              <div class="row"><span class="t">도전 · 수제버거</span><span class="amt">다음 주말</span></div>
+            </div>
+            <p class="tip"><b>AI 요리팁</b> · 내 기록에 맞는 간·식감·불 조절 팁을 받아 기록에 저장해요.</p>
+          </div>
+        </article>
       </section>
 
       <section class="wrap core">
-        <h2>핵심만</h2>
+        <h2>이런 것도 돼요</h2>
         <div class="chips">
           <span class="chip"><b>게스트 모드</b> · 로그인 없이 이 기기에만 저장</span>
-          <span class="chip"><b>이메일 초대</b> · 가계부·여행·재무결산 따로</span>
+          <span class="chip"><b>이메일 초대</b> · 가계부·여행·재무결산·쿡북 따로</span>
           <span class="chip"><b>읽기/쓰기 권한</b></span>
           <span class="chip"><b>1시간 임시 보기 링크</b></span>
           <span class="chip"><b>구글 캘린더 동기화</b></span>
-          <span class="chip"><b>금액 가리기</b></span>
+          <span class="chip"><b>금액 가리기</b> · 눈 단추 하나로</span>
+          <span class="chip"><b>일정관리</b> · 구글 캘린더 연동·알림 시각 설정</span>
+          <span class="chip"><b>AI 요리팁</b> · Codex·Claude·Gemini 중 골라 연결</span>
+          <span class="chip"><b>PC·모바일 함께</b> · 같은 계정으로 이어서</span>
           <span class="chip"><b>홈 화면 추가 · 푸시 알림</b></span>
         </div>
       </section>
@@ -279,6 +335,7 @@
       <div class="wrap">
         <section class="closing">
           <h2>오늘 쓴 돈부터, 둘이 같이</h2>
+          <p style="margin:10px auto 0; max-width:46ch; font-size:13.5px; opacity:0.92; word-break:keep-all;">가입부터 하실 필요 없어요. 게스트로 먼저 열어 보고, 마음에 들면 그때 초대하세요.</p>
           <a class="btn" href="./">가계부 시작하기 <span aria-hidden="true">→</span></a>
         </section>
       </div>

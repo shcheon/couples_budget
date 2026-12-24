@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.9",
+      "date": "2026-12-24",
+      "title": "소개 페이지 최신화",
+      "items": [
+        "소개(about) 페이지를 최신 기능으로 새로 씀 — 왜 리치봉봉인지, 쿡북·AI 요리팁·여행 사진·연도별 합계 소개"
+      ]
+    },
+  {
       "version": "v2.0.8",
       "date": "2026-12-24",
       "title": "AI 연결 3개 모델·키 서버 저장 · 금액 가리기 눈 단추",
