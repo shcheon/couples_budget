@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.26",
+    "date": "2026-12-24",
+    "title": "피드 쿡북 이름 제거",
+    "items": [
+      "쿡북 피드 카드에서 쿡북 이름 표시를 빼고 날짜만 보여 줌"
+    ]
+  },
+  {
     "version": "v2.0.25",
     "date": "2026-12-24",
     "title": "쿡북 제목 검색·피드 공유",

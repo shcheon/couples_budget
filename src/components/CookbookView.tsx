@@ -1465,11 +1465,6 @@ export default function CookbookView({
   );
 
   /* 피드 카드 — 다른 사람이 공유한 기록을 인스타 게시물처럼. 누르면 상세(보기만) */
-  const feedSpaceName = (entry: CookEntry) =>
-    entry.spaceId === ledgerId
-      ? `${ledgerName || '내 가계부'} 쿡북`
-      : invitedSpaces.find((space) => space.ledgerId === entry.spaceId)?.spaceName ||
-        '공유받은 쿡북';
   const feedCard = (entry: CookEntry) => {
     const author = entry.cookName || entry.createdBy.split('@')[0] || '쿡북';
     const refs = splitCookbookPhotoRefs(entry.photoUrl);
@@ -1488,7 +1483,7 @@ export default function CookbookView({
             <span className="cb-post-who">
               <b>{author}</b>
               <small>
-                {feedSpaceName(entry)} · {dateLabel(entry.date)}
+                {dateLabel(entry.date)}
               </small>
             </span>
           </span>
