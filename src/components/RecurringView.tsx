@@ -375,6 +375,11 @@ export default function RecurringView({
     }
   };
   const [trendOpen, setTrendOpen] = useState(false);
+  /* 연도별 합계 — 월간·비정기·연간 모두 추이 밑에, 기본은 접혀 있다. 탭을 바꾸면 다시 접힌다 */
+  const [yearSumOpen, setYearSumOpen] = useState(false);
+  useEffect(() => {
+    setYearSumOpen(false);
+  }, [mode]);
   /* 연간 탭은 사람 선택이 따로 없어 추이 그래프 안에서 전체/사람별을 고른다 */
   const [annualTrendPerson, setAnnualTrendPerson] = useState<string>('전체');
   const [trendUnit, setTrendUnit] = useState<TrendUnit>(loadTrendUnit);
@@ -629,16 +634,25 @@ export default function RecurringView({
     { name: '전체', ...annualFor(null) },
     ...bonusPeople.map((name) => ({ name, ...annualFor(name) })),
   ];
-  /* 연간 탭 맨 아래 연도별 합계 — 데이터 있는 연도만 최근 연도부터, 전체 기준.
+  /* 연도별 합계 — 월간·비정기·연간 모두 연도별 추이 밑에 전체 기준으로 보여 준다.
+     월간은 월 합계, 비정기는 그해 합계, 연간은 연간 합계로 추이 그래프와 같은 값이다.
      시작·끝 연도로 범위를 지정하면 그 구간 연도만 보여 주고,
      맨 아래 합계 줄은 보이는 구간 연도를 더한 값이다. */
-  const annualDataYears = [
+  const yearSumDataYears = [
     ...new Set(
-      items.filter((item) => !item.transfer && !(item.regular && item.name === '공용')).map((item) => item.year),
+      items
+        .filter((item) =>
+          mode === 'bonus'
+            ? groupOf(item) === 'bonus'
+            : mode === 'regular'
+              ? item.regular && !item.transfer && item.name !== '공용'
+              : !item.transfer && !(item.regular && item.name === '공용'),
+        )
+        .map((item) => item.year),
     ),
   ].sort((a, b) => a - b);
-  const rangeMin = annualDataYears[0];
-  const rangeMax = annualDataYears[annualDataYears.length - 1];
+  const rangeMin = yearSumDataYears[0];
+  const rangeMax = yearSumDataYears[yearSumDataYears.length - 1];
   /* 저장해 둔 범위가 지금 데이터 밖이면 데이터 안으로 당겨서 쓴다 */
   const rangeFrom =
     rangeMin === undefined
@@ -650,25 +664,34 @@ export default function RecurringView({
       : Math.max(Math.min(yearRange.to ?? rangeMax, rangeMax), rangeFrom ?? rangeMin);
   const rangeNarrowed =
     rangeFrom !== undefined && (rangeFrom !== rangeMin || rangeTo !== rangeMax);
-  const annualYearRows = annualDataYears
+  const yearSumRows = yearSumDataYears
     .filter((forYear) => rangeFrom === undefined || (forYear >= rangeFrom && forYear <= (rangeTo ?? forYear)))
     .sort((a, b) => b - a)
-    .map((forYear) => ({ year: forYear, ...annualFor(null, forYear) }));
-  const annualYearsTotal = annualYearRows.reduce(
+    .map((forYear) => {
+      if (mode === 'bonus') {
+        const row = bonusFor(null, forYear);
+        return { year: forYear, income: row.income, expense: row.expense, saving: row.saving };
+      }
+      if (mode === 'regular') {
+        const row = monthlyFor(null, forYear);
+        return { year: forYear, income: row.income, expense: row.expense, saving: row.balance };
+      }
+      const row = annualFor(null, forYear);
+      return { year: forYear, income: row.incomeTotal, expense: row.expenseTotal, saving: row.saving };
+    });
+  const yearSumTotal = yearSumRows.reduce(
     (sum, row) => ({
-      incomeTotal: sum.incomeTotal + row.incomeTotal,
-      expenseTotal: sum.expenseTotal + row.expenseTotal,
+      income: sum.income + row.income,
+      expense: sum.expense + row.expense,
       saving: sum.saving + row.saving,
     }),
-    { incomeTotal: 0, expenseTotal: 0, saving: 0 },
+    { income: 0, expense: 0, saving: 0 },
   );
   /* 연도별 합계 숫자가 1억 단위면 대시보드처럼 함께 줄여 다 보이게 한다 */
-  const annualYearsLong =
-    (!maskOn || revealed.has('annualYears')) &&
-    [...annualYearRows, annualYearsTotal].some((row) =>
-      [row.incomeTotal, row.expenseTotal, row.saving].some(
-        (value) => Math.abs(value) >= 100_000_000,
-      ),
+  const yearSumLong =
+    (!maskOn || revealed.has('yearSum')) &&
+    [...yearSumRows, yearSumTotal].some((row) =>
+      [row.income, row.expense, row.saving].some((value) => Math.abs(value) >= 100_000_000),
     );
   /* 상단 숫자가 1억 단위(9자리)면 세 숫자 크기를 함께 줄여 다 보이게 한다 */
   const summaryLong =
@@ -1676,90 +1699,103 @@ export default function RecurringView({
 
       {mode === 'transfer' ? null : trendCard}
 
-      {mode === 'annual' && annualYearRows.length > 0 ? (
+      {mode !== 'transfer' && yearSumRows.length > 0 ? (
         <section
-          className={`card rc-list rc-year-sum${annualYearsLong ? ' is-long' : ''}`}
+          className={`card rc-list rc-year-sum${yearSumLong ? ' is-long' : ''}`}
           aria-label="연도별 수입·지출·저축액 합계"
-          onClickCapture={cardClick('annualYears')}
+          onClickCapture={cardClick('yearSum')}
         >
-          <div className="rc-year-sum-head">
-            <h2 className="rc-list-title">연도별 합계</h2>
-            <div className="rc-year-range" data-mask-exempt>
-              <label>
-                <span className="sr-only">합계 시작 연도</span>
-                <select
-                  value={rangeFrom}
-                  onChange={(event) => {
-                    const from = Number(event.target.value);
-                    /* 시작이 끝보다 뒤면 끝도 함께 당겨 범위가 뒤집히지 않게 한다 */
-                    changeYearRange(from, Math.max(from, rangeTo ?? from));
-                  }}
-                >
-                  {annualDataYears.map((option) => (
-                    <option key={option} value={option}>
-                      {option}년
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <span aria-hidden="true">~</span>
-              <label>
-                <span className="sr-only">합계 끝 연도</span>
-                <select
-                  value={rangeTo}
-                  onChange={(event) => {
-                    const to = Number(event.target.value);
-                    changeYearRange(Math.min(to, rangeFrom ?? to), to);
-                  }}
-                >
-                  {annualDataYears.map((option) => (
-                    <option key={option} value={option}>
-                      {option}년
-                    </option>
-                  ))}
-                </select>
-              </label>
-              {rangeNarrowed ? (
+          <button
+            type="button"
+            className="rc-trend-head"
+            aria-expanded={yearSumOpen}
+            data-mask-exempt
+            onClick={() => setYearSumOpen(!yearSumOpen)}
+          >
+            <span className="rc-list-title">연도별 합계</span>
+            <IconChevron className={yearSumOpen ? 'rc-trend-chev is-open' : 'rc-trend-chev'} />
+          </button>
+          {yearSumOpen ? (
+            <>
+              <div className="rc-year-sum-head">
+                <div className="rc-year-range" data-mask-exempt>
+                  <label>
+                    <span className="sr-only">합계 시작 연도</span>
+                    <select
+                      value={rangeFrom}
+                      onChange={(event) => {
+                        const from = Number(event.target.value);
+                        /* 시작이 끝보다 뒤면 끝도 함께 당겨 범위가 뒤집히지 않게 한다 */
+                        changeYearRange(from, Math.max(from, rangeTo ?? from));
+                      }}
+                    >
+                      {yearSumDataYears.map((option) => (
+                        <option key={option} value={option}>
+                          {option}년
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <span aria-hidden="true">~</span>
+                  <label>
+                    <span className="sr-only">합계 끝 연도</span>
+                    <select
+                      value={rangeTo}
+                      onChange={(event) => {
+                        const to = Number(event.target.value);
+                        changeYearRange(Math.min(to, rangeFrom ?? to), to);
+                      }}
+                    >
+                      {yearSumDataYears.map((option) => (
+                        <option key={option} value={option}>
+                          {option}년
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {rangeNarrowed ? (
+                    <button
+                      type="button"
+                      className="rc-year-range-all"
+                      onClick={() => changeYearRange(null, null)}
+                    >
+                      전체
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <div className="rc-month-head">
+                <span>연도</span>
+                <span>수입</span>
+                <span>지출</span>
+                <span>저축액</span>
+              </div>
+              {yearSumRows.map((row) => (
                 <button
                   type="button"
-                  className="rc-year-range-all"
-                  onClick={() => changeYearRange(null, null)}
+                  key={row.year}
+                  className={`rc-month-row rc-year-sum-row${row.year === year ? ' is-selected' : ''}`}
+                  aria-label={`${row.year}년으로 보기`}
+                  onClick={() => setYear(row.year)}
                 >
-                  전체
+                  <span>{row.year}년</span>
+                  <span className="m-value inc"><b>{amt('yearSum', row.income)}</b><i>원</i></span>
+                  <span className="m-value exp"><b>{amt('yearSum', row.expense)}</b><i>원</i></span>
+                  <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
+                    <b>{amt('yearSum', row.saving)}</b><i>원</i>
+                  </span>
                 </button>
-              ) : null}
-            </div>
-          </div>
-          <div className="rc-month-head">
-            <span>연도</span>
-            <span>수입</span>
-            <span>지출</span>
-            <span>저축액</span>
-          </div>
-          {annualYearRows.map((row) => (
-            <button
-              type="button"
-              key={row.year}
-              className={`rc-month-row rc-year-sum-row${row.year === year ? ' is-selected' : ''}`}
-              aria-label={`${row.year}년으로 보기`}
-              onClick={() => setYear(row.year)}
-            >
-              <span>{row.year}년</span>
-              <span className="m-value inc"><b>{amt('annualYears', row.incomeTotal)}</b><i>원</i></span>
-              <span className="m-value exp"><b>{amt('annualYears', row.expenseTotal)}</b><i>원</i></span>
-              <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-                <b>{amt('annualYears', row.saving)}</b><i>원</i>
-              </span>
-            </button>
-          ))}
-          <div className="rc-month-row is-total">
-            <span>합계</span>
-            <span className="m-value inc"><b>{amt('annualYears', annualYearsTotal.incomeTotal)}</b><i>원</i></span>
-            <span className="m-value exp"><b>{amt('annualYears', annualYearsTotal.expenseTotal)}</b><i>원</i></span>
-            <span className={`m-value${annualYearsTotal.saving < 0 ? ' is-neg' : ' inc'}`}>
-              <b>{amt('annualYears', annualYearsTotal.saving)}</b><i>원</i>
-            </span>
-          </div>
+              ))}
+              <div className="rc-month-row is-total">
+                <span>합계</span>
+                <span className="m-value inc"><b>{amt('yearSum', yearSumTotal.income)}</b><i>원</i></span>
+                <span className="m-value exp"><b>{amt('yearSum', yearSumTotal.expense)}</b><i>원</i></span>
+                <span className={`m-value${yearSumTotal.saving < 0 ? ' is-neg' : ' inc'}`}>
+                  <b>{amt('yearSum', yearSumTotal.saving)}</b><i>원</i>
+                </span>
+              </div>
+            </>
+          ) : null}
         </section>
       ) : null}
 
