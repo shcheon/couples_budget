@@ -271,9 +271,11 @@ function TripFeedCard({
     <article className={`tp-feed-card${photos.length === 0 ? ' is-list' : ''}`}>
       <div className="tp-feed-list-row">
         <button className="tp-feed-head" type="button" onClick={onOpen} aria-label={`${item.name} 상세 일정 보기`}>
-          <span className="tp-feed-avatar" style={{ background: tripColorBackground(item.color) }} aria-hidden="true">
-            {item.emoji || item.name.trim().slice(0, 1) || '여'}
-          </span>
+          {photos.length > 0 ? (
+            <span className="tp-feed-avatar" style={{ background: tripColorBackground(item.color) }} aria-hidden="true">
+              {item.emoji || item.name.trim().slice(0, 1) || '여'}
+            </span>
+          ) : null}
           <span className="tp-feed-who">
             <b>
               {item.country ? <span className="tp-country-flag" aria-label={countryName(item.country)}>{countryFlag(item.country)} </span> : null}
