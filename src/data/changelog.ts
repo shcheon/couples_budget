@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.0",
+    "date": "2026-12-24",
+    "title": "버전 2.0.0",
+    "items": [
+      "앱 버전을 v2.0.0으로 올림"
+    ]
+  },
+  {
     "version": "v1.19.111",
     "date": "2026-12-24",
     "title": "토스트 문구 맥락 맞춤",
