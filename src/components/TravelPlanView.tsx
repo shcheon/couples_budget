@@ -51,16 +51,17 @@ import { personTone } from '../lib/people';
 import type { TripCheckItem, TripDay, TripTag } from '../data/tripItaly';
 import { SAMPLE_TRIPS, isSampleTripId, sampleTripOf } from '../data/sampleTrips';
 
-type TripTabKey = 'plan' | 'budget' | 'food' | 'check' | 'settle';
+type TripTabKey = 'plan' | 'budget' | 'food' | 'check' | 'settle' | 'photos';
 
 /** 위쪽 한 줄 스텝퍼의 다섯 카테고리 — key 는 탭, label 은 스텝퍼 글씨 */
-/** 상단 5칸 탭 — v1.17.2 부터 `경비`(항공편·렌트카·현지 교통·숙소)와 `정산`(가계부 양식)으로 나뉜다 */
+/** 상단 6칸 탭 — v1.17.2 부터 `경비`(항공편·렌트카·현지 교통·숙소)와 `정산`(가계부 양식)으로 나뉜다 */
 const TABS: { key: TripTabKey; label: string; emoji: string }[] = [
   { key: 'plan', label: '일정', emoji: '📅' },
   { key: 'budget', label: '경비', emoji: '🧾' },
   { key: 'food', label: '일비', emoji: '🍽️' },
   { key: 'check', label: '체크', emoji: '✅' },
   { key: 'settle', label: '정산', emoji: '💰' },
+  { key: 'photos', label: '사진', emoji: '🖼️' },
 ];
 
 /** 사용자가 추가한 여행 — localStorage(rb_trips)에 남는다 (v1.18.20) */
@@ -494,6 +495,245 @@ function TripFeedCard({
         </div>
       ) : null}
     </article>
+  );
+}
+
+/** 여행 상세 사진 탭 — 인스타처럼 좌우로 넘겨 보고, 아래 격자에서 골라 이동한다 (v2.0.30).
+ *  추가·삭제·보기만 있고, 사진 저장 경로는 목록 피드 카드와 같다. 카드 색상은 쓰지 않는다. */
+function TripPhotosPanel({
+  item,
+  myEmail,
+  myName,
+  onPhotosChange,
+  notify,
+}: {
+  item: UserTrip;
+  myEmail: string;
+  myName: string;
+  onPhotosChange: (photos: string[], remoteId?: string) => void;
+  notify: (message: string) => void;
+}) {
+  const trackRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [slide, setSlide] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const photos = (item.photos ?? []).filter(Boolean);
+  const photosKey = photos.join('\n');
+  const [photoUrls, setPhotoUrls] = useState<(string | null)[]>(() => peekPhotoUrls(photos));
+  useEffect(() => {
+    let cancelled = false;
+    if (photos.length === 0) {
+      setPhotoUrls([]);
+      return;
+    }
+    const peeked = peekPhotoUrls(photos);
+    setPhotoUrls(peeked);
+    if (peeked.every(Boolean)) return;
+    void resolvePhotoUrls(photos).then((urls) => {
+      if (!cancelled) setPhotoUrls(urls);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // photosKey 가 사진 목록의 정체성이다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [photosKey]);
+
+  const slideCount = photos.length;
+  const shownSlide = Math.min(slide, Math.max(0, slideCount - 1));
+  const hasLocalOnly = photos.some(isLocalPhoto);
+
+  const goSlide = (index: number) => {
+    setSlide(index);
+    trackRef.current?.scrollTo({ left: index * trackRef.current.clientWidth, behavior: 'smooth' });
+  };
+
+  const addFiles = async (files: FileList | null) => {
+    const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
+    if (picked.length === 0 || busy) return;
+    setBusy(true);
+    const next = [...photos];
+    let added = 0;
+    let deviceOnly = false;
+    let deviceOnlyReason = '';
+    let denied = false;
+    let failed = 0;
+    let remoteId = item.remoteId;
+    if (myEmail) {
+      remoteId =
+        (await ensureTripRowForPhoto(item, myEmail, myName).catch(() => null)) ?? remoteId;
+      if (!remoteId) deviceOnlyReason = '여행 행을 DB에 만들지 못했어요';
+    }
+    for (const file of picked) {
+      try {
+        const blob = await resizePhoto(file);
+        if (remoteId && myEmail) {
+          try {
+            next.push(await uploadTripPhoto(remoteId, blob, next.length, myEmail));
+            added += 1;
+            continue;
+          } catch (error) {
+            const stage = (error as { photoStage?: string })?.photoStage;
+            if (isPhotoPermissionDenied(error) && stage !== 'storage') {
+              denied = true;
+              continue;
+            }
+            deviceOnlyReason = String(
+              (error as { message?: string })?.message ?? '사진 저장소가 준비되지 않았어요',
+            ).slice(0, 80);
+          }
+        }
+        next.push(await saveLocalPhoto(blob));
+        added += 1;
+        deviceOnly = true;
+      } catch {
+        failed += 1;
+      }
+    }
+    setBusy(false);
+    if (added > 0) onPhotosChange(next, remoteId);
+    if (denied && added > 0) notify('읽기 전용이라 일부 사진은 올리지 못했어요');
+    else if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
+    else if (added > 0 && deviceOnly)
+      notify(
+        deviceOnlyReason
+          ? `지금은 이 기기에만 저장돼요 (${deviceOnlyReason})`
+          : '지금은 이 기기에만 저장돼요',
+      );
+    else if (added > 0) notify(`사진 ${added}장을 넣었어요`);
+    else if (failed > 0) notify('사진을 넣지 못했어요');
+  };
+
+  const removeCurrent = async () => {
+    const ref = photos[shownSlide];
+    if (!ref || busy) return;
+    setBusy(true);
+    onPhotosChange(photos.filter((photo) => photo !== ref));
+    await deleteTripPhoto(ref).catch(() => undefined);
+    setBusy(false);
+    notify('사진을 지웠어요');
+  };
+
+  return (
+    <section className="card tp-photos-card" aria-label={`${item.name} 사진`}>
+      {photos.length > 0 ? (
+        <>
+          <div className="tp-feed-media tp-photos-media">
+            <div
+              className="tp-feed-track"
+              ref={trackRef}
+              aria-label={`${item.name} 사진 — 좌우로 넘기기`}
+              onScroll={(event) => {
+                const el = event.currentTarget;
+                if (el.clientWidth > 0)
+                  setSlide(Math.min(slideCount - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+              }}
+            >
+              {photos.map((ref, index) => {
+                const url = photoUrls[index];
+                return (
+                  <div className={`tp-feed-slide${url ? '' : ' is-placeholder tp-photos-placeholder'}`} key={`${ref}-${index}`}>
+                    {url ? (
+                      <img
+                        src={url}
+                        alt={`${item.name} 사진 ${index + 1}`}
+                        draggable={false}
+                        loading={Math.abs(index - shownSlide) <= 1 ? 'eager' : 'lazy'}
+                        decoding="async"
+                      />
+                    ) : (
+                      <>
+                        <span className="tp-feed-slide-ico" aria-hidden="true">
+                          <IconImage />
+                        </span>
+                        <span>사진을 불러오는 중이에요</span>
+                      </>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {slideCount > 1 ? (
+              <>
+                <span className="tp-feed-count" aria-hidden="true">
+                  {shownSlide + 1}/{slideCount}
+                </span>
+                <span className="tp-feed-dots">
+                  {Array.from({ length: slideCount }, (_, index) => (
+                    <button
+                      key={index}
+                      type="button"
+                      className={index === shownSlide ? 'is-on' : ''}
+                      aria-label={`${index + 1}번째 사진 보기`}
+                      onClick={() => goSlide(index)}
+                    />
+                  ))}
+                </span>
+              </>
+            ) : null}
+            <button
+              className="tp-photo-del tp-photos-del"
+              type="button"
+              aria-label="지금 사진 지우기"
+              title="지우기"
+              disabled={busy}
+              onClick={() => void removeCurrent()}
+            >
+              <IconTrash />
+            </button>
+          </div>
+          <div className="tp-photo-grid tp-photos-grid">
+            {photos.map((ref, index) => (
+              <button
+                className={`tp-photo-cell tp-photos-cell${index === shownSlide ? ' is-on' : ''}`}
+                type="button"
+                key={`${ref}-${index}`}
+                aria-label={`${index + 1}번째 사진 보기`}
+                aria-current={index === shownSlide ? 'true' : undefined}
+                onClick={() => goSlide(index)}
+              >
+                {photoUrls[index] ? (
+                  <img src={photoUrls[index] as string} alt="" loading="lazy" decoding="async" />
+                ) : (
+                  <span className="tp-photo-cell-empty" aria-hidden="true">
+                    <IconImage />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="tp-photo-empty">아직 사진이 없어요. 아래 단추로 넣어 보세요.</p>
+      )}
+      <input
+        ref={fileRef}
+        className="tp-photo-input"
+        type="file"
+        accept="image/*"
+        multiple
+        aria-label="사진 고르기"
+        onChange={(event) => {
+          void addFiles(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      <button
+        className="tp-form-save tp-photo-add"
+        type="button"
+        disabled={busy}
+        onClick={() => fileRef.current?.click()}
+      >
+        {busy ? '넣는 중…' : '사진 넣기'}
+      </button>
+      <p className="tp-photo-note">
+        {!myEmail
+          ? '게스트 모드라 사진은 이 기기에만 저장돼요.'
+          : hasLocalOnly
+            ? '일부 사진은 아직 이 기기에만 있어요. 사진 저장소가 준비되면 자동으로 올라가요.'
+            : '사진은 함께 보는 사람만 볼 수 있게 저장돼요.'}
+      </p>
+    </section>
   );
 }
 
@@ -4893,7 +5133,19 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         </div>
       ) : null}
 
-      {tab === 'settle' ? null : fabNode}
+      {tab === 'photos' ? (
+        <div className="tp-panel" role="tabpanel" aria-label="사진">
+          <TripPhotosPanel
+            item={trip}
+            myEmail={myEmail}
+            myName={myName}
+            onPhotosChange={(photos, remoteId) => onUpdateTripPhotos(trip, photos, remoteId)}
+            notify={notify}
+          />
+        </div>
+      ) : null}
+
+      {tab === 'settle' || tab === 'photos' ? null : fabNode}
       {checkFormNode}
       {addFormNode}
       {editFormNode}

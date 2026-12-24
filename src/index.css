@@ -8233,6 +8233,43 @@ html[data-theme='dark'] .brand-icon.is-baby {
   word-break: keep-all;
 }
 
+/* 여행 상세 사진 탭 (v2.0.30) — 카드 색상 없이 중립 배경 */
+.tp-photos-card {
+  overflow: hidden;
+  margin-top: 0;
+}
+.tp-photos-media {
+  margin: -15px -15px 12px;
+}
+.tp-photos-placeholder {
+  background: var(--trip-soft);
+  color: var(--ink-2);
+}
+.tp-photos-placeholder .tp-feed-slide-ico {
+  background: var(--card);
+  color: var(--ink-3);
+}
+.tp-photos-placeholder::after {
+  display: none;
+}
+.tp-photos-del {
+  top: 10px;
+  right: auto;
+  left: 10px;
+  width: 32px;
+  height: 32px;
+}
+.tp-photos-cell {
+  padding: 0;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tp-photos-cell.is-on {
+  outline: 2px solid var(--trip-ink);
+  outline-offset: -2px;
+}
+
 .tp-trip-ready {
   display: flex;
   flex-direction: column;
@@ -9173,7 +9210,7 @@ html[data-theme='dark'] .tp-link-badge.is-food {
    지금 보고 있는 칸만 살구 바탕 + 주황 번호로 띄운다. (가로 스크롤 없음) */
 .tp-stepper {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   /* v1.17.5 — 칸 사이 여백 없이 다섯 칸이 정확히 5등분되게 한다(선택 채움이 칸 경계에 딱 붙는다) */
   gap: 0;
   list-style: none;
