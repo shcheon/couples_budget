@@ -1,5 +1,5 @@
 /**
- * 쿡북 — 해먹은 요리 기록 · 도전(해먹고 싶은 요리) · AI 자동완성 · AI 셰프의 조언.
+ * 쿡북 — 해먹은 요리 기록 · 도전(해먹고 싶은 요리) · AI 자동완성 · AI 요리팁.
  *
  * 기록은 기기 저장(localStorage)을 먼저 보여 주고, DB 표
  * (cookbook_entries, supabase/cookbook.sql)가 있으면 그쪽과 맞춘다.
@@ -22,6 +22,8 @@ export interface CookEntry {
   /** 조리법 — 한 줄에 한 단계 */
   steps: string;
   memo: string;
+  /** AI 요리팁 — 한 줄에 하나 (없으면 빈 문자열) */
+  aiTips: string;
   /** 0(평가 없음)~5 */
   rating: number;
   /** 만든 사람 이름 */
@@ -66,6 +68,9 @@ const CHALLENGE_COLUMNS =
 const CHALLENGE_COLUMNS_NO_PHOTO =
   'ledger_id,id,title,ingredients,steps,memo,created_by,updated_at';
 const ENTRY_COLUMNS =
+  'ledger_id,id,date,title,ingredients,steps,memo,ai_tips,rating,cook_name,photo_url,created_by,updated_at';
+/** ai_tips 칸이 아직 없는 DB(아래 SQL 실행 전)용 */
+const ENTRY_COLUMNS_NO_TIPS =
   'ledger_id,id,date,title,ingredients,steps,memo,rating,cook_name,photo_url,created_by,updated_at';
 const MEMBER_COLUMNS = 'ledger_id,email,display_name,role,space_name,created_at';
 
@@ -77,6 +82,7 @@ type EntryRow = {
   ingredients: string | null;
   steps: string | null;
   memo: string | null;
+  ai_tips?: string | null;
   rating: number | null;
   cook_name: string | null;
   photo_url: string | null;
@@ -138,6 +144,7 @@ const toEntry = (row: EntryRow): CookEntry => ({
   ingredients: row.ingredients ?? '',
   steps: row.steps ?? '',
   memo: row.memo ?? '',
+  aiTips: row.ai_tips ?? '',
   rating: Math.max(0, Math.min(5, row.rating ?? 0)),
   cookName: row.cook_name ?? '',
   photoUrl: row.photo_url ?? '',
@@ -154,6 +161,7 @@ const toRow = (spaceId: string, entry: CookEntry) => ({
   ingredients: entry.ingredients.slice(0, 4000),
   steps: entry.steps.slice(0, 8000),
   memo: entry.memo.slice(0, 1000),
+  ai_tips: (entry.aiTips ?? '').slice(0, 4000),
   rating: Math.max(0, Math.min(5, Math.round(entry.rating))),
   cook_name: entry.cookName.slice(0, 20),
   photo_url: entry.photoUrl.slice(0, 500),
@@ -177,7 +185,9 @@ export function peekCookbookLocal(spaceId: string): CookEntry[] | null {
     const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return null;
     return sortEntries(
-      (parsed as CookEntry[]).filter((entry) => entry && typeof entry.id === 'string'),
+      (parsed as CookEntry[])
+        .filter((entry) => entry && typeof entry.id === 'string')
+        .map((entry) => ({ ...entry, aiTips: entry.aiTips ?? '' })),
     );
   } catch {
     return null;
@@ -200,12 +210,17 @@ export function newCookId(): string {
 
 /** DB 기록 읽기 — 표가 없거나 막히면 던진다 (호출 쪽에서 기기 저장으로 버틴다) */
 export async function fetchCookEntries(spaceId: string): Promise<CookEntry[]> {
+  const first = await supabase.from(ENTRIES).select(ENTRY_COLUMNS).eq('ledger_id', spaceId);
+  if (!first.error) {
+    return sortEntries((Array.isArray(first.data) ? (first.data as EntryRow[]) : []).map(toEntry));
+  }
+  /* ai_tips 칸이 아직 없으면(SQL 실행 전) 팁 없이 읽는다 — 기록 자체는 보여야 한다 */
   const { data, error } = await supabase
     .from(ENTRIES)
-    .select(ENTRY_COLUMNS)
+    .select(ENTRY_COLUMNS_NO_TIPS)
     .eq('ledger_id', spaceId);
   if (error) throw new Error(error.message);
-  return sortEntries((Array.isArray(data) ? (data as EntryRow[]) : []).map(toEntry));
+  return sortEntries((Array.isArray(data) ? (data as unknown as EntryRow[]) : []).map(toEntry));
 }
 
 const FEED_LIMIT = 100;
@@ -218,15 +233,18 @@ const FEED_CACHE_LIMIT = 200;
  * 볼 수 있는 공간의 기록만 돌려주므로, 공유받지 않은 기록은 섞이지 않는다.
  */
 export async function fetchCookFeed(myEmail: string): Promise<CookEntry[]> {
-  const { data, error } = await supabase
-    .from(ENTRIES)
-    .select(ENTRY_COLUMNS)
-    .order('date', { ascending: false, nullsFirst: false })
-    .order('updated_at', { ascending: false })
-    .limit(FEED_LIMIT);
+  const query = (columns: string) =>
+    supabase
+      .from(ENTRIES)
+      .select(columns)
+      .order('date', { ascending: false, nullsFirst: false })
+      .order('updated_at', { ascending: false })
+      .limit(FEED_LIMIT);
+  const first = await query(ENTRY_COLUMNS);
+  const { data, error } = first.error ? await query(ENTRY_COLUMNS_NO_TIPS) : first;
   if (error) throw new Error(error.message);
   const mine = myEmail.trim().toLowerCase();
-  return (Array.isArray(data) ? (data as EntryRow[]) : [])
+  return (Array.isArray(data) ? (data as unknown as EntryRow[]) : [])
     .map(toEntry)
     .filter((entry) => entry.createdBy.trim().toLowerCase() !== mine);
 }
@@ -244,12 +262,14 @@ export function peekCookFeedLocal(email: string): CookEntry[] | null {
     if (!Array.isArray(parsed)) return null;
     const mine = email.trim().toLowerCase();
     return sortEntries(
-      (parsed as CookEntry[]).filter(
-        (entry) =>
-          entry &&
-          typeof entry.id === 'string' &&
-          entry.createdBy?.trim().toLowerCase() !== mine,
-      ),
+      (parsed as CookEntry[])
+        .filter(
+          (entry) =>
+            entry &&
+            typeof entry.id === 'string' &&
+            entry.createdBy?.trim().toLowerCase() !== mine,
+        )
+        .map((entry) => ({ ...entry, aiTips: entry.aiTips ?? '' })),
     );
   } catch {
     return null;
@@ -290,11 +310,22 @@ export function mergeCookFeed(cached: CookEntry[], remote: CookEntry[]): CookEnt
   return sortEntries([...remote, ...kept]).slice(0, FEED_CACHE_LIMIT);
 }
 
-export async function upsertCookEntry(spaceId: string, entry: CookEntry): Promise<void> {
+/**
+ * 기록 저장. ai_tips 칸이 아직 없으면 팁만 빼고 저장하고 false 를 돌려준다
+ * (나머지는 DB에, AI 요리팁은 이 기기에만 있는 상태 — SQL 실행 후 다음 저장부터 함께 간다).
+ */
+export async function upsertCookEntry(spaceId: string, entry: CookEntry): Promise<boolean> {
+  const row = toRow(spaceId, entry);
   const { error } = await supabase
     .from(ENTRIES)
-    .upsert(toRow(spaceId, entry), { onConflict: 'ledger_id,id' });
-  if (error) throw new Error(error.message);
+    .upsert(row, { onConflict: 'ledger_id,id' });
+  if (!error) return true;
+  const { ai_tips: _aiTips, ...withoutTips } = row;
+  const retry = await supabase
+    .from(ENTRIES)
+    .upsert(withoutTips, { onConflict: 'ledger_id,id' });
+  if (retry.error) throw new Error(retry.error.message);
+  return !entry.aiTips;
 }
 
 export async function deleteCookEntry(spaceId: string, id: string): Promise<void> {
@@ -687,7 +718,7 @@ export async function draftFromAi(request: CookDraftRequest): Promise<CookDraft>
   }
 }
 
-/** 기록한 요리에 대한 AI 셰프의 조언 — 재료 교체·추가, 조리법 변형 */
+/** 기록한 요리에 대한 AI 요리팁 — 재료 교체·추가, 조리법 변형 */
 export async function variationTipsFromAi(entry: CookEntry): Promise<string[]> {
   const memo = entry.memo.trim();
   const lines: string[] = [

@@ -106,13 +106,13 @@ interface AiPick {
 
 interface AiAsk {
   kind: 'record' | 'challenge' | 'tips';
-  /** 자동완성 항목 선택 (조언 팝업에는 없음) — 기본값은 비어 있는 항목 체크 */
+  /** 자동완성 항목 선택 (요리팁 팝업에는 없음) — 기본값은 비어 있는 항목 체크 */
   pick?: AiPick;
   /** 팝업에 적을 설명 줄들 */
   lines: string[];
   /** 진행 중 프로그레스 아래 문구 */
   busyLabel: string;
-  /** 기록 상세 조언일 때 대상 기록 */
+  /** 기록 상세 요리팁일 때 대상 기록 */
   entry?: CookEntry;
 }
 
@@ -976,6 +976,7 @@ export default function CookbookView({
       ingredients: draft.ingredients.trim(),
       steps: draft.steps.trim(),
       memo: draft.memo.trim(),
+      aiTips: entries.find((item) => item.id === entryId)?.aiTips ?? '',
       rating: 0,
       cookName: draft.cookName.trim(),
       photoUrl,
@@ -1002,8 +1003,7 @@ export default function CookbookView({
     }
     if (!localOnly) {
       try {
-        await upsertCookEntry(spaceId, entry);
-        setSynced(true);
+        setSynced(await upsertCookEntry(spaceId, entry));
       } catch {
         setSynced(false);
       }
@@ -1147,8 +1147,7 @@ export default function CookbookView({
     }
   };
 
-  /* AI 셰프의 조언 */
-  const [tips, setTips] = useState<{ entryId: string; items: string[] } | null>(null);
+  /* AI 요리팁 — 받은 팁은 기록 항목(aiTips)으로 저장해 다시 열어도 보인다 */
   const [tipsBusy, setTipsBusy] = useState(false);
   const [tipsError, setTipsError] = useState('');
 
@@ -1161,8 +1160,8 @@ export default function CookbookView({
     setAiAsk({
       kind: 'tips',
       entry,
-      busyLabel: 'AI가 조언을 생각하는 중…',
-      lines: ['AI가 더 맛있어지는 팁 3~4개를 알려 줘요.'],
+      busyLabel: 'AI가 요리팁을 생각하는 중…',
+      lines: ['AI가 더 맛있어지는 팁 3~4개를 알려 주고, 기록에 저장해요.'],
     });
   };
 
@@ -1171,7 +1170,22 @@ export default function CookbookView({
     setTipsBusy(true);
     setTipsError('');
     try {
-      setTips({ entryId: entry.id, items: await variationTipsFromAi(entry) });
+      const items = await variationTipsFromAi(entry);
+      const updated: CookEntry = {
+        ...entry,
+        aiTips: items.join('\n'),
+        updatedAt: new Date().toISOString(),
+      };
+      const next = entries.map((item) => (item.id === entry.id ? updated : item));
+      persist(next);
+      setSelected((current) => (current?.id === entry.id ? updated : current));
+      if (!localOnly) {
+        try {
+          setSynced(await upsertCookEntry(spaceId, updated));
+        } catch {
+          setSynced(false);
+        }
+      }
     } catch (failure) {
       setTipsError(aiErrorText(failure));
     } finally {
@@ -1220,7 +1234,6 @@ export default function CookbookView({
       type="button"
       className="cb-row"
       onClick={() => {
-        setTips(null);
         setTipsError('');
         setSelectedReadOnly(false);
         setSelected(entry);
@@ -1257,7 +1270,6 @@ export default function CookbookView({
           type="button"
           className="cb-feed-main"
           onClick={() => {
-            setTips(null);
             setTipsError('');
             setSelectedReadOnly(true);
             setSelected(entry);
@@ -1662,33 +1674,36 @@ export default function CookbookView({
             <div className="cb-post-body cb-detail">
               <div className="cb-post-title">
                 <h3 id="cbDetailTitle">{selected.title}</h3>
-                <button
-                  type="button"
-                  className="cb-ai-btn"
-                  disabled={tipsBusy}
-                  aria-label="AI 셰프의 조언 받기"
-                  title="AI 셰프의 조언 받기"
-                  onClick={() => askTipsAi(selected)}
-                >
-                  {tipsBusy ? 'AI가 생각하는 중…' : 'AI 자동완성'}
-                </button>
+                {!selectedReadOnly && canWrite ? (
+                  <button
+                    type="button"
+                    className="cb-ai-btn"
+                    disabled={tipsBusy}
+                    aria-label="AI 요리팁 받기"
+                    title="AI 요리팁 받기"
+                    onClick={() => askTipsAi(selected)}
+                  >
+                    {tipsBusy ? 'AI가 생각하는 중…' : 'AI 요리팁'}
+                  </button>
+                ) : null}
               </div>
 
-              {tipsError || tips?.entryId === selected.id ? (
+              {tipsError ? (
                 <div className="cb-tips">
-                  {tipsError ? (
-                    <p className="form-error" role="alert">
-                      {tipsError}
-                    </p>
-                  ) : null}
-                  {tips?.entryId === selected.id ? (
-                    <ul>
-                      {tips.items.map((tip) => (
-                        <li key={tip}>{tip}</li>
-                      ))}
-                    </ul>
-                  ) : null}
+                  <p className="form-error" role="alert">
+                    {tipsError}
+                  </p>
                 </div>
+              ) : null}
+              {selected.aiTips ? (
+                <>
+                  <h4>AI 요리팁</h4>
+                  <ul>
+                    {lines(selected.aiTips).map((tip) => (
+                      <li key={tip}>{tip}</li>
+                    ))}
+                  </ul>
+                </>
               ) : null}
               {selected.ingredients ? (
                 <>
@@ -2284,7 +2299,7 @@ export default function CookbookView({
             aria-modal="true"
             aria-labelledby="cbAiAskTitle"
           >
-            <h3 id="cbAiAskTitle">AI 자동완성</h3>
+            <h3 id="cbAiAskTitle">{aiAsk.kind === 'tips' ? 'AI 요리팁' : 'AI 자동완성'}</h3>
             <ul className="cb-ai-ask-lines">
               {aiAsk.lines.map((line) => (
                 <li key={line}>{line}</li>

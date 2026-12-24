@@ -222,6 +222,8 @@ create table if not exists public.cookbook_entries (
   ingredients text not null default '',
   steps text not null default '',
   memo text not null default '',
+  -- AI 요리팁 — 한 줄에 하나 (v2.0.1)
+  ai_tips text not null default '',
   rating integer not null default 0 check (rating >= 0 and rating <= 5),
   cook_name text not null default '',
   -- 사진 참조: local:<id>(이 기기) 또는 cookbook-photos 버킷 경로
@@ -234,6 +236,10 @@ create table if not exists public.cookbook_entries (
 
 create index if not exists cookbook_entries_ledger_idx
   on public.cookbook_entries (ledger_id, date desc);
+
+-- 이미 표가 있는 경우에도 AI 요리팁 칸을 더한다 (다시 실행해도 안전)
+alter table public.cookbook_entries
+  add column if not exists ai_tips text not null default '';
 
 alter table public.cookbook_entries enable row level security;
 

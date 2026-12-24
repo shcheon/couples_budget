@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.1",
+    "date": "2026-12-24",
+    "title": "쿡북 AI 요리팁 저장",
+    "items": [
+      "기록 상세의 AI 자동완성을 'AI 요리팁'으로 바꾸고, 받은 팁을 기록 항목으로 보여 주며 저장함"
+    ]
+  },
+  {
     "version": "v2.0.0",
     "date": "2026-12-24",
     "title": "버전 2.0.0",
