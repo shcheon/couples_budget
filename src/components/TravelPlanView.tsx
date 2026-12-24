@@ -2687,6 +2687,20 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     });
     /* 카드와 짝지어지지 않은 경비 항목(투어·보험·통신·기타)도 정산 줄에 넣는다 */
     const restCostEntries = tripCostBaseOf(pool.filter((row) => !row.used).map((row) => row.item));
+    /* 일비 탭에 적은 항목이 경비 목록에도 같은 내용으로 남아 있으면(옛 동기화 잔재)
+       경비 쪽 복사본은 빼서, 일비 기타 항목이 경비에 잡히지 않게 한다 (v1.19.106) */
+    const ownCosts = extraCosts.filter(
+      (cost) =>
+        !allFoods.some(
+          (food) =>
+            cost.id === food.id ||
+            (cost.category === '기타' &&
+              (food.category ?? '식비') === '기타' &&
+              cost.title.trim() === food.name.trim() &&
+              cost.amount === food.amount &&
+              cost.person.trim() === food.person.trim()),
+        ),
+    );
     return [
       ...sampleTransportEntries,
       ...sampleStayEntries,
@@ -2713,7 +2727,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
         source: 'booking' as const,
         sourceId: stay.id,
       })),
-      ...extraCosts,
+      ...ownCosts,
       ...allFoods.map((food) => ({
         id: `f-${food.id}`,
         title: food.name,

@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.106",
+    "date": "2026-12-24",
+    "title": "일비 기타 항목 분류",
+    "items": [
+      "일비 탭에 적은 기타 항목이 경비에도 같은 내용으로 남아 있으면 경비 쪽 복사본을 빼서, 정산 경비에 잡히지 않음"
+    ]
+  },
+  {
     "version": "v1.19.105",
     "date": "2026-12-24",
     "title": "여행 정산 공용 합계",

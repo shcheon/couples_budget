@@ -608,8 +608,31 @@ function buildRows(trip: SyncTrip, remoteId: string, snap: TripSnapshot): Record
         spent_on: item.date,
       }))
     : [];
+  /* 일비와 같은 항목이 경비 목록에도 있으면 올리지 않는다 (v1.19.106) */
+  const foodLikes = [
+    ...snap.extraFoods,
+    ...(sample?.dailyItems ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category,
+      person: item.person,
+      amount: item.amount,
+    })),
+  ];
   const costs: Row[] = [...sampleCosts, ...snap.extraCosts
-    .filter((cost) => cost.id)
+    .filter(
+      (cost) =>
+        cost.id &&
+        !foodLikes.some(
+          (food) =>
+            cost.id === food.id ||
+            ((cost.category || '기타') === '기타' &&
+              food.category === '기타' &&
+              (cost.title || '').trim() === food.name.trim() &&
+              intOf(cost.amount) === intOf(food.amount) &&
+              (cost.person || '공용').trim() === food.person.trim()),
+        ),
+    )
     .map((cost) => ({
       id: rid(cost.id),
       trip_id: remoteId,
@@ -1307,6 +1330,18 @@ function writeSnapshotLocal(
   writeLocal(k('rb_trip_food_add'), extraFoods);
   writeLocal(k('rb_trip_food_edit'), foodEdits);
   writeLocal(k('rb_trip_food_hide'), hiddenFoods);
+  /* 일비와 같은 항목이 경비 행으로도 남아 있으면 경비 쪽 복사본은 버린다 —
+     일비 탭 기타 항목이 정산 경비에 잡히던 잔재 정리 (v1.19.106) */
+  const foodLikes = [
+    ...extraFoods,
+    ...(sample?.dailyItems ?? []).map((item) => ({
+      id: item.id,
+      name: item.name,
+      category: item.category,
+      person: item.person,
+      amount: item.amount,
+    })),
+  ];
   const extraCosts: SyncCost[] = (children.trip_costs ?? [])
     .filter((row) => !strip(String(row.id)).startsWith('sample:cost-'))
     .map((row) => ({
@@ -1318,7 +1353,19 @@ function writeSnapshotLocal(
     person: String(row.person ?? '공용'),
     date: shownFromIso(row.spent_on ? String(row.spent_on) : null),
     extra: true,
-  }));
+  }))
+    .filter(
+      (cost) =>
+        !foodLikes.some(
+          (food) =>
+            cost.id === food.id ||
+            (cost.category === '기타' &&
+              food.category === '기타' &&
+              cost.title.trim() === food.name.trim() &&
+              cost.amount === food.amount &&
+              cost.person.trim() === food.person.trim()),
+        ),
+    );
   writeLocal(k('rb_trip_cost_add'), extraCosts);
 
   /* 체크 분류 · 항목 */
