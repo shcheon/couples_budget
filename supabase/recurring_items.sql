@@ -40,6 +40,10 @@ alter table public.recurring_items
 alter table public.recurring_items
   add column if not exists sort_order double precision;
 
+-- 이체현황 전용 항목 구분 (v2.0.15 — true면 월간 정기수입/지출과 따로 둔다)
+alter table public.recurring_items
+  add column if not exists transfer boolean not null default false;
+
 create index if not exists recurring_items_ledger_idx
   on public.recurring_items (ledger_id, year);
 

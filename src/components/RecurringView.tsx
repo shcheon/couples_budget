@@ -56,6 +56,10 @@ interface RecurringViewProps {
    멤버를 아직 못 읽었으면 기존 항목에 적힌 이름, 그것도 없으면 아래 기본값을 쓴다. */
 const FALLBACK_PEOPLE = ['승현', '세린'];
 type Mode = 'transfer' | 'regular' | 'bonus' | 'annual';
+/* 목록 그룹 — 이체현황 항목은 월간 정기 항목과 데이터가 따로다 */
+type ListGroup = 'regular' | 'bonus' | 'transfer';
+const groupOf = (item: RecurringItem): ListGroup =>
+  item.transfer ? 'transfer' : item.regular ? 'regular' : 'bonus';
 
 /* 추이 그래프 단위 — 우측 상단에 표기하고 사용자가 고른다. 막대 위 숫자는 단위 없이 숫자만. */
 type TrendUnit = 'won' | 'man' | 'eok';
@@ -147,6 +151,8 @@ const applyListSort = (list: RecurringItem[], sort: ListSort): RecurringItem[] =
 interface Draft {
   id: string | null;
   regular: boolean;
+  /** 이체현황 전용 항목인지 — 월간 정기 항목과 데이터가 따로다 */
+  transfer: boolean;
   name: string;
   purpose: string;
   kind: RecurringKind;
@@ -325,10 +331,15 @@ export default function RecurringView({
     loadListSort('rb_rc_sort_regular'),
   );
   const [bonusSort, setBonusSort] = useState<ListSort>(() => loadListSort('rb_rc_sort_bonus'));
+  const [transferSort, setTransferSort] = useState<ListSort>(() =>
+    loadListSort('rb_rc_sort_transfer'),
+  );
   /* 카드 우측 상단 필터 단추를 누르면 열리는 정렬 고르기 메뉴 */
   const [sortMenuOpen, setSortMenuOpen] = useState(false);
-  const changeListSort = (regular: boolean, key: ListSortKey) => {
-    const cur = regular ? regularSort : bonusSort;
+  const sortOf = (group: ListGroup) =>
+    group === 'regular' ? regularSort : group === 'bonus' ? bonusSort : transferSort;
+  const changeListSort = (group: ListGroup, key: ListSortKey) => {
+    const cur = sortOf(group);
     /* 같은 항목을 다시 고르면 방향만 뒤집고, 새로 고르면 용도는 가나다순·금액은 큰 순부터 */
     const next: ListSort =
       key === 'default'
@@ -336,9 +347,10 @@ export default function RecurringView({
         : cur.key === key
           ? { key, dir: cur.dir === 'asc' ? 'desc' : 'asc' }
           : { key, dir: key === 'amount' ? 'desc' : 'asc' };
-    if (regular) setRegularSort(next);
-    else setBonusSort(next);
-    saveListSort(regular ? 'rb_rc_sort_regular' : 'rb_rc_sort_bonus', next);
+    if (group === 'regular') setRegularSort(next);
+    else if (group === 'bonus') setBonusSort(next);
+    else setTransferSort(next);
+    saveListSort(`rb_rc_sort_${group}`, next);
   };
   /* 연도별 추이 그래프 — 기본은 접혀 있고 제목 줄을 누르면 펼쳐진다 */
   const [trendOpen, setTrendOpen] = useState(false);
@@ -504,20 +516,25 @@ export default function RecurringView({
     [items, year, person],
   );
   const regularVisible = applyListSort(
-    visible.filter((item) => item.regular),
+    visible.filter((item) => groupOf(item) === 'regular'),
     regularSort,
   );
+  const transferVisible = applyListSort(
+    visible.filter((item) => groupOf(item) === 'transfer'),
+    transferSort,
+  );
   const bonuses = applyListSort(
-    visible.filter((item) => !item.regular),
+    visible.filter((item) => groupOf(item) === 'bonus'),
     bonusSort,
   );
   /* 월간 상단 대시보드 — 전체 금액의 수입·지출·저축액.
      전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 보여 준다. */
-  const monthlyFor = (name: string | null, forYear: number = year) => {
+  const monthlyFor = (name: string | null, forYear: number = year, transfer = false) => {
     const rows = items.filter(
       (item) =>
         item.year === forYear &&
         item.regular &&
+        (item.transfer === true) === transfer &&
         item.name !== '공용' &&
         (name === null || matchesPerson(item.name, name)),
     );
@@ -527,13 +544,18 @@ export default function RecurringView({
   };
   const monthlyRows =
     person === '전체' ? [monthlyFor(null), ...people.map((name) => monthlyFor(name))] : [monthlyFor(person)];
+  /* 이체현황 상단 합계 — 이체 전용 항목만으로 같은 표를 만든다 */
+  const transferRows =
+    person === '전체'
+      ? [monthlyFor(null, year, true), ...people.map((name) => monthlyFor(name, year, true))]
+      : [monthlyFor(person, year, true)];
   /* 비정기 상단 대시보드 — 월간·연간 표처럼 구분·수입·지출·저축액.
      전체를 고르면 전체 줄 아래 사람별로, 사람을 고르면 그 사람 줄만 (v1.19.52) */
   const bonusFor = (name: string | null, forYear: number = year) => {
     const rows = items.filter(
       (item) =>
         item.year === forYear &&
-        !item.regular &&
+        groupOf(item) === 'bonus' &&
         (name === null || matchesPerson(item.name, name)),
     );
     const income = rows.filter((i) => i.kind === 'income').reduce((sum, i) => sum + i.amount, 0);
@@ -554,6 +576,7 @@ export default function RecurringView({
     const rows = items.filter(
       (item) =>
         item.year === forYear &&
+        !item.transfer &&
         !(item.regular && item.name === '공용') &&
         (name === null || matchesPerson(item.name, name)),
     );
@@ -587,7 +610,7 @@ export default function RecurringView({
      맨 아래 합계 줄은 모든 연도를 더한 값이다. */
   const annualYearRows = [
     ...new Set(
-      items.filter((item) => !(item.regular && item.name === '공용')).map((item) => item.year),
+      items.filter((item) => !item.transfer && !(item.regular && item.name === '공용')).map((item) => item.year),
     ),
   ]
     .sort((a, b) => b - a)
@@ -621,7 +644,7 @@ export default function RecurringView({
         ? bonusRows.some((row) =>
             [row.income, row.expense, row.saving].some((value) => Math.abs(value) >= 100_000_000),
           )
-        : monthlyRows.some((row) =>
+        : (mode === 'transfer' ? transferRows : monthlyRows).some((row) =>
             [row.income, row.expense, row.balance].some((value) => Math.abs(value) >= 100_000_000),
           ));
 
@@ -641,9 +664,10 @@ export default function RecurringView({
       items
         .filter(
           (item) =>
+            !item.transfer &&
             !(item.regular && item.name === '공용') &&
             (trendPerson === null || matchesPerson(item.name, trendPerson)) &&
-            (mode === 'annual' || item.regular === (mode === 'regular')),
+            (mode === 'annual' || groupOf(item) === mode),
         )
         .map((item) => item.year),
     ),
@@ -1092,7 +1116,7 @@ export default function RecurringView({
     </section>
   );
 
-  const openAdd = (regular = true) => {
+  const openAdd = (regular = true, transfer = false) => {
     setError('');
     setCopyOpen(false);
     setCopyYear(null);
@@ -1100,6 +1124,7 @@ export default function RecurringView({
     setDraft({
       id: null,
       regular,
+      transfer,
       name: person === '전체' || (regular && person === '공용') ? namesFor(regular)[0] : person,
       purpose: '',
       kind: regular ? 'expense' : 'income',
@@ -1114,6 +1139,7 @@ export default function RecurringView({
     setDraft({
       id: item.id,
       regular: item.regular,
+      transfer: item.transfer === true,
       name: namesFor(item.regular).find((name) => matchesPerson(item.name, name)) ?? item.name,
       purpose: item.purpose,
       kind: item.kind,
@@ -1143,12 +1169,18 @@ export default function RecurringView({
       /* 매월 며칠 입력은 없앴다 — 기존 항목에 있던 값은 지우지 않고 그대로 둔다 */
       day: draft.id ? (items.find((cur) => cur.id === draft.id)?.day ?? null) : null,
       regular: draft.regular,
+      transfer: draft.transfer,
       sortOrder: draft.id
         ? (items.find((cur) => cur.id === draft.id)?.sortOrder ?? null)
         : Math.max(
             -10,
             ...items
-              .filter((cur) => cur.year === draftYear && cur.regular === draft.regular)
+              .filter(
+                (cur) =>
+                  cur.year === draftYear &&
+                  cur.regular === draft.regular &&
+                  (cur.transfer === true) === draft.transfer,
+              )
               .map((cur) => cur.sortOrder ?? -10),
           ) + 10,
     };
@@ -1158,7 +1190,7 @@ export default function RecurringView({
     setItems(next);
     setDraft(null);
     setYear(draftYear);
-    setMode(item.regular ? 'regular' : 'bonus');
+    setMode(item.transfer ? 'transfer' : item.regular ? 'regular' : 'bonus');
     setSynced(await saveRecurringItem(spaceId, next, item, localOnly));
   };
 
@@ -1183,6 +1215,7 @@ export default function RecurringView({
             .filter(
               (item) =>
                 item.regular === draft.regular &&
+                (item.transfer === true) === draft.transfer &&
                 !(draft.regular && item.name === '공용') &&
                 item.year !== copyTargetYear,
             )
@@ -1203,6 +1236,7 @@ export default function RecurringView({
           items.filter(
             (item) =>
               item.regular === draft.regular &&
+              (item.transfer === true) === draft.transfer &&
               !(draft.regular && item.name === '공용') &&
               item.year === copyFromYear,
           ),
@@ -1214,7 +1248,10 @@ export default function RecurringView({
   copyCandidates.forEach((candidate, index) => {
     const inTarget = items.some(
       (item) =>
-        item.regular === candidate.regular && item.year === copyTargetYear && sameItem(item, candidate),
+        item.regular === candidate.regular &&
+        (item.transfer === true) === (candidate.transfer === true) &&
+        item.year === copyTargetYear &&
+        sameItem(item, candidate),
     );
     const earlier = copyCandidates.slice(0, index).some((other) => sameItem(other, candidate));
     if (inTarget || earlier) copyDuplicateIds.add(candidate.id);
@@ -1232,7 +1269,12 @@ export default function RecurringView({
       Math.max(
         -10,
         ...items
-          .filter((cur) => cur.year === copyTargetYear && cur.regular === draft.regular)
+          .filter(
+            (cur) =>
+              cur.year === copyTargetYear &&
+              cur.regular === draft.regular &&
+              (cur.transfer === true) === draft.transfer,
+          )
           .map((cur) => cur.sortOrder ?? -10),
       ) + 10;
     const added: RecurringItem[] = copyChosen.map((item, index) => ({
@@ -1246,7 +1288,7 @@ export default function RecurringView({
     setDraft(null);
     setCopyOpen(false);
     setYear(copyTargetYear);
-    setMode(draft.regular ? 'regular' : 'bonus');
+    setMode(draft.transfer ? 'transfer' : draft.regular ? 'regular' : 'bonus');
     setSynced(await saveRecurringItems(spaceId, next, added, localOnly));
   };
 
@@ -1255,9 +1297,10 @@ export default function RecurringView({
      그래야 사람을 걸러 본 상태에서 바꿔도 안 보이는 항목 순서가 흐트러지지 않는다. */
   const reorder = useReorder((listId, nextKeys) => {
     if (!canWrite) return;
-    const regular = listId === 'rc-regular';
+    const listGroup: ListGroup =
+      listId === 'rc-transfer' ? 'transfer' : listId === 'rc-bonus' ? 'bonus' : 'regular';
     const group = sortRecurring(
-      items.filter((item) => item.year === year && item.regular === regular),
+      items.filter((item) => item.year === year && groupOf(item) === listGroup),
     );
     const visibleIds = new Set(nextKeys);
     let slot = 0;
@@ -1295,8 +1338,8 @@ export default function RecurringView({
   /* 목록 카드 머리 — 제목 왼쪽, 우측 상단 필터 단추를 누르면 정렬 기준을 고른다.
      용도·금액순일 때는 꾹 눌러 순서 바꾸기를 잠근다
      (보이는 순서가 저장 순서가 아니라서 끌면 헷갈린다) */
-  const listHead = (regular: boolean, title: string) => {
-    const cur = regular ? regularSort : bonusSort;
+  const listHead = (group: ListGroup, title: string) => {
+    const cur = sortOf(group);
     const curLabel =
       cur.key === 'default'
         ? '기본순'
@@ -1326,7 +1369,7 @@ export default function RecurringView({
               <div
                 className="rc-sort-menu"
                 role="menu"
-                aria-label={regular ? '정기수입/지출 정렬 고르기' : '비정기 수입/지출 정렬 고르기'}
+                aria-label={`${title} 정렬 고르기`}
               >
                 {(
                   [
@@ -1342,7 +1385,7 @@ export default function RecurringView({
                     aria-checked={cur.key === key}
                     className={`rc-sort-item${cur.key === key ? ' is-on' : ''}`}
                     onClick={() => {
-                      changeListSort(regular, key);
+                      changeListSort(group, key);
                       setSortMenuOpen(false);
                     }}
                   >
@@ -1366,7 +1409,7 @@ export default function RecurringView({
   };
 
   const row = (item: RecurringItem, list: RecurringItem[]) => {
-    const sorted = (item.regular ? regularSort : bonusSort).key !== 'default';
+    const sorted = sortOf(groupOf(item)).key !== 'default';
     return (
     <button
       key={item.id}
@@ -1375,7 +1418,7 @@ export default function RecurringView({
       onClick={() => openEdit(item)}
       disabled={!canWrite}
       {...(canWrite && !sorted
-        ? reorder.rowProps(item.regular ? 'rc-regular' : 'rc-bonus', item.id, list.map((cur) => cur.id))
+        ? reorder.rowProps(`rc-${groupOf(item)}`, item.id, list.map((cur) => cur.id))
         : {})}
     >
       <span
@@ -1561,14 +1604,20 @@ export default function RecurringView({
             ))}
           </div>
         ) : (
-          <div aria-label={`${year}년 월 정기수입·정기지출·저축액`}>
+          <div
+            aria-label={
+              mode === 'transfer'
+                ? `${year}년 이체 수입·지출·저축액`
+                : `${year}년 월 정기수입·정기지출·저축액`
+            }
+          >
             <div className="rc-month-head">
               <span>구분</span>
               <span>수입</span>
               <span>지출</span>
               <span>저축액</span>
             </div>
-            {monthlyRows.map((row) => (
+            {(mode === 'transfer' ? transferRows : monthlyRows).map((row) => (
               <div
                 className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
                 key={row.name}
@@ -1631,22 +1680,29 @@ export default function RecurringView({
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
       ) : mode === 'annual' ? null : mode === 'regular' || mode === 'transfer' ? (
-        <section className="card rc-list" aria-label="정기수입/지출 목록" onClickCapture={cardClick('list')}>
-          {listHead(true, '정기수입/지출')}
+        <section
+          className="card rc-list"
+          aria-label={mode === 'transfer' ? '이체 수입/지출 목록' : '정기수입/지출 목록'}
+          onClickCapture={cardClick('list')}
+        >
+          {mode === 'transfer' ? listHead('transfer', '이체 수입/지출') : listHead('regular', '정기수입/지출')}
           {personChips}
-          {regularVisible.length > 0 ? (
-            <div data-drag-list="rc-regular">
-              {regularVisible.map((item) => row(item, regularVisible))}
+          {(mode === 'transfer' ? transferVisible : regularVisible).length > 0 ? (
+            <div data-drag-list={mode === 'transfer' ? 'rc-transfer' : 'rc-regular'}>
+              {(mode === 'transfer' ? transferVisible : regularVisible).map((item) =>
+                row(item, mode === 'transfer' ? transferVisible : regularVisible),
+              )}
             </div>
           ) : (
             <p className="rc-none">
-              {year}년{person === '전체' ? '' : ` ${person}`} 정기수입·정기지출이 없어요.
+              {year}년{person === '전체' ? '' : ` ${person}`}{' '}
+              {mode === 'transfer' ? '이체 수입·지출이 없어요.' : '정기수입·정기지출이 없어요.'}
             </p>
           )}
         </section>
       ) : (
         <section className="card rc-list" aria-label="비정기 수입/지출 목록" onClickCapture={cardClick('list')}>
-          {listHead(false, '비정기 수입/지출')}
+          {listHead('bonus', '비정기 수입/지출')}
           {personChips}
           {bonuses.length > 0 ? (
             <div data-drag-list="rc-bonus">{bonuses.map((item) => row(item, bonuses))}</div>
@@ -1668,8 +1724,10 @@ export default function RecurringView({
         <button
           className="fab"
           type="button"
-          aria-label={mode === 'bonus' ? '비정기 항목 추가' : '정기 항목 추가'}
-          onClick={() => openAdd(mode !== 'bonus')}
+          aria-label={
+            mode === 'bonus' ? '비정기 항목 추가' : mode === 'transfer' ? '이체 항목 추가' : '정기 항목 추가'
+          }
+          onClick={() => openAdd(mode !== 'bonus', mode === 'transfer')}
         >
           <IconPlus />
         </button>
@@ -1709,7 +1767,7 @@ export default function RecurringView({
           >
             <div className="grip" />
             <div className="sheet-head">
-              <h3 id="rcTitle">{draft.regular ? '정기 항목' : '비정기 항목'} {draft.id ? '수정' : '추가'}</h3>
+              <h3 id="rcTitle">{draft.transfer ? '이체 항목' : draft.regular ? '정기 항목' : '비정기 항목'} {draft.id ? '수정' : '추가'}</h3>
               {/* 다른 수정 팝업처럼 글자 단추 대신 우상단 휴지통 하나로 */}
               <div className="tp-sheet-acts">
                 {draft.id ? (

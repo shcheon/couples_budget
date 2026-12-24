@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.15",
+      "date": "2026-12-24",
+      "title": "재무결산 이체현황 데이터 분리",
+      "items": [
+        "이체현황 항목을 월간 정기수입/지출과 따로 저장하게 분리 (이체현황에서 넣은 항목은 월간·연간 합계에 안 들어감)"
+      ]
+    },
+  {
       "version": "v2.0.14",
       "date": "2026-12-24",
       "title": "재무결산 이체현황 탭",

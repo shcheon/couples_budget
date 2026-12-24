@@ -699,3 +699,7 @@ create policy ai_settings_own on public.ai_settings
   for all
   using (lower(email) = public.current_user_email())
   with check (lower(email) = public.current_user_email());
+
+-- 재무결산 이체현황 데이터 분리 (v2.0.15)
+alter table public.recurring_items
+  add column if not exists transfer boolean not null default false;

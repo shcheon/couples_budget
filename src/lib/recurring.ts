@@ -29,6 +29,8 @@ export interface RecurringItem {
   day: number | null;
   /** true=매월 정기 항목, false=비정기 수입(보너스) */
   regular: boolean;
+  /** true=이체현황 전용 항목 — 월간 정기수입/지출·연간 합계와 따로 둔다 */
+  transfer?: boolean;
   /** 목록에서 끌어 바꾼 순서 (같은 연도·정기/비정기 안에서). 없으면 수입 먼저·이름순 */
   sortOrder?: number | null;
 }
@@ -58,6 +60,7 @@ function normalize(raw: unknown): RecurringItem | null {
     year: Math.round(year),
     day: Number.isFinite(day) && day >= 1 && day <= 31 ? Math.round(day) : null,
     regular: row.regular !== false,
+    transfer: row.transfer === true,
     sortOrder: (() => {
       const value = Number(row.sortOrder ?? row.sort_order);
       return row.sortOrder == null && row.sort_order == null
@@ -74,8 +77,9 @@ function normalize(raw: unknown): RecurringItem | null {
  * 따르고, 순서가 없는 항목끼리는 수입 먼저·이름·용도 순으로 둔다.
  */
 export function sortRecurring(items: readonly RecurringItem[]): RecurringItem[] {
+  const group = (item: RecurringItem) => (item.transfer ? 1 : item.regular ? 0 : 2);
   return [...items].sort((a, b) => {
-    if (a.regular !== b.regular) return a.regular ? -1 : 1;
+    if (group(a) !== group(b)) return group(a) - group(b);
     if (a.year === b.year) {
       const ao = a.sortOrder ?? null;
       const bo = b.sortOrder ?? null;
@@ -121,6 +125,7 @@ const toRow = (ledgerId: string, item: RecurringItem) => ({
   year: item.year,
   day: item.day,
   regular: item.regular,
+  transfer: item.transfer === true,
   sort_order: item.sortOrder ?? null,
 });
 
@@ -128,13 +133,23 @@ const toRow = (ledgerId: string, item: RecurringItem) => ({
  * 행 올리기 — sort_order 칸이 아직 없는 표(SQL 미실행)면 그 칸만 빼고 다시 올려
  * 항목 자체는 저장되게 한다. 순서 값은 기기 저장에 남아 있고, 칸이 생긴 뒤
  * 다음 저장부터 DB에도 함께 올라간다.
+ * transfer 칸이 없으면 이체 항목은 올리지 않는다 — 칸을 빼고 올리면 월간
+ * 정기 항목으로 섞여 버리므로, 기기에만 두고 synced=false 로 알린다.
+ * 칸이 생긴 뒤 처음 열 때 loadRecurring 이 기기에 있던 이체 항목을 올린다.
  */
 async function upsertRows(rows: ReturnType<typeof toRow>[]): Promise<boolean> {
   const { error } = await supabase.from(TABLE).upsert(rows, { onConflict: 'ledger_id,id' });
   if (!error) return true;
   const stripped = rows.map(({ sort_order: _sortOrder, ...rest }) => rest);
   const retry = await supabase.from(TABLE).upsert(stripped, { onConflict: 'ledger_id,id' });
-  return !retry.error;
+  if (!retry.error) return true;
+  const plain = rows
+    .filter((row) => !row.transfer)
+    .map(({ sort_order: _sortOrder, transfer: _transfer, ...rest }) => rest);
+  if (plain.length === 0) return false;
+  const retry2 = await supabase.from(TABLE).upsert(plain, { onConflict: 'ledger_id,id' });
+  /* 이체 항목이 섞여 있었으면 그건 못 올린 것이라 false */
+  return !retry2.error && plain.length === rows.length;
 }
 
 /**
@@ -165,6 +180,7 @@ const markerRow = (ledgerId: string, id: string) => ({
   year: 0,
   day: null,
   regular: true,
+  transfer: false,
   sort_order: null,
 });
 
@@ -213,25 +229,22 @@ export async function loadRecurring(
   }
   let { data, error } = await supabase
     .from(TABLE)
-    .select('id,name,purpose,kind,amount,year,day,regular,sort_order')
+    .select('id,name,purpose,kind,amount,year,day,regular,transfer,sort_order')
     .eq('ledger_id', ledgerId);
   if (error) {
-    /* sort_order 칸이 없는 표면 그 칸 없이, regular 칸까지 없으면 둘 다 없이 다시 읽는다 */
-    const retry = await supabase
-      .from(TABLE)
-      .select('id,name,purpose,kind,amount,year,day,regular')
-      .eq('ledger_id', ledgerId);
-    if (!retry.error) {
-      data = retry.data as typeof data;
-      error = null;
-    } else {
-      const retry2 = await supabase
-        .from(TABLE)
-        .select('id,name,purpose,kind,amount,year,day')
-        .eq('ledger_id', ledgerId);
-      if (!retry2.error) {
-        data = retry2.data as typeof data;
+    /* 칸이 아직 없는 표(SQL 미실행)면 있는 칸만으로 다시 읽는다 —
+       transfer·sort_order·regular 순으로 하나씩 빼 본다 */
+    for (const columns of [
+      'id,name,purpose,kind,amount,year,day,regular,transfer',
+      'id,name,purpose,kind,amount,year,day,regular,sort_order',
+      'id,name,purpose,kind,amount,year,day,regular',
+      'id,name,purpose,kind,amount,year,day',
+    ]) {
+      const retry = await supabase.from(TABLE).select(columns).eq('ledger_id', ledgerId);
+      if (!retry.error) {
+        data = retry.data as unknown as typeof data;
         error = null;
+        break;
       }
     }
   }
@@ -261,14 +274,29 @@ export async function loadRecurring(
   if (seeded || remote.length > 0) {
     let items = remote;
     let synced = true;
+    /* 기기에만 있던 이체 항목(transfer 칸이 생기기 전에 넣은 것)은 DB 값에
+       덮여 사라지지 않게 붙이고, 쓸 수 있으면 그 자리에서 DB에도 올린다 */
+    const remoteIds = new Set(remote.map((item) => item.id));
+    const localTransfer = (local ?? []).filter(
+      (item) => item.transfer && !remoteIds.has(item.id),
+    );
+    if (localTransfer.length > 0) {
+      items = [...items, ...localTransfer];
+      if (canWrite) {
+        synced = await upsertRows(localTransfer.map((item) => toRow(ledgerId, item)));
+      } else {
+        synced = false;
+      }
+    }
     if (!bonusSeeded) {
       const merged = withBonusSeed(items);
       items = merged.items;
       if (canWrite) {
-        synced = await upsertRows([
+        const ok = await upsertRows([
           markerRow(ledgerId, BONUS_MARKER),
           ...merged.added.map((item) => toRow(ledgerId, item)),
         ]);
+        synced = synced && ok;
       }
     }
     writeLocal(ledgerId, items);
