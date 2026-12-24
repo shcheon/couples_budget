@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.27",
+    "date": "2026-12-24",
+    "title": "요리일지 이름 변경",
+    "items": [
+      "메뉴 이름 쿡북을 요리일지로 바꿈 (메뉴·제목·초대·소개 문구 함께)",
+      "기록 탭 리스트·달력 보기 버튼을 검색 칸 오른쪽으로 옮김"
+    ]
+  },
+  {
     "version": "v2.0.26",
     "date": "2026-12-24",
     "title": "피드 쿡북 이름 제거",

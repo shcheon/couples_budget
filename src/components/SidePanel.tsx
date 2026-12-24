@@ -35,7 +35,7 @@ function readBabyMenu(): boolean {
 /**
  * 왼쪽에서 미끄러지는 서랍 — 두 묶음으로 나눈다.
  * ① 가계부: '가계부' 제목 아래 가계부 고르기 · 새 가계부 (번호 배지 없음)
- * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 🍼 2세 계획 준비 · ✈️ 여행계획 · 재무결산 · 쿡북 · 📅 일정관리 · ⚙️ 설정을
+ * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 🍼 2세 계획 준비 · ✈️ 여행계획 · 재무결산 · 요리일지 · 📅 일정관리 · ⚙️ 설정을
  *    설정 메뉴와 같은 모양으로 이어 붙인다. 계정·알림·로그아웃은 설정 화면 안에만 있다.
  */
 export default function SidePanel({
@@ -323,7 +323,7 @@ export default function SidePanel({
             onClick={() => goView('cookbook')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cookbook" aria-hidden="true"><IconCookbook /></span>쿡북</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cookbook" aria-hidden="true"><IconCookbook /></span>요리일지</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

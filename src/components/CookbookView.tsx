@@ -369,7 +369,7 @@ export default function CookbookView({
   onCanInviteChange,
   onMembersChange,
 }: CookbookViewProps) {
-  /* 쿡북 공간 — 내 가계부의 쿡북이 기본, 초대받은 공간으로 바꿔 볼 수 있다.
+  /* 요리일지 공간 — 내 가계부의 요리일지가 기본, 초대받은 공간으로 바꿔 볼 수 있다.
      멤버십은 가계부·재무결산과 따로 관리한다. */
   const [spaceId, setSpaceId] = useState(ledgerId);
   /* AI 자동완성 확인 팝업 — 진행을 눌러야 AI를 부르고, 부르는 동안 프로그레스를 보여 준다 */
@@ -384,8 +384,8 @@ export default function CookbookView({
     : (invitedSpaces.find((space) => space.ledgerId === spaceId)?.role ?? null);
   const canWrite = isOwnSpace ? ledgerCanWrite : mySpaceRole !== 'viewer';
   const spaceName = isOwnSpace
-    ? `${ledgerName || '내 가계부'} 쿡북`
-    : invitedSpaces.find((space) => space.ledgerId === spaceId)?.spaceName || '초대받은 쿡북';
+    ? `${ledgerName || '내 가계부'} 요리일지`
+    : invitedSpaces.find((space) => space.ledgerId === spaceId)?.spaceName || '초대받은 요리일지';
 
   useEffect(() => {
     setSpaceId(ledgerId);
@@ -479,7 +479,7 @@ export default function CookbookView({
     } catch (failure) {
       const text = failure instanceof Error ? failure.message : '';
       if (text.includes('duplicate') || text.includes('23505') || text.includes('unique')) {
-        return '이미 이 쿡북에 있는 주소예요.';
+        return '이미 이 요리일지에 있는 주소예요.';
       }
       if (/cookbook_members|does not exist|schema cache/i.test(text)) {
         return '초대 표가 아직 없어요. supabase/cookbook.sql 실행이 필요해요.';
@@ -578,7 +578,7 @@ export default function CookbookView({
   const [challengeError, setChallengeError] = useState('');
   /* 도전 상세 — 기록 상세처럼 가운데 뜨는 팝업으로 보여 주는 도전 */
   const [selectedChallenge, setSelectedChallenge] = useState<CookChallenge | null>(null);
-  /* 피드 — 볼 수 있는 모든 쿡북 공간에서 다른 사람이 쓴 기록 (게스트는 없음).
+  /* 피드 — 볼 수 있는 모든 요리일지 공간에서 다른 사람이 쓴 기록 (게스트는 없음).
      기기에 저장해 둔 피드를 먼저 보여 주고, DB에서 새로 받은 내역을 합쳐 붙인다. */
   const [feed, setFeed] = useState<CookEntry[]>(() =>
     localOnly ? [] : (peekCookFeedLocal(myEmail) ?? []),
@@ -1466,7 +1466,7 @@ export default function CookbookView({
 
   /* 피드 카드 — 다른 사람이 공유한 기록을 인스타 게시물처럼. 누르면 상세(보기만) */
   const feedCard = (entry: CookEntry) => {
-    const author = entry.cookName || entry.createdBy.split('@')[0] || '쿡북';
+    const author = entry.cookName || entry.createdBy.split('@')[0] || '요리일지';
     const refs = splitCookbookPhotoRefs(entry.photoUrl);
     const open = () => {
       setTipsError('');
@@ -1599,12 +1599,12 @@ export default function CookbookView({
       {invitedSpaces.length > 0 ? (
         <div className="rc-spacebar">
           <label className="rc-space-label">
-            <span className="sr-only">쿡북 공간 고르기</span>
+            <span className="sr-only">요리일지 공간 고르기</span>
             <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)}>
-              <option value={ledgerId}>{`${ledgerName || '내 가계부'} 쿡북`}</option>
+              <option value={ledgerId}>{`${ledgerName || '내 가계부'} 요리일지`}</option>
               {invitedSpaces.map((space) => (
                 <option key={space.ledgerId} value={space.ledgerId}>
-                  {space.spaceName || '초대받은 쿡북'}
+                  {space.spaceName || '초대받은 요리일지'}
                 </option>
               ))}
             </select>
@@ -1639,7 +1639,7 @@ export default function CookbookView({
           loading ? (
             <section className="card rc-empty">불러오는 중이에요…</section>
           ) : entries.length === 0 ? (
-            <section className="card tp-guide-card cb-guide" aria-label="쿡북 시작 안내">
+            <section className="card tp-guide-card cb-guide" aria-label="요리일지 시작 안내">
               <h2>해먹은 요리를 기록해 보세요</h2>
               <p>
                 음식 이름이나 사진만 넣으면 AI가 재료·조리법 초안을 채워 줘요. 도전 탭에서는
@@ -1653,6 +1653,7 @@ export default function CookbookView({
             </section>
           ) : (
             <>
+              <div className="cb-searchbar">
               <div className="search cb-search">
                 <svg className="search-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
                   <circle cx="9" cy="9" r="5.4" fill="none" stroke="currentColor" strokeWidth="1.7" />
@@ -1679,6 +1680,17 @@ export default function CookbookView({
                   </button>
                 ) : null}
               </div>
+              <button
+                className="cb-view-btn"
+                type="button"
+                aria-pressed={recordsView === 'list'}
+                aria-label={recordsView === 'list' ? '달력 보기로 바꾸기' : '리스트 보기로 바꾸기'}
+                onClick={toggleRecordsView}
+              >
+                {recordsView === 'list' ? <IconCalendar /> : <IconList />}
+                {recordsView === 'list' ? '달력' : '리스트'}
+              </button>
+              </div>
               {recordNeedle ? (
                 <section className="card cb-list" aria-label="검색 결과">
                   <h2 className="rc-list-title">
@@ -1696,18 +1708,6 @@ export default function CookbookView({
                 </section>
               ) : (
                 <>
-              <div className="cb-viewbar">
-                <button
-                  className="cb-view-btn"
-                  type="button"
-                  aria-pressed={recordsView === 'list'}
-                  aria-label={recordsView === 'list' ? '달력 보기로 바꾸기' : '리스트 보기로 바꾸기'}
-                  onClick={toggleRecordsView}
-                >
-                  {recordsView === 'list' ? <IconCalendar /> : <IconList />}
-                  {recordsView === 'list' ? '달력' : '리스트'}
-                </button>
-              </div>
               {recordsView === 'list' ? (
                 <>
                   {entriesByMonth.map((group) => (
@@ -1826,7 +1826,7 @@ export default function CookbookView({
                 <IconCookbook />
               </span>
               <h2>다른 사람이 공유한 요리가 모여요</h2>
-              <p>로그인해서 쿡북에 초대받으면, 함께 보는 사람이 피드에 공유한 기록이 보여요.</p>
+              <p>로그인해서 요리일지에 초대받으면, 함께 보는 사람이 피드에 공유한 기록이 보여요.</p>
             </section>
           ) : feedLoading && feed.length === 0 ? (
             <section className="card rc-empty">불러오는 중이에요…</section>
@@ -1921,12 +1921,12 @@ export default function CookbookView({
 
       {inviting && !localOnly ? (
         <InviteDialog
-          title="쿡북 함께 보기"
+          title="요리일지 함께 보기"
           contextName={spaceName}
           members={inviteMembers}
           memberNoun="함께 보는 사람"
-          description={`${spaceName}에 초대하거나, 지금 함께 보는 사람의 권한을 봐요. 쿡북에만 따로 저장되고 가계부 함께 쓰는 사람과는 연동되지 않아요.`}
-          note="초대한 주소로 로그인하면 쿡북에서 이 공간을 골라 볼 수 있어요."
+          description={`${spaceName}에 초대하거나, 지금 함께 보는 사람의 권한을 봐요. 요리일지에만 따로 저장되고 가계부 함께 쓰는 사람과는 연동되지 않아요.`}
+          note="초대한 주소로 로그인하면 요리일지에서 이 공간을 골라 볼 수 있어요."
           myRole={mySpaceRole}
           myEmail={myEmail}
           onClose={() => setInviting(false)}
@@ -1953,7 +1953,7 @@ export default function CookbookView({
                 {selected.cookName ? selected.cookName.slice(0, 1) : <IconCookbook />}
               </span>
               <span className="cb-post-who">
-                <b>{selected.cookName || '쿡북'}</b>
+                <b>{selected.cookName || '요리일지'}</b>
               </span>
               <div className="tp-sheet-acts">
                 {canWrite && !selectedReadOnly ? (
@@ -2106,7 +2106,7 @@ export default function CookbookView({
                 {draft.cookName ? draft.cookName.slice(0, 1) : <IconCookbook />}
               </span>
               <span className="cb-post-who">
-                <b>{draft.cookName || myName || '쿡북'}</b>
+                <b>{draft.cookName || myName || '요리일지'}</b>
                 <small id="cbTitle">
                   {draft.id ? '기록 수정' : '새 기록'} · {dateLabel(draft.date)}
                 </small>

@@ -459,7 +459,8 @@ const toMember = (row: MemberRow): CookbookMember => ({
   email: row.email,
   displayName: row.display_name?.trim() || row.email.split('@')[0],
   role: row.role === 'owner' || row.role === 'viewer' ? row.role : 'editor',
-  spaceName: row.space_name?.trim() ?? '',
+  /* 메뉴 이름이 요리일지로 바뀌어, 옛 이름으로 저장된 공간 이름도 바꿔 보여 준다 */
+  spaceName: (row.space_name?.trim() ?? '').replace(/쿡북/g, '요리일지'),
 });
 
 /** 내가 쿡북 멤버로 들어가 있는 공간들 (초대받은 곳 찾기) */

@@ -325,7 +325,7 @@ export default function App() {
   const [recurringMateNames, setRecurringMateNames] = useState<string[]>([]);
   /** 재무결산 금액 가리기 — 머리 오른쪽 눈 단추로 켜고 끈다 */
   const [maskRecurring, setMaskRecurring] = useMaskRecurring();
-  /** 머리 `쿡북` 제목 옆 초대 아이콘 → CookbookView 초대 창 열기 신호 */
+  /** 머리 `요리일지` 제목 옆 초대 아이콘 → CookbookView 초대 창 열기 신호 */
   const [cookbookInviteSignal, setCookbookInviteSignal] = useState(0);
   const [cookbookCanInvite, setCookbookCanInvite] = useState(false);
   const [cookbookMateNames, setCookbookMateNames] = useState<string[]>([]);
@@ -427,7 +427,7 @@ export default function App() {
   /* 오프라인 모드 — 인터넷이 끊기면 자동 진입, 다시 연결되면 모아 둔 변경을 올린다 */
   const [online, setOnline] = useState<boolean>(isOnline);
   const [pendingOps, setPendingOps] = useState(0);
-  /* 재연결 때 여행·재무결산·쿡북 화면을 다시 열어 진입 동기화를 다시 돌리는 신호 */
+  /* 재연결 때 여행·재무결산·요리일지 화면을 다시 열어 진입 동기화를 다시 돌리는 신호 */
   const [onlineTick, setOnlineTick] = useState(0);
   const [shareBusy, setShareBusy] = useState(false);
 
@@ -512,7 +512,7 @@ export default function App() {
   // 왼쪽 가장자리에서 오른쪽으로 쓸면(fade) 사이드 메뉴를 연다.
   // 단, 여행 상세에서는 같은 제스처가 목록으로 돌아가기(EdgeSwipeBack)라 메뉴를 열지 않는다.
   // 추가·수정 팝업·시트가 열려 있을 때도 열지 않는다 — 바디 잠금(is-locked)은
-  // 쿡북·재무결산·일정 팝업처럼 걸지 않는 화면이 있어, 열린 모달 자체를 본다.
+  // 요리일지·재무결산·일정 팝업처럼 걸지 않는 화면이 있어, 열린 모달 자체를 본다.
   useEffect(() => {
     if (shareToken) return;
     let startX = 0;
@@ -692,7 +692,7 @@ export default function App() {
   }, []);
 
   /* 오프라인 → 온라인: 모아 둔 변경을 올리고 최신을 내려받는다.
-     여행·재무결산·쿡북은 진입 때 동기화하는 구조라, 팝업이 없을 때만
+     여행·재무결산·요리일지는 진입 때 동기화하는 구조라, 팝업이 없을 때만
      화면을 다시 열어 그 동기화(사진 올리기 포함)를 다시 돌린다. */
   useEffect(() => {
     setPendingOps(pendingCount(email));
@@ -1771,7 +1771,7 @@ export default function App() {
   else if (view === 'baby') title = '2세 계획 준비';
   else if (view === 'trip') title = '여행계획';
   else if (view === 'recurring') title = '재무결산';
-  else if (view === 'cookbook') title = '쿡북';
+  else if (view === 'cookbook') title = '요리일지';
 
   let subtitle = '함께 쓰는 경비 기록';
   if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
@@ -1992,8 +1992,8 @@ export default function App() {
                   <button
                     className="who who-btn"
                     type="button"
-                    title={`쿡북 함께 보는 사람 · ${cookbookMateNames.join(', ')}`}
-                    aria-label="쿡북 함께 보는 사람 보기"
+                    title={`요리일지 함께 보는 사람 · ${cookbookMateNames.join(', ')}`}
+                    aria-label="요리일지 함께 보는 사람 보기"
                     onClick={() => setCookbookInviteSignal((cur) => cur + 1)}
                   >
                     {cookbookMateNames.slice(0, 3).map((name) => (

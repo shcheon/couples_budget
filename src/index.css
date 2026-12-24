@@ -12380,7 +12380,6 @@ button.rc-year-sum-row {
 /* 쿡북 (v1.19.58) — 기록·도전 탭, 기록 목록·상세·추가 시트 */
 .cb-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .cb-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
-.cb-viewbar { display: flex; justify-content: flex-end; }
 .cb-view-btn {
   display: inline-flex; align-items: center; gap: 5px;
   border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
@@ -12872,7 +12871,9 @@ html[data-theme='dark'] .rc-row.is-dragging {
 }
 
 /* 쿡북 기록 제목 검색·피드 공유 (v2.0.25) */
-.cb-search { margin: 0 0 10px; }
+.cb-searchbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.cb-search { flex: 1 1 auto; min-width: 0; margin: 0; }
+.cb-searchbar .cb-view-btn { flex: none; white-space: nowrap; padding: 9px 12px; }
 .cb-share-row {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
   margin: 10px 0 2px;
