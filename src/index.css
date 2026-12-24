@@ -12151,7 +12151,7 @@ button.rc-year-sum-row {
 }
 .sheet-head .sheet-close.rc-sheet-close:active { background: transparent; }
 /* 여행 상세(.tp-stepper·.tp-panel)와 같은 상단 구성 — 탭 맨 위, 카드 12px 간격 */
-.rc-stepper { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rc-stepper { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .rc-stepper .tp-step-btn { font-size: 11.5px; padding: 8px 0; }
 .rc-panel { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding-bottom: 20px; }
 .rc-panel .card { margin-top: 0; }

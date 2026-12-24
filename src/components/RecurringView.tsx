@@ -55,7 +55,7 @@ interface RecurringViewProps {
 /* 이름 선택지는 고정하지 않고 재무결산 멤버(함께 보는 사람) 이름에서 가져온다.
    멤버를 아직 못 읽었으면 기존 항목에 적힌 이름, 그것도 없으면 아래 기본값을 쓴다. */
 const FALLBACK_PEOPLE = ['승현', '세린'];
-type Mode = 'regular' | 'bonus' | 'annual';
+type Mode = 'transfer' | 'regular' | 'bonus' | 'annual';
 
 /* 추이 그래프 단위 — 우측 상단에 표기하고 사용자가 고른다. 막대 위 숫자는 단위 없이 숫자만. */
 type TrendUnit = 'won' | 'man' | 'eok';
@@ -479,7 +479,7 @@ export default function RecurringView({
   }, [people, person]);
   /* 공용은 비정기 전용 선택이라 월간으로 가면 전체로 되돌린다 */
   useEffect(() => {
-    if (mode === 'regular' && person === '공용') setPerson('전체');
+    if ((mode === 'regular' || mode === 'transfer') && person === '공용') setPerson('전체');
   }, [mode, person]);
   useEffect(() => {
     if (
@@ -1419,9 +1419,10 @@ export default function RecurringView({
       ) : null}
 
       {/* 여행 상세처럼 탭을 맨 위에 둔다 */}
-      <ol className="tp-stepper rc-stepper" role="tablist" aria-label="월간·비정기·연간 고르기">
+      <ol className="tp-stepper rc-stepper" role="tablist" aria-label="이체현황·월간·비정기·연간 고르기">
         {(
           [
+            ['transfer', '이체현황'],
             ['regular', '월간'],
             ['bonus', '비정기'],
             ['annual', '연간'],
@@ -1585,7 +1586,7 @@ export default function RecurringView({
         </div>
       </section>
 
-      {trendCard}
+      {mode === 'transfer' ? null : trendCard}
 
       {mode === 'annual' && annualYearRows.length > 0 ? (
         <section
@@ -1629,7 +1630,7 @@ export default function RecurringView({
 
       {loading ? (
         <section className="card rc-empty">불러오는 중이에요…</section>
-      ) : mode === 'annual' ? null : mode === 'regular' ? (
+      ) : mode === 'annual' ? null : mode === 'regular' || mode === 'transfer' ? (
         <section className="card rc-list" aria-label="정기수입/지출 목록" onClickCapture={cardClick('list')}>
           {listHead(true, '정기수입/지출')}
           {personChips}
@@ -1667,8 +1668,8 @@ export default function RecurringView({
         <button
           className="fab"
           type="button"
-          aria-label={mode === 'regular' ? '정기 항목 추가' : '비정기 항목 추가'}
-          onClick={() => openAdd(mode === 'regular')}
+          aria-label={mode === 'bonus' ? '비정기 항목 추가' : '정기 항목 추가'}
+          onClick={() => openAdd(mode !== 'bonus')}
         >
           <IconPlus />
         </button>
