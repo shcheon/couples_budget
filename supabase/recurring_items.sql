@@ -36,6 +36,10 @@ create table if not exists public.recurring_items (
 alter table public.recurring_items
   add column if not exists regular boolean not null default true;
 
+-- 목록에서 끌어 바꾼 순서 (v1.19.104 — 없으면 수입 먼저·이름순)
+alter table public.recurring_items
+  add column if not exists sort_order double precision;
+
 create index if not exists recurring_items_ledger_idx
   on public.recurring_items (ledger_id, year);
 

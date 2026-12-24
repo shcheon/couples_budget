@@ -670,3 +670,7 @@ create extension if not exists pg_net;
 --   );
 --   $$
 -- );
+
+-- 재무결산 목록 순서 (v1.19.104)
+alter table public.recurring_items
+  add column if not exists sort_order double precision;

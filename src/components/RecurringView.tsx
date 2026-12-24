@@ -30,6 +30,7 @@ import {
 } from '../lib/recurringMembers';
 import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
+import useReorder from './useReorder';
 import InviteDialog, { type InviteMember } from './InviteDialog';
 import { IconChevron, IconClose, IconPlus, IconTrash } from './Icons';
 
@@ -1046,6 +1047,14 @@ export default function RecurringView({
       /* 매월 며칠 입력은 없앴다 — 기존 항목에 있던 값은 지우지 않고 그대로 둔다 */
       day: draft.id ? (items.find((cur) => cur.id === draft.id)?.day ?? null) : null,
       regular: draft.regular,
+      sortOrder: draft.id
+        ? (items.find((cur) => cur.id === draft.id)?.sortOrder ?? null)
+        : Math.max(
+            -10,
+            ...items
+              .filter((cur) => cur.year === draftYear && cur.regular === draft.regular)
+              .map((cur) => cur.sortOrder ?? -10),
+          ) + 10,
     };
     const next = sortRecurring(
       draft.id ? items.map((cur) => (cur.id === draft.id ? item : cur)) : [...items, item],
@@ -1123,10 +1132,18 @@ export default function RecurringView({
 
   const copyItems = async () => {
     if (!draft || draft.id || !copyTargetValid || copyChosen.length === 0) return;
-    const added: RecurringItem[] = copyChosen.map((item) => ({
+    const copyBase =
+      Math.max(
+        -10,
+        ...items
+          .filter((cur) => cur.year === copyTargetYear && cur.regular === draft.regular)
+          .map((cur) => cur.sortOrder ?? -10),
+      ) + 10;
+    const added: RecurringItem[] = copyChosen.map((item, index) => ({
       ...item,
       id: newRecurringId(),
       year: copyTargetYear,
+      sortOrder: copyBase + index * 10,
     }));
     const next = sortRecurring([...items, ...added]);
     setItems(next);
@@ -1136,6 +1153,30 @@ export default function RecurringView({
     setMode(draft.regular ? 'regular' : 'bonus');
     setSynced(await saveRecurringItems(spaceId, next, added, localOnly));
   };
+
+  /* 목록 항목 꾹 눌러 끌어 순서 바꾸기 — 보이는 목록(사람 필터 포함)의 새 순서를
+     같은 연도·정기/비정기 전체 목록 자리에 끼워 넣고, 전체에 순서 값을 매겨 저장한다.
+     그래야 사람을 걸러 본 상태에서 바꿔도 안 보이는 항목 순서가 흐트러지지 않는다. */
+  const reorder = useReorder((listId, nextKeys) => {
+    if (!canWrite) return;
+    const regular = listId === 'rc-regular';
+    const group = sortRecurring(
+      items.filter((item) => item.year === year && item.regular === regular),
+    );
+    const visibleIds = new Set(nextKeys);
+    let slot = 0;
+    const reorderedGroup = group.map((item) => {
+      if (!visibleIds.has(item.id)) return item;
+      const nextId = nextKeys[slot];
+      slot += 1;
+      return group.find((cur) => cur.id === nextId) ?? item;
+    });
+    const withOrder = reorderedGroup.map((item, index) => ({ ...item, sortOrder: index * 10 }));
+    const byId = new Map(withOrder.map((item) => [item.id, item]));
+    const next = sortRecurring(items.map((item) => byId.get(item.id) ?? item));
+    setItems(next);
+    void saveRecurringItems(spaceId, next, withOrder, localOnly).then(setSynced);
+  });
 
   /* 사람 이름 선택은 상단 탭이 아니라 목록 카드 안에서 한다 — 고른 사람 내역만 보인다 */
   const personChips = (
@@ -1155,13 +1196,16 @@ export default function RecurringView({
     </div>
   );
 
-  const row = (item: RecurringItem) => (
+  const row = (item: RecurringItem, list: RecurringItem[]) => (
     <button
       key={item.id}
       type="button"
-      className="rc-row"
+      className={`rc-row${reorder.rowClass(item.id) ? ` ${reorder.rowClass(item.id)}` : ''}`}
       onClick={() => openEdit(item)}
       disabled={!canWrite}
+      {...(canWrite
+        ? reorder.rowProps(item.regular ? 'rc-regular' : 'rc-bonus', item.id, list.map((cur) => cur.id))
+        : {})}
     >
       <span
         className={
@@ -1378,7 +1422,9 @@ export default function RecurringView({
           <h2 className="rc-list-title">정기수입/지출</h2>
           {personChips}
           {regularVisible.length > 0 ? (
-            regularVisible.map(row)
+            <div data-drag-list="rc-regular">
+              {regularVisible.map((item) => row(item, regularVisible))}
+            </div>
           ) : (
             <p className="rc-none">
               {year}년{person === '전체' ? '' : ` ${person}`} 정기수입·정기지출이 없어요.
@@ -1390,7 +1436,7 @@ export default function RecurringView({
           <h2 className="rc-list-title">비정기 수입/지출</h2>
           {personChips}
           {bonuses.length > 0 ? (
-            bonuses.map(row)
+            <div data-drag-list="rc-bonus">{bonuses.map((item) => row(item, bonuses))}</div>
           ) : (
             <p className="rc-none">
               {year}년{person === '전체' ? '' : ` ${person}`} 비정기 수입·지출이 없어요.

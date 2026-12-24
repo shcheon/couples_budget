@@ -12486,3 +12486,98 @@ html[data-theme='dark'] .brand-icon.is-settings {
     padding: 9px 16px;
   }
 }
+
+/* ---------- 팝업 글자 크기: PC(넓은 화면)에서 크게 (v1.19.104) ----------
+   모바일은 기존 크기 그대로, 600px 이상에서는 추가·수정 팝업(.sheet·.dialog)의
+   제목·레이블·입력칸·칩·버튼 글자를 키운다. 금액 칸처럼 이미 큰 칸은 제외. */
+@media (min-width: 600px) {
+  .sheet {
+    padding-left: 22px;
+    padding-right: 22px;
+  }
+  .dialog {
+    max-width: 400px;
+  }
+  .sheet-head h3,
+  .dialog h3 {
+    font-size: 19px;
+  }
+  .dialog p {
+    font-size: 14px;
+  }
+  .dialog-actions button {
+    font-size: 15.5px;
+  }
+  .sheet .g-label,
+  .dialog .g-label,
+  .sheet .tp-field span,
+  .sheet .entry-form .date-wd,
+  .dialog .date-wd {
+    font-size: 13.5px;
+  }
+  .sheet input:where(:not([type='checkbox']):not([type='radio']):not(.amount-input):not(.cb-caption-title)),
+  .sheet select,
+  .sheet textarea,
+  .dialog input:where(:not([type='checkbox']):not([type='radio'])),
+  .dialog select,
+  .dialog textarea,
+  .sheet.tp-sheet .tp-field input:where(:not([type='checkbox']):not([type='radio'])),
+  .sheet.tp-sheet .tp-field select,
+  .sheet.tp-sheet .tp-field textarea,
+  .sheet.tp-sheet .tp-input {
+    font-size: 13.5px;
+  }
+  /* 이미 크게 둔 칸은 줄이지 않고 조금만 키운다 */
+  .sheet .text-input {
+    font-size: 15.5px;
+  }
+  .sheet .cb-form .text-input {
+    font-size: 13.5px;
+  }
+  .sheet .amount-input {
+    font-size: 22px;
+  }
+  .sheet .cb-compose .cb-caption-title {
+    font-size: 17px;
+  }
+  .sheet .date-btn,
+  .dialog .date-btn,
+  .sheet .seg-btn,
+  .dialog .seg-btn,
+  .sheet .p-chip,
+  .sheet .cat-chip,
+  .dialog .p-chip,
+  .dialog .cat-chip {
+    font-size: 13.5px;
+  }
+  .sheet .save-btn {
+    font-size: 16.5px;
+  }
+  /* 재료·조리법 줄 표시(불릿·숫자)가 입력 글자와 어긋나지 않게 함께 키운다 */
+  .sheet .cb-marked-gutter,
+  .sheet .cb-marked-mirror {
+    font-size: 13.5px;
+  }
+}
+
+/* 재무결산 목록 꾹 눌러 끌어 순서 바꾸기 (v1.19.104) */
+.rc-row {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.rc-row.is-dragging {
+  position: relative;
+  z-index: 3;
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: 0 12px 26px -12px rgba(15, 23, 32, 0.45);
+  transform: scale(1.01);
+}
+.rc-row.is-over {
+  box-shadow: inset 0 2px 0 var(--terra);
+}
+html[data-theme='dark'] .rc-row.is-dragging {
+  box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.8);
+  background: var(--paper-2);
+}
