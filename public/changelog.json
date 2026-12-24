@@ -3,6 +3,16 @@
   "updated": "2026-12-25",
   "versions": [
     {
+      "version": "v2.0.38",
+      "date": "2026-12-25",
+      "title": "about 숏폼 릴스·소개 페이지 개편",
+      "items": [
+        "[Feat] public/about.html — 9:16 숏폼 릴스 플레이어 추가: 가계부·여행 정산·요리일지·재무결산·CTA 5개 장면, 상단 자동 진행 프로그레스 바, 좌우 탭·화살표 이동, 일시정지/재생 토글, '영상으로 보기' 전환과 richbongbong-reels.mp4 저장 버튼",
+        "[Feat] 릴스 영상 제작 — 1080×1920 HTML/CSS 장면(실제 앱 화면 캡처 public/media/reels/*.webp)을 ffmpeg 크로스페이드로 이어 public/media/richbongbong-reels.mp4 (1080×1920·30fps·14초·H.264 yuv420p·faststart·1.7MB)",
+        "[Feat] public/about.html — NanumSquareRound 폰트(public/fonts/)와 파스텔 핑크·블루 배경으로 앱 톤 통일, 화면 소개 2열 배치, 다크 모드 대비 맞춤"
+      ]
+    },
+    {
       "version": "v2.0.37",
       "date": "2026-12-25",
       "title": "여행 사진 순서 바꾸기",
