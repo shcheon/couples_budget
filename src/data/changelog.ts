@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v1.19.109",
+    "date": "2026-12-24",
+    "title": "팝업 휴지통·닫기 단추",
+    "items": [
+      "수정 팝업 우상단 휴지통·× 아이콘을 눌러도 삭제·닫기가 안 되던 문제 수정 (아이콘 위 누름을 끌기로 잘못 잡고 있었음)"
+    ]
+  },
+  {
     "version": "v1.19.108",
     "date": "2026-12-24",
     "title": "정산 기타 중복",

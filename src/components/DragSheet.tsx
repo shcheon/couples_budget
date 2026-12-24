@@ -73,8 +73,10 @@ export default function DragSheet({ onClose, swipeDownAnywhere, children, ...res
     }
   };
 
+  /* 아이콘(SVG) 위를 눌러도 단추로 본다 — SVG 요소는 HTMLElement 가 아니라서
+     예전에는 휴지통·× 아이콘을 누르면 끌기로 잡아 클릭을 삼켰다 (v1.19.109) */
   const isInteractive = (target: EventTarget | null) =>
-    target instanceof HTMLElement &&
+    target instanceof Element &&
     Boolean(target.closest('button, input, select, textarea, a, [role="button"]'));
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
