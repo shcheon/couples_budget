@@ -43,7 +43,7 @@ export default function ConsentGate({ email, onAgree, onDecline }: ConsentGatePr
           </li>
           <li>
             <b>언제 지울 수 있나요</b>
-            <span>가계부에서 나가거나, 삭제를 요청하면 지워요. 문의는 thrkfl00@gmail.com 으로.</span>
+            <span>기록은 앱에서 직접 지울 수 있고, 가계부에서 나가면 더 이상 볼 수 없어요.</span>
           </li>
         </ul>
 

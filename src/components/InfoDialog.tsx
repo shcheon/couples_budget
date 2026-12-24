@@ -79,7 +79,7 @@ export default function InfoDialog({ initial, withChangelog = false, onClose }: 
 
         <div className="info-body" role="tabpanel" aria-label={doc ? doc.label : '변경이력'} ref={bodyRef}>
           {doc === null ? <ChangelogBody /> : null}
-          {doc ? <p className="info-meta">{doc.meta}</p> : null}
+          {doc?.meta ? <p className="info-meta">{doc.meta}</p> : null}
           {doc?.sections.map((section, index) => (
             <section className="info-section" key={`${kind}-${index}`}>
               {section.heading ? <h4>{section.heading}</h4> : null}

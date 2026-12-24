@@ -359,8 +359,14 @@ export default function SidePanel({
           </button>
         </section>
 
-        {/* 바닥: 서비스 소개 하나로 — 개인정보·이용약관·변경이력은 팝업 안 탭으로 */}
+        {/* 바닥: About 페이지 링크 + 서비스 소개 — 개인정보·이용약관·변경이력은 팝업 안 탭으로 */}
         <div className="dr-stack">
+          <a className="dr-stack-btn" href="./about.html">
+            <span>About</span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </a>
           <button className="dr-stack-btn" type="button" onClick={onOpenInfo}>
             <span>서비스 소개</span>
             <span className="dr-ver">{APP_VERSION}</span>

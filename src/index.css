@@ -6008,6 +6008,8 @@ html[data-theme='dark'] .ec-day.is-on {
 
 .dr-stack-btn {
   width: 100%;
+  box-sizing: border-box;
+  text-decoration: none;
   display: flex;
   align-items: center;
   justify-content: space-between;

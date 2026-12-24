@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.0.10",
+      "date": "2026-12-24",
+      "title": "서비스 소개·약관 다듬기",
+      "items": [
+        "서비스 소개를 간략한 불렛 보고서 형태로 바꾸고, 개인정보·이용약관도 최신 기능 기준으로 다듬음 (문의 이메일·시행일 표기 제거)",
+        "사이드 메뉴 서비스 소개 위에 About 버튼을 넣어 소개 페이지로 이동"
+      ]
+    },
+  {
       "version": "v2.0.9",
       "date": "2026-12-24",
       "title": "소개 페이지 최신화",
