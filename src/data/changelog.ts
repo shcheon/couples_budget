@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.34",
+    "date": "2026-12-24",
+    "title": "사진 탭 바로 이동",
+    "items": [
+      "사진 탭 격자에서 다른 사진을 누르면 애니메이션 없이 바로 이동 (스와이프할 때만 넘어감)"
+    ]
+  },
+  {
     "version": "v2.0.33",
     "date": "2026-12-24",
     "title": "여행 사진 원본 비율",

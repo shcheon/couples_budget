@@ -526,7 +526,8 @@ function TripPhotosPanel({
 
   const goSlide = (index: number) => {
     setSlide(index);
-    trackRef.current?.scrollTo({ left: index * trackRef.current.clientWidth, behavior: 'smooth' });
+    // 격자에서 누르면 애니메이션 없이 바로 이동, 스와이프할 때만 자연스럽게 넘어간다
+    trackRef.current?.scrollTo({ left: index * trackRef.current.clientWidth, behavior: 'auto' });
   };
 
   const addFiles = async (files: FileList | null) => {
