@@ -52,12 +52,14 @@ import type { MemberRole } from '../types';
 import DragSheet from './DragSheet';
 import {
   IconCalendar,
+  IconCheck,
   IconChevron,
   IconClose,
   IconCookbook,
   IconEdit,
   IconList,
   IconPlus,
+  IconShare,
   IconTrash,
 } from './Icons';
 import InviteDialog, { type InviteMember } from './InviteDialog';
@@ -1458,9 +1460,13 @@ export default function CookbookView({
         <small>
           {dateLabel(entry.date)}
           {entry.cookName ? ` · ${entry.cookName}` : ''}
-          {entry.shared ? ' · 피드 공유 중' : ''}
         </small>
       </span>
+      {entry.shared ? (
+        <span className="cb-shared-check" title="피드에 공유 중" aria-label="피드에 공유 중">
+          <IconCheck />
+        </span>
+      ) : null}
     </button>
   );
 
@@ -1956,6 +1962,19 @@ export default function CookbookView({
                 <b>{selected.cookName || '요리일지'}</b>
               </span>
               <div className="tp-sheet-acts">
+                {canWrite && !selectedReadOnly && !localOnly ? (
+                  <button
+                    className={`cb-post-share${selected.shared ? ' is-on' : ''}`}
+                    type="button"
+                    disabled={shareBusy}
+                    aria-pressed={selected.shared}
+                    aria-label={selected.shared ? '피드 공유 취소' : '피드에 공유하기'}
+                    title={selected.shared ? '피드에 공유 중 · 누르면 공유 취소' : '피드에 공유하기'}
+                    onClick={() => void toggleShare(selected)}
+                  >
+                    <IconShare />
+                  </button>
+                ) : null}
                 {canWrite && !selectedReadOnly ? (
                   <button
                     className="cb-post-edit"
@@ -2007,24 +2026,6 @@ export default function CookbookView({
                 ) : null}
               </div>
 
-              {!selectedReadOnly && canWrite && !localOnly ? (
-                <div className="cb-share-row">
-                  <button
-                    type="button"
-                    className={`cb-share-btn${selected.shared ? ' is-on' : ''}`}
-                    disabled={shareBusy}
-                    aria-pressed={selected.shared}
-                    onClick={() => void toggleShare(selected)}
-                  >
-                    {selected.shared ? '피드에 공유 중 · 공유 취소' : '피드에 공유하기'}
-                  </button>
-                  <small>
-                    {selected.shared
-                      ? '함께 보는 사람 피드에 이 기록이 보여요.'
-                      : '누른 기록만 함께 보는 사람 피드에 보여요.'}
-                  </small>
-                </div>
-              ) : null}
               {tipsError ? (
                 <div className="cb-tips">
                   <p className="form-error" role="alert">

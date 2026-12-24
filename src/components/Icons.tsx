@@ -56,6 +56,17 @@ export function IconClose({ className }: IconProps) {
   );
 }
 
+export function IconShare({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <circle cx="6" cy="12" r="2.6" />
+      <circle cx="17.4" cy="5.6" r="2.6" />
+      <circle cx="17.4" cy="18.4" r="2.6" />
+      <path d="m8.3 10.8 6.8-3.9M8.3 13.2l6.8 3.9" />
+    </Svg>
+  );
+}
+
 export function IconCheck({ className }: IconProps) {
   return (
     <Svg className={className}>

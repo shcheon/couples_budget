@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.31",
+    "date": "2026-12-24",
+    "title": "요리일지 공유 버튼",
+    "items": [
+      "피드 공유 버튼을 기록 상세 우측 상단 공유 아이콘으로 옮김 (공유 중이면 색 표시)",
+      "기록 목록에서 피드에 공유한 기록은 줄 오른쪽에 체크 표시"
+    ]
+  },
+  {
     "version": "v2.0.30",
     "date": "2026-12-24",
     "title": "여행 사진 탭",
