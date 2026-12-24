@@ -995,12 +995,13 @@ export default function App() {
         setSyncedAt(Date.now());
         setEditing(null);
         setPendingDelete(null);
+        showToast('내역을 지웠어요.');
       } catch {
         setSync('error');
         setPendingDelete(null);
       }
     },
-    [guestMode],
+    [guestMode, showToast],
   );
 
   /* ------------------------------------------------------------ 일정 */

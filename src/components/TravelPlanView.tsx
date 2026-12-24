@@ -250,7 +250,8 @@ function TripFeedCard({
     }
     setBusy(false);
     if (added > 0) onPhotosChange(next, remoteId);
-    if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
+    if (denied && added > 0) notify('읽기 전용이라 일부 사진은 올리지 못했어요');
+    else if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
     else if (added > 0 && deviceOnly)
       notify(
         deviceOnlyReason
@@ -3093,7 +3094,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       notify('항목을 지웠어요 · 정산 연동 내역도 함께 사라져요');
     } else if (kind === 'food') {
       setHiddenFoodSamples((cur) => (cur.includes(edit.id) ? cur : [...cur, edit.id]));
-      notify('샘플 일비를 숨겼어요');
+      notify('항목을 지웠어요 · 정산 연동 내역도 함께 사라져요');
     } else {
       setDeletedTransportSamples((cur) => (cur.includes(edit.id) ? cur : [...cur, edit.id]));
       notify('항목을 지웠어요 · 정산 연동 내역도 함께 사라져요');
@@ -4833,7 +4834,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                           type="button"
                           aria-label="삭제"
                           title="삭제"
-                          onClick={() => removeCost(entry.id)}
+                          onClick={() => {
+                            removeCost(entry.id);
+                            notify('항목을 지웠어요');
+                          }}
                         >
                           <IconTrash />
                         </button>
