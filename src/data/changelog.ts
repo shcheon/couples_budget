@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.0.21",
+    "date": "2026-12-24",
+    "title": "비정기 추이 그래프 통일",
+    "items": [
+      "재무결산 비정기 탭 연도별 추이를 다른 탭처럼 3개 연도만 보여 주고 그래프 유형·색도 동일하게 함"
+    ]
+  },
+  {
     "version": "v2.0.20",
     "date": "2026-12-24",
     "title": "오프라인 모드",

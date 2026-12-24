@@ -395,7 +395,7 @@ export default function RecurringView({
       /* 저장 못 해도 이번 화면에서는 바뀐 종류를 쓴다 */
     }
   };
-  /* 추이 그래프 연도 창 — 월간·연간은 3개 연도, 비정기는 5개 연도씩 보여 주고
+  /* 추이 그래프 연도 창 — 모든 탭 3개 연도씩 보여 주고
      그래프를 좌우로 스와이프하면 한 해씩 넘어간다. null 이면 고른 연도가 보이는
      마지막 구간을 기본으로 잡는다. 탭·사람이 바뀌면 기본 구간으로 되돌린다. */
   const [trendStart, setTrendStart] = useState<number | null>(null);
@@ -726,7 +726,7 @@ export default function RecurringView({
           },
           {
             label: '저축액',
-            color: 'var(--blue)',
+            color: 'var(--green)',
             values: trendYears.map((y) => bonusFor(trendPerson, y).saving),
           },
         ]
@@ -765,9 +765,9 @@ export default function RecurringView({
               values: trendYears.map((y) => monthlyFor(trendPerson, y).balance),
             },
           ];
-  /* 보이는 연도 구간만 그린다 — 월간·연간 3개, 비정기 5개 연도.
+  /* 보이는 연도 구간만 그린다 — 모든 탭 3개 연도.
      기본 구간은 고른 연도가 오른쪽 끝에 오게 잡고, 스와이프로 한 해씩 옮긴다. */
-  const trendWindowSize = mode === 'bonus' ? 5 : 3;
+  const trendWindowSize = 3;
   const trendMaxStart = Math.max(0, trendYears.length - trendWindowSize);
   const trendYearIndex = trendYears.indexOf(year);
   const trendDefaultStart = Math.min(
