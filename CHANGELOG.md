@@ -6,6 +6,13 @@
 
 ---
 
+## v2.0.42 (2026-12-25) — about 4개 언어(한·영·일·중) 지원·다국어 릴스
+
+- [Feat] public/about-en.html · about-ja.html · about-zh.html — about 소개 페이지 영어(Richbongbong)·일본어(リッチボンボン)·중국어 간체(Richbongbong) 번역본 추가, 히어로·릴스 플레이어 5씬·왜 리치봉봉·화면 소개 4장·기능 칩·푸터 모두 현지화
+- [Feat] public/about.html 포함 4개 페이지 — sticky 헤더에 언어 전환 pill(KO/EN/JA/ZH, 390px 모바일에서 한 줄 유지) 추가, 상호 hreflang(ko/en/ja/zh-Hans/x-default)·og:locale·canonical·JSON-LD inLanguage·sitemap.xml 4개 URL 등록
+- [Feat] 릴스 영상 — 1080×1920 5씬 xfade 0.5초·14초 mp4 3종(public/media/richbongbong-reels-{en,ja,zh}.mp4, 각 ~1.2MB, H.264 High yuv420p +faststart 무음) 제작, 각 언어 페이지 '영상으로 보기'·'릴스 영상 저장(.mp4)' 버튼에 연결
+- [Feat] public/fonts/NotoSansJP-var.woff2 · NotoSansSC-var.woff2 — 각 페이지에 쓰인 글자만 담은 Noto Sans JP/SC 가변 서브셋 woff2(OFL)로 일본어·중국어 폰트 렌더 통일
+
 ## v2.0.41 (2026-12-25) — 순서 바꾸기 애니메이션·손잡이 제거
 
 - 항목을 꾹 눌러 끌면 손가락을 따라 움직이고 다른 항목이 밀려나는 애니메이션 (재무결산·여행·사진 등 이동 가능한 모든 영역)

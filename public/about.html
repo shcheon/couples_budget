@@ -13,7 +13,16 @@
       content="리치봉봉, 부부 가계부, 공유 가계부, 가족 가계부, 여행 경비 정산, 여행 가계부, 재무결산, 연간 저축, 요리일지, 요리 기록, AI 요리팁, 게스트 가계부, 숏폼, 릴스"
     />
     <link rel="canonical" href="https://shcheon.github.io/couples_budget/about.html" />
+    <link rel="alternate" hreflang="ko" href="https://shcheon.github.io/couples_budget/about.html" />
+    <link rel="alternate" hreflang="en" href="https://shcheon.github.io/couples_budget/about-en.html" />
+    <link rel="alternate" hreflang="ja" href="https://shcheon.github.io/couples_budget/about-ja.html" />
+    <link rel="alternate" hreflang="zh-Hans" href="https://shcheon.github.io/couples_budget/about-zh.html" />
+    <link rel="alternate" hreflang="x-default" href="https://shcheon.github.io/couples_budget/about.html" />
     <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:locale:alternate" content="zh_CN" />
     <meta property="og:site_name" content="리치봉봉" />
     <meta property="og:title" content="리치봉봉 · 함께 쓰는 가계부, 여행 정산, 재무결산, 요리일지" />
     <meta
@@ -140,7 +149,13 @@
       .brand-badge { width: 42px; height: 42px; flex: none; border-radius: 13px; background: linear-gradient(160deg, #fff3f8 0%, #ffdcea 55%, #ffc7df 100%); display: grid; place-items: center; }
       .brand-badge svg { width: 30px; height: 30px; }
       .brand b { font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
-      .head-cta { margin-left: auto; background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 800; text-decoration: none; padding: 10px 15px; border-radius: 999px; white-space: nowrap; }
+      .head-cta { background: var(--blue); color: #fff; font-size: 12.5px; font-weight: 800; text-decoration: none; padding: 10px 15px; border-radius: 999px; white-space: nowrap; flex: none; }
+      .head-cta .cta-short { display: none; }
+      .lang-switch { margin-left: auto; display: inline-flex; align-items: center; gap: 2px; padding: 2px; border-radius: 999px; background: color-mix(in srgb, var(--card) 84%, transparent); border: 1px solid var(--line); box-shadow: var(--shadow); flex: none; }
+      .lang-switch a { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; padding: 6px 7px; border-radius: 999px; font-size: 10.5px; font-weight: 800; line-height: 1; letter-spacing: 0.02em; text-decoration: none; color: var(--ink-3); }
+      .lang-switch a:hover { color: var(--ink); }
+      .lang-switch a[aria-current="page"] { background: var(--blue); color: #fff; }
+      .lang-switch a:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 
       .hero { text-align: center; padding: clamp(30px, 5vw, 52px) 0 clamp(18px, 3vw, 30px); }
       h1 { margin: 0; font-size: clamp(28px, 5vw, 44px); line-height: 1.16; letter-spacing: -0.035em; font-weight: 800; word-break: keep-all; }
@@ -336,7 +351,18 @@
         .reel-info { text-align: left; }
       }
       @media (max-width: 760px) { .screens { grid-template-columns: 1fr; } }
-      @media (max-width: 520px) { .wrap { padding: 0 16px; } }
+      @media (max-width: 520px) {
+        .wrap { padding: 0 16px; }
+        .site-head .wrap { gap: 8px; }
+        .brand { gap: 7px; }
+        .brand-badge { width: 34px; height: 34px; border-radius: 11px; }
+        .brand-badge svg { width: 24px; height: 24px; }
+        .brand b { font-size: 14px; letter-spacing: -0.03em; }
+        .lang-switch a { min-width: 23px; padding: 5px 4px; font-size: 9.5px; }
+        .head-cta { padding: 8px 10px; font-size: 11px; }
+        .head-cta .cta-long { display: none; }
+        .head-cta .cta-short { display: inline; }
+      }
     </style>
   </head>
   <body>
@@ -361,7 +387,13 @@
           </span>
           <b>리치봉봉</b>
         </a>
-        <a class="head-cta" href="./">가계부 시작하기 →</a>
+        <nav class="lang-switch" aria-label="언어 선택">
+          <a href="./about.html" hreflang="ko" lang="ko" aria-current="page">KO</a>
+          <a href="./about-en.html" hreflang="en" lang="en">EN</a>
+          <a href="./about-ja.html" hreflang="ja" lang="ja">JA</a>
+          <a href="./about-zh.html" hreflang="zh-Hans" lang="zh-Hans">ZH</a>
+        </nav>
+        <a class="head-cta" href="./"><span class="cta-long">가계부 시작하기</span><span class="cta-short">시작하기</span> →</a>
       </div>
     </header>
 
