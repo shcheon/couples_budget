@@ -2594,6 +2594,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   const [groupDelete, setGroupDelete] = useState<TripCheckGroup | null>(null);
   /** 길게 누르기 타이머 */
   const pressTimer = useRef<number | null>(null);
+  const pressOrigin = useRef({ x: 0, y: 0 });
   /** `+` 팝업으로 추가한 교통 · 투어 · 숙소 · 일정 · 경비 (모두 localStorage 저장) */
   const [extraTransport, setExtraTransport] = useState<TripExtraCard[]>(() => readList(k(EXTRA_KEYS.transport)));
   const [extraStays, setExtraStays] = useState<TripExtraStay[]>(() => readList(k(EXTRA_KEYS.stay)));
@@ -3148,13 +3149,15 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       pressTimer.current = null;
     }
   };
-  const startGroupPress = (group: TripCheckGroup, event?: { target: EventTarget | null }) => {
+  const startGroupPress = (
+    group: TripCheckGroup,
+    event?: { target: EventTarget | null; clientX?: number; clientY?: number },
+  ) => {
     if (!extraGroups.some((item) => item.key === group.key)) return;
-    /* 접기 단추처럼 머리 안의 단추를 누른 것은 분류 삭제 롱프레스로 보지 않는다
-       — 순서를 바꾸는 손잡이(⠿)에서 시작한 눌림도 마찬가지 (v1.18.3) */
+    /* 접기 단추처럼 머리 안의 단추를 누른 것은 분류 삭제 롱프레스로 보지 않는다 */
     const target = event?.target as HTMLElement | null;
     if (target?.closest?.('button')) return;
-    if (target?.closest?.('[data-drag-handle]')) return;
+    pressOrigin.current = { x: event?.clientX ?? 0, y: event?.clientY ?? 0 };
     endGroupPress();
     pressTimer.current = window.setTimeout(() => {
       pressTimer.current = null;
@@ -4706,7 +4709,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 <div className="tp-sections" data-drag-list="sections">
                   {orderedKinds.map((kind) => {
                     const dragClass = reorder.rowClass(kind);
-                    const dragProps = reorder.rowProps('sections', kind, orderedKinds, { handleOnly: true });
+                    const dragProps = reorder.rowProps('sections', kind, orderedKinds);
                     if (kind === 'stay') {
                       return (
                         <section
@@ -4717,7 +4720,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                         >
                           <div className="tp-card-head">
                             <h3><SectionIcon category="숙박" /> 숙소</h3>
-                            <span className="tp-drag-grip" data-drag-handle aria-hidden="true" />
                           </div>
                           <ul className="tp-stay-list" data-drag-list="stay">
                             {stayRows.map((row) => (
@@ -4747,7 +4749,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                           <h3>
                             <SectionIcon category={SECTION_CATEGORY[section.kind] ?? '기타'} /> {section.title}
                           </h3>
-                          <span className="tp-drag-grip" data-drag-handle aria-hidden="true" />
                         </div>
                         <ul className="tp-stay-list tp-move-list" data-drag-list={section.kind}>
                           {section.rows.map((row) => (
@@ -4880,7 +4881,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   className={`card tp-check-card${dragClass ? ` ${dragClass}` : ''}`}
                   key={groupKey}
                   aria-label={title}
-                  {...reorder.rowProps('check-groups', groupKey, checkGroupOrder, { handleOnly: true })}
+                  {...reorder.rowProps('check-groups', groupKey, checkGroupOrder)}
                 >
                   <div
                     className={`tp-check-head${builtin ? '' : ' is-deletable'}`}
@@ -4888,6 +4889,17 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                     aria-label={builtin ? title : `${title} 분류 · 길게 누르면 삭제`}
                     title={builtin ? undefined : '길게 누르면 분류를 지울 수 있어요'}
                     onPointerDown={builtin ? undefined : (event) => startGroupPress(custom as TripCheckGroup, event)}
+                    onPointerMove={
+                      builtin
+                        ? undefined
+                        : (event) => {
+                            if (
+                              Math.abs(event.clientX - pressOrigin.current.x) > 8 ||
+                              Math.abs(event.clientY - pressOrigin.current.y) > 8
+                            )
+                              endGroupPress();
+                          }
+                    }
                     onPointerUp={builtin ? undefined : endGroupPress}
                     onPointerLeave={builtin ? undefined : endGroupPress}
                     onPointerCancel={builtin ? undefined : endGroupPress}
@@ -4899,7 +4911,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                       {groupDone}/{rows.length}
                     </span>
                     {foldButtonNode(groupKey, title)}
-                    <span className="tp-drag-grip" data-drag-handle aria-hidden="true" />
                   </div>
                   <ul
                     className="tp-check-list"

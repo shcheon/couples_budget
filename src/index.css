@@ -11899,27 +11899,6 @@ html[data-theme='dark'] .tp-check-row.is-dragging {
   min-width: 0;
 }
 
-/* 순서를 바꾸는 손잡이 — 섹션 카드 · 체크 분류 카드 머리 오른쪽 끝 (v1.18.3).
-   여기서 꾹 눌러 끌어야 카드가 움직인다(카드 안 항목 끌기 · 분류 삭제 롱프레스와 겹치지 않게). */
-.tp-drag-grip {
-  flex: none;
-  width: 16px;
-  height: 18px;
-  margin-left: 2px;
-  border-radius: 6px;
-  background-image: radial-gradient(circle, var(--ink-3) 1.1px, transparent 1.25px);
-  background-size: 5px 5px;
-  background-position: 0 1px;
-  background-repeat: repeat;
-  opacity: 0.6;
-  cursor: grab;
-  touch-action: none;
-}
-
-.tp-drag-grip:active {
-  opacity: 0.9;
-}
-
 /* 끌고 있는 섹션 · 분류 카드 — 다른 카드 위에 떠 보이게 */
 .tp-card.is-dragging,
 .tp-check-card.is-dragging {
@@ -11939,19 +11918,6 @@ html[data-theme='dark'] .tp-card.is-dragging,
 html[data-theme='dark'] .tp-check-card.is-dragging {
   background: var(--paper-2);
   box-shadow: 0 16px 32px -12px rgba(0, 0, 0, 0.8);
-}
-
-html[data-theme='dark'] .tp-drag-grip {
-  opacity: 0.5;
-}
-
-/* 헤더 안 손잡이는 접기 단추 옆에 같은 높이로 */
-.tp-check-head .tp-drag-grip {
-  margin-left: 0;
-}
-
-.tp-card-head .tp-drag-grip {
-  margin-left: auto;
 }
 
 /* ============================================================
@@ -13011,14 +12977,6 @@ html[data-theme='dark'] .rc-row.is-dragging {
   box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.8);
   background: var(--paper-2);
 }
-/* 재무결산 줄 오른쪽 순서 바꾸기 손잡이 — 손가락으로 잡기 쉽게 영역을 넓힌다 */
-.rc-drag-grip {
-  width: 22px;
-  height: 32px;
-  margin: -6px -6px -6px -4px;
-  background-position: 3px 7px;
-}
-
 /* 쿡북 기록 제목 검색·피드 공유 (v2.0.25) */
 .cb-searchbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
 .cb-search { flex: 1 1 auto; min-width: 0; margin: 0; }

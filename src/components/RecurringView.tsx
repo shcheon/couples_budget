@@ -1668,10 +1668,6 @@ export default function RecurringView({
         {item.kind === 'income' ? '+' : '-'}
         {amt('list', item.amount)}원
       </span>
-      {/* 순서 바꾸기 손잡이 — 잡고 끌면 바로 움직이고, 줄을 꾹 눌러 끌어도 된다 */}
-      {canWrite ? (
-        <span className="tp-drag-grip rc-drag-grip" data-drag-handle aria-hidden="true" />
-      ) : null}
     </button>
     );
   };
