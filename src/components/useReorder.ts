@@ -161,8 +161,7 @@ export default function useReorder(onReorder: (listId: string, next: string[]) =
          안쪽 단추(체크 항목 토글 등)가 눌리지 않는다 (v1.18.3) */
       const row = event.currentTarget;
       const pointerId = event.pointerId;
-      stopHold();
-      hold.current = window.setTimeout(() => {
+      const beginDrag = () => {
         hold.current = null;
         active.current = true;
         insertAt.current = current.current.keys.indexOf(current.current.key);
@@ -175,7 +174,12 @@ export default function useReorder(onReorder: (listId: string, next: string[]) =
         document.addEventListener('touchmove', touchBlocker.current, { passive: false });
         document.body.classList.add('is-dnd');
         if (typeof navigator !== 'undefined' && typeof navigator.vibrate === 'function') navigator.vibrate(12);
-      }, HOLD_MS);
+      };
+      stopHold();
+      /* 손잡이(점 무늬)를 잡으면 꾹 누르지 않아도 바로 끌 수 있다 —
+         손잡이가 보이는 줄은 끌 수 있다는 표시이기도 하다 */
+      if (target.closest('[data-drag-handle]')) beginDrag();
+      else hold.current = window.setTimeout(beginDrag, HOLD_MS);
     },
     onPointerMove: move,
     onPointerUp: () => finish(),

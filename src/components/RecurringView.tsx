@@ -1542,6 +1542,8 @@ export default function RecurringView({
     const withOrder = reorderedGroup.map((item, index) => ({ ...item, sortOrder: index * 10 }));
     const byId = new Map(withOrder.map((item) => [item.id, item]));
     const next = sortRecurring(items.map((item) => byId.get(item.id) ?? item));
+    /* 용도·금액순으로 보던 중 끌었으면 기본순으로 바꿔 바꾼 순서가 바로 보이게 한다 */
+    if (sortOf(listGroup).key !== 'default') changeListSort(listGroup, 'default');
     setItems(next);
     void saveRecurringItems(spaceId, next, withOrder, localOnly).then(setSynced);
   });
@@ -1565,8 +1567,7 @@ export default function RecurringView({
   );
 
   /* 목록 카드 머리 — 제목 왼쪽, 우측 상단 필터 단추를 누르면 정렬 기준을 고른다.
-     용도·금액순일 때는 꾹 눌러 순서 바꾸기를 잠근다
-     (보이는 순서가 저장 순서가 아니라서 끌면 헷갈린다) */
+     용도·금액순일 때 끌어서 순서를 바꾸면 기본순으로 바뀌어 바꾼 순서가 보인다 */
   const listHead = (group: ListGroup, title: string) => {
     const cur = sortOf(group);
     const curLabel =
@@ -1638,7 +1639,6 @@ export default function RecurringView({
   };
 
   const row = (item: RecurringItem, list: RecurringItem[]) => {
-    const sorted = sortOf(groupOf(item)).key !== 'default';
     return (
     <button
       key={item.id}
@@ -1646,7 +1646,7 @@ export default function RecurringView({
       className={`rc-row${reorder.rowClass(item.id) ? ` ${reorder.rowClass(item.id)}` : ''}`}
       onClick={() => openEdit(item)}
       disabled={!canWrite}
-      {...(canWrite && !sorted
+      {...(canWrite
         ? reorder.rowProps(`rc-${groupOf(item)}`, item.id, list.map((cur) => cur.id))
         : {})}
     >
@@ -1668,6 +1668,10 @@ export default function RecurringView({
         {item.kind === 'income' ? '+' : '-'}
         {amt('list', item.amount)}원
       </span>
+      {/* 순서 바꾸기 손잡이 — 잡고 끌면 바로 움직이고, 줄을 꾹 눌러 끌어도 된다 */}
+      {canWrite ? (
+        <span className="tp-drag-grip rc-drag-grip" data-drag-handle aria-hidden="true" />
+      ) : null}
     </button>
     );
   };

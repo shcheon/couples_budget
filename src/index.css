@@ -13002,6 +13002,13 @@ html[data-theme='dark'] .rc-row.is-dragging {
   box-shadow: 0 14px 30px -12px rgba(0, 0, 0, 0.8);
   background: var(--paper-2);
 }
+/* 재무결산 줄 오른쪽 순서 바꾸기 손잡이 — 손가락으로 잡기 쉽게 영역을 넓힌다 */
+.rc-drag-grip {
+  width: 22px;
+  height: 32px;
+  margin: -6px -6px -6px -4px;
+  background-position: 3px 7px;
+}
 
 /* 쿡북 기록 제목 검색·피드 공유 (v2.0.25) */
 .cb-searchbar { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
