@@ -12519,6 +12519,8 @@ button.rc-year-sum-row {
 .cb-guide h2 { font-size: 15px; font-weight: 800; color: var(--ink); margin: 0; }
 .cb-guide p { font-size: 12.5px; line-height: 1.55; color: var(--ink-3); margin: 0 0 10px; }
 .cb-guide-ico { color: #d97706; background: rgba(217, 119, 6, 0.12); }
+/* 요리일지 달력 — 세로 스크롤은 그대로, 좌우 스와이프는 달 넘기기가 받는다 */
+.cb-cal { touch-action: pan-y; }
 .cb-cal-head { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; margin-bottom: 4px; }
 .cb-cal-head b { text-align: center; font-size: 14px; font-weight: 800; color: var(--ink); }
 .cb-cal .sc-day { min-height: 44px; }
@@ -12783,6 +12785,13 @@ html[data-theme='dark'] .cb-ai-tips-del { background: var(--warn-soft); }
 .cb-compose-thumb svg { width: 28px; height: 28px; }
 .cb-compose-thumb b { font-size: 11.5px; font-weight: 800; color: var(--ink); }
 .cb-compose-add { cursor: pointer; }
+/* 작성 화면 사진 꾹 눌러 끌기 — 여행 사진 격자와 같은 표시 */
+.cb-compose-thumb { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.cb-compose-thumb.is-dragging {
+  position: relative; z-index: 3; opacity: 0.55; transform: scale(1.04);
+  box-shadow: 0 12px 26px -12px rgba(15, 23, 32, 0.45);
+}
+.cb-compose-thumb.is-over { outline: 2px solid #d97706; outline-offset: -2px; }
 .cb-compose-thumb-x {
   position: absolute; top: 4px; right: 4px; z-index: 1;
   width: 22px; height: 22px; padding: 0; border: 0; border-radius: 999px;

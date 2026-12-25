@@ -267,6 +267,26 @@ function TripFeedCard({
     notify('사진을 지웠어요');
   };
 
+  /* 사진 시트 격자를 꾹 눌러 끌어 순서 바꾸기 — 상세 사진 탭과 같은 방식 */
+  const sheetReorder = useReorder((_listId, next) => {
+    const currentRef = photos[shownSlide];
+    onPhotosChange(next);
+    const nextSlide = Math.max(0, next.indexOf(currentRef));
+    setSlide(nextSlide);
+    requestAnimationFrame(() => {
+      const track = trackRef.current;
+      if (track) track.scrollTo({ left: nextSlide * track.clientWidth, behavior: 'auto' });
+    });
+    const cloudCount = next.filter((ref) => !isLocalPhoto(ref)).length;
+    if (myEmail && cloudCount > 0) {
+      void updateTripPhotoOrder(next)
+        .then((changed) => {
+          if (changed < cloudCount) notify('읽기 전용이라 순서는 이 기기에만 바뀌어요');
+        })
+        .catch(() => notify('순서를 서버에 저장하지 못했어요'));
+    }
+  });
+
   return (
     <article className={`tp-feed-card${photos.length === 0 ? ' is-list' : ''}`}>
       <div className="tp-feed-list-row">
@@ -448,11 +468,16 @@ function TripFeedCard({
             </div>
             <div className="sheet-body">
               {photos.length > 0 ? (
-                <div className="tp-photo-grid">
+                <div className="tp-photo-grid" data-drag-list={`trip-feed-photos-${item.id}`}>
                   {photos.map((ref, index) => (
-                    <div className="tp-photo-cell" key={`${ref}-${index}`}>
+                    <div
+                      className={`tp-photo-cell tp-photos-cell ${sheetReorder.rowClass(ref)}`}
+                      key={`${ref}-${index}`}
+                      aria-label={`${index + 1}번째 사진 — 꾹 눌러 끌어 순서 바꾸기`}
+                      {...sheetReorder.rowProps(`trip-feed-photos-${item.id}`, ref, photos, { grid: true })}
+                    >
                       {photoUrls[index] ? (
-                        <img src={photoUrls[index] as string} alt={`${item.name} 사진 ${index + 1}`} loading="lazy" decoding="async" />
+                        <img src={photoUrls[index] as string} alt={`${item.name} 사진 ${index + 1}`} loading="lazy" decoding="async" draggable={false} />
                       ) : (
                         <span className="tp-photo-cell-empty" aria-hidden="true">
                           <IconImage />
@@ -461,6 +486,7 @@ function TripFeedCard({
                       <button
                         className="tp-photo-del"
                         type="button"
+                        data-no-drag
                         aria-label={`${index + 1}번째 사진 지우기`}
                         title="지우기"
                         disabled={busy}
@@ -2518,6 +2544,15 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   useEffect(() => subscribeTripSyncError(setSyncError), []);
   const [tripForm, setTripForm] = useState<{ name: string; start: string; end: string; route: string; overview: string; country: string; countryQuery: string; editing?: boolean } | null>(null);
   const [countryListOpen, setCountryListOpen] = useState(false);
+  /* 나라 목록 바깥을 누르면 목록만 닫힌다 (다른 누름은 그대로 실행된다) */
+  useEffect(() => {
+    if (!countryListOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!(event.target as Element).closest('.tp-country-field')) setCountryListOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => document.removeEventListener('pointerdown', onPointerDown);
+  }, [countryListOpen]);
   const [tripFormError, setTripFormError] = useState('');
   /** false = 여행 목록, true = 여행 상세 */
   const [tripOpenState, setTripOpenState] = useState(false);

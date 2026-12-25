@@ -39,7 +39,16 @@ export default function OnboardingDialog({ onDone }: OnboardingDialogProps) {
   }, []);
 
   return (
-    <div className="onboarding" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
+    <div
+      className="onboarding"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="onboardingTitle"
+      onClick={(event) => {
+        /* 카드 바깥을 누르면 시작하기와 같이 닫는다 */
+        if (event.target === event.currentTarget) onDone();
+      }}
+    >
       <div className="onboarding-card">
         <span className="consent-bag">
           <PiggyBank />

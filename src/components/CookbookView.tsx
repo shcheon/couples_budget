@@ -64,6 +64,7 @@ import {
   IconTrash,
 } from './Icons';
 import InviteDialog, { type InviteMember } from './InviteDialog';
+import useReorder from './useReorder';
 
 interface CookbookViewProps {
   ledgerId: string;
@@ -533,6 +534,46 @@ export default function CookbookView({
   /* 기록 달력 — 보고 있는 달과 고른 날(null이면 그 달 전체) */
   const [calMonth, setCalMonth] = useState(currentMonth);
   const [calDate, setCalDate] = useState<string | null>(null);
+  /* 달력 스와이프 애니메이션 — 가계부 달력과 같은 방식.
+     손가락을 따라 달력이 움직이고, 놓으면 다음/이전 달이 밀려 들어오거나 제자리로 돌아온다. */
+  const calTouchStart = useRef<{ x: number; y: number } | null>(null);
+  const calSwipedAt = useRef(0);
+  const calViewportRef = useRef<HTMLDivElement>(null);
+  const calAnimTimer = useRef<number | null>(null);
+  const calAnimating = useRef(false);
+  const [calSlide, setCalSlide] = useState<{ x: number; animate: boolean }>({ x: 0, animate: false });
+  useEffect(
+    () => () => {
+      if (calAnimTimer.current) window.clearTimeout(calAnimTimer.current);
+    },
+    [],
+  );
+  const calSlideBack = () => setCalSlide({ x: 0, animate: true });
+  const finishCalSwipe = (dir: 1 | -1) => {
+    const width = calViewportRef.current?.clientWidth ?? 320;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setCalSlide({ x: 0, animate: false });
+      setCalMonth((current) => shiftMonth(current, dir));
+      setCalDate(null);
+      return;
+    }
+    calAnimating.current = true;
+    setCalSlide({ x: dir === 1 ? -width : width, animate: true });
+    calAnimTimer.current = window.setTimeout(() => {
+      setCalMonth((current) => shiftMonth(current, dir));
+      setCalDate(null);
+      setCalSlide({ x: dir === 1 ? width : -width, animate: false });
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setCalSlide({ x: 0, animate: true });
+          calAnimTimer.current = window.setTimeout(() => {
+            calAnimating.current = false;
+          }, 240);
+        });
+      });
+    }, 205);
+  };
   /* 기록 보기 방식 — 달력(달력+그 달 목록) ↔ 리스트(전체 기록 월별 목록). 고른 방식은 기기에 남긴다 */
   const [recordsView, setRecordsView] = useState<'calendar' | 'list'>(() => {
     try {
@@ -576,6 +617,19 @@ export default function CookbookView({
   };
   /* 기록 제목 검색 — 입력하면 달력·리스트 대신 제목이 맞는 기록만 보여 준다 */
   const [recordQuery, setRecordQuery] = useState('');
+  /* 작성 화면 사진 순서 — 있는 사진(ref:)과 새로 고른 사진(picked:)을 섞어 끌어서 바꾼다.
+     순서를 안 바꾼 동안은 빈 배열이라 있는 사진 먼저, 새 사진 뒤 순서 그대로다. */
+  const [recordPhotoOrder, setRecordPhotoOrder] = useState<string[]>([]);
+  const [challengePhotoOrder, setChallengePhotoOrder] = useState<string[]>([]);
+  const photoReorder = useReorder((listId, next) => {
+    if (listId === 'record-photos') setRecordPhotoOrder(next);
+    if (listId === 'challenge-photos') setChallengePhotoOrder(next);
+  });
+  const orderedPhotoKeys = (refs: string[], picked: PickedPhoto[], order: string[]) => {
+    const keys = [...refs.map((ref) => `ref:${ref}`), ...picked.map((item) => `picked:${item.preview}`)];
+    const kept = order.filter((key) => keys.includes(key));
+    return [...kept, ...keys.filter((key) => !kept.includes(key))];
+  };
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState('');
   /* 도전 — 해먹고 싶은 요리. 기록과 같은 저장 방식(기기 먼저, DB 표 있으면 맞춤) */
@@ -919,7 +973,12 @@ export default function CookbookView({
         setChallengeSaving(false);
       }
     }
-    const photoUrl = joinCookbookPhotoRefs([...photoRefs, ...newRefs]);
+    const pickedRefByPreview = new Map(challengePhotos.map((item, index) => [item.preview, newRefs[index]]));
+    const photoUrl = joinCookbookPhotoRefs(
+      orderedPhotoKeys(photoRefs, challengePhotos, challengePhotoOrder)
+        .map((key) => (key.startsWith('ref:') ? key.slice(4) : pickedRefByPreview.get(key.slice(7))))
+        .filter((ref): ref is string => Boolean(ref)),
+    );
     const challenge: CookChallenge = {
       id: challengeId,
       title,
@@ -982,6 +1041,7 @@ export default function CookbookView({
   const openChallengeAdd = (prefill?: Partial<ChallengeDraft>) => {
     setChallengeError('');
     setChallengePhotos([]);
+    setChallengePhotoOrder([]);
     setChallengeDraft({
       id: null,
       title: '',
@@ -996,6 +1056,7 @@ export default function CookbookView({
   const openChallengeEdit = (challenge: CookChallenge) => {
     setChallengeError('');
     setChallengePhotos([]);
+    setChallengePhotoOrder([]);
     setChallengeDraft({
       id: challenge.id,
       title: challenge.title,
@@ -1142,7 +1203,12 @@ export default function CookbookView({
         setSaving(false);
       }
     }
-    const photoUrl = joinCookbookPhotoRefs([...draft.photoRefs, ...newRefs]);
+    const pickedRefByPreview = new Map(photos.map((item, index) => [item.preview, newRefs[index]]));
+    const photoUrl = joinCookbookPhotoRefs(
+      orderedPhotoKeys(draft.photoRefs, photos, recordPhotoOrder)
+        .map((key) => (key.startsWith('ref:') ? key.slice(4) : pickedRefByPreview.get(key.slice(7))))
+        .filter((ref): ref is string => Boolean(ref)),
+    );
     const entry: CookEntry = {
       id: entryId,
       date: draft.date || todayISO(),
@@ -1209,6 +1275,7 @@ export default function CookbookView({
   const openAdd = (prefill?: Partial<Draft>) => {
     setError('');
     setPhotos([]);
+    setRecordPhotoOrder([]);
     setDraft({
       id: null,
       date: todayISO(),
@@ -1225,6 +1292,7 @@ export default function CookbookView({
   const openEdit = (entry: CookEntry) => {
     setError('');
     setPhotos([]);
+    setRecordPhotoOrder([]);
     setDraft({
       id: entry.id,
       date: entry.date || todayISO(),
@@ -1564,42 +1632,50 @@ export default function CookbookView({
     );
   };
 
-  /* 작성 화면 사진 칸 — 있는 사진·새로 고른 사진을 나란히, 한 장씩 빼기, 최대 3장까지 추가 */
+  /* 작성 화면 사진 칸 — 있는 사진·새로 고른 사진을 나란히, 한 장씩 빼기, 최대 3장까지 추가.
+     썸네일을 꾹 눌러 끌면 순서가 바뀐다(기록·도전 작성 화면 공통, 여행 사진 격자와 같은 방식). */
   const composePhotos = (options: {
+    listId: 'record-photos' | 'challenge-photos';
+    order: string[];
     refs: string[];
     picked: PickedPhoto[];
     label: string;
     onRemoveRef: (ref: string) => void;
     onRemovePicked: (index: number) => void;
     onPick: (files: FileList | null) => void;
-  }) => (
-    <div className="cb-compose-photos">
-      {options.refs.map((ref) => (
-        <span className="cb-compose-thumb" key={ref}>
-          {photoUrls[ref] ? <img src={photoUrls[ref] as string} alt="" /> : <IconCookbook />}
+  }) => {
+    const keys = orderedPhotoKeys(options.refs, options.picked, options.order);
+    return (
+    <div className="cb-compose-photos" data-drag-list={options.listId}>
+      {keys.map((key) => {
+        const ref = key.startsWith('ref:') ? key.slice(4) : null;
+        const pickedIndex = ref === null
+          ? options.picked.findIndex((item) => item.preview === key.slice(7))
+          : -1;
+        const picked = pickedIndex >= 0 ? options.picked[pickedIndex] : null;
+        return (
+        <span
+          className={`cb-compose-thumb ${photoReorder.rowClass(key)}`}
+          key={key}
+          {...photoReorder.rowProps(options.listId, key, keys, { grid: true })}
+        >
+          {ref !== null ? (
+            photoUrls[ref] ? <img src={photoUrls[ref] as string} alt="" draggable={false} /> : <IconCookbook />
+          ) : picked ? (
+            <img src={picked.preview} alt="" draggable={false} />
+          ) : null}
           <button
             type="button"
             className="cb-compose-thumb-x"
             aria-label="이 사진 빼기"
-            onClick={() => options.onRemoveRef(ref)}
+            data-no-drag
+            onClick={() => (ref !== null ? options.onRemoveRef(ref) : options.onRemovePicked(pickedIndex))}
           >
             <IconClose />
           </button>
         </span>
-      ))}
-      {options.picked.map((picked, index) => (
-        <span className="cb-compose-thumb" key={picked.preview}>
-          <img src={picked.preview} alt="" />
-          <button
-            type="button"
-            className="cb-compose-thumb-x"
-            aria-label="이 사진 빼기"
-            onClick={() => options.onRemovePicked(index)}
-          >
-            <IconClose />
-          </button>
-        </span>
-      ))}
+        );
+      })}
       {options.refs.length + options.picked.length < COOKBOOK_PHOTO_MAX ? (
         <label className="cb-compose-thumb cb-compose-add">
           <IconCookbook />
@@ -1618,7 +1694,8 @@ export default function CookbookView({
         </label>
       ) : null}
     </div>
-  );
+    );
+  };
 
   return (
     <div className="cb">
@@ -1752,7 +1829,62 @@ export default function CookbookView({
                 </>
               ) : (
                 <>
-              <section className="card cb-cal" aria-label="요리 기록 달력">
+              <section
+                className="card cb-cal"
+                aria-label="요리 기록 달력"
+                onTouchStart={(event) => {
+                  const touch = event.touches[0];
+                  /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리라 달 넘기기가 겹치지 않게 비운다 */
+                  calTouchStart.current =
+                    touch && event.touches.length === 1 && touch.clientX > 36 && !calAnimating.current
+                      ? { x: touch.clientX, y: touch.clientY }
+                      : null;
+                }}
+                onTouchMove={(event) => {
+                  const start = calTouchStart.current;
+                  if (!start) return;
+                  const touch = event.touches[0];
+                  if (!touch) return;
+                  const dx = touch.clientX - start.x;
+                  const dy = touch.clientY - start.y;
+                  if (Math.abs(dx) <= Math.abs(dy)) {
+                    if (calSlide.x !== 0) calSlideBack();
+                    return;
+                  }
+                  if (Math.abs(dx) > 8) calSwipedAt.current = Date.now();
+                  setCalSlide({ x: dx, animate: false });
+                }}
+                onTouchCancel={() => {
+                  calTouchStart.current = null;
+                  calSlideBack();
+                }}
+                onTouchEnd={(event) => {
+                  /* 좌우 스와이프 — 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달 */
+                  const start = calTouchStart.current;
+                  calTouchStart.current = null;
+                  if (!start) return;
+                  const touch = event.changedTouches[0];
+                  if (!touch) {
+                    calSlideBack();
+                    return;
+                  }
+                  const dx = touch.clientX - start.x;
+                  const dy = touch.clientY - start.y;
+                  if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) {
+                    calSlideBack();
+                    return;
+                  }
+                  calSwipedAt.current = Date.now();
+                  finishCalSwipe(dx < 0 ? 1 : -1);
+                }}
+                onClickCapture={(event) => {
+                  /* 스와이프 직후 따라오는 누름은 날짜 선택·달 이동으로 실행하지 않는다 */
+                  if (Date.now() - calSwipedAt.current < 350) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                  }
+                }}
+              >
                 <div className="cb-cal-head">
                   <button
                     className="sched-nav"
@@ -1778,6 +1910,11 @@ export default function CookbookView({
                     <IconChevron />
                   </button>
                 </div>
+                <div className="ec-viewport" ref={calViewportRef}>
+                  <div
+                    className={calSlide.animate ? 'ec-slide is-animating' : 'ec-slide'}
+                    style={{ transform: `translateX(${calSlide.x}px)` }}
+                  >
                 <div className="sc-wd" aria-hidden="true">
                   {WEEKDAYS.map((name) => (
                     <span key={name}>{name}</span>
@@ -1823,6 +1960,8 @@ export default function CookbookView({
                       </button>
                     );
                   })}
+                </div>
+                  </div>
                 </div>
               </section>
               <section className="card cb-list" aria-label="해먹은 요리 기록">
@@ -2181,6 +2320,8 @@ export default function CookbookView({
                 ) : null}
 
                 {composePhotos({
+                  listId: 'record-photos',
+                  order: recordPhotoOrder,
                   refs: draft.photoRefs,
                   picked: photos,
                   label: '요리 사진 고르기',
@@ -2473,6 +2614,8 @@ export default function CookbookView({
                 ) : null}
 
                 {composePhotos({
+                  listId: 'challenge-photos',
+                  order: challengePhotoOrder,
                   refs: challengeDraft.photoRefs,
                   picked: challengePhotos,
                   label: '도전 요리 사진 고르기',
