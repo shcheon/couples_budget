@@ -63,9 +63,10 @@ export default function CategoryBar({
             type="button"
             aria-expanded={open}
             aria-controls="catBody"
+            aria-label={open ? t('접기') : t('펼치기')}
             onClick={() => setOpen((value) => !value)}
           >
-            {open ? t('접기') : t('펼치기')}
+            <IconChevron className={open ? 'cat-toggle-chev is-open' : 'cat-toggle-chev'} />
           </button>
         </div>
       </div>
