@@ -2126,8 +2126,14 @@ export default function App() {
             <>
               <MonthBar
                 month={period}
-                onPrev={() => setPeriod((current) => shiftMonth(current, -1))}
-                onNext={() => setPeriod((current) => shiftMonth(current, 1))}
+                onPrev={() => {
+                  setPeriod((current) => shiftMonth(current, -1));
+                  setDayFilter(null);
+                }}
+                onNext={() => {
+                  setPeriod((current) => shiftMonth(current, 1));
+                  setDayFilter(null);
+                }}
               />
 
               {myRole === 'viewer' ? (
@@ -2158,7 +2164,10 @@ export default function App() {
                   entries={monthEntries}
                   selected={dayFilter}
                   onSelect={(date) => setDayFilter(date)}
-                  onSwipeMonth={(dir) => setPeriod((current) => shiftMonth(current, dir))}
+                  onSwipeMonth={(dir) => {
+                    setPeriod((current) => shiftMonth(current, dir));
+                    setDayFilter(null);
+                  }}
                   embedded
                 />
                 {dayFilter ? (

@@ -57,6 +57,9 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
   const WEEKDAYS = weekdayNames();
   const cells = useMemo(() => cellsOf(month), [month]);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
+  /* 이번 터치에서 가로로 가장 멀리 움직인 거리 — 짧은 누름의 손가락 흔들림과
+     스와이프를 가르는 기준. 흔들림까지 스와이프로 보면 날짜 누름이 먹힌다. */
+  const touchMaxDx = useRef(0);
   const swipedAt = useRef(0);
   const today = todayISO();
   /* 스와이프 애니메이션 — 달력이 손가락을 따라 움직이고, 놓으면
@@ -129,13 +132,17 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
       onTouchStart={(event) => {
         const touch = event.touches[0];
         /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리라 달 넘기기가 겹치지 않게 비운다 */
+        touchMaxDx.current = 0;
         touchStart.current =
           touch && event.touches.length === 1 && touch.clientX > 36 && !animating.current
             ? { x: touch.clientX, y: touch.clientY }
             : null;
       }}
       onTouchMove={(event) => {
-        /* 손가락을 따라 달력이 함께 움직인다. 세로 스크롤이면 따라가지 않는다. */
+        /* 손가락을 따라 달력이 함께 움직인다. 세로 스크롤이면 따라가지 않는다.
+           누를 때의 작은 흔들림(10px 이하)에는 달력이 꿈쩍도 하지 않는다 —
+           흔들릴 때마다 달력이 밀렸다 돌아오면 날짜를 번갈아 누를 때
+           누름이 스와이프로 먹혀 선택 표시가 사라진 것처럼 보인다. */
         const start = touchStart.current;
         if (!start || !onSwipeMonth) return;
         const touch = event.touches[0];
@@ -146,11 +153,13 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
           if (slide.x !== 0) slideBack();
           return;
         }
-        if (Math.abs(dx) > 8) swipedAt.current = Date.now();
-        setSlide({ x: dx, animate: false });
+        touchMaxDx.current = Math.max(touchMaxDx.current, Math.abs(dx));
+        if (Math.abs(dx) <= 10) return;
+        setSlide({ x: dx - Math.sign(dx) * 10, animate: false });
       }}
       onTouchCancel={() => {
         touchStart.current = null;
+        touchMaxDx.current = 0;
         slideBack();
       }}
       onTouchEnd={(event) => {
@@ -158,6 +167,8 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
            세로 스크롤과 헷갈리지 않게 가로 움직임이 더 클 때만 넘긴다. */
         const start = touchStart.current;
         touchStart.current = null;
+        const maxDx = touchMaxDx.current;
+        touchMaxDx.current = 0;
         if (!start || !onSwipeMonth) return;
         const touch = event.changedTouches[0];
         if (!touch) {
@@ -167,15 +178,20 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
         const dx = touch.clientX - start.x;
         const dy = touch.clientY - start.y;
         if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) {
-          slideBack();
+          /* 달을 넘기지 않은 짧은 끌기(24px 이상) 뒤에 따라오는 누름만 막고,
+             그보다 작은 흔들림은 날짜 누름으로 그대로 통과시킨다. */
+          if (maxDx >= 24) swipedAt.current = Date.now();
+          if (slide.x !== 0) slideBack();
           return;
         }
         swipedAt.current = Date.now();
         finishSwipe(dx < 0 ? 1 : -1);
       }}
       onClickCapture={(event) => {
-        /* 스와이프 직후 따라오는 누름은 날짜 선택으로 실행하지 않는다 */
+        /* 스와이프 직후 따라오는 누름은 날짜 선택으로 실행하지 않는다.
+           한 번 막으면 표시를 지워, 바로 이어지는 다음 날짜 누름까지 먹지 않는다. */
         if (Date.now() - swipedAt.current < 350) {
+          swipedAt.current = 0;
           event.preventDefault();
           event.stopPropagation();
         }
@@ -228,6 +244,11 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
               aria-current={isOn ? 'date' : undefined}
               aria-label={label}
               aria-pressed={isOn}
+              /* 다른 달 날짜는 안 보이게 숨겨 둔 칸이라 눌러도 안 된다 —
+                 빈칸을 눌렀는데 안 보이는 날짜가 골라지면 선택이 사라진 것처럼 보인다 */
+              disabled={cell.outside}
+              aria-hidden={cell.outside || undefined}
+              tabIndex={cell.outside ? -1 : undefined}
               onClick={() => onSelect(isOn ? null : cell.date)}
             >
               <span className="ec-num">{cell.day}</span>

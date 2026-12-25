@@ -5833,6 +5833,7 @@ button.day-row:active {
 
 .ec-day.is-out {
   visibility: hidden;
+  pointer-events: none;
 }
 
 .ec-day.is-today {
