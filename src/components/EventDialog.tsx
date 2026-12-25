@@ -3,6 +3,7 @@ import DatePicker from './DatePicker';
 import { IconClose, IconTrash } from './Icons';
 import { PRIMARY_CALENDAR, type GcalCalendar } from '../lib/gcal';
 import type { CalendarEvent, EventDraft } from '../types';
+import { useI18n } from '../lib/i18n';
 
 interface EventDialogProps {
   /** 고칠 일정 (새 일정이면 null) */
@@ -37,6 +38,7 @@ export default function EventDialog({
   onSave,
   onDelete,
 }: EventDialogProps) {
+  const { t } = useI18n();
   /*
    * 제목은 상태로 묶지 않는다. 입력 중 실시간 동기화·토큰 갱신 등으로 부모가
    * 다시 그려지면, 상태로 묶인 입력칸은 한글 조합 중인 글자가 끊겨 사라져 보인다.
@@ -75,9 +77,9 @@ export default function EventDialog({
 
   // 고칠 일정이 어느 캘린더에 있는지 (내 캘린더 / Family 같은 공유 캘린더)
   const calendarName = (() => {
-    if (!initialCalendarId || initialCalendarId === PRIMARY_CALENDAR) return '내 캘린더';
+    if (!initialCalendarId || initialCalendarId === PRIMARY_CALENDAR) return t('내 캘린더');
     const found = calendars.find((calendar) => calendar.id === initialCalendarId);
-    return found?.summary ?? lockedSource ?? '공유 캘린더';
+    return found?.summary ?? lockedSource ?? t('공유 캘린더');
   })();
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
@@ -85,15 +87,15 @@ export default function EventDialog({
     if (busy || locked) return;
     const clean = (titleRef.current?.value ?? '').replace(/\s+/g, ' ').trim();
     if (!clean) {
-      setError('일정 제목을 적어 주세요.');
+      setError(t('일정 제목을 적어 주세요.'));
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
-      setError('날짜를 골라 주세요.');
+      setError(t('날짜를 골라 주세요.'));
       return;
     }
     if (!allDay && startTime && endTime && endTime < startTime) {
-      setError('끝 시각이 시작 시각보다 빨라요.');
+      setError(t('끝 시각이 시작 시각보다 빨라요.'));
       return;
     }
     setBusy(true);
@@ -116,24 +118,24 @@ export default function EventDialog({
 
   return (
     <div className="dialog-wrap">
-      <button className="backdrop" type="button" aria-label="닫기" onClick={close} />
+      <button className="backdrop" type="button" aria-label={t('닫기')} onClick={close} />
       <div className="dialog event-dialog" role="dialog" aria-modal="true" aria-labelledby="eventTitle">
         <div className="invite-head">
-          <h3 id="eventTitle">{initial ? '일정 수정' : '새 일정'}</h3>
+          <h3 id="eventTitle">{initial ? t('일정 수정') : t('새 일정')}</h3>
           {/* v1.18.3 — 글자 단추 대신 우상단 휴지통 하나로 (다른 수정 팝업과 같은 모양) */}
           <div className="tp-sheet-acts">
             {initial && onDelete && !locked ? (
               <button
                 className="tp-sheet-del"
                 type="button"
-                aria-label="이 일정 삭제하기"
-                title="이 일정 삭제하기"
+                aria-label={t('이 일정 삭제하기')}
+                title={t('이 일정 삭제하기')}
                 onClick={() => setAskDelete(true)}
               >
                 <IconTrash />
               </button>
             ) : null}
-            <button className="icon-btn" type="button" aria-label="닫기" onClick={close}>
+            <button className="icon-btn" type="button" aria-label={t('닫기')} onClick={close}>
               <IconClose />
             </button>
           </div>
@@ -141,7 +143,7 @@ export default function EventDialog({
 
         <form className="invite-form" onSubmit={submit}>
           <label className="invite-label" htmlFor="eventName">
-            제목
+            {t('제목')}
           </label>
           <input
             ref={titleRef}
@@ -150,7 +152,7 @@ export default function EventDialog({
             type="text"
             autoComplete="off"
             maxLength={80}
-            placeholder="예: 케이크 픽업하기"
+            placeholder={t('예: 케이크 픽업하기')}
             defaultValue={initialTitle}
             onChange={(event) => {
               try {
@@ -162,13 +164,13 @@ export default function EventDialog({
             }}
           />
 
-          <span className="invite-label">날짜</span>
+          <span className="invite-label">{t('날짜')}</span>
           <DatePicker value={date} onChange={setDate} events={initial ? [initial] : []} />
 
           {google && !initial && calendars.length > 1 ? (
             <>
               <label className="invite-label" htmlFor="eventCalendar">
-                캘린더
+                {t('캘린더')}
               </label>
               <select
                 id="eventCalendar"
@@ -178,7 +180,7 @@ export default function EventDialog({
               >
                 {calendars.map((calendar) => (
                   <option key={calendar.id} value={calendar.id}>
-                    {calendar.primary ? '내 캘린더' : calendar.summary}
+                    {calendar.primary ? t('내 캘린더') : calendar.summary}
                   </option>
                 ))}
               </select>
@@ -186,17 +188,17 @@ export default function EventDialog({
           ) : null}
 
           {initial && google ? (
-            <p className="invite-note">「{calendarName}」 캘린더의 일정이에요.</p>
+            <p className="invite-note">{t('「{name}」 캘린더의 일정이에요.', { name: calendarName })}</p>
           ) : null}
 
-          <div className="seg event-seg" role="group" aria-label="시간 정하기">
+          <div className="seg event-seg" role="group" aria-label={t('시간 정하기')}>
             <button
               className={allDay ? 'seg-btn is-on' : 'seg-btn'}
               type="button"
               aria-pressed={allDay}
               onClick={() => setAllDay(true)}
             >
-              종일
+              {t('종일')}
             </button>
             <button
               className={!allDay ? 'seg-btn is-on' : 'seg-btn'}
@@ -204,14 +206,14 @@ export default function EventDialog({
               aria-pressed={!allDay}
               onClick={() => setAllDay(false)}
             >
-              시간 정하기
+              {t('시간 정하기')}
             </button>
           </div>
 
           {!allDay ? (
             <div className="event-times">
               <label>
-                <span className="g-label">시작</span>
+                <span className="g-label">{t('시작')}</span>
                 <input
                   className="time-input"
                   type="time"
@@ -220,7 +222,7 @@ export default function EventDialog({
                 />
               </label>
               <label>
-                <span className="g-label">끝</span>
+                <span className="g-label">{t('끝')}</span>
                 <input
                   className="time-input"
                   type="time"
@@ -233,12 +235,12 @@ export default function EventDialog({
 
           <p className="invite-note">
             {locked
-              ? `「${lockedSource}」 캘린더는 보기만 할 수 있어 이 일정은 여기서 고칠 수 없어요.`
+              ? t('「{name}」 캘린더는 보기만 할 수 있어 이 일정은 여기서 고칠 수 없어요.', { name: lockedSource ?? '' })
               : google
                 ? calendars.length > 1
-                  ? '고른 구글 캘린더에 함께 저장돼요.'
-                  : '구글 캘린더에도 함께 저장돼요.'
-                : '지금은 이 가계부 일정으로 저장돼요. 구글 캘린더와 맞추려면 일정관리에서 연결해 주세요.'}
+                  ? t('고른 구글 캘린더에 함께 저장돼요.')
+                  : t('구글 캘린더에도 함께 저장돼요.')
+                : t('지금은 이 가계부 일정으로 저장돼요. 구글 캘린더와 맞추려면 일정관리에서 연결해 주세요.')}
           </p>
 
           {error ? (
@@ -249,20 +251,20 @@ export default function EventDialog({
 
           <div className="dr-form-row">
             <button className="dr-save" type="submit" disabled={busy || locked}>
-              {busy ? '저장하는 중…' : locked ? '보기 전용' : '저장하기'}
+              {busy ? t('저장하는 중…') : locked ? t('보기 전용') : t('저장하기')}
             </button>
             <button className="dr-cancel" type="button" onClick={close} disabled={busy}>
-              취소
+              {t('취소')}
             </button>
           </div>
 
           {initial && onDelete && !locked ? (
             askDelete ? (
               <div className="event-delete-ask">
-                <p>이 일정을 지울까요? 되돌릴 수 없어요.</p>
+                <p>{t('이 일정을 지울까요? 되돌릴 수 없어요.')}</p>
                 <div className="dialog-actions">
                   <button className="d-ghost" type="button" onClick={() => setAskDelete(false)}>
-                    취소
+                    {t('취소')}
                   </button>
                   <button
                     className="d-danger"
@@ -276,7 +278,7 @@ export default function EventDialog({
                       else clearDraft();
                     }}
                   >
-                    지우기
+                    {t('지우기')}
                   </button>
                 </div>
               </div>

@@ -3,6 +3,7 @@ import { formatAmount, won } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry, Totals } from '../types';
 import CategoryBar from './CategoryBar';
+import { useI18n } from '../lib/i18n';
 
 interface SummaryCardProps {
   totals: Totals;
@@ -34,6 +35,7 @@ export default function SummaryCard({
   onSelectEntry,
   onDeleteEntry,
 }: SummaryCardProps) {
+  const { t } = useI18n();
   const used = totals.expense;
   const left = totals.income - used;
   const percent = totals.income > 0 ? Math.round((used / totals.income) * 100) : 0;
@@ -41,32 +43,32 @@ export default function SummaryCard({
   const over = totals.income > 0 && used > totals.income;
 
   let leftText: string;
-  if (totals.income <= 0) leftText = '수입을 넣으면 지출 비율이 보여요';
-  else if (left >= 0) leftText = `${won(left)} 남음 · ${percent}% 사용`;
-  else leftText = `${won(-left)} 초과 · ${percent}% 사용`;
+  if (totals.income <= 0) leftText = t('수입을 넣으면 지출 비율이 보여요');
+  else if (left >= 0) leftText = t('{amount} 남음 · {pct}% 사용', { amount: won(left), pct: percent });
+  else leftText = t('{amount} 초과 · {pct}% 사용', { amount: won(-left), pct: percent });
 
   return (
-    <section className="card dash" aria-label="이번 달 현황">
+    <section className="card dash" aria-label={t('이번 달 현황')}>
       <div className="metrics">
         <div className="metric">
-          <span className="m-label">수입</span>
+          <span className="m-label">{t('수입')}</span>
           <span className="m-value inc">
             <b>{formatAmount(totals.income)}</b>
-            <i>원</i>
+            <i>{t('원')}</i>
           </span>
         </div>
         <div className="metric">
-          <span className="m-label">지출</span>
+          <span className="m-label">{t('지출')}</span>
           <span className="m-value exp">
             <b>{formatAmount(totals.expense)}</b>
-            <i>원</i>
+            <i>{t('원')}</i>
           </span>
         </div>
         <div className={totals.balance < 0 ? 'metric is-neg' : 'metric'}>
-          <span className="m-label">잔액</span>
+          <span className="m-label">{t('잔액')}</span>
           <span className="m-value inc">
             <b>{formatAmount(totals.balance)}</b>
-            <i>원</i>
+            <i>{t('원')}</i>
           </span>
         </div>
       </div>
@@ -93,11 +95,11 @@ export default function SummaryCard({
                     {name}
                   </span>
                   <span className="mine-row">
-                    <span>지출</span>
+                    <span>{t('지출')}</span>
                     <b className="mine-amt">{won(person.expense)}</b>
                   </span>
                   <span className="mine-row">
-                    <span>잔액</span>
+                    <span>{t('잔액')}</span>
                     <b className={`mine-amt${balance < 0 ? ' is-neg' : ''}`}>{won(balance)}</b>
                   </span>
                 </div>

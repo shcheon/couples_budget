@@ -1,8 +1,25 @@
 /** 숫자·날짜를 화면에 쓰는 모양으로 바꾸는 함수들. */
 
 import { holidayName } from './holidays';
+import { getLang, tr, type Lang } from './i18n';
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+/** 요일 이름 — 고른 언어에 맞춰 보여 준다 (사전 kr·en·ja·zh) */
+const WEEKDAYS: Record<Lang, readonly string[]> = {
+  ko: ['일', '월', '화', '수', '목', '금', '토'],
+  en: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],
+  ja: ['日', '月', '火', '水', '木', '金', '土'],
+  zh: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
+};
+
+const MONTHS_EN = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/** 지금 고른 언어의 요일 이름 7개 (일~토) */
+export function weekdayNames(): readonly string[] {
+  return WEEKDAYS[getLang()];
+}
 
 export function pad2(value: number): string {
   return value < 10 ? `0${value}` : String(value);
@@ -21,9 +38,11 @@ export function formatAmount(value: number): string {
   return negative ? `-${out}` : out;
 }
 
-/** 1234567 -> "1,234,567원" */
+/** 1234567 -> "1,234,567원" (en: "1,234,567 KRW" · ja: "1,234,567ウォン" · zh: "1,234,567韩元") */
 export function won(value: number): string {
-  return `${formatAmount(value)}원`;
+  const unit = tr('원');
+  const gap = getLang() === 'en' ? ' ' : '';
+  return `${formatAmount(value)}${gap}${unit}`;
 }
 
 /** 오늘 날짜 YYYY-MM-DD (기기 시간대 기준). */
@@ -41,10 +60,13 @@ export function currentMonth(): string {
   return todayISO().slice(0, 7);
 }
 
-/** '2026-12' -> '2026년 12월' */
+/** '2026-12' -> '2026년 12월' (en: 'Dec 2026' · ja/zh: '2026年12月') */
 export function monthText(month: string): string {
   const [year, m] = month.split('-').map(Number);
   if (!Number.isFinite(year) || !Number.isFinite(m)) return month;
+  const lang = getLang();
+  if (lang === 'en') return `${MONTHS_EN[Math.min(11, Math.max(0, m - 1))]} ${year}`;
+  if (lang === 'ja' || lang === 'zh') return `${year}年${m}月`;
   return `${year}년 ${m}월`;
 }
 
@@ -65,13 +87,25 @@ function parseDateParts(date: string): [number, number, number] | null {
   return [year, month, day];
 }
 
-/** 'YYYY-MM-DD' -> '12월 13일 (일)' — 요일까지만 */
+/** 'YYYY-MM-DD' -> '12월 13일 (일)' — 요일까지만 (고른 언어의 날짜 모양) */
 export function dayCore(date: string): string {
   const parsed = parseDateParts(date);
   if (!parsed) return date;
   const [year, month, day] = parsed;
-  const weekday = WEEKDAYS[new Date(year, month - 1, day).getDay()];
-  const head = year === new Date().getFullYear() ? '' : `${year}년 `;
+  const lang = getLang();
+  const weekday = (WEEKDAYS[lang] ?? WEEKDAYS.ko)[new Date(year, month - 1, day).getDay()];
+  const otherYear = year !== new Date().getFullYear();
+  if (lang === 'en') {
+    const head = otherYear ? `${year} ` : '';
+    return `${head}${MONTHS_EN[Math.min(11, Math.max(0, month - 1))]} ${day} (${weekday})`;
+  }
+  if (lang === 'ja') {
+    return `${otherYear ? `${year}年` : ''}${month}月${day}日 (${weekday})`;
+  }
+  if (lang === 'zh') {
+    return `${otherYear ? `${year}年` : ''}${month}月${day}日 (${weekday})`;
+  }
+  const head = otherYear ? `${year}년 ` : '';
   return `${head}${month}월 ${day}일 (${weekday})`;
 }
 

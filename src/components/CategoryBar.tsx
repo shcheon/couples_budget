@@ -4,6 +4,7 @@ import EntryRow from './EntryRow';
 import { categoryMeta } from '../lib/categories';
 import { won } from '../lib/format';
 import type { BudgetEntry, CategoryTotal } from '../types';
+import { useI18n } from '../lib/i18n';
 
 interface CategoryBarProps {
   /** 금액 큰 순서로 정렬된 카테고리 합계 */
@@ -36,6 +37,7 @@ export default function CategoryBar({
   onSelectEntry,
   onDeleteEntry,
 }: CategoryBarProps) {
+  const { t } = useI18n();
   const sum = total > 0 ? total : items.reduce((acc, item) => acc + item.amount, 0);
   const [open, setOpen] = useState(true);
   const [picked, setPicked] = useState<string | null>(null);
@@ -51,11 +53,11 @@ export default function CategoryBar({
       .sort((a, b) => (a.tx_date < b.tx_date ? 1 : a.tx_date > b.tx_date ? -1 : 0));
 
   return (
-    <section className="cat-inner" aria-label="카테고리별 지출">
+    <section className="cat-inner" aria-label={t('카테고리별 지출')}>
       <div className="card-head">
-        <h2>카테고리별 지출</h2>
+        <h2>{t('카테고리별 지출')}</h2>
         <div className="cat-head-right">
-          <span className="note">{items.length ? `${items.length}개 카테고리` : ''}</span>
+          <span className="note">{items.length ? t('{n}개 카테고리', { n: items.length }) : ''}</span>
           <button
             className="cat-toggle"
             type="button"
@@ -63,7 +65,7 @@ export default function CategoryBar({
             aria-controls="catBody"
             onClick={() => setOpen((value) => !value)}
           >
-            {open ? '접기' : '펼치기'}
+            {open ? t('접기') : t('펼치기')}
           </button>
         </div>
       </div>
@@ -95,7 +97,7 @@ export default function CategoryBar({
 
       <ul className="legend">
         {items.length === 0 ? (
-          <li className="legend-empty">이번 달 지출이 아직 없어요</li>
+          <li className="legend-empty">{t('이번 달 지출이 아직 없어요')}</li>
         ) : (
           items.map((item) => {
             const meta = categoryMeta(item.name);
@@ -108,7 +110,7 @@ export default function CategoryBar({
                   className={expanded ? 'cat-row is-open' : 'cat-row'}
                   type="button"
                   aria-expanded={expanded}
-                  aria-label={`${item.name} ${won(item.amount)}, ${percent}%, 눌러서 내역 ${expanded ? '접기' : '보기'}`}
+                  aria-label={t('{name} {amount}, {pct}%, 눌러서 내역 {action}', { name: item.name, amount: won(item.amount), pct: percent, action: expanded ? t('접기') : t('보기') })}
                   onClick={() => setPicked(expanded ? null : item.name)}
                 >
                   <span
@@ -124,9 +126,9 @@ export default function CategoryBar({
                   <IconChevron className="cat-chev" />
                 </button>
                 {expanded ? (
-                  <div className="cat-entries tx-group" aria-label={`${item.name} 내역`}>
+                  <div className="cat-entries tx-group" aria-label={t('{name} 내역', { name: item.name })}>
                     {rows.length === 0 ? (
-                      <p className="cat-entries-empty">이 카테고리 내역이 없어요</p>
+                      <p className="cat-entries-empty">{t('이 카테고리 내역이 없어요')}</p>
                     ) : (
                       rows.map((entry) => (
                         <EntryRow

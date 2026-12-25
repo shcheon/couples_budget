@@ -14,6 +14,7 @@ import {
 } from '../lib/ai';
 import { useTheme } from '../lib/theme';
 import { NUM_SIZES, numSizePx, resolveNumSize, useNumSize, type NumSize } from '../lib/numSize';
+import { HTML_LANG, LANG_OPTIONS, useI18n, type Lang } from '../lib/i18n';
 
 interface SettingsViewProps {
   myName: string;
@@ -71,6 +72,7 @@ function SettingsDialog({
   children: ReactNode;
 }) {
   const uid = useId();
+  const { t } = useI18n();
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
   const lockedRef = useRef(locked);
@@ -94,7 +96,7 @@ function SettingsDialog({
 
   return (
     <div className="dialog-wrap">
-      <button className="backdrop" type="button" aria-label="닫기" onClick={requestClose} />
+      <button className="backdrop" type="button" aria-label={t('닫기')} onClick={requestClose} />
       <div
         className="dialog set-dialog"
         role="dialog"
@@ -106,7 +108,7 @@ function SettingsDialog({
           <button
             className="icon-btn"
             type="button"
-            aria-label="닫기"
+            aria-label={t('닫기')}
             onClick={requestClose}
             disabled={locked}
           >
@@ -127,6 +129,7 @@ function SettingsDialog({
  */
 function AiRow({ guest }: { guest: boolean }) {
   const uid = useId();
+  const { t } = useI18n();
   const [saved, setSaved] = useState<AiSettings>(() => readAiSettings());
   const [provider, setProvider] = useState<AiProvider>(saved.provider);
   const [models, setModels] = useState<Record<AiProvider, string>>(saved.models);
@@ -184,10 +187,10 @@ function AiRow({ guest }: { guest: boolean }) {
     setBusy(false);
     setNote(
       guest
-        ? '이 기기에 저장했어요. 로그인하면 PC·모바일이 함께 써요.'
+        ? t('이 기기에 저장했어요. 로그인하면 PC·모바일이 함께 써요.')
         : synced
-          ? '서버에 저장했어요. PC·모바일에서 같은 키를 써요.'
-          : '이 기기에 저장했어요. 서버 저장은 아직 준비가 안 됐어요.',
+          ? t('서버에 저장했어요. PC·모바일에서 같은 키를 써요.')
+          : t('이 기기에 저장했어요. 서버 저장은 아직 준비가 안 됐어요.'),
     );
   };
   const submit = (event: FormEvent<HTMLFormElement>) => {
@@ -216,12 +219,12 @@ function AiRow({ guest }: { guest: boolean }) {
         className="set-row"
         type="button"
         aria-haspopup="dialog"
-        aria-label="AI 연결"
+        aria-label={t('AI 연결')}
         onClick={openModal}
       >
-        <span className="set-row-name">AI 연결</span>
+        <span className="set-row-name">{t('AI 연결')}</span>
         <span className={connected ? 'set-badge is-on' : 'set-badge'}>
-          {connected ? `${providerLabel(saved.provider)} 연결됨` : '미연결'}
+          {connected ? t('{name} 연결됨', { name: providerLabel(saved.provider) }) : t('미연결')}
         </span>
         <span className="chev" aria-hidden="true">
           <IconChevron />
@@ -229,15 +232,15 @@ function AiRow({ guest }: { guest: boolean }) {
       </button>
 
       {open ? (
-        <SettingsDialog title="AI 연결" onClose={closeModal}>
+        <SettingsDialog title={t('AI 연결')} onClose={closeModal}>
           <form className="set-form" noValidate onSubmit={submit}>
             <p className="set-note">
               {guest
-                ? '키를 연결하면 AI 기능을 쓸 수 있어요. 게스트 모드라 이 기기에만 저장돼요.'
-                : '키를 연결하면 AI 기능을 쓸 수 있어요. 로그인 계정에 저장돼 PC·모바일에서 함께 써요.'}
+                ? t('키를 연결하면 AI 기능을 쓸 수 있어요. 게스트 모드라 이 기기에만 저장돼요.')
+                : t('키를 연결하면 AI 기능을 쓸 수 있어요. 로그인 계정에 저장돼 PC·모바일에서 함께 써요.')}
             </p>
             <label className="set-label" htmlFor={`${uid}-ai-provider`}>
-              사용할 AI
+              {t('사용할 AI')}
             </label>
             <select
               id={`${uid}-ai-provider`}
@@ -248,7 +251,7 @@ function AiRow({ guest }: { guest: boolean }) {
               {AI_PROVIDERS.map((item) => (
                 <option key={item.id} value={item.id}>
                   {item.label}
-                  {saved.keys[item.id] ? ' (연결됨)' : ''}
+                  {saved.keys[item.id] ? t(' (연결됨)') : ''}
                 </option>
               ))}
             </select>
@@ -257,7 +260,9 @@ function AiRow({ guest }: { guest: boolean }) {
               <div key={item.id}>
                 <label className="set-label" htmlFor={`${uid}-${item.id}-key`}>
                   {item.keyLabel}
-                  {saved.keys[item.id] ? ` · 연결된 키 ••••${saved.keys[item.id].slice(-4)}` : ''}
+                  {saved.keys[item.id]
+                    ? t(' · 연결된 키 ••••{tail}', { tail: saved.keys[item.id].slice(-4) })
+                    : ''}
                 </label>
                 <div className="set-field">
                   <input
@@ -268,7 +273,7 @@ function AiRow({ guest }: { guest: boolean }) {
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
-                    placeholder={saved.keys[item.id] ? '새 키로 바꾸려면 입력' : 'API 키 붙여넣기'}
+                    placeholder={saved.keys[item.id] ? t('새 키로 바꾸려면 입력') : t('API 키 붙여넣기')}
                     value={inputs[item.id]}
                     onChange={(event) =>
                       setInputs((current) => ({ ...current, [item.id]: event.target.value }))
@@ -277,7 +282,7 @@ function AiRow({ guest }: { guest: boolean }) {
                   <button
                     className="set-eye"
                     type="button"
-                    aria-label={show[item.id] ? 'API 키 숨기기' : 'API 키 보기'}
+                    aria-label={show[item.id] ? t('API 키 숨기기') : t('API 키 보기')}
                     aria-pressed={show[item.id]}
                     onClick={() =>
                       setShow((current) => ({ ...current, [item.id]: !current[item.id] }))
@@ -291,7 +296,7 @@ function AiRow({ guest }: { guest: boolean }) {
                   </button>
                 </div>
                 <label className="set-label" htmlFor={`${uid}-${item.id}-model`}>
-                  {item.label} 모델
+                  {t('{name} 모델', { name: item.label })}
                 </label>
                 {item.id === 'gemini' ? (
                   <select
@@ -334,7 +339,7 @@ function AiRow({ guest }: { guest: boolean }) {
                     disabled={busy}
                     onClick={() => clearKey(item.id)}
                   >
-                    {item.label} 연결 해제
+                    {t('{name} 연결 해제', { name: item.label })}
                   </button>
                 ) : null}
               </div>
@@ -346,10 +351,10 @@ function AiRow({ guest }: { guest: boolean }) {
             ) : null}
             <div className="set-actions">
               <button className="set-btn" type="button" onClick={closeModal}>
-                닫기
+                {t('닫기')}
               </button>
               <button className="set-btn is-primary" type="submit" disabled={busy}>
-                {busy ? '저장 중…' : '저장하기'}
+                {busy ? t('저장 중…') : t('저장하기')}
               </button>
             </div>
           </form>
@@ -365,6 +370,7 @@ function AiRow({ guest }: { guest: boolean }) {
  * 기호를 누르면 바로 바뀌고 팝업을 닫아, 설정 화면 전체가 바뀐 모습을 그자리에서 보여 준다.
  */
 function ThemeRow() {
+  const { t } = useI18n();
   const [theme, setTheme] = useTheme();
   const [open, setOpen] = useState(false);
 
@@ -379,12 +385,12 @@ function ThemeRow() {
         className="set-row"
         type="button"
         aria-haspopup="dialog"
-        aria-label="화면 모드"
+        aria-label={t('화면 모드')}
         onClick={() => setOpen(true)}
       >
-        <span className="set-row-name">화면 모드</span>
+        <span className="set-row-name">{t('화면 모드')}</span>
         <span className={theme === 'dark' ? 'set-badge is-on' : 'set-badge'}>
-          {theme === 'dark' ? '다크' : '라이트'}
+          {theme === 'dark' ? t('다크') : t('라이트')}
         </span>
         <span className="chev" aria-hidden="true">
           <IconChevron />
@@ -392,8 +398,8 @@ function ThemeRow() {
       </button>
 
       {open ? (
-        <SettingsDialog title="화면 모드" onClose={() => setOpen(false)}>
-          <div className="set-modes" role="radiogroup" aria-label="화면 모드">
+        <SettingsDialog title={t('화면 모드')} onClose={() => setOpen(false)}>
+          <div className="set-modes" role="radiogroup" aria-label={t('화면 모드')}>
             <button
               className={theme === 'light' ? 'set-mode is-on' : 'set-mode'}
               type="button"
@@ -403,8 +409,8 @@ function ThemeRow() {
             >
               <span className="set-mode-swatch is-light" aria-hidden="true" />
               <span className="set-mode-txt">
-                <b>라이트</b>
-                <i>지금의 파스텔 화면</i>
+                <b>{t('라이트')}</b>
+                <i>{t('지금의 파스텔 화면')}</i>
               </span>
               <span className={theme === 'light' ? 'set-mode-check is-on' : 'set-mode-check'} aria-hidden="true">
                 {theme === 'light' ? <IconCheck /> : null}
@@ -420,15 +426,15 @@ function ThemeRow() {
             >
               <span className="set-mode-swatch is-dark" aria-hidden="true" />
               <span className="set-mode-txt">
-                <b>다크</b>
-                <i>어두운 화면</i>
+                <b>{t('다크')}</b>
+                <i>{t('어두운 화면')}</i>
               </span>
               <span className={theme === 'dark' ? 'set-mode-check is-on' : 'set-mode-check'} aria-hidden="true">
                 {theme === 'dark' ? <IconCheck /> : null}
               </span>
             </button>
           </div>
-          <p className="set-note">고른 화면 모드는 이 기기에 저장돼요.</p>
+          <p className="set-note">{t('고른 화면 모드는 이 기기에 저장돼요.')}</p>
         </SettingsDialog>
       ) : null}
     </>
@@ -441,11 +447,15 @@ function ThemeRow() {
  * 고른 값은 이 기기에 저장된다.
  */
 function NumSizeRow() {
+  const { t } = useI18n();
   const [size, setSize] = useNumSize();
   const [open, setOpen] = useState(false);
   const current = NUM_SIZES.find((item) => item.key === size) ?? NUM_SIZES[0];
   const resolved = NUM_SIZES.find((item) => item.key === resolveNumSize(size));
-  const badge = size === 'auto' && resolved ? `자동 · ${resolved.label}` : current.label;
+  const badge =
+    size === 'auto' && resolved
+      ? t('자동 · {label}', { label: t(resolved.label) })
+      : t(current.label);
 
   const pick = (next: NumSize) => {
     setSize(next);
@@ -458,10 +468,10 @@ function NumSizeRow() {
         className="set-row"
         type="button"
         aria-haspopup="dialog"
-        aria-label="숫자 폰트 크기"
+        aria-label={t('숫자 폰트 크기')}
         onClick={() => setOpen(true)}
       >
-        <span className="set-row-name">숫자 폰트 크기</span>
+        <span className="set-row-name">{t('숫자 폰트 크기')}</span>
         <span className="set-badge">{badge}</span>
         <span className="chev" aria-hidden="true">
           <IconChevron />
@@ -469,8 +479,8 @@ function NumSizeRow() {
       </button>
 
       {open ? (
-        <SettingsDialog title="숫자 폰트 크기" onClose={() => setOpen(false)}>
-          <div className="set-modes" role="radiogroup" aria-label="숫자 폰트 크기">
+        <SettingsDialog title={t('숫자 폰트 크기')} onClose={() => setOpen(false)}>
+          <div className="set-modes" role="radiogroup" aria-label={t('숫자 폰트 크기')}>
             {NUM_SIZES.map((item) => (
               <button
                 key={item.key}
@@ -481,9 +491,9 @@ function NumSizeRow() {
                 onClick={() => pick(item.key)}
               >
                 <span className="set-mode-txt">
-                  <b>{item.label}</b>
+                  <b>{t(item.label)}</b>
                   <i className="set-num-preview" style={{ fontSize: numSizePx(item.key) }}>
-                    123,456,789원
+                    {t('{amount}원', { amount: '123,456,789' })}
                   </i>
                 </span>
                 <span
@@ -496,9 +506,71 @@ function NumSizeRow() {
             ))}
           </div>
           <p className="set-note">
-            자동은 모바일에서 크게, PC에서 더 크게 보여요. 직접 고른 크기는 화면 너비가 바뀌어도
-            그대로예요. 고른 값은 이 기기에 저장돼요.
+            {t('자동은 모바일에서 크게, PC에서 더 크게 보여요. 직접 고른 크기는 화면 너비가 바뀌어도 그대로예요. 고른 값은 이 기기에 저장돼요.')}
           </p>
+        </SettingsDialog>
+      ) : null}
+    </>
+  );
+}
+
+/**
+ * 언어 — 한국어 · English · 日本語 · 简体中文 중 하나를 고른다.
+ * 기호를 누르면 앱 전체가 새로고침 없이 바로 바뀌고, 고른 값은 localStorage(rb_lang)에 남는다.
+ */
+function LanguageRow() {
+  const { lang, setLang, t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const current = LANG_OPTIONS.find((item) => item.code === lang) ?? LANG_OPTIONS[0];
+
+  const pick = (next: Lang) => {
+    setLang(next);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        className="set-row"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={t('언어')}
+        onClick={() => setOpen(true)}
+      >
+        <span className="set-row-name">{t('언어')}</span>
+        <span className="set-badge">{current.label}</span>
+        <span className="chev" aria-hidden="true">
+          <IconChevron />
+        </span>
+      </button>
+
+      {open ? (
+        <SettingsDialog title={t('언어')} onClose={() => setOpen(false)}>
+          <div className="set-modes set-langs" role="radiogroup" aria-label={t('언어')}>
+            {LANG_OPTIONS.map((item) => (
+              <button
+                key={item.code}
+                className={lang === item.code ? 'set-mode is-on' : 'set-mode'}
+                type="button"
+                role="radio"
+                aria-checked={lang === item.code}
+                lang={HTML_LANG[item.code]}
+                onClick={() => pick(item.code)}
+              >
+                <span className="set-mode-txt">
+                  <b>{item.label}</b>
+                  <i>{item.sub}</i>
+                </span>
+                <span
+                  className={lang === item.code ? 'set-mode-check is-on' : 'set-mode-check'}
+                  aria-hidden="true"
+                >
+                  {lang === item.code ? <IconCheck /> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="set-note">{t('고른 언어는 이 기기에 저장돼요.')}</p>
         </SettingsDialog>
       ) : null}
     </>
@@ -525,6 +597,7 @@ export default function SettingsView({
   onSignOut,
   guest = false,
 }: SettingsViewProps) {
+  const { t } = useI18n();
   const pushDisabled = push.busy || !push.supported || !push.hasKey;
   const prefDisabled = !push.on || push.busy || push.prefsBusy;
   /** 열려 있는 설정 팝업 — 한 번에 하나만 */
@@ -533,15 +606,15 @@ export default function SettingsView({
   const [askDisconnect, setAskDisconnect] = useState(false);
 
   const googleState = google.needsReconnect
-    ? '재연결 필요'
+    ? t('재연결 필요')
     : google.connected
-      ? '연동됨'
+      ? t('연동됨')
       : google.released
-        ? '해제됨'
-        : '미연결';
+        ? t('해제됨')
+        : t('미연결');
   const googleOn = google.connected && !google.needsReconnect;
 
-  const pushState = !push.supported ? '사용 불가' : push.on ? '켜짐' : '꺼짐';
+  const pushState = !push.supported ? t('사용 불가') : push.on ? t('켜짐') : t('꺼짐');
 
   const closeGoogle = () => {
     setDialog(null);
@@ -550,7 +623,7 @@ export default function SettingsView({
 
   return (
     <>
-      <section className="card set-card" aria-label="내 계정">
+      <section className="card set-card" aria-label={t('내 계정')}>
         <div className="set-me">
           <span className={`av av-lg av-${personTone(myName)}`} aria-hidden="true">
             {initialOf(myName)}
@@ -560,13 +633,15 @@ export default function SettingsView({
             <i>{shortEmail(email)}</i>
           </span>
           <button className="set-signout" type="button" onClick={onSignOut}>
-            {guest ? '로그인으로' : '로그아웃'}
+            {guest ? t('로그인으로') : t('로그아웃')}
           </button>
         </div>
       </section>
 
-      <section className="card set-card set-list" aria-label="설정 항목">
+      <section className="card set-card set-list" aria-label={t('설정 항목')}>
         <ThemeRow />
+
+        <LanguageRow />
 
         <NumSizeRow />
 
@@ -576,10 +651,10 @@ export default function SettingsView({
           className="set-row"
           type="button"
           aria-haspopup="dialog"
-          aria-label="구글 캘린더 연동"
+          aria-label={t('구글 캘린더 연동')}
           onClick={() => setDialog('google')}
         >
-          <span className="set-row-name">구글 캘린더</span>
+          <span className="set-row-name">{t('구글 캘린더')}</span>
           <span className={googleOn ? 'set-badge is-on' : 'set-badge'}>{googleState}</span>
           <span className="chev" aria-hidden="true">
             <IconChevron />
@@ -590,10 +665,10 @@ export default function SettingsView({
           className="set-row"
           type="button"
           aria-haspopup="dialog"
-          aria-label="알림 설정"
+          aria-label={t('알림 설정')}
           onClick={() => setDialog('push')}
         >
-          <span className="set-row-name">알림</span>
+          <span className="set-row-name">{t('알림')}</span>
           <span className={push.on ? 'set-badge is-on' : 'set-badge'}>{pushState}</span>
           <span className="chev" aria-hidden="true">
             <IconChevron />
@@ -602,7 +677,7 @@ export default function SettingsView({
       </section>
 
       {dialog === 'google' ? (
-        <SettingsDialog title="구글 캘린더" onClose={closeGoogle}>
+        <SettingsDialog title={t('구글 캘린더')} onClose={closeGoogle}>
           <div className="set-modal-state">
             <span className={googleOn ? 'set-badge is-on' : 'set-badge'}>{googleState}</span>
           </div>
@@ -614,7 +689,7 @@ export default function SettingsView({
 
           {askDisconnect ? (
             <div className="set-ask">
-              <p className="set-ask-txt">연동을 해제할까요?</p>
+              <p className="set-ask-txt">{t('연동을 해제할까요?')}</p>
               <div className="set-actions">
                 <button
                   className="set-btn is-danger"
@@ -625,21 +700,21 @@ export default function SettingsView({
                     setDialog(null);
                   }}
                 >
-                  연동 해제
+                  {t('연동 해제')}
                 </button>
                 <button className="set-btn" type="button" onClick={() => setAskDisconnect(false)}>
-                  취소
+                  {t('취소')}
                 </button>
               </div>
             </div>
           ) : (
             <div className="set-actions">
               <button className="set-btn is-primary" type="button" onClick={onConnectGoogle}>
-                {google.connected || google.needsReconnect ? '다시 연동하기' : '구글 캘린더 연동하기'}
+                {google.connected || google.needsReconnect ? t('다시 연동하기') : t('구글 캘린더 연동하기')}
               </button>
               {google.connected ? (
                 <button className="set-btn" type="button" onClick={() => setAskDisconnect(true)}>
-                  연동 해제
+                  {t('연동 해제')}
                 </button>
               ) : null}
             </div>
@@ -648,14 +723,14 @@ export default function SettingsView({
       ) : null}
 
       {dialog === 'push' ? (
-        <SettingsDialog title="알림" onClose={() => setDialog(null)}>
+        <SettingsDialog title={t('알림')} onClose={() => setDialog(null)}>
           <div className="set-switch-row">
-            <span className="set-row-name">이 기기 알림</span>
+            <span className="set-row-name">{t('이 기기 알림')}</span>
             <label className={push.on ? 'switch is-on' : 'switch'}>
               <input
                 type="checkbox"
                 role="switch"
-                aria-label="웹 푸시 알림"
+                aria-label={t('웹 푸시 알림')}
                 checked={push.on}
                 disabled={pushDisabled}
                 onChange={(event) => onTogglePush(event.target.checked)}
@@ -666,29 +741,29 @@ export default function SettingsView({
             </label>
           </div>
           {!push.hasKey ? (
-            <p className="set-note is-warn">VAPID 키를 먼저 설정해야 켤 수 있어요.</p>
+            <p className="set-note is-warn">{t('VAPID 키를 먼저 설정해야 켤 수 있어요.')}</p>
           ) : null}
           {!push.supported ? (
-            <p className="set-note is-warn">이 브라우저는 웹 푸시를 지원하지 않아요.</p>
+            <p className="set-note is-warn">{t('이 브라우저는 웹 푸시를 지원하지 않아요.')}</p>
           ) : null}
           {push.note ? (
             <p className="set-note" role="status">
-              {push.note}
+              {t(push.note)}
             </p>
           ) : null}
 
-          <p className="set-subhead">받을 알림</p>
+          <p className="set-subhead">{t('받을 알림')}</p>
           <div className="set-prefs">
             <div className="set-switch-row">
               <span className="set-pref-txt">
-                <span className="set-row-name">가계부 알림</span>
-                <i className="set-pref-desc">새 내역이 기입되면 알려요</i>
+                <span className="set-row-name">{t('가계부 알림')}</span>
+                <i className="set-pref-desc">{t('새 내역이 기입되면 알려요')}</i>
               </span>
               <label className={push.budget ? 'switch is-on' : 'switch'}>
                 <input
                   type="checkbox"
                   role="switch"
-                  aria-label="가계부 알림"
+                  aria-label={t('가계부 알림')}
                   checked={push.budget}
                   disabled={prefDisabled}
                   onChange={(event) => onTogglePushPref('budget', event.target.checked)}
@@ -700,14 +775,14 @@ export default function SettingsView({
             </div>
             <div className="set-switch-row">
               <span className="set-pref-txt">
-                <span className="set-row-name">일정 알림</span>
-                <i className="set-pref-desc">매일 정한 시각에 오늘 일정을 알려요</i>
+                <span className="set-row-name">{t('일정 알림')}</span>
+                <i className="set-pref-desc">{t('매일 정한 시각에 오늘 일정을 알려요')}</i>
               </span>
               <label className={push.calendar ? 'switch is-on' : 'switch'}>
                 <input
                   type="checkbox"
                   role="switch"
-                  aria-label="일정 알림"
+                  aria-label={t('일정 알림')}
                   checked={push.calendar}
                   disabled={prefDisabled}
                   onChange={(event) => onTogglePushPref('calendar', event.target.checked)}
@@ -719,14 +794,14 @@ export default function SettingsView({
             </div>
             <div className="set-switch-row">
               <span className="set-pref-txt">
-                <span className="set-row-name">일정 알림 시각</span>
-                <i className="set-pref-desc">이 시각에 오늘 일정 알림을 보내요</i>
+                <span className="set-row-name">{t('일정 알림 시각')}</span>
+                <i className="set-pref-desc">{t('이 시각에 오늘 일정 알림을 보내요')}</i>
               </span>
               <input
                 className="set-time-input"
                 type="time"
                 step={300}
-                aria-label="일정 알림 시각"
+                aria-label={t('일정 알림 시각')}
                 value={push.calendarTime}
                 disabled={prefDisabled || !push.calendar}
                 onChange={(event) => {
@@ -737,13 +812,13 @@ export default function SettingsView({
           </div>
           {push.prefsNote ? (
             <p className={push.prefsNoteWarn ? "set-note is-warn" : "set-note"} role="status">
-              {push.prefsNote}
+              {t(push.prefsNote)}
             </p>
           ) : null}
           {!push.on ? (
-            <p className="set-note">이 기기 알림을 켜면 받을 알림을 골라서 받을 수 있어요.</p>
+            <p className="set-note">{t('이 기기 알림을 켜면 받을 알림을 골라서 받을 수 있어요.')}</p>
           ) : !push.budget && !push.calendar ? (
-            <p className="set-note">둘 다 꺼져 있어 이 기기로는 알림이 오지 않아요.</p>
+            <p className="set-note">{t('둘 다 꺼져 있어 이 기기로는 알림이 오지 않아요.')}</p>
           ) : null}
           {push.on ? (
             <button
@@ -752,7 +827,7 @@ export default function SettingsView({
               onClick={onTestPush}
               disabled={push.busy || push.testing}
             >
-              {push.testing ? '보내는 중…' : '테스트 알림 보내기'}
+              {push.testing ? t('보내는 중…') : t('테스트 알림 보내기')}
             </button>
           ) : null}
         </SettingsDialog>

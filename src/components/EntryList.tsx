@@ -3,6 +3,7 @@ import { IconClose } from './Icons';
 import { dayCore, oneLine } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import { ALL_FILTER, type BudgetEntry, type Filter } from '../types';
+import { useI18n, tr } from '../lib/i18n';
 
 interface EntryListProps {
   /** 작성자 필터와 검색어까지 적용된 내역 */
@@ -47,23 +48,24 @@ export default function EntryList({
   readOnly = false,
   showExport = true,
 }: EntryListProps) {
+  const { t } = useI18n();
   const filters: Filter[] = [ALL_FILTER, ...people];
   const needle = query.trim();
 
-  let emptyText = '이번 달 기록이 아직 없어요.';
-  if (needle) emptyText = `‘${oneLine(needle, 20)}’ 에 맞는 내역이 없어요.`;
-  else if (filter !== ALL_FILTER) emptyText = `${filter} 님 기록이 이번 달에는 없어요.`;
+  let emptyText = tr('이번 달 기록이 아직 없어요.');
+  if (needle) emptyText = tr('‘{q}’ 에 맞는 내역이 없어요.', { q: oneLine(needle, 20) });
+  else if (filter !== ALL_FILTER) emptyText = tr('{name} 님 기록이 이번 달에는 없어요.', { name: filter });
 
   return (
-    <section className="card list-card" aria-label="내역">
+    <section className="card list-card" aria-label={t('내역')}>
       <div className="list-head">
-        <h2>{entries.length ? `내역 ${entries.length}건` : '내역'}</h2>
+        <h2>{entries.length ? t('내역 {n}건', { n: entries.length }) : t('내역')}</h2>
         {showExport ? (
           <button className="csv-btn" type="button" onClick={onExport} disabled={!entries.length}>
-            CSV 내보내기
+            {t('CSV 내보내기')}
           </button>
         ) : (
-          <span className="view-badge">읽기 전용</span>
+          <span className="view-badge">{t('읽기 전용')}</span>
         )}
       </div>
 
@@ -77,19 +79,19 @@ export default function EntryList({
           type="search"
           autoComplete="off"
           enterKeyHint="search"
-          placeholder="메모 · 카테고리 · 작성자 · 금액으로 찾기"
-          aria-label="내역 검색"
+          placeholder={t('메모 · 카테고리 · 작성자 · 금액으로 찾기')}
+          aria-label={t('내역 검색')}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
         />
         {needle ? (
-          <button className="search-clear" type="button" aria-label="검색어 지우기" onClick={() => onQueryChange('')}>
+          <button className="search-clear" type="button" aria-label={t('검색어 지우기')} onClick={() => onQueryChange('')}>
             <IconClose />
           </button>
         ) : null}
       </div>
 
-      <div className="filters" role="group" aria-label="작성자 필터">
+      <div className="filters" role="group" aria-label={t('작성자 필터')}>
         {filters.map((name) => (
           <button
             key={name}
@@ -106,7 +108,7 @@ export default function EntryList({
       {entries.length === 0 ? (
         <div className="empty">
           <div>{emptyText}</div>
-          <div>{needle ? '다른 말로 찾아보거나 검색어를 지워 보세요.' : '아래 + 버튼으로 남겨 보세요.'}</div>
+          <div>{needle ? t('다른 말로 찾아보거나 검색어를 지워 보세요.') : t('아래 + 버튼으로 남겨 보세요.')}</div>
         </div>
       ) : (
         groupByDay(entries).map((group) => {

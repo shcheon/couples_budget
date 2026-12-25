@@ -22,6 +22,7 @@ import {
   sortDDays,
   type DDayItem,
 } from '../lib/ddays';
+import { useI18n } from '../lib/i18n';
 
 interface Draft {
   id: string | null;
@@ -32,6 +33,7 @@ interface Draft {
 }
 
 export default function DDaySection() {
+  const { t } = useI18n();
   const [items, setItems] = useState<DDayItem[]>(() => readDDays());
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -93,11 +95,11 @@ export default function DDaySection() {
     const emoji = draft.emoji.trim().slice(0, 8) || '📌';
     const memo = draft.memo.trim();
     if (!title) {
-      setError('D-day 제목을 적어 주세요.');
+      setError(t('D-day 제목을 적어 주세요.'));
       return;
     }
     if (!isYmd(date)) {
-      setError('목표 날짜를 골라 주세요.');
+      setError(t('목표 날짜를 골라 주세요.'));
       return;
     }
     if (draft.id) {
@@ -121,7 +123,7 @@ export default function DDaySection() {
   const dialog = draft
     ? createPortal(
         <div className="dialog-wrap">
-          <button className="backdrop" type="button" aria-label="닫기" onClick={close} />
+          <button className="backdrop" type="button" aria-label={t('닫기')} onClick={close} />
           <form
             className="dialog dd-dialog"
             role="dialog"
@@ -131,19 +133,19 @@ export default function DDaySection() {
             noValidate
           >
             <div className="dd-dialog-head">
-              <h3 id="ddDialogTitle">{draft.id ? 'D-day 수정' : 'D-day 추가'}</h3>
-              <button className="icon-btn" type="button" aria-label="닫기" onClick={close}>
+              <h3 id="ddDialogTitle">{draft.id ? t('D-day 수정') : t('D-day 추가')}</h3>
+              <button className="icon-btn" type="button" aria-label={t('닫기')} onClick={close}>
                 <IconClose />
               </button>
             </div>
 
             <label className="dd-field dd-dialog-field">
-              <span>제목</span>
+              <span>{t('제목')}</span>
               <input
                 className="dd-input"
                 type="text"
                 maxLength={40}
-                placeholder="예: 후쿠오카 여행"
+                placeholder={t('예: 후쿠오카 여행')}
                 value={draft.title}
                 autoFocus
                 onChange={(event) => patch({ title: event.target.value })}
@@ -151,7 +153,7 @@ export default function DDaySection() {
             </label>
 
             <label className="dd-field dd-dialog-field">
-              <span>목표 날짜</span>
+              <span>{t('목표 날짜')}</span>
               <input
                 className="dd-input"
                 type="date"
@@ -161,12 +163,12 @@ export default function DDaySection() {
             </label>
 
             <label className="dd-field dd-dialog-field">
-              <span>메모 (선택)</span>
+              <span>{t('메모 (선택)')}</span>
               <input
                 className="dd-input"
                 type="text"
                 maxLength={60}
-                placeholder="예: 항공권 미리 예약하기"
+                placeholder={t('예: 항공권 미리 예약하기')}
                 value={draft.memo}
                 onChange={(event) => patch({ memo: event.target.value })}
               />
@@ -181,15 +183,15 @@ export default function DDaySection() {
             <div className="dd-form-actions dd-dialog-actions">
               {draft.id ? (
                 <button className={`dd-del${askDelete ? ' is-ask' : ''}`} type="button" onClick={remove}>
-                  {askDelete ? '정말 삭제할까요?' : '삭제'}
+                  {askDelete ? t('정말 삭제할까요?') : t('삭제')}
                 </button>
               ) : null}
               <span className="dd-spacer" />
               <button className="dd-cancel" type="button" onClick={close}>
-                취소
+                {t('취소')}
               </button>
               <button className="dd-save" type="submit">
-                저장
+                {t('저장')}
               </button>
             </div>
           </form>
@@ -208,7 +210,7 @@ export default function DDaySection() {
       </div>
 
       {sorted.length === 0 ? (
-        <p className="dd-dash-empty">아직 D-day가 없어요. 목표 날짜를 태그로 남겨 보세요.</p>
+        <p className="dd-dash-empty">{t('아직 D-day가 없어요. 목표 날짜를 태그로 남겨 보세요.')}</p>
       ) : (
         <ul className="dd-tags">
           {sorted.map((item) => {
@@ -219,7 +221,7 @@ export default function DDaySection() {
                 <button
                   className={`dd-tag is-${tone}`}
                   type="button"
-                  aria-label={`${item.title} ${badge} — 고치기`}
+                  aria-label={t('{title} {badge} — 고치기', { title: item.title, badge })}
                   onClick={() => openEdit(item)}
                 >
                   <b>{badge}</b>

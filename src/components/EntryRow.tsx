@@ -3,6 +3,7 @@ import { categoryMeta } from '../lib/categories';
 import { dayCore, oneLine, won } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry } from '../types';
+import { useI18n } from '../lib/i18n';
 
 interface EntryRowProps {
   entry: BudgetEntry;
@@ -16,17 +17,18 @@ interface EntryRowProps {
 
 /** 내역 한 줄 — 카테고리 아이콘·이름, 작성자, 메모, 금액, 삭제. 목록과 그 날 세부 내역이 함께 쓴다. */
 export default function EntryRow({ entry, onSelect, onDelete, readOnly, showDate }: EntryRowProps) {
+  const { t } = useI18n();
   const income = entry.tx_type === 'income';
   const meta = categoryMeta(entry.category);
   const tone = personTone(entry.person);
   const label = [
-    income ? '수입' : '지출',
+    income ? t('수입') : t('지출'),
     won(entry.amount),
     entry.person,
     entry.category,
     showDate ? dayCore(entry.tx_date) : null,
     entry.memo || null,
-    readOnly ? null : '눌러서 수정',
+    readOnly ? null : t('눌러서 수정'),
   ]
     .filter(Boolean)
     .join(', ');
@@ -62,7 +64,7 @@ export default function EntryRow({ entry, onSelect, onDelete, readOnly, showDate
           <span className={`badge ${tone}`}>{entry.person}</span>
         </div>
         <div className={entry.memo || showDate ? 'tx-memo' : 'tx-memo is-empty'}>
-          {showDate ? `${dayCore(entry.tx_date)}${entry.memo ? ` · ${oneLine(entry.memo, 36)}` : ''}` : entry.memo ? oneLine(entry.memo, 44) : '메모 없음'}
+          {showDate ? `${dayCore(entry.tx_date)}${entry.memo ? ` · ${oneLine(entry.memo, 36)}` : ''}` : entry.memo ? oneLine(entry.memo, 44) : t('메모 없음')}
         </div>
       </div>
       <div className="tx-side">
@@ -74,8 +76,8 @@ export default function EntryRow({ entry, onSelect, onDelete, readOnly, showDate
           <button
             className="tx-del tx-del-ico"
             type="button"
-            aria-label="삭제"
-            title="삭제"
+            aria-label={t('삭제')}
+            title={t('삭제')}
             onClick={(event) => {
               event.stopPropagation();
               onDelete(entry);

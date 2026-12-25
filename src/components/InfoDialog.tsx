@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { IconClose } from './Icons';
 import { ChangelogBody } from './ChangelogDialog';
 import { INFO_DOCS, type InfoKind } from '../data/info';
+import { useI18n } from '../lib/i18n';
 
 interface InfoDialogProps {
   /** 처음 열 문서 */
@@ -26,6 +27,7 @@ const TAB_LABELS: Record<InfoTab, string> = {
  * (같은 내용의 정적 페이지는 Google OAuth 브랜딩용으로 public/ 에 그대로 둔다.)
  */
 export default function InfoDialog({ initial, withChangelog = false, onClose }: InfoDialogProps) {
+  const { t } = useI18n();
   const [kind, setKind] = useState<InfoTab>(initial);
   const doc = kind === 'changelog' ? null : INFO_DOCS[kind];
   const tabs: InfoTab[] = withChangelog
@@ -53,16 +55,16 @@ export default function InfoDialog({ initial, withChangelog = false, onClose }: 
 
   return (
     <div className="dialog-wrap">
-      <button className="backdrop" type="button" aria-label="닫기" onClick={onClose} />
+      <button className="backdrop" type="button" aria-label={t('닫기')} onClick={onClose} />
       <div className="dialog info-dialog" role="dialog" aria-modal="true" aria-labelledby="infoTitle">
         <div className="invite-head">
-          <h3 id="infoTitle">{doc ? doc.title : '변경이력'}</h3>
-          <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
+          <h3 id="infoTitle">{doc ? t(doc.title) : t('변경이력')}</h3>
+          <button className="icon-btn" type="button" aria-label={t('닫기')} onClick={onClose}>
             <IconClose />
           </button>
         </div>
 
-        <div className="info-tabs" role="tablist" aria-label="안내 문서">
+        <div className="info-tabs" role="tablist" aria-label={t('안내 문서')}>
           {tabs.map((tab) => (
             <button
               key={tab}
@@ -72,12 +74,12 @@ export default function InfoDialog({ initial, withChangelog = false, onClose }: 
               className={kind === tab ? 'info-tab is-on' : 'info-tab'}
               onClick={() => setKind(tab)}
             >
-              {TAB_LABELS[tab]}
+              {t(TAB_LABELS[tab])}
             </button>
           ))}
         </div>
 
-        <div className="info-body" role="tabpanel" aria-label={doc ? doc.label : '변경이력'} ref={bodyRef}>
+        <div className="info-body" role="tabpanel" aria-label={doc ? t(doc.label) : t('변경이력')} ref={bodyRef}>
           {doc === null ? <ChangelogBody /> : null}
           {doc?.meta ? <p className="info-meta">{doc.meta}</p> : null}
           {doc?.sections.map((section, index) => (
@@ -121,7 +123,7 @@ export default function InfoDialog({ initial, withChangelog = false, onClose }: 
 
         <div className="dr-form-row info-actions">
           <button className="dr-save" type="button" onClick={onClose}>
-            확인
+            {t('확인')}
           </button>
         </div>
       </div>

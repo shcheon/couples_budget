@@ -9,6 +9,7 @@ import { currentMonth, shiftMonth } from '../lib/format';
 import { initialOf, personNames, personTone } from '../lib/people';
 import { getSharedLedger, type SharedLookup } from '../lib/supabase';
 import { ALL_FILTER, type Filter, type SharedLedger } from '../types';
+import { useI18n } from '../lib/i18n';
 
 interface SharedViewProps {
   /** 주소의 ?share= 값 */
@@ -26,6 +27,7 @@ function minutesLeft(expiresAt: string): number {
  * 로그인 없이 읽기 전용 대시보드·내역만 보여 주고, 입력·수정·삭제·메뉴는 두지 않는다.
  */
 export default function SharedView({ token }: SharedViewProps) {
+  const { t } = useI18n();
   const [lookup, setLookup] = useState<SharedLookup | { status: 'loading' }>({ status: 'loading' });
   const [period, setPeriod] = useState<string>(currentMonth());
   const [filter, setFilter] = useState<Filter>(ALL_FILTER);
@@ -77,12 +79,12 @@ export default function SharedView({ token }: SharedViewProps) {
           <span className="boot-bag">
             <PiggyBank />
           </span>
-          <h1>만료된 공유 링크예요</h1>
+          <h1>{t('만료된 공유 링크예요')}</h1>
           <p>
-            이 링크는 1시간 동안만 열려요. 함께 쓰는 사람에게 새 보기 링크를 받아 주세요.
+            {t('이 링크는 1시간 동안만 열려요. 함께 쓰는 사람에게 새 보기 링크를 받아 주세요.')}
           </p>
           <a className="save-btn shared-btn" href="./">
-            리치봉봉으로 가기
+            {t('리치봉봉으로 가기')}
           </a>
         </div>
       </div>
@@ -95,7 +97,7 @@ export default function SharedView({ token }: SharedViewProps) {
         <span className="boot-bag">
           <PiggyBank />
         </span>
-        <p className="boot-label">로딩중</p>
+        <p className="boot-label">{t('로딩중')}</p>
         <span className="boot-bar" aria-hidden="true">
           <span />
         </span>
@@ -110,14 +112,14 @@ export default function SharedView({ token }: SharedViewProps) {
           <span className="boot-bag">
             <PiggyBank />
           </span>
-          <h1>{lookup.status === 'missing' ? '링크를 찾을 수 없어요' : '아직 열 수 없어요'}</h1>
+          <h1>{lookup.status === 'missing' ? t('링크를 찾을 수 없어요') : t('아직 열 수 없어요')}</h1>
           <p>
             {lookup.status === 'missing'
-              ? '주소가 잘못됐거나 지워진 링크예요. 함께 쓰는 사람에게 새 링크를 받아 주세요.'
-              : '보기 링크 기능을 준비 중이에요. 잠시 뒤 다시 열어 주세요.'}
+              ? t('주소가 잘못됐거나 지워진 링크예요. 함께 쓰는 사람에게 새 링크를 받아 주세요.')
+              : t('보기 링크 기능을 준비 중이에요. 잠시 뒤 다시 열어 주세요.')}
           </p>
           <a className="save-btn shared-btn" href="./">
-            리치봉봉으로 가기
+            {t('리치봉봉으로 가기')}
           </a>
         </div>
       </div>
@@ -139,7 +141,7 @@ export default function SharedView({ token }: SharedViewProps) {
             <div className="brand-txt">
               <div className="title-row">
                 <h1>{ledger.name}</h1>
-                <span className="who" title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}>
+                <span className="who" title={memberNames ? t('함께 쓰는 사람 · {names}', { names: memberNames }) : t('함께 쓰는 사람')}>
                   {heads.map((member) => (
                     <span key={member.id} className={`av av-${personTone(member.display_name)}`} aria-hidden="true">
                       {initialOf(member.display_name)}
@@ -148,14 +150,14 @@ export default function SharedView({ token }: SharedViewProps) {
                 </span>
               </div>
               <div className="sub-row">
-                <p>{memberNames ? `${memberNames} 함께 쓰는 경비 기록` : '함께 쓰는 경비 기록'}</p>
+                <p>{memberNames ? t('{names} 함께 쓰는 경비 기록', { names: memberNames }) : t('함께 쓰는 경비 기록')}</p>
               </div>
             </div>
           </div>
         </header>
 
         <p className="shared-badge" role="status">
-          <IconClock className="badge-ico" /> 1시간 임시 보기 전용 · {left}분 남음
+          <IconClock className="badge-ico" /> {t('1시간 임시 보기 전용 · {n}분 남음', { n: left })}
         </p>
 
         <MonthBar
@@ -182,7 +184,7 @@ export default function SharedView({ token }: SharedViewProps) {
       </div>
 
       <p className="shared-foot">
-        읽기 전용으로 보고 있어요 · <a href="./">리치봉봉 열기</a>
+        {t('읽기 전용으로 보고 있어요')} · <a href="./">{t('리치봉봉 열기')}</a>
       </p>
     </>
   );

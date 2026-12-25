@@ -3538,6 +3538,37 @@ html[data-theme='dark'] {
   letter-spacing: 0.01em;
 }
 
+/* 로그인 화면 아래 언어 고르기 — 로그인 전에도 한국어·English·日本語·简体中文을 바로 고른다 */
+.login-langs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 340px;
+}
+.login-langs button {
+  min-height: 30px;
+  padding: 5px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.1;
+  cursor: pointer;
+}
+.login-langs button.is-on {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: #fff;
+}
+.login-langs button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
 /* ---------- 내역 검색 ---------- */
 .search {
   display: flex;
@@ -12993,3 +13024,32 @@ html[data-theme='dark'] .rc-row.is-dragging {
   background: rgba(217, 119, 6, 0.16); color: var(--ai-ink);
 }
 .cb-post-share:disabled { opacity: 0.55; cursor: default; }
+
+/* 설정 → 언어 팝업 — 고른 언어의 이름(한국어·English·日本語·简体中文)이 또렷하게 보이게 */
+.set-modes.set-langs .set-mode-txt b {
+  font-size: 14px;
+  letter-spacing: 0;
+}
+.set-modes.set-langs .set-mode-txt i {
+  letter-spacing: 0;
+}
+
+/* 일본어 — 금액 뒤 'ウォン'(3글자)이 좁은 지표 칸에서 잘리지 않게 단위 글자 폭을 줄인다 */
+html[lang='ja'] .m-value i {
+  font-size: 0.55em;
+  letter-spacing: -0.05em;
+}
+
+/* 다른 언어 — 금액 단위(KRW·ウォン·韩元)가 길어 좁은 결산 표에서 숫자가 잘리지 않게 크기를 줄인다 */
+html[lang='en'] .rc-month-row .m-value b,
+html[lang='ja'] .rc-month-row .m-value b,
+html[lang='zh-Hans'] .rc-month-row .m-value b {
+  font-size: calc(var(--num-size) * 0.82);
+  letter-spacing: -0.05em;
+}
+html[lang='en'] .rc-month-row .m-value i,
+html[lang='ja'] .rc-month-row .m-value i,
+html[lang='zh-Hans'] .rc-month-row .m-value i {
+  font-size: 0.55em;
+  letter-spacing: -0.04em;
+}

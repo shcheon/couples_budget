@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatAmount, pad2, todayISO } from '../lib/format';
+import { formatAmount, pad2, todayISO, weekdayNames } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import { dateTone, holidayName } from '../lib/holidays';
 import type { BudgetEntry } from '../types';
 
@@ -17,8 +18,6 @@ interface ExpenseCalendarProps {
   /** 대시보드 카드 안에 들어갈 때는 카드 테두리 없이 */
   embedded?: boolean;
 }
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 interface Cell {
   date: string;
@@ -54,6 +53,8 @@ function compactWon(value: number, sign: '+' | '-'): string {
  * 날짜를 누르면 그 날 내역만 걸러 본다.
  */
 export default function ExpenseCalendar({ month, entries, selected, onSelect, onSwipeMonth, embedded }: ExpenseCalendarProps) {
+  const { t } = useI18n();
+  const WEEKDAYS = weekdayNames();
   const cells = useMemo(() => cellsOf(month), [month]);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const swipedAt = useRef(0);
@@ -124,7 +125,7 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
   return (
     <section
       className={embedded ? 'exp-cal is-embedded' : 'card exp-cal'}
-      aria-label="이번 달 수입·지출 달력"
+      aria-label={t('이번 달 수입·지출 달력')}
       onTouchStart={(event) => {
         const touch = event.touches[0];
         /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리라 달 넘기기가 겹치지 않게 비운다 */
@@ -181,7 +182,7 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
       }}
     >
       <div className="card-head">
-        <h2>수입·지출 달력</h2>
+        <h2>{t('수입·지출 달력')}</h2>
       </div>
 
       <div className="ec-viewport" ref={viewportRef}>
@@ -195,13 +196,20 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
         ))}
       </div>
 
-      <div className="ec-grid" role="grid" aria-label="이번 달 수입·지출 달력">
+      <div className="ec-grid" role="grid" aria-label={t('이번 달 수입·지출 달력')}>
         {cells.map((cell) => {
           const tone = dateTone(cell.date);
           const amount = daily.expense.get(cell.date) ?? 0;
           const income = daily.income.get(cell.date) ?? 0;
           const isOn = cell.date === selected;
-          const label = `${cell.date.slice(5).replace('-', '월 ')}일${holidayName(cell.date) ? ` ${holidayName(cell.date)}` : ''}${income ? ` 수입 ${formatAmount(income)}원` : ''}${amount ? ` 지출 ${formatAmount(amount)}원` : ''}`;
+          const label = [
+            t('{m}월 {d}일', { m: Number(cell.date.slice(5, 7)), d: Number(cell.date.slice(8, 10)) }),
+            holidayName(cell.date),
+            income ? t('수입 {amount}원', { amount: formatAmount(income) }) : '',
+            amount ? t('지출 {amount}원', { amount: formatAmount(amount) }) : '',
+          ]
+            .filter(Boolean)
+            .join(' ');
           return (
             <button
               key={cell.date}
@@ -233,10 +241,10 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
       </div>
 
       <div className="ec-foot">
-        <span>이번 달 수입 +{formatAmount(earned)}원 · 지출 {formatAmount(spent)}원</span>
+        <span>{t('이번 달 수입 +{income}원 · 지출 {expense}원', { income: formatAmount(earned), expense: formatAmount(spent) })}</span>
         {selected ? (
           <button className="ec-clear" type="button" onClick={() => onSelect(null)}>
-            전체 보기
+            {t('전체 보기')}
           </button>
         ) : null}
       </div>

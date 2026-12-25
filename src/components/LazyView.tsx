@@ -1,4 +1,5 @@
 import { Component, Suspense, lazy, useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { useI18n, tr } from '../lib/i18n';
 
 /**
  * 따로 받는 화면(설정·여행·일정·아기·공유)의 로딩 복구.
@@ -63,9 +64,9 @@ class ViewBoundary extends Component<{ children: ReactNode }, ViewBoundaryState>
   override render() {
     if (this.state.failed) {
       return (
-        <section className="card empty-book" aria-label="화면 로딩 실패">
-          <h2>화면을 불러오지 못했어요</h2>
-          <p>새 버전이 배포된 직후일 수 있어요. 새로고침하면 대부분 해결돼요.</p>
+        <section className="card empty-book" aria-label={tr('화면 로딩 실패')}>
+          <h2>{tr('화면을 불러오지 못했어요')}</h2>
+          <p>{tr('새 버전이 배포된 직후일 수 있어요. 새로고침하면 대부분 해결돼요.')}</p>
           <button
             className="save-btn"
             type="button"
@@ -78,7 +79,7 @@ class ViewBoundary extends Component<{ children: ReactNode }, ViewBoundaryState>
               window.location.reload();
             }}
           >
-            새로고침
+            {tr('새로고침')}
           </button>
         </section>
       );
@@ -93,6 +94,7 @@ class ViewBoundary extends Component<{ children: ReactNode }, ViewBoundaryState>
  * 0.35초 넘게 걸릴 때만 보여 준다 (v1.18.89).
  */
 function ViewLoading() {
+  const { t } = useI18n();
   const [show, setShow] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setShow(true), 350);
@@ -101,7 +103,7 @@ function ViewLoading() {
   if (!show) return null;
   return (
     <section className="card empty-book" role="status" aria-live="polite">
-      <p>로딩중</p>
+      <p>{t('로딩중')}</p>
     </section>
   );
 }

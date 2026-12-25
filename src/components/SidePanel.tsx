@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconCookbook, IconGear, IconPlus, IconBanknote, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import { APP_VERSION } from '../lib/version';
+import { useI18n } from '../lib/i18n';
 import type { AppView, Ledger } from '../types';
 
 interface SidePanelProps {
@@ -50,6 +51,7 @@ export default function SidePanel({
   onToast,
 }: SidePanelProps) {
   const [open, setOpen] = useState(false);
+  const { t } = useI18n();
   const [inline, setInline] = useState<Inline>(null);
   /** 리치봉봉 아이콘을 세 번 누르면 켜지는 `2세 계획 준비` 메뉴 (기본은 숨김) */
   const [babyMenu, setBabyMenu] = useState<boolean>(readBabyMenu);
@@ -116,14 +118,14 @@ export default function SidePanel({
       /* 기억하지 못해도 이번 서랍에서는 그대로 보인다 */
     }
     setError(null);
-    onToast(next ? '2세 계획 준비 메뉴를 열었어요.' : '2세 계획 준비 메뉴를 숨겼어요.');
+    onToast(next ? t('2세 계획 준비 메뉴를 열었어요.') : t('2세 계획 준비 메뉴를 숨겼어요.'));
   };
 
   const submitBook = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const name = bookName.trim();
     if (!name) {
-      setError('가계부 이름을 적어 주세요.');
+      setError(t('가계부 이름을 적어 주세요.'));
       return;
     }
     setBusy(true);
@@ -137,7 +139,7 @@ export default function SidePanel({
     }
     setInline(null);
     setBookName('');
-    setNote('새 가계부를 만들었어요.');
+    setNote(t('새 가계부를 만들었어요.'));
   };
 
   const goView = (next: AppView) => {
@@ -147,7 +149,7 @@ export default function SidePanel({
 
   return (
     <div className={`drawer-wrap${open ? ' is-open' : ''}`}>
-      <button className="drawer-backdrop" type="button" aria-label="닫기" onClick={requestClose} />
+      <button className="drawer-backdrop" type="button" aria-label={t('닫기')} onClick={requestClose} />
       <aside
         className="drawer"
         role="dialog"
@@ -177,20 +179,20 @@ export default function SidePanel({
             </span>
             리치봉봉
           </h2>
-          <button ref={closeRef} className="icon-btn" type="button" aria-label="닫기" onClick={requestClose}>
+          <button ref={closeRef} className="icon-btn" type="button" aria-label={t('닫기')} onClick={requestClose}>
             <IconClose />
           </button>
         </div>
 
         {/* ① 가계부 */}
-        <section className={`dr-sec${view === 'budget' ? ' is-now' : ''}`} aria-label="가계부">
+        <section className={`dr-sec${view === 'budget' ? ' is-now' : ''}`} aria-label={t('가계부')}>
           <div className="dr-label-row">
-            <h3 className="dr-label">가계부</h3>
+            <h3 className="dr-label">{t('가계부')}</h3>
             <button
               className="dr-add-small"
               type="button"
-              aria-label="새 가계부 추가"
-              title="새 가계부 추가"
+              aria-label={t('새 가계부 추가')}
+              title={t('새 가계부 추가')}
               aria-expanded={inline === 'newBook'}
               onClick={() => {
                 if (inline === 'newBook') {
@@ -238,8 +240,8 @@ export default function SidePanel({
                 type="text"
                 autoComplete="off"
                 maxLength={40}
-                placeholder="새 가계부 이름 (예: 2027 살림)"
-                aria-label="새 가계부 이름"
+                placeholder={t('새 가계부 이름 (예: 2027 살림)')}
+                aria-label={t('새 가계부 이름')}
                 value={bookName}
                 onChange={(event) => {
                   setBookName(event.target.value);
@@ -248,10 +250,10 @@ export default function SidePanel({
               />
               <div className="dr-form-row">
                 <button className="dr-save" type="submit" disabled={busy}>
-                  {busy ? '만드는 중…' : '만들기'}
+                  {busy ? t('만드는 중…') : t('만들기')}
                 </button>
                 <button className="dr-cancel" type="button" onClick={resetForms} disabled={busy}>
-                  취소
+                  {t('취소')}
                 </button>
               </div>
             </form>
@@ -270,7 +272,7 @@ export default function SidePanel({
         </section>
 
         {/* ②~⑤ 화면 이동 — 상위 제목·번호 없이, 설정처럼 메뉴 줄만 이어 붙인다 */}
-        <section className="dr-sec dr-sec-plain dr-nav" aria-label="화면 이동">
+        <section className="dr-sec dr-sec-plain dr-nav" aria-label={t('화면 이동')}>
           {/* 🍼 2세 계획 준비 — 서랍 머리 아이콘을 세 번 누를 때만 나타난다 (숨기면 그 화면에 있어도 사라진다) */}
           {babyMenu ? (
             <button
@@ -280,7 +282,7 @@ export default function SidePanel({
               onClick={() => goView('baby')}
             >
               <span>
-                <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-baby" aria-hidden="true"><IconBaby /></span>2세 계획 준비</b>
+                <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-baby" aria-hidden="true"><IconBaby /></span>{t('2세 계획 준비')}</b>
               </span>
               <span className="chev" aria-hidden="true">
                 <IconChevron />
@@ -295,7 +297,7 @@ export default function SidePanel({
             onClick={() => goView('trip')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-trip" aria-hidden="true"><CategoryIcon name="항공·이동" /></span>여행계획</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-trip" aria-hidden="true"><CategoryIcon name="항공·이동" /></span>{t('여행계획')}</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -309,7 +311,7 @@ export default function SidePanel({
             onClick={() => goView('recurring')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconBanknote /></span>재무결산</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-recurring" aria-hidden="true"><IconBanknote /></span>{t('재무결산')}</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -323,7 +325,7 @@ export default function SidePanel({
             onClick={() => goView('cookbook')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cookbook" aria-hidden="true"><IconCookbook /></span>요리일지</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cookbook" aria-hidden="true"><IconCookbook /></span>{t('요리일지')}</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -337,7 +339,7 @@ export default function SidePanel({
             onClick={() => goView('calendar')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cal" aria-hidden="true"><IconCalendar /></span>일정관리</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cal" aria-hidden="true"><IconCalendar /></span>{t('일정관리')}</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -351,7 +353,7 @@ export default function SidePanel({
             onClick={() => goView('settings')}
           >
             <span>
-              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-settings" aria-hidden="true"><IconGear /></span>설정</b>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-settings" aria-hidden="true"><IconGear /></span>{t('설정')}</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />
@@ -368,7 +370,7 @@ export default function SidePanel({
             </span>
           </a>
           <button className="dr-stack-btn" type="button" onClick={onOpenInfo}>
-            <span>서비스 소개</span>
+            <span>{t('서비스 소개')}</span>
             <span className="dr-ver">{APP_VERSION}</span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

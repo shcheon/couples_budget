@@ -49,6 +49,7 @@ import {
 import { currentMonth, dayCore, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
 import { isLocalPhoto, isPhotoPermissionDenied, resizePhoto, saveLocalPhoto } from '../lib/tripPhotos';
 import type { MemberRole } from '../types';
+import { useI18n } from '../lib/i18n';
 import DragSheet from './DragSheet';
 import PhotoViewer from './PhotoViewer';
 import {
@@ -379,6 +380,7 @@ export default function CookbookView({
   onCanInviteChange,
   onMembersChange,
 }: CookbookViewProps) {
+  const { t } = useI18n();
   /* 요리일지 공간 — 내 가계부의 요리일지가 기본, 초대받은 공간으로 바꿔 볼 수 있다.
      멤버십은 가계부·재무결산과 따로 관리한다. */
   const [spaceId, setSpaceId] = useState(ledgerId);
@@ -1702,12 +1704,12 @@ export default function CookbookView({
       {invitedSpaces.length > 0 ? (
         <div className="rc-spacebar">
           <label className="rc-space-label">
-            <span className="sr-only">요리일지 공간 고르기</span>
+            <span className="sr-only">{t('요리일지 공간 고르기')}</span>
             <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)}>
-              <option value={ledgerId}>{`${ledgerName || '내 가계부'} 요리일지`}</option>
+              <option value={ledgerId}>{t('{name} 요리일지', { name: ledgerName || t('내 가계부') })}</option>
               {invitedSpaces.map((space) => (
                 <option key={space.ledgerId} value={space.ledgerId}>
-                  {space.spaceName || '초대받은 요리일지'}
+                  {space.spaceName || t('초대받은 요리일지')}
                 </option>
               ))}
             </select>
@@ -1715,7 +1717,7 @@ export default function CookbookView({
         </div>
       ) : null}
 
-      <ol className="tp-stepper cb-stepper" role="tablist" aria-label="기록·도전·피드 고르기">
+      <ol className="tp-stepper cb-stepper" role="tablist" aria-label={t('기록·도전·피드 고르기')}>
         {(
           [
             ['records', '기록'],
@@ -1731,7 +1733,7 @@ export default function CookbookView({
               className="tp-step-btn"
               onClick={() => setTab(value)}
             >
-              <span className="tp-step-lb">{label}</span>
+              <span className="tp-step-lb">{t(label)}</span>
             </button>
           </li>
         ))}
@@ -1740,17 +1742,16 @@ export default function CookbookView({
       <div className="rc-panel">
         {tab === 'records' ? (
           loading ? (
-            <section className="card rc-empty">불러오는 중이에요…</section>
+            <section className="card rc-empty">{t('불러오는 중이에요…')}</section>
           ) : entries.length === 0 ? (
-            <section className="card tp-guide-card cb-guide" aria-label="요리일지 시작 안내">
-              <h2>해먹은 요리를 기록해 보세요</h2>
+            <section className="card tp-guide-card cb-guide" aria-label={t('요리일지 시작 안내')}>
+              <h2>{t('해먹은 요리를 기록해 보세요')}</h2>
               <p>
-                음식 이름이나 사진만 넣으면 AI가 재료·조리법 초안을 채워 줘요. 도전 탭에서는
-                해먹고 싶은 요리의 빈 재료·조리법도 AI로 채울 수 있어요.
+                {t('음식 이름이나 사진만 넣으면 AI가 재료·조리법 초안을 채워 줘요. 도전 탭에서는 해먹고 싶은 요리의 빈 재료·조리법도 AI로 채울 수 있어요.')}
               </p>
               {canWrite ? (
                 <button className="save-btn" type="button" onClick={() => openAdd()}>
-                  첫 기록 추가
+                  {t('첫 기록 추가')}
                 </button>
               ) : null}
             </section>
@@ -1767,8 +1768,8 @@ export default function CookbookView({
                   type="search"
                   autoComplete="off"
                   enterKeyHint="search"
-                  placeholder="요리 제목으로 찾기"
-                  aria-label="요리 제목 검색"
+                  placeholder={t('요리 제목으로 찾기')}
+                  aria-label={t('요리 제목 검색')}
                   value={recordQuery}
                   onChange={(event) => setRecordQuery(event.target.value)}
                 />
@@ -1776,7 +1777,7 @@ export default function CookbookView({
                   <button
                     className="search-clear"
                     type="button"
-                    aria-label="검색어 지우기"
+                    aria-label={t('검색어 지우기')}
                     onClick={() => setRecordQuery('')}
                   >
                     <IconClose />
@@ -1787,23 +1788,23 @@ export default function CookbookView({
                 className="cb-view-btn"
                 type="button"
                 aria-pressed={recordsView === 'list'}
-                aria-label={recordsView === 'list' ? '달력 보기로 바꾸기' : '리스트 보기로 바꾸기'}
+                aria-label={recordsView === 'list' ? t('달력 보기로 바꾸기') : t('리스트 보기로 바꾸기')}
                 onClick={toggleRecordsView}
               >
                 {recordsView === 'list' ? <IconCalendar /> : <IconList />}
-                {recordsView === 'list' ? '달력' : '리스트'}
+                {recordsView === 'list' ? t('달력') : t('리스트')}
               </button>
               </div>
               {recordNeedle ? (
-                <section className="card cb-list" aria-label="검색 결과">
+                <section className="card cb-list" aria-label={t('검색 결과')}>
                   <h2 className="rc-list-title">
                     {searchedEntries.length
-                      ? `검색 결과 ${searchedEntries.length}개`
-                      : '검색 결과'}
+                      ? t('검색 결과 {n}개', { n: searchedEntries.length })
+                      : t('검색 결과')}
                   </h2>
                   {searchedEntries.length === 0 ? (
                     <p className="cb-rec-note">
-                      제목에 “{recordQuery.trim()}”이 들어간 기록이 없어요.
+                      {t('제목에 “{q}”이 들어간 기록이 없어요.', { q: recordQuery.trim() })}
                     </p>
                   ) : (
                     searchedEntries.map(entryRow)
@@ -1817,7 +1818,7 @@ export default function CookbookView({
                     <section
                       key={group.month}
                       className="card cb-list"
-                      aria-label={`${monthText(group.month)} 요리 기록`}
+                      aria-label={t('{month} 요리 기록', { month: monthText(group.month) })}
                     >
                       <h2 className="rc-list-title">{monthText(group.month)}</h2>
                       {group.items.map(entryRow)}
@@ -1889,7 +1890,7 @@ export default function CookbookView({
                   <button
                     className="sched-nav"
                     type="button"
-                    aria-label="이전 달"
+                    aria-label={t('이전 달')}
                     onClick={() => {
                       setCalMonth(shiftMonth(calMonth, -1));
                       setCalDate(null);
@@ -1901,7 +1902,7 @@ export default function CookbookView({
                   <button
                     className="sched-nav"
                     type="button"
-                    aria-label="다음 달"
+                    aria-label={t('다음 달')}
                     onClick={() => {
                       setCalMonth(shiftMonth(calMonth, 1));
                       setCalDate(null);
@@ -1964,15 +1965,15 @@ export default function CookbookView({
                   </div>
                 </div>
               </section>
-              <section className="card cb-list" aria-label="해먹은 요리 기록">
+              <section className="card cb-list" aria-label={t('해먹은 요리 기록')}>
                 <h2 className="rc-list-title">
-                  {calDate ? dayCore(calDate) : `${Number(calMonth.split('-')[1])}월 전체`}
+                  {calDate ? dayCore(calDate) : t('{m}월 전체', { m: Number(calMonth.split('-')[1]) })}
                 </h2>
                 {listedEntries.length === 0 ? (
                   <p className="cb-rec-note">
                     {calDate
-                      ? '이 날은 요리 기록이 없어요. 날짜를 다시 누르면 이 달 전체를 보여 줘요.'
-                      : '이 달에는 요리 기록이 없어요.'}
+                      ? t('이 날은 요리 기록이 없어요. 날짜를 다시 누르면 이 달 전체를 보여 줘요.')
+                      : t('이 달에는 요리 기록이 없어요.')}
                   </p>
                 ) : (
                   listedEntries.map(entryRow)
@@ -1986,25 +1987,25 @@ export default function CookbookView({
           )
         ) : tab === 'feed' ? (
           localOnly ? (
-            <section className="card tp-guide-card cb-guide" aria-label="피드 안내">
+            <section className="card tp-guide-card cb-guide" aria-label={t('피드 안내')}>
               <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
                 <IconCookbook />
               </span>
-              <h2>다른 사람이 공유한 요리가 모여요</h2>
-              <p>로그인해서 요리일지에 초대받으면, 함께 보는 사람이 피드에 공유한 기록이 보여요.</p>
+              <h2>{t('다른 사람이 공유한 요리가 모여요')}</h2>
+              <p>{t('로그인해서 요리일지에 초대받으면, 함께 보는 사람이 피드에 공유한 기록이 보여요.')}</p>
             </section>
           ) : feedLoading && feed.length === 0 ? (
-            <section className="card rc-empty">불러오는 중이에요…</section>
+            <section className="card rc-empty">{t('불러오는 중이에요…')}</section>
           ) : feedError ? (
             <section className="card rc-empty">{feedError}</section>
           ) : feed.length === 0 ? (
-            <section className="card tp-guide-card cb-guide" aria-label="피드 안내">
+            <section className="card tp-guide-card cb-guide" aria-label={t('피드 안내')}>
               <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
                 <IconCookbook />
               </span>
-              <h2>아직 공유받은 기록이 없어요</h2>
+              <h2>{t('아직 공유받은 기록이 없어요')}</h2>
               <p>
-                함께 보는 사람이 기록 상세에서 피드에 공유하기를 누른 기록만 여기에 모여요.
+                {t('함께 보는 사람이 기록 상세에서 피드에 공유하기를 누른 기록만 여기에 모여요.')}
               </p>
             </section>
           ) : (
@@ -2017,22 +2018,22 @@ export default function CookbookView({
           )
         ) : (
           challenges.length === 0 ? (
-            <section className="card tp-guide-card cb-guide" aria-label="도전 시작 안내">
+            <section className="card tp-guide-card cb-guide" aria-label={t('도전 시작 안내')}>
               <span className="tp-sec-ico cb-guide-ico" aria-hidden="true">
                 <IconCookbook />
               </span>
-              <h2>해먹고 싶은 요리를 남겨 보세요</h2>
+              <h2>{t('해먹고 싶은 요리를 남겨 보세요')}</h2>
               <p>
-                언젠가 해먹고 싶은 요리를 적어 두면, 해먹은 뒤 기록으로 바로 옮길 수 있어요.
+                {t('언젠가 해먹고 싶은 요리를 적어 두면, 해먹은 뒤 기록으로 바로 옮길 수 있어요.')}
               </p>
               {canWrite ? (
                 <button className="save-btn" type="button" onClick={() => openChallengeAdd()}>
-                  첫 도전 추가
+                  {t('첫 도전 추가')}
                 </button>
               ) : null}
             </section>
           ) : (
-            <section className="card cb-list" aria-label="해먹고 싶은 요리">
+            <section className="card cb-list" aria-label={t('해먹고 싶은 요리')}>
               {challenges.map((challenge) => (
                 <div key={challenge.id} className="cb-row cb-challenge-row">
                   <button
@@ -2052,7 +2053,7 @@ export default function CookbookView({
                       className="cb-rec-save cb-challenge-move"
                       onClick={() => moveChallengeToRecord(challenge)}
                     >
-                      해먹었어요
+                      {t('해먹었어요')}
                     </button>
                   ) : null}
                 </div>
@@ -2063,12 +2064,12 @@ export default function CookbookView({
       </div>
 
       {(synced === false || challengeSynced === false) && !localOnly ? (
-        <p className="sync warn">지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요</p>
+        <p className="sync warn">{t('지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요')}</p>
       ) : null}
       {photoNote ? <p className="sync warn">{photoNote}</p> : null}
 
       {canWrite && tab === 'records' ? (
-        <button className="fab" type="button" aria-label="요리 기록 추가" onClick={() => openAdd()}>
+        <button className="fab" type="button" aria-label={t('요리 기록 추가')} onClick={() => openAdd()}>
           <IconPlus />
         </button>
       ) : null}
@@ -2077,7 +2078,7 @@ export default function CookbookView({
         <button
           className="fab"
           type="button"
-          aria-label="도전 요리 추가"
+          aria-label={t('도전 요리 추가')}
           onClick={() => openChallengeAdd()}
         >
           <IconPlus />

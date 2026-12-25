@@ -4,6 +4,7 @@ import PiggyBank from './PiggyBank';
 import type { InfoKind } from '../data/info';
 import { shortEmail } from '../lib/people';
 import { googleLoginEnabled, sendLoginCode, signInWithGoogle, verifyLoginCode } from '../lib/supabase';
+import { HTML_LANG, LANG_OPTIONS, useI18n, tr } from '../lib/i18n';
 
 interface LoginProps {
   /** 구글 로그인·매직링크로 돌아왔는데 문제가 있었을 때 보여 줄 한 줄 */
@@ -45,15 +46,15 @@ function friendlyNotice(notice?: string): string | null {
   if (!notice) return null;
   const text = notice.toLowerCase();
   if (text.includes('access_denied') || text.includes('denied') || text.includes('cancel')) {
-    return 'Google 로그인이 취소됐어요. 다시 시도해 주세요.';
+    return tr('Google 로그인이 취소됐어요. 다시 시도해 주세요.');
   }
   if (text.includes('provider is not enabled') || text.includes('unsupported provider')) {
-    return 'Google 로그인이 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.';
+    return tr('Google 로그인이 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.');
   }
   return notice;
 }
 
-const GOOGLE_OFF = 'Google 로그인이 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.';
+const googleOff = () => tr('Google 로그인이 아직 설정되지 않았어요. 잠시 뒤 다시 시도해 주세요.');
 
 /**
  * 로그인 — 기본은 Google 계정 하나로 끝난다(`Google로 계속하기`).
@@ -61,6 +62,7 @@ const GOOGLE_OFF = 'Google 로그인이 아직 설정되지 않았어요. 잠시
  * 로그인도 작은 글씨로 남겨 둔다. 처음 보는 주소여도(초대받은 사람) 계정이 만들어진다.
  */
 export default function Login({ notice, onGuest }: LoginProps) {
+  const { lang, setLang, t } = useI18n();
   const [mode, setMode] = useState<'google' | 'email'>('google');
   const [step, setStep] = useState<Step>('email');
   const [email, setEmail] = useState('');
@@ -113,14 +115,14 @@ export default function Login({ notice, onGuest }: LoginProps) {
       const ready = googleReady === null ? await googleLoginEnabled() : googleReady;
       setGoogleReady(ready);
       if (ready === false) {
-        setError(GOOGLE_OFF);
+        setError(googleOff());
         setBusy(null);
         return;
       }
       await signInWithGoogle();
       // 성공하면 브라우저가 구글 로그인 화면으로 넘어가므로 여기서 끝난다.
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Google 로그인을 시작하지 못했어요.');
+      setError(failure instanceof Error ? failure.message : t('Google 로그인을 시작하지 못했어요.'));
       setBusy(null);
     }
   };
@@ -134,7 +136,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
       setCooldown(RESEND_SECONDS);
       window.setTimeout(() => codeRef.current?.focus(), 60);
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '메일을 보내지 못했어요.');
+      setError(failure instanceof Error ? failure.message : t('메일을 보내지 못했어요.'));
     } finally {
       setBusy(null);
     }
@@ -145,7 +147,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
     if (busy) return;
     const address = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-      setError('이메일 주소를 다시 확인해 주세요.');
+      setError(t('이메일 주소를 다시 확인해 주세요.'));
       emailRef.current?.focus();
       return;
     }
@@ -157,7 +159,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
     if (busy) return;
     const token = (typed ?? code).replace(/[^\d]/g, '');
     if (token.length !== 6) {
-      setError('메일에 적힌 6자리 숫자를 넣어 주세요.');
+      setError(t('메일에 적힌 6자리 숫자를 넣어 주세요.'));
       codeRef.current?.focus();
       return;
     }
@@ -167,7 +169,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
       await verifyLoginCode(email.trim(), token);
       // 성공하면 App 이 세션을 받아 화면을 바꾼다.
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : '코드가 맞지 않아요.');
+      setError(failure instanceof Error ? failure.message : t('코드가 맞지 않아요.'));
       setBusy(null);
       codeRef.current?.focus();
     }
@@ -178,7 +180,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
     setError(null);
   };
 
-  const googleLabel = busy === 'google' ? 'Google 로그인 페이지로 이동 중…' : 'Google로 계속하기';
+  const googleLabel = busy === 'google' ? t('Google 로그인 페이지로 이동 중…') : t('Google로 계속하기');
 
   return (
     <div className="login">
@@ -187,7 +189,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
           <PiggyBank className="login-bag-svg" />
         </span>
         <h1>리치봉봉</h1>
-        <p className="login-sub">부부·가족·여행·모임의 경비 기록</p>
+        <p className="login-sub">{t('부부·가족·여행·모임의 경비 기록')}</p>
 
         {mode === 'google' ? (
           <div className="login-form">
@@ -201,29 +203,29 @@ export default function Login({ notice, onGuest }: LoginProps) {
               <span>{googleLabel}</span>
             </button>
             <p className="login-help">
-              평소 쓰는 <b>Google 계정</b>으로 한 번에 들어와요. 비밀번호를 새로 만들지 않아요.
+              {t('평소 쓰는 Google 계정으로 한 번에 들어와요. 비밀번호를 새로 만들지 않아요.')}
               <br />
-              초대받은 가계부는 초대한 그 주소의 Google 계정으로 들어오면 바로 열려요.
+              {t('초대받은 가계부는 초대한 그 주소의 Google 계정으로 들어오면 바로 열려요.')}
             </p>
             {onGuest ? (
               <button className="login-guest" type="button" onClick={onGuest} disabled={busy !== null}>
-                게스트로 시작하기
+                {t('게스트로 시작하기')}
               </button>
             ) : null}
             <p className="login-help login-guest-help">
-              게스트 모드는 로그인 없이 이 기기에만 저장돼요.
+              {t('게스트 모드는 로그인 없이 이 기기에만 저장돼요.')}
             </p>
             <p className="login-alt">
-              Google 로그인이 안 되나요?{' '}
+              {t('Google 로그인이 안 되나요?')}{' '}
               <button className="login-link" type="button" onClick={openEmailMode}>
-                이메일 링크로 로그인
+                {t('이메일 링크로 로그인')}
               </button>
             </p>
           </div>
         ) : step === 'email' ? (
           <form className="login-form" noValidate onSubmit={submitEmail}>
             <label className="login-label" htmlFor="loginEmail">
-              이메일
+              {t('이메일')}
             </label>
             <input
               id="loginEmail"
@@ -243,12 +245,12 @@ export default function Login({ notice, onGuest }: LoginProps) {
               }}
             />
             <button className="login-btn" type="submit" disabled={busy !== null}>
-              {busy === 'email' ? '보내는 중…' : '로그인 코드 받기'}
+              {busy === 'email' ? t('보내는 중…') : t('로그인 코드 받기')}
             </button>
             <p className="login-help">
-              메일로 오는 <b>6자리 코드</b>나 <b>로그인 링크</b>로 들어와요.
+              {t('메일로 오는 6자리 코드나 로그인 링크로 들어와요.')}
               <br />
-              초대받은 가계부는 이 주소로 처음 들어오면 바로 열려요.
+              {t('초대받은 가계부는 이 주소로 처음 들어오면 바로 열려요.')}
             </p>
             <p className="login-alt">
               <button
@@ -259,19 +261,19 @@ export default function Login({ notice, onGuest }: LoginProps) {
                   setError(null);
                 }}
               >
-                Google로 로그인
+                {t('Google로 로그인')}
               </button>
             </p>
           </form>
         ) : (
           <form className="login-form" noValidate onSubmit={submitCode}>
             <p className="login-sent">
-              <b>{shortEmail(email.trim())}</b> 로 보냈어요.
+              <b>{shortEmail(email.trim())}</b>{t(' 로 보냈어요.')}
               <br />
-              메일의 6자리 숫자를 넣거나, 메일 속 링크를 눌러 주세요.
+              {t('메일의 6자리 숫자를 넣거나, 메일 속 링크를 눌러 주세요.')}
             </p>
             <label className="login-label" htmlFor="loginCode">
-              6자리 코드
+              {t('6자리 코드')}
             </label>
             <input
               id="loginCode"
@@ -291,7 +293,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
               }}
             />
             <button className="login-btn" type="submit" disabled={busy !== null || code.length !== 6}>
-              {busy === 'email' ? '확인 중…' : '들어가기'}
+              {busy === 'email' ? t('확인 중…') : t('들어가기')}
             </button>
             <div className="login-row">
               <button
@@ -300,7 +302,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
                 disabled={busy !== null || cooldown > 0}
                 onClick={() => void requestCode(email.trim())}
               >
-                {cooldown > 0 ? `다시 보내기 (${cooldown})` : '코드 다시 보내기'}
+                {cooldown > 0 ? t('다시 보내기 ({n})', { n: cooldown }) : t('코드 다시 보내기')}
               </button>
               <button
                 className="login-link"
@@ -313,7 +315,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
                   window.setTimeout(() => emailRef.current?.focus(), 40);
                 }}
               >
-                다른 이메일로
+                {t('다른 이메일로')}
               </button>
             </div>
             <p className="login-alt">
@@ -325,7 +327,7 @@ export default function Login({ notice, onGuest }: LoginProps) {
                   setError(null);
                 }}
               >
-                Google로 로그인
+                {t('Google로 로그인')}
               </button>
             </p>
           </form>
@@ -337,18 +339,32 @@ export default function Login({ notice, onGuest }: LoginProps) {
           </p>
         ) : null}
       </div>
-      <p className="login-foot">리치봉봉 · 부부·가족·여행·모임의 경비 기록</p>
+      <div className="login-langs" role="group" aria-label={t('언어')}>
+        {LANG_OPTIONS.map((item) => (
+          <button
+            key={item.code}
+            type="button"
+            className={lang === item.code ? 'is-on' : ''}
+            lang={HTML_LANG[item.code]}
+            aria-pressed={lang === item.code}
+            onClick={() => setLang(item.code)}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      <p className="login-foot">{t('리치봉봉 · 부부·가족·여행·모임의 경비 기록')}</p>
       <p className="login-legal">
         <button type="button" onClick={() => setInfo('about')}>
-          서비스 소개
+          {t('서비스 소개')}
         </button>
         <span aria-hidden="true">·</span>
         <button type="button" onClick={() => setInfo('privacy')}>
-          개인정보처리방침
+          {t('개인정보처리방침')}
         </button>
         <span aria-hidden="true">·</span>
         <button type="button" onClick={() => setInfo('terms')}>
-          이용약관
+          {t('이용약관')}
         </button>
       </p>
       {info ? <InfoDialog initial={info} onClose={() => setInfo(null)} /> : null}

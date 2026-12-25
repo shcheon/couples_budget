@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { IconChevron } from './Icons';
-import { currentMonth, dayLabel, monthOf, monthText, pad2, shiftMonth, todayISO } from '../lib/format';
+import { currentMonth, dayLabel, monthOf, monthText, pad2, shiftMonth, todayISO, weekdayNames } from '../lib/format';
+import { tr, useI18n } from '../lib/i18n';
 import { dateTone, holidayName } from '../lib/holidays';
-
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
 
 const CAL_ICON = (
   <svg className="date-ico" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -45,7 +44,7 @@ function titleOf(date: string): string {
 function weekdayOf(date: string): string {
   const [year, month, day] = date.split('-').map(Number);
   const found = new Date(year, month - 1, day);
-  return WEEKDAYS[found.getDay()] ?? '';
+  return weekdayNames()[found.getDay()] ?? '';
 }
 
 /** 달력 한 장에 들어갈 날짜들(앞뒤 달 날짜는 흐리게). */
@@ -73,6 +72,7 @@ function cellsOf(month: string): Cell[] {
  * iOS 의 <input type="date"> 가 좁은 화면을 넘어가던 문제도 이걸로 없앴다.
  */
 export default function DatePicker({ value, onChange, id, events = [] }: DatePickerProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [month, setMonth] = useState(() => monthOf(value) || currentMonth());
   const boxRef = useRef<HTMLDivElement>(null);
@@ -133,7 +133,7 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
         type="button"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`날짜 선택: ${titleOf(value)} ${weekdayOf(value)}요일`}
+        aria-label={t('날짜 선택: {date} {weekday}요일', { date: titleOf(value), weekday: weekdayOf(value) })}
         onClick={() => {
           if (open) {
             close();
@@ -155,26 +155,26 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
             className="tp-cal-backdrop"
             type="button"
             tabIndex={-1}
-            aria-label="날짜 달력 닫기"
+            aria-label={t('날짜 달력 닫기')}
             onClick={close}
           />
-          <div className="cal tp-cal" role="dialog" aria-modal="true" aria-label="날짜 선택">
-            <span className="tp-cal-title">날짜</span>
+          <div className="cal tp-cal" role="dialog" aria-modal="true" aria-label={t('날짜 선택')}>
+            <span className="tp-cal-title">{t('날짜')}</span>
             <div className="cal-head">
-            <button className="cal-nav" type="button" aria-label="이전 달" onClick={() => setMonth((m) => shiftMonth(m, -1))}>
+            <button className="cal-nav" type="button" aria-label={t('이전 달')} onClick={() => setMonth((m) => shiftMonth(m, -1))}>
               <IconChevron className="flip" />
             </button>
             <b>{monthText(month)}</b>
-            <button className="cal-nav" type="button" aria-label="다음 달" onClick={() => setMonth((m) => shiftMonth(m, 1))}>
+            <button className="cal-nav" type="button" aria-label={t('다음 달')} onClick={() => setMonth((m) => shiftMonth(m, 1))}>
               <IconChevron />
             </button>
           </div>
           <div className="cal-wd" aria-hidden="true">
-            {WEEKDAYS.map((name) => (
+            {weekdayNames().map((name) => (
               <span key={name}>{name}</span>
             ))}
           </div>
-          <div className="cal-grid" aria-label={`${monthText(month)} 달력`}>
+          <div className="cal-grid" aria-label={t('{month} 달력', { month: monthText(month) })}>
             {cells.map((cell) => {
               const selected = cell.date === value;
               const cellTone = dateTone(cell.date);
@@ -189,7 +189,7 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
                     hasEvent ? ' has-ev' : ''
                   }`}
                   aria-current={selected ? 'date' : undefined}
-                  aria-label={`${dayLabel(cell.date)}${hasEvent ? ' · 일정 있음' : ''}`}
+                  aria-label={`${dayLabel(cell.date)}${hasEvent ? tr(' · 일정 있음') : ''}`}
                   onClick={() => pick(cell.date)}
                 >
                   {cell.day}
@@ -201,15 +201,15 @@ export default function DatePicker({ value, onChange, id, events = [] }: DatePic
           <div className="cal-foot">
             <span className={holiday ? 'cal-hol is-red' : 'cal-hol'}>{holiday}</span>
             <button className="cal-today" type="button" onClick={() => pick(today)}>
-              오늘
+              {t('오늘')}
             </button>
           </div>
           {selectedTitles.length > 0 ? (
-            <ul className="cal-evs" aria-label="이 날의 일정">
+            <ul className="cal-evs" aria-label={t('이 날의 일정')}>
               {selectedTitles.slice(0, 3).map((title) => (
                 <li key={title}>{title}</li>
               ))}
-              {selectedTitles.length > 3 ? <li>외 {selectedTitles.length - 3}개</li> : null}
+              {selectedTitles.length > 3 ? <li>{t('외 {n}개', { n: selectedTitles.length - 3 })}</li> : null}
             </ul>
           ) : null}
           </div>

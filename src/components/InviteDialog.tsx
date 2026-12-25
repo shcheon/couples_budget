@@ -6,6 +6,7 @@ import { IconCheck, IconClose } from './Icons';
 import { initialOf, personTone, shortEmail } from '../lib/people';
 import { roleLabel, roleOf } from '../lib/roles';
 import type { MemberRole, MemberRoleStored } from '../types';
+import { useI18n } from '../lib/i18n';
 
 /** 초대 팝업이 보여 주는 사람 한 명 — 가계부 멤버·여행 함께 보는 사람 공용 모양 */
 export interface InviteMember {
@@ -47,10 +48,10 @@ interface InviteDialogProps {
  * 3) 아래에 지금 함께 있는 사람과 그 권한을 보여 준다(주인장은 바꾸고 내보낼 수 있다).
  */
 export default function InviteDialog({
-  title = '함께 쓰는 사람',
+  title,
   contextName: _contextName,
   members,
-  memberNoun = '함께 쓰는 사람',
+  memberNoun,
   description: _description,
   note: _note,
   footer,
@@ -61,6 +62,9 @@ export default function InviteDialog({
   onChangeRole,
   onRemove,
 }: InviteDialogProps) {
+  const { t } = useI18n();
+  const dialogTitle = title ? t(title) : t('함께 쓰는 사람');
+  const noun = memberNoun ? t(memberNoun) : t('함께 쓰는 사람');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
   const [lookup, setLookup] = useState<ProfileHit | null>(null);
@@ -124,11 +128,11 @@ export default function InviteDialog({
     if (busy) return;
     const address = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) {
-      setError('초대할 이메일 주소를 다시 확인해 주세요.');
+      setError(t('초대할 이메일 주소를 다시 확인해 주세요.'));
       return;
     }
     if (already) {
-      setError(`이미 ${memberNoun}인 주소예요.`);
+      setError(t('이미 {noun}인 주소예요.', { noun }));
       return;
     }
     setBusy(true);
@@ -149,7 +153,7 @@ export default function InviteDialog({
       setError(failure);
       return;
     }
-    setDone(`${who} 님을 ${role === 'viewer' ? '읽기 전용' : '쓰기 가능'}으로 초대했어요.`);
+    setDone(t('{who} 님을 {role}으로 초대했어요.', { who, role: role === 'viewer' ? t('읽기 전용') : t('쓰기 가능') }));
     setEmail('');
     setLookup(null);
   };
@@ -173,11 +177,11 @@ export default function InviteDialog({
 
   return (
     <div className="dialog-wrap">
-      <button className="backdrop" type="button" aria-label="닫기" onClick={onClose} />
+      <button className="backdrop" type="button" aria-label={t('닫기')} onClick={onClose} />
       <div className="dialog invite-dialog" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
         <div className="invite-head">
-          <h3 id="inviteTitle">{title}</h3>
-          <button className="icon-btn" type="button" aria-label="닫기" onClick={onClose}>
+          <h3 id="inviteTitle">{dialogTitle}</h3>
+          <button className="icon-btn" type="button" aria-label={t('닫기')} onClick={onClose}>
             <IconClose />
           </button>
         </div>
@@ -191,7 +195,7 @@ export default function InviteDialog({
             autoComplete="email"
             autoCapitalize="none"
             spellCheck={false}
-            placeholder="초대할 이메일 주소"
+            placeholder={t('초대할 이메일 주소')}
             value={email}
             onChange={(event) => {
               setEmail(event.target.value);
@@ -200,7 +204,7 @@ export default function InviteDialog({
             }}
           />
           {showSuggestions ? (
-            <ul className="user-suggest" aria-label="가입한 사람 후보">
+            <ul className="user-suggest" aria-label={t('가입한 사람 후보')}>
               {suggestions.map((hit) => (
                 <li key={hit.email}>
                   <button
@@ -223,19 +227,19 @@ export default function InviteDialog({
           ) : null}
           {!looking && lookup ? (
             <p className="invite-lookup is-found">
-              <IconCheck className="lookup-ico" /> 가입한 사용자 <b>{lookup.display_name || lookup.email}</b>
+              <IconCheck className="lookup-ico" /> {t('가입한 사용자')} <b>{lookup.display_name || lookup.email}</b>
             </p>
           ) : null}
-          {already ? <p className="invite-lookup is-warn">이미 {memberNoun}인 주소예요.</p> : null}
+          {already ? <p className="invite-lookup is-warn">{t('이미 {noun}인 주소예요.', { noun })}</p> : null}
 
-          <div className="invite-roles" role="group" aria-label="권한">
+          <div className="invite-roles" role="group" aria-label={t('권한')}>
             <button
               className={role === 'editor' ? 'role-chip is-on' : 'role-chip'}
               type="button"
               aria-pressed={role === 'editor'}
               onClick={() => setRole('editor')}
             >
-              <b>쓰기 가능</b>
+              <b>{t('쓰기 가능')}</b>
             </button>
             <button
               className={role === 'viewer' ? 'role-chip is-on' : 'role-chip'}
@@ -243,7 +247,7 @@ export default function InviteDialog({
               aria-pressed={role === 'viewer'}
               onClick={() => setRole('viewer')}
             >
-              <b>읽기 전용</b>
+              <b>{t('읽기 전용')}</b>
             </button>
           </div>
 
@@ -260,7 +264,7 @@ export default function InviteDialog({
 
           <div className="dr-form-row">
             <button className="dr-save" type="submit" disabled={busy || already}>
-              {busy ? '초대하는 중…' : '초대하기'}
+              {busy ? t('초대하는 중…') : t('초대하기')}
             </button>
           </div>
           {footer}
@@ -269,7 +273,7 @@ export default function InviteDialog({
         <div className="invite-members">
           <div className="invite-members-head">
             <b>
-              {memberNoun} {members.length}명
+              {t('{noun} {n}명', { noun, n: members.length })}
             </b>
           </div>
           <ul>
@@ -284,7 +288,7 @@ export default function InviteDialog({
                   <span className="im-txt">
                     <b>
                       {member.displayName}
-                      {mine ? ' (나)' : ''}
+                      {mine ? t(' (나)') : ''}
                     </b>
                     <i>{shortEmail(member.email)}</i>
                   </span>
@@ -292,13 +296,13 @@ export default function InviteDialog({
                     <span className="im-actions">
                       <select
                         className="im-select"
-                        aria-label={`${member.displayName} 님 권한`}
+                        aria-label={t('{name} 님 권한', { name: member.displayName })}
                         value={memberRole}
                         disabled={rowBusy === member.id}
                         onChange={(event) => void changeRole(member, event.target.value as 'editor' | 'viewer')}
                       >
-                        <option value="editor">쓰기 가능</option>
-                        <option value="viewer">읽기 전용</option>
+                        <option value="editor">{t('쓰기 가능')}</option>
+                        <option value="viewer">{t('읽기 전용')}</option>
                       </select>
                       <button
                         className="im-remove"
@@ -306,7 +310,7 @@ export default function InviteDialog({
                         disabled={rowBusy === member.id}
                         onClick={() => setConfirmRemove(member)}
                       >
-                        내보내기
+                        {t('내보내기')}
                       </button>
                     </span>
                   ) : (
@@ -319,17 +323,19 @@ export default function InviteDialog({
         </div>
 
         {confirmRemove ? (
-          <div className="invite-confirm" role="alertdialog" aria-label="내보내기 확인">
+          <div className="invite-confirm" role="alertdialog" aria-label={t('내보내기 확인')}>
             <p>
-              <b>{confirmRemove.displayName}</b> 님을 {memberNoun}에서 내보낼까요? 그 사람의 기록은 그대로
-              남아요.
+              {t('{name} 님을 {noun}에서 내보낼까요? 그 사람의 기록은 그대로 남아요.', {
+                name: confirmRemove.displayName,
+                noun,
+              })}
             </p>
             <div className="dialog-actions">
               <button className="d-ghost" type="button" onClick={() => setConfirmRemove(null)}>
-                취소
+                {t('취소')}
               </button>
               <button className="d-danger" type="button" onClick={() => void remove(confirmRemove)}>
-                내보내기
+                {t('내보내기')}
               </button>
             </div>
           </div>

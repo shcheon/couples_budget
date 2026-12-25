@@ -13,6 +13,19 @@ export interface ChangelogEntry {
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
+{
+  "version": "v2.1.0",
+  "date": "2026-12-25",
+  "title": "앱 다국어 지원(한·영·일·중) · 설정 언어 전환",
+  "items": [
+    "[Feat] src/lib/i18n.tsx · src/lib/i18n/{en,ja,zh}.ts — 외부 라이브러리 없는 자체 i18n 모듈(I18nProvider·useI18n·tr), 번역 키=한국어 원문 616키 3개 사전(en·ja·zh, 없으면 한국어 폴백), localStorage rb_lang 저장·<html lang>(zh→zh-Hans)·data-lang 동기화, 저장소 이벤트로 다른 탭 변경도 따라감",
+    "[Feat] SettingsView LanguageRow — 설정 → 언어 팝업(radiogroup)에 한국어·English·日本語·简体中文 4개 카드, 고르면 즉시 앱 전체 재렌더·rb_lang 저장(재접속 유지), Login 하단 .login-langs pill로 로그인 전에도 언어 전환",
+    "[Feat] 다국어 적용 — SidePanel·SettingsView(팝업·배지·상태값 전부)·App(헤더·토스트·배너·확인창)·Login·SummaryCard·CategoryBar·MonthBar·EntryList·EntryRow·DayEntries·ExpenseCalendar·EntryForm·AddSheet·EditSheet·ConfirmDialog·RenameLedgerDialog·InviteDialog·EventDialog·ScheduleView·DDaySection·SharedView·InfoDialog·ChangelogDialog·OnboardingDialog·ConsentGate·LazyView·BabyPlanView·CookbookView·RecurringView·TravelPlanView의 핵심 레이블·탭·헤더·요약 지표",
+    "[Feat] format.ts · DatePicker — 요일·monthText·dayCore·won()을 선택 언어에 맞게 출력, 사용자 입력 데이터(내역 메모·일정 제목·요리 이름·여행 제목·사람 이름·DB 저장 카테고리)는 변형하지 않음",
+    "[Feat] index.html · index.css — Noto Sans JP/SC @font-face(public/fonts/NotoSansJP-var.woff2·NotoSansSC-var.woff2)와 html[lang]별 폰트 스택 적용, 부팅 스크립트로 첫 화면부터 rb_lang·lang 반영",
+    "[Fix] ja 금액 단위 'ウォン'이 지표 칸에서 잘리던 문제(.m-value i 축소), en·ja·zh에서 KRW·ウォン·韩元이 긴 재무결산 표 숫자가 말줄임 되던 문제(.rc-month-row .m-value b·i 조정)"
+  ]
+},
   {
     "version": "v2.0.42",
     "date": "2026-12-25",

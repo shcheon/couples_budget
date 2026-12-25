@@ -3,10 +3,13 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import './index.css';
 import { applyTheme, readTheme } from './lib/theme';
+import { applyLang, I18nProvider, readLang } from './lib/i18n';
 import { watchNumSize } from './lib/numSize';
 
 // index.html 부트 스크립트가 이미 붙였지만, 저장된 값과 <html> 이 어긋나 있으면 여기서 맞춘다.
 applyTheme(readTheme());
+// 언어 — index.html 부트 스크립트가 이미 붙였지만, 저장된 값과 <html lang> 이 어긋나 있으면 여기서 맞춘다.
+applyLang(readLang());
 // 숫자 크기 — 자동이면 창 너비가 바뀔 때 모바일 '크게'·PC '더 크게'로 따라간다.
 watchNumSize();
 
@@ -26,6 +29,8 @@ if ('serviceWorker' in navigator) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <I18nProvider>
+      <App />
+    </I18nProvider>
   </StrictMode>,
 );

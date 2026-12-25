@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
 import { IconCalendar, IconChevron } from './Icons';
 import DDaySection from './DDaySection';
-import { dayCore, dayLabel, monthText, pad2, todayISO } from '../lib/format';
+import { dayCore, dayLabel, monthText, pad2, todayISO, weekdayNames } from '../lib/format';
+import { tr, useI18n } from '../lib/i18n';
 import { dateTone, holidayName } from '../lib/holidays';
 import { type GcalCalendar } from '../lib/gcal';
 import type { CalendarEvent } from '../types';
@@ -30,8 +31,6 @@ interface ScheduleViewProps {
   onConnectGoogle: () => void;
 }
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토'];
-
 interface Cell {
   date: string;
   day: number;
@@ -56,9 +55,9 @@ function cellsOf(month: string): Cell[] {
 }
 
 function timeText(event: CalendarEvent): string {
-  if (event.is_all_day) return '종일';
+  if (event.is_all_day) return tr('종일');
   if (event.start_time && event.end_time) return `${event.start_time}~${event.end_time}`;
-  return event.start_time ?? '시간';
+  return event.start_time ?? tr('시간');
 }
 
 function eventsOn(events: readonly CalendarEvent[], date: string): CalendarEvent[] {
@@ -100,7 +99,7 @@ function eventsInMonth(events: readonly CalendarEvent[], month: string): Calenda
 function dateChip(date: string): string {
   const [year, m, d] = date.split('-').map(Number);
   if (!Number.isFinite(year) || !Number.isFinite(m) || !Number.isFinite(d)) return date;
-  const weekday = WEEKDAYS[new Date(year, m - 1, d).getDay()];
+  const weekday = weekdayNames()[new Date(year, m - 1, d).getDay()];
   const head = year === new Date().getFullYear() ? '' : `${year}.`;
   return `${head}${m}.${d} (${weekday})`;
 }
@@ -129,6 +128,7 @@ export default function ScheduleView({
   onEdit,
   onConnectGoogle,
 }: ScheduleViewProps) {
+  const { t } = useI18n();
   const cells = useMemo(() => cellsOf(month), [month]);
   const monthEvents = useMemo(() => eventsInMonth(events, month), [events, month]);
   const today = todayISO();
@@ -136,7 +136,7 @@ export default function ScheduleView({
   const holiday = selected ? holidayName(selected) : '';
   /** 이 달 전체일 때 목록에 올릴 일정 */
   const listed = selected ? dayEvents : monthEvents;
-  const monthTitle = `${Number(month.split('-')[1])}월 전체`;
+  const monthTitle = t('{m}월 전체', { m: Number(month.split('-')[1]) });
   /** 오늘 · 남은 일정 — 히어로 요약에 쓰는 숫자 */
   const todayCount = eventsOn(events, today).length;
   const leftCount = monthEvents.filter((event) => event.end_date >= today).length;
@@ -144,35 +144,35 @@ export default function ScheduleView({
   return (
     <>
       {/* 일정관리 전용 머리 — 가계부(흰 카드·블루)와 한눈에 갈라지는 보라 요약 */}
-      <section className="sched-hero" aria-label="일정관리 요약">
+      <section className="sched-hero" aria-label={t('일정관리 요약')}>
         <div className="sched-hero-top">
           {!googleConnected || needsReconnect ? (
             <button className="sched-gcal-link" type="button" onClick={onConnectGoogle}>
-              Google Calendar 연결하기
+              {t('Google Calendar 연결하기')}
             </button>
           ) : null}
         </div>
         <div className="sched-hero-monthrow">
-          <button className="sched-nav" type="button" aria-label="이전 달" onClick={onPrev}>
+          <button className="sched-nav" type="button" aria-label={t('이전 달')} onClick={onPrev}>
             <IconChevron className="flip" />
           </button>
           <b className="sched-hero-month">{monthText(month)}</b>
-          <button className="sched-nav" type="button" aria-label="다음 달" onClick={onNext}>
+          <button className="sched-nav" type="button" aria-label={t('다음 달')} onClick={onNext}>
             <IconChevron />
           </button>
         </div>
         <div className="sched-hero-nums">
           <div>
             <b>{monthEvents.length}</b>
-            <span>이 달 일정</span>
+            <span>{t('이 달 일정')}</span>
           </div>
           <div>
             <b>{leftCount}</b>
-            <span>남은 일정</span>
+            <span>{t('남은 일정')}</span>
           </div>
           <div>
             <b>{todayCount}</b>
-            <span>오늘</span>
+            <span>{t('오늘')}</span>
           </div>
         </div>
 
@@ -182,31 +182,31 @@ export default function ScheduleView({
 
       {syncNote ? <p className="sync warn">{syncNote}</p> : null}
 
-      <section className="card sched" aria-label="일정 달력">
+      <section className="card sched" aria-label={t('일정 달력')}>
         <div className="sched-head">
           <h2>
             <IconCalendar className="sched-ico" />
-            일정 달력
+            {t('일정 달력')}
           </h2>
           <div className="sched-actions">
-            {googleConnected && !needsReconnect ? <span className="sched-gcal is-on">Google 연결됨</span> : null}
+            {googleConnected && !needsReconnect ? <span className="sched-gcal is-on">{t('Google 연결됨')}</span> : null}
           </div>
         </div>
 
         <div className="sc-wd" aria-hidden="true">
-          {WEEKDAYS.map((name) => (
+          {weekdayNames().map((name) => (
             <span key={name}>{name}</span>
           ))}
         </div>
 
-        <div className="sc-grid" role="grid" aria-label={`${monthText(month)} 일정 달력`}>
+        <div className="sc-grid" role="grid" aria-label={t('{month} 일정 달력', { month: monthText(month) })}>
           {cells.map((cell) => {
             const tone = dateTone(cell.date);
             const hol = holidayName(cell.date);
             const list = eventsOn(events, cell.date);
             const isToday = cell.date === today;
             const isOn = cell.date === selected;
-            const label = `${dayLabel(cell.date)}${list.length ? ` · 일정 ${list.length}개` : ''}`;
+            const label = `${dayLabel(cell.date)}${list.length ? t(' · 일정 {n}개', { n: list.length }) : ''}`;
             return (
               <button
                 key={cell.date}
@@ -241,7 +241,7 @@ export default function ScheduleView({
         </div>
       </section>
 
-      <section className="card day-card" aria-label="일정 목록">
+      <section className="card day-card" aria-label={t('일정 목록')}>
         <div className="day-head">
           <div>
             <h2>{selected ? dayCore(selected) : monthTitle}</h2>
@@ -249,19 +249,19 @@ export default function ScheduleView({
               {selected
                 ? holiday
                   ? `· ${holiday}`
-                  : '일정을 눌러 고치거나 지울 수 있어요'
+                  : t('일정을 눌러 고치거나 지울 수 있어요')
                 : listed.length
-                  ? `일정 ${listed.length}개 · 날짜를 누르면 그 날 일정만 보여요`
-                  : '날짜를 누르면 그 날 일정만 보여요'}
+                  ? t('일정 {n}개 · 날짜를 누르면 그 날 일정만 보여요', { n: listed.length })
+                  : t('날짜를 누르면 그 날 일정만 보여요')}
             </p>
           </div>
           <div className="day-head-btns">
             {selected ? (
               <button className="head-pill" type="button" onClick={() => onSelectDate(null)}>
-                전체 보기
+                {t('전체 보기')}
               </button>
             ) : null}
-            {!canEdit ? <span className="view-badge">읽기 전용</span> : null}
+            {!canEdit ? <span className="view-badge">{t('읽기 전용')}</span> : null}
           </div>
         </div>
 
@@ -273,10 +273,10 @@ export default function ScheduleView({
               {selected
                 ? holiday
                   ? `${holiday}이에요.`
-                  : '이 날은 일정이 없어요.'
-                : '이 달에는 일정이 없어요.'}
+                  : t('이 날은 일정이 없어요.')
+                : t('이 달에는 일정이 없어요.')}
             </div>
-            <div>{canEdit ? '오른쪽 아래 + 로 일정을 남겨 보세요.' : '읽기 전용으로 보고 있어요.'}</div>
+            <div>{canEdit ? t('오른쪽 아래 + 로 일정을 남겨 보세요.') : t('읽기 전용으로 보고 있어요.')}</div>
           </div>
         ) : (
           <ul className="day-list">

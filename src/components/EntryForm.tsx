@@ -6,6 +6,7 @@ import { categoryOptions, digitsOnly, MAX_MEMO_LENGTH, memoSuggestions, validate
 import { formatAmount, oneLine } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry, EntryDraft, TxType } from '../types';
+import { useI18n } from '../lib/i18n';
 
 interface EntryFormProps {
   /** 처음 채워 둘 값 (추가면 빈 값, 수정이면 그 내역) */
@@ -23,7 +24,8 @@ interface EntryFormProps {
  * 내역 입력 폼 — 추가 카드와 수정 시트가 같은 폼을 쓴다.
  * 날짜 · 지출/수입 · 금액 · 작성자 · 카테고리 · 메모(지난 메모 자동완성).
  */
-export default function EntryForm({ initial, people, entries, submitLabel = '저장하기', onSave }: EntryFormProps) {
+export default function EntryForm({ initial, people, entries, submitLabel, onSave }: EntryFormProps) {
+  const { t } = useI18n();
   const [draft, setDraft] = useState<EntryDraft>(initial);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -83,7 +85,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
       {error ? <p className="form-error">{error}</p> : null}
 
       <div className="group">
-        <span className="g-label">날짜</span>
+        <span className="g-label">{t('날짜')}</span>
         <DatePicker
           id={dateId}
           value={draft.tx_date}
@@ -94,7 +96,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
         />
       </div>
 
-      <div className="seg" role="group" aria-label="구분">
+      <div className="seg" role="group" aria-label={t('구분')}>
         <button
           type="button"
           className={draft.tx_type === 'expense' ? 'seg-btn is-on' : 'seg-btn'}
@@ -102,7 +104,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           aria-pressed={draft.tx_type === 'expense'}
           onClick={() => changeType('expense')}
         >
-          지출
+          {t('지출')}
         </button>
         <button
           type="button"
@@ -111,12 +113,12 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           aria-pressed={draft.tx_type === 'income'}
           onClick={() => changeType('income')}
         >
-          수입
+          {t('수입')}
         </button>
       </div>
 
       <label className="amount">
-        <span className="sr-only">금액</span>
+        <span className="sr-only">{t('금액')}</span>
         <input
           ref={amountRef}
           className="amount-input"
@@ -124,7 +126,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           inputMode="numeric"
           autoComplete="off"
           placeholder="0"
-          aria-label="금액"
+          aria-label={t('금액')}
           value={draft.amount ? formatAmount(Number(draft.amount)) : ''}
           onChange={(event) => {
             const amount = digitsOnly(event.target.value);
@@ -132,11 +134,11 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
             setError(null);
           }}
         />
-        <span className="amount-unit">원</span>
+        <span className="amount-unit">{t('원')}</span>
       </label>
 
       <div className="group">
-        <span className="g-label">작성자</span>
+        <span className="g-label">{t('작성자')}</span>
         <div className="chips">
           {authors.map((person) => (
             <button
@@ -156,7 +158,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
       </div>
 
       <div className="group">
-        <span className="g-label">카테고리</span>
+        <span className="g-label">{t('카테고리')}</span>
         <div className="chips">
           {categories.map((name) => {
             const meta = categoryMeta(name);
@@ -184,7 +186,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
       <div className="group">
         <div className="g-head">
           <label className="g-label" htmlFor={memoId}>
-            메모
+            {t('메모')}
           </label>
           <span className="memo-count">
             {memoText.length}/{MAX_MEMO_LENGTH}
@@ -199,7 +201,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder="예: 저녁 장보기"
+          placeholder={t('예: 저녁 장보기')}
           defaultValue={initial.memo}
           onCompositionStart={() => {
             composingRef.current = true;
@@ -240,7 +242,7 @@ export default function EntryForm({ initial, people, entries, submitLabel = '저
       </div>
 
       <button className="save-btn" type="submit" disabled={busy}>
-        {busy ? '저장 중…' : submitLabel}
+        {busy ? t('저장 중…') : (submitLabel ?? t('저장하기'))}
       </button>
     </form>
   );

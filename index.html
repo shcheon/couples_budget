@@ -56,6 +56,31 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="리치봉봉" />
     <title>리치봉봉</title>
+    <!-- 언어 — 저장된 값(rb_lang)을 화면을 그리기 전에 <html lang> 에 붙인다.
+         키 이름은 src/lib/i18n.tsx 의 LANG_STORE 와 같아야 한다 (zh 는 zh-Hans).
+         일본어·중국어는 앱이 번들로 들고 있는 Noto Sans JP/SC 글꼴을 먼저 쓰고
+         기기 글꼴(Hiragino·PingFang·Yu Gothic·Microsoft YaHei)로 이어 받친다. -->
+    <script>
+      (function () {
+        var lang = 'ko';
+        try {
+          var saved = localStorage.getItem('rb_lang');
+          if (saved === 'ko' || saved === 'en' || saved === 'ja' || saved === 'zh') lang = saved;
+        } catch (e) {
+          /* 저장소가 막혀 있으면 한국어로 둔다 */
+        }
+        document.documentElement.setAttribute('lang', lang === 'zh' ? 'zh-Hans' : lang);
+        document.documentElement.setAttribute('data-lang', lang);
+      })();
+    </script>
+    <style>
+      @font-face { font-family: 'Noto Sans JP'; src: url('./fonts/NotoSansJP-var.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+      @font-face { font-family: 'Noto Sans SC'; src: url('./fonts/NotoSansSC-var.woff2') format('woff2'); font-weight: 100 900; font-style: normal; font-display: swap; }
+      html[lang='ja'] body { --font: 'Noto Sans JP', 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', 'Yu Gothic', 'Meiryo', system-ui, sans-serif; letter-spacing: 0; }
+      html[lang='zh-Hans'] body { --font: 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'WenQuanYi Zen Hei', system-ui, sans-serif; letter-spacing: 0; }
+      html[lang='en'] body { letter-spacing: 0; }
+      html[lang='ja'] body, html[lang='zh-Hans'] body { word-break: normal; overflow-wrap: break-word; }
+    </style>
   </head>
   <body>
     <div id="root"></div>

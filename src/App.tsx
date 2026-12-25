@@ -38,6 +38,7 @@ import RenameLedgerDialog from './components/RenameLedgerDialog';
 import SidePanel from './components/SidePanel';
 import SummaryCard from './components/SummaryCard';
 import { downloadCsv } from './lib/csv';
+import { useI18n, tr } from './lib/i18n';
 import { hasConsent, saveConsent } from './lib/consent';
 import {
   isGuestMode,
@@ -281,6 +282,7 @@ function inRange(event: CalendarEvent, from: string, to: string): boolean {
 }
 
 export default function App() {
+  const { t } = useI18n();
   const [shareToken] = useState<string>(readShareToken);
   const [session, setSession] = useState<Session | null | undefined>(undefined);
   /** 게스트 모드 — 로그인 없이 이 기기(localStorage)에만 저장한다 */
@@ -704,7 +706,7 @@ export default function App() {
       setPendingOps(result.remaining);
       if (result.flushed > 0 || result.skipped > 0) {
         void refresh(true);
-        if (announce) showToast('다시 연결돼 오프라인 변경을 동기화했어요.');
+        if (announce) showToast(tr('다시 연결돼 오프라인 변경을 동기화했어요.'));
       }
     };
     if (isOnline()) void syncNow(false);
@@ -787,7 +789,7 @@ export default function App() {
           setGcalToken(null);
           setGcalCalendars([]);
           setGcalNeedsReconnect(true);
-          setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.');
+          setCalendarNote(tr('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.'));
           return;
         }
         // 목록 권한(calendar.readonly)이 없어도 내 기본 캘린더 일정은 읽을 수 있다.
@@ -826,7 +828,7 @@ export default function App() {
         clearCachedGcalToken();
         setGcalToken(null);
         setGcalNeedsReconnect(true);
-        setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.');
+        setCalendarNote(tr('구글 캘린더 연결이 만료됐어요. 다시 연결하면 최신 일정을 가져와요.'));
         return;
       }
 
@@ -834,12 +836,12 @@ export default function App() {
 
       if (listBlocked === 'scope') {
         setCalendarNote(
-          '지금은 내 캘린더 일정만 보여요. 다시 연결하면 가족 캘린더까지 함께 보여 드려요.',
+          tr('지금은 내 캘린더 일정만 보여요. 다시 연결하면 가족 캘린더까지 함께 보여 드려요.'),
         );
       } else if (listBlocked === 'other') {
-        setCalendarNote('캘린더 목록을 불러오지 못해 내 캘린더만 보여 드려요.');
+        setCalendarNote(tr('캘린더 목록을 불러오지 못해 내 캘린더만 보여 드려요.'));
       } else if (skipped > 0) {
-        setCalendarNote(`${skipped}개 캘린더는 볼 권한이 없어 건너뛰었어요.`);
+        setCalendarNote(tr('{n}개 캘린더는 볼 권한이 없어 건너뛰었어요.', { n: skipped }));
       } else {
         setCalendarNote(null);
       }
@@ -1025,8 +1027,8 @@ export default function App() {
 
   const handleSave = useCallback(
     async (draft: EntryDraft, base: BudgetEntry | null): Promise<string | null> => {
-      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
-      if (!canWrite) return '읽기 전용이라 내역을 고칠 수 없어요.';
+      if (!currentLedgerId) return tr('가계부를 먼저 골라 주세요.');
+      if (!canWrite) return tr('읽기 전용이라 내역을 고칠 수 없어요.');
       try {
         const built = buildEntry(draft, currentLedgerId, base);
         const saved = guestMode
@@ -1056,16 +1058,16 @@ export default function App() {
         if (base) {
           /* v1.18.0 — 수정은 어느 화면이든 `수정 완료` 한 줄만 */
           setEditing(null);
-          showToast(!guestMode && !isOnline() ? '오프라인 · 기기에 저장했어요.' : '수정 완료');
+          showToast(!guestMode && !isOnline() ? tr('오프라인 · 기기에 저장했어요.') : tr('수정 완료'));
         } else {
           // 저장한 달이 화면에 보이도록 기간을 맞추고, 추가 시트는 닫는다.
           setPeriod(monthOf(saved.tx_date));
           setAddOpen(false);
-          showToast(!guestMode && !isOnline() ? '오프라인 · 기기에 저장했어요.' : '내역을 저장했어요.');
+          showToast(!guestMode && !isOnline() ? tr('오프라인 · 기기에 저장했어요.') : tr('내역을 저장했어요.'));
         }
         return null;
       } catch {
-        return '저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
+        return tr('저장하지 못했어요. 연결을 확인하고 다시 해 주세요.');
       }
     },
     [currentLedgerId, canWrite, showToast, guestMode, email],
@@ -1096,7 +1098,7 @@ export default function App() {
         setSyncedAt(Date.now());
         setEditing(null);
         setPendingDelete(null);
-        showToast('내역을 지웠어요.');
+        showToast(tr('내역을 지웠어요.'));
       } catch {
         setSync('error');
         setPendingDelete(null);
@@ -1109,8 +1111,8 @@ export default function App() {
 
   const handleSaveEvent = useCallback(
     async (draft: EventDraft, base: CalendarEvent | null): Promise<string | null> => {
-      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
-      if (!canWrite) return '읽기 전용이라 일정을 고칠 수 없어요.';
+      if (!currentLedgerId) return tr('가계부를 먼저 골라 주세요.');
+      if (!canWrite) return tr('읽기 전용이라 일정을 고칠 수 없어요.');
 
       const token = guestMode || !isOnline() ? null : gcalTokenRef.current;
       const baseParts = base?.gcal_id ? splitGcalId(base.gcal_id) : null;
@@ -1131,12 +1133,12 @@ export default function App() {
             clearCachedGcalToken();
             setGcalToken(null);
             setGcalNeedsReconnect(true);
-            setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결하면 구글에도 함께 저장돼요.');
+            setCalendarNote(tr('구글 캘린더 연결이 만료됐어요. 다시 연결하면 구글에도 함께 저장돼요.'));
           } else if (failure instanceof GcalScopeError) {
             setGcalNeedsReconnect(true);
-            setCalendarNote('이 캘린더에 쓸 권한이 없어요. 다시 연결하면 함께 저장돼요.');
+            setCalendarNote(tr('이 캘린더에 쓸 권한이 없어요. 다시 연결하면 함께 저장돼요.'));
           } else {
-            setCalendarNote('구글 캘린더에 저장하지 못해 이 가계부에만 남겼어요.');
+            setCalendarNote(tr('구글 캘린더에 저장하지 못해 이 가계부에만 남겼어요.'));
           }
         }
       }
@@ -1190,12 +1192,12 @@ export default function App() {
         setEventDialog(null);
         const where =
           gcalId && calendarId !== PRIMARY_CALENDAR
-            ? `「${source?.summary ?? calendarShortName(calendarId)}」 캘린더에 `
+            ? tr('「{name}」 캘린더에 ', { name: source?.summary ?? calendarShortName(calendarId) })
             : '';
-        showToast(base ? '수정 완료' : `${where}일정을 저장했어요.`);
+        showToast(base ? tr('수정 완료') : tr('{where}일정을 저장했어요.', { where }));
         return null;
       } catch {
-        return '일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.';
+        return tr('일정을 저장하지 못했어요. 연결을 확인하고 다시 해 주세요.');
       }
     },
     [currentLedgerId, canWrite, myName, showToast, gcalCalendars, guestMode, email],
@@ -1203,7 +1205,7 @@ export default function App() {
 
   const handleDeleteEvent = useCallback(
     async (event: CalendarEvent): Promise<string | null> => {
-      if (!canWrite) return '읽기 전용이라 일정을 지울 수 없어요.';
+      if (!canWrite) return tr('읽기 전용이라 일정을 지울 수 없어요.');
       const token = guestMode || !isOnline() ? null : gcalTokenRef.current;
       if (token && event.gcal_id) {
         try {
@@ -1213,11 +1215,11 @@ export default function App() {
             clearCachedGcalToken();
             setGcalToken(null);
             setGcalNeedsReconnect(true);
-            setCalendarNote('구글 캘린더 연결이 만료됐어요. 다시 연결한 뒤에 지워 주세요.');
-            return '구글 캘린더 연결이 만료됐어요. 다시 연결한 뒤에 지워 주세요.';
+            setCalendarNote(tr('구글 캘린더 연결이 만료됐어요. 다시 연결한 뒤에 지워 주세요.'));
+            return tr('구글 캘린더 연결이 만료됐어요. 다시 연결한 뒤에 지워 주세요.');
           }
           // 남이 만든 일정처럼 구글에서 지울 수 없는 경우 — 표에서만 지우면 다음에 또 나타난다.
-          return '구글 캘린더에서 지우지 못했어요. 이 일정을 만든 사람만 지울 수 있어요.';
+          return tr('구글 캘린더에서 지우지 못했어요. 이 일정을 만든 사람만 지울 수 있어요.');
         }
       }
       try {
@@ -1239,10 +1241,10 @@ export default function App() {
         }
         setCalendar((prev) => prev.filter((item) => item.id !== event.id));
         setEventDialog(null);
-        showToast('일정을 지웠어요.');
+        showToast(tr('일정을 지웠어요.'));
         return null;
       } catch {
-        return '일정을 지우지 못했어요. 잠시 뒤 다시 해 주세요.';
+        return tr('일정을 지우지 못했어요. 잠시 뒤 다시 해 주세요.');
       }
     },
     [canWrite, showToast, guestMode, email],
@@ -1260,7 +1262,7 @@ export default function App() {
     try {
       await signInWithGoogle({ calendar: true });
     } catch (failure) {
-      showToast(failure instanceof Error ? failure.message : 'Google 캘린더를 연결하지 못했어요.');
+      showToast(failure instanceof Error ? failure.message : tr('Google 캘린더를 연결하지 못했어요.'));
     }
   }, [showToast]);
 
@@ -1277,8 +1279,8 @@ export default function App() {
     setGcalToken(null);
     setGcalCalendars([]);
     setGcalNeedsReconnect(false);
-    setCalendarNote('연결을 해제했어요. 다시 연동하면 언제든 동기화됩니다.');
-    showToast('구글 캘린더 연결을 해제했어요.');
+    setCalendarNote(tr('연결을 해제했어요. 다시 연동하면 언제든 동기화됩니다.'));
+    showToast(tr('구글 캘린더 연결을 해제했어요.'));
   }, [showToast]);
 
   /* ------------------------------------------------------------ 가계부 관리 */
@@ -1324,8 +1326,8 @@ export default function App() {
         // 실패 이유를 숨기면 원인을 알 수 없어, DB 오류 문구를 함께 보여 준다. (v1.19.3)
         const detail = failure instanceof Error ? failure.message.trim() : '';
         return detail
-          ? `새 가계부를 만들지 못했어요. (${detail.slice(0, 300)})`
-          : '새 가계부를 만들지 못했어요. 잠시 뒤 다시 해 주세요.';
+          ? tr('새 가계부를 만들지 못했어요. ({detail})', { detail: detail.slice(0, 300) })
+          : tr('새 가계부를 만들지 못했어요. 잠시 뒤 다시 해 주세요.');
       }
     },
     [email, myName, loadWorkspace, loadCalendar, schedulePeriod, guestMode],
@@ -1338,8 +1340,8 @@ export default function App() {
 
   const handleInvite = useCallback(
     async (address: string, displayName: string, role: 'editor' | 'viewer'): Promise<string | null> => {
-      if (guestMode) return '게스트 모드에서는 초대할 수 없어요. 로그인하면 함께 쓸 수 있어요.';
-      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
+      if (guestMode) return tr('게스트 모드에서는 초대할 수 없어요. 로그인하면 함께 쓸 수 있어요.');
+      if (!currentLedgerId) return tr('가계부를 먼저 골라 주세요.');
       try {
         await addMember(currentLedgerId, address, displayName, role);
         await reloadMembers();
@@ -1347,9 +1349,9 @@ export default function App() {
       } catch (failure) {
         const text = failure instanceof Error ? failure.message : '';
         if (text.includes('duplicate') || text.includes('23505') || text.includes('unique')) {
-          return '이미 이 가계부에 있는 주소예요.';
+          return tr('이미 이 가계부에 있는 주소예요.');
         }
-        return '초대하지 못했어요. 이메일 주소를 확인해 주세요.';
+        return tr('초대하지 못했어요. 이메일 주소를 확인해 주세요.');
       }
     },
     [currentLedgerId, reloadMembers, guestMode],
@@ -1364,7 +1366,7 @@ export default function App() {
         );
         return null;
       } catch {
-        return '권한을 바꾸지 못했어요. DB 의 역할 설정(SQL)을 확인해 주세요.';
+        return tr('권한을 바꾸지 못했어요. DB 의 역할 설정(SQL)을 확인해 주세요.');
       }
     },
     [],
@@ -1377,24 +1379,24 @@ export default function App() {
         setMembers((prev) => prev.filter((row) => row.id !== member.id));
         return null;
       } catch {
-        return '내보내지 못했어요. 잠시 뒤 다시 해 주세요.';
+        return tr('내보내지 못했어요. 잠시 뒤 다시 해 주세요.');
       }
     },
     [],
   );
 
   const handleLeaveLedger = useCallback(async (): Promise<string | null> => {
-    if (guestMode) return '게스트 모드에서는 나갈 수 없어요.';
+    if (guestMode) return tr('게스트 모드에서는 나갈 수 없어요.');
     const lower = email.trim().toLowerCase();
     const mine = currentMembers.find((member) => member.email.trim().toLowerCase() === lower);
-    if (!mine) return '이 가계부의 멤버가 아니에요.';
+    if (!mine) return tr('이 가계부의 멤버가 아니에요.');
     try {
       await removeMember(mine.id);
       setMembers((prev) => prev.filter((row) => row.id !== mine.id));
       await loadWorkspace(email);
       return null;
     } catch {
-      return '가계부에서 나가지 못했어요. 잠시 뒤 다시 해 주세요.';
+      return tr('가계부에서 나가지 못했어요. 잠시 뒤 다시 해 주세요.');
     }
   }, [email, currentMembers, loadWorkspace, guestMode]);
 
@@ -1420,8 +1422,8 @@ export default function App() {
 
   const handleRenameLedger = useCallback(
     async (name: string): Promise<string | null> => {
-      if (!currentLedgerId) return '가계부를 먼저 골라 주세요.';
-      if (!canWrite) return '읽기 전용이라 이름을 바꿀 수 없어요.';
+      if (!currentLedgerId) return tr('가계부를 먼저 골라 주세요.');
+      if (!canWrite) return tr('읽기 전용이라 이름을 바꿀 수 없어요.');
       try {
         if (guestMode) {
           const store = loadGuestWorkspace();
@@ -1436,10 +1438,10 @@ export default function App() {
         setLedgers((prev) =>
           prev.map((ledger) => (ledger.id === currentLedgerId ? { ...ledger, name } : ledger)),
         );
-        showToast('가계부 이름을 바꿨어요.');
+        showToast(tr('가계부 이름을 바꿨어요.'));
         return null;
       } catch {
-        return '이름을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.';
+        return tr('이름을 바꾸지 못했어요. 잠시 뒤 다시 해 주세요.');
       }
     },
     [currentLedgerId, canWrite, showToast, guestMode],
@@ -1447,23 +1449,26 @@ export default function App() {
 
   const handleShare = useCallback(async () => {
     if (guestMode) {
-      showToast('게스트 모드에서는 보기 링크를 만들 수 없어요. 로그인하면 만들 수 있어요.');
+      showToast(tr('게스트 모드에서는 보기 링크를 만들 수 없어요. 로그인하면 만들 수 있어요.'));
       return;
     }
     if (!currentLedgerId || shareBusy) return;
     setShareBusy(true);
     try {
       const link = await createShareLink(currentLedgerId, email, 60);
-      const outcome = await shareOrCopy(link.url, `${currentLedger?.name ?? '리치봉봉'} 보기`);
-      if (outcome === 'copied') showToast('1시간 동안 유효한 보기 링크가 복사됐어요');
-      else if (outcome === 'shared') showToast('1시간 동안 유효한 보기 링크를 공유했어요');
-      else showToast(`보기 링크를 만들었어요 · ${link.url}`);
+      const outcome = await shareOrCopy(
+        link.url,
+        tr('{name} 보기', { name: currentLedger?.name ?? '리치봉봉' }),
+      );
+      if (outcome === 'copied') showToast(tr('1시간 동안 유효한 보기 링크가 복사됐어요'));
+      else if (outcome === 'shared') showToast(tr('1시간 동안 유효한 보기 링크를 공유했어요'));
+      else showToast(tr('보기 링크를 만들었어요 · {url}', { url: link.url }));
     } catch (failure) {
       const text = failure instanceof Error ? failure.message : '';
       showToast(
         text === 'share_unavailable'
-          ? '보기 링크는 Supabase SQL 준비 후에 쓸 수 있어요'
-          : '보기 링크를 만들지 못했어요. 잠시 뒤 다시 해 주세요.',
+          ? tr('보기 링크는 Supabase SQL 준비 후에 쓸 수 있어요')
+          : tr('보기 링크를 만들지 못했어요. 잠시 뒤 다시 해 주세요.'),
       );
     } finally {
       setShareBusy(false);
@@ -1528,7 +1533,7 @@ export default function App() {
           on: false,
           busy: false,
           testing: false,
-          note: '이 기기로 오던 푸시 알림을 껐어요.',
+          note: tr('이 기기로 오던 푸시 알림을 껐어요.'),
         }));
         return;
       }
@@ -1539,18 +1544,18 @@ export default function App() {
       };
       const result = await enablePush(email, prefs);
       const notes: Record<string, string> = {
-        denied: '브라우저에서 알림을 막았어요. 주소창 옆 자물쇠에서 알림을 허용해 주세요.',
-        'no-key': 'VAPID 키 설정 후 활성화됩니다.',
-        unsupported: '이 브라우저는 푸시를 지원하지 않아요.',
-        'save-failed': '알림은 허용됐지만 저장하지 못했어요. push_subscriptions 표를 확인해 주세요.',
-        error: '푸시를 켜지 못했어요. 잠시 뒤 다시 해 주세요.',
+        denied: tr('브라우저에서 알림을 막았어요. 주소창 옆 자물쇠에서 알림을 허용해 주세요.'),
+        'no-key': tr('VAPID 키 설정 후 활성화됩니다.'),
+        unsupported: tr('이 브라우저는 푸시를 지원하지 않아요.'),
+        'save-failed': tr('알림은 허용됐지만 저장하지 못했어요. push_subscriptions 표를 확인해 주세요.'),
+        error: tr('푸시를 켜지 못했어요. 잠시 뒤 다시 해 주세요.'),
       };
       setPush((prev) => ({
         ...prev,
         on: result === 'ok',
         busy: false,
         testing: false,
-        note: notes[result] ?? (result === 'ok' ? '이 기기로 푸시 알림을 받아요.' : null),
+        note: notes[result] ?? (result === 'ok' ? tr('이 기기로 푸시 알림을 받아요.') : null),
       }));
     },
     [email, push.budget, push.calendar, push.calendarTime],
@@ -1581,7 +1586,7 @@ export default function App() {
         setPush((prev) => ({
           ...prev,
           prefsBusy: false,
-          prefsNote: '이 기기 알림을 먼저 켜야 설정한 시각에 일정 알림이 와요.',
+          prefsNote: tr('이 기기 알림을 먼저 켜야 설정한 시각에 일정 알림이 와요.'),
           prefsNoteWarn: true,
         }));
         return;
@@ -1594,7 +1599,7 @@ export default function App() {
           // 시각을 바꿨으면 서버에 저장됐다는 것을 바로 보여 준다.
           prefsNote:
             wanted.calendarTime !== before.calendarTime
-              ? `일정 알림을 ${wanted.calendarTime}에 보내도록 저장했어요.`
+              ? tr('일정 알림을 {time}에 보내도록 저장했어요.', { time: wanted.calendarTime })
               : null,
           prefsNoteWarn: false,
         }));
@@ -1603,9 +1608,9 @@ export default function App() {
       // 저장하지 못하면 서버에는 예전 값이 그대로 발송 기준이므로 화면도 되돌린다.
       writePushPrefs(before);
       const notes: Record<string, string> = {
-        'no-subscription': '이 기기의 푸시 구독을 찾지 못했어요. 이 기기 알림을 껐다가 다시 켜 주세요.',
-        'not-ready': '알림 설정을 저장하지 못했어요. Supabase 설정이 아직 준비되지 않았어요.',
-        error: '알림 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.',
+        'no-subscription': tr('이 기기의 푸시 구독을 찾지 못했어요. 이 기기 알림을 껐다가 다시 켜 주세요.'),
+        'not-ready': tr('알림 설정을 저장하지 못했어요. Supabase 설정이 아직 준비되지 않았어요.'),
+        error: tr('알림 설정을 저장하지 못했어요. 잠시 뒤 다시 해 주세요.'),
       };
       setPush((prev) => ({
         ...prev,
@@ -1645,16 +1650,17 @@ export default function App() {
     const result = await sendTestPush(email);
     setPush((prev) => ({ ...prev, testing: false }));
     if (typeof result === 'object') {
-      showToast('테스트 알림을 보냈어요. 잠시 뒤 알림이 오는지 확인해 주세요.');
+      showToast(tr('테스트 알림을 보냈어요. 잠시 뒤 알림이 오는지 확인해 주세요.'));
       return;
     }
     const notes: Record<string, string> = {
-      'no-subscription':
+      'no-subscription': tr(
         '이 계정에 등록된 푸시 구독이 없어요. 알림을 켰는지, 이 기기에서 허용했는지 확인해 주세요.',
-      'not-deployed': '푸시 발송 함수가 아직 배포되지 않았어요. 잠시 뒤 다시 해 주세요.',
-      error: '테스트 알림을 보내지 못했어요. 잠시 뒤 다시 해 주세요.',
+      ),
+      'not-deployed': tr('푸시 발송 함수가 아직 배포되지 않았어요. 잠시 뒤 다시 해 주세요.'),
+      error: tr('테스트 알림을 보내지 못했어요. 잠시 뒤 다시 해 주세요.'),
     };
-    showToast(notes[result] ?? '테스트 알림을 보내지 못했어요.');
+    showToast(notes[result] ?? tr('테스트 알림을 보내지 못했어요.'));
   }, [email, push.testing, showToast]);
 
   /* ---------------------------------------------------------------- 그리기 */
@@ -1761,28 +1767,28 @@ export default function App() {
   const memberNames = currentMembers.map((member) => member.display_name).join(', ');
 
   let syncText = '';
-  if (sync === 'error') syncText = '장부를 불러오지 못했어요 · 잠시 뒤 다시 열어 주세요';
-  else if (sync === 'stale') syncText = '지난번에 불러온 내역을 보고 있어요';
+  if (sync === 'error') syncText = t('장부를 불러오지 못했어요 · 잠시 뒤 다시 열어 주세요');
+  else if (sync === 'stale') syncText = t('지난번에 불러온 내역을 보고 있어요');
 
   const noLedger = ledgers.length === 0;
   let title = currentLedger?.name ?? '리치봉봉';
-  if (view === 'calendar') title = '일정관리';
-  else if (view === 'settings') title = '설정';
-  else if (view === 'baby') title = '2세 계획 준비';
-  else if (view === 'trip') title = '여행계획';
-  else if (view === 'recurring') title = '재무결산';
-  else if (view === 'cookbook') title = '요리일지';
+  if (view === 'calendar') title = t('일정관리');
+  else if (view === 'settings') title = t('설정');
+  else if (view === 'baby') title = t('2세 계획 준비');
+  else if (view === 'trip') title = t('여행계획');
+  else if (view === 'recurring') title = t('재무결산');
+  else if (view === 'cookbook') title = t('요리일지');
 
-  let subtitle = '함께 쓰는 경비 기록';
-  if (view === 'calendar') subtitle = `${currentLedger?.name ?? '리치봉봉'} · 가족 일정`;
+  let subtitle = t('함께 쓰는 경비 기록');
+  if (view === 'calendar') subtitle = t('{name} · 가족 일정', { name: currentLedger?.name ?? '리치봉봉' });
   // 설정은 부제를 두지 않는다 (예전 '내 계정과 알림')
   else if (view === 'settings') subtitle = '';
-  else if (view === 'baby') subtitle = '임신준비 · 임신중 · 출산';
+  else if (view === 'baby') subtitle = t('임신준비 · 임신중 · 출산');
   // 여행계획은 부제를 두지 않는다 (예전 '노션 스타일 일정 · 경비' — v1.17.0 에서 제거)
   else if (view === 'trip') subtitle = '';
   else if (view === 'recurring') subtitle = '';
   else if (view === 'cookbook') subtitle = '';
-  else if (memberNames) subtitle = `${memberNames} 함께 쓰는 경비 기록`;
+  else if (memberNames) subtitle = t('{names} 함께 쓰는 경비 기록', { names: memberNames });
   /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
   const bareSubRow = view === 'budget' || view === 'calendar' || !subtitle;
 
@@ -1812,7 +1818,7 @@ export default function App() {
               ref={menuBtnRef}
               className="menu-btn"
               type="button"
-              aria-label="가계부 메뉴 열기"
+              aria-label={t('가계부 메뉴 열기')}
               aria-haspopup="dialog"
               aria-expanded={sideOpen}
               onClick={() => setSideOpen(true)}
@@ -1854,10 +1860,10 @@ export default function App() {
                 {view === 'budget' && currentLedger && canWrite ? (
                   <h1
                     className="title-editable"
-                    title="가계부 이름 바꾸기"
+                    title={t('가계부 이름 바꾸기')}
                     role="button"
                     tabIndex={0}
-                    aria-label="가계부 이름 바꾸기"
+                    aria-label={t('가계부 이름 바꾸기')}
                     onClick={() => setRenaming(true)}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
@@ -1875,8 +1881,8 @@ export default function App() {
                   <button
                     className="head-icon"
                     type="button"
-                    aria-label="함께 볼 사람 초대"
-                    title="초대"
+                    aria-label={t('함께 볼 사람 초대')}
+                    title={t('초대')}
                     onClick={() =>
                       view === 'trip'
                         ? setTripInviteSignal((cur) => cur + 1)
@@ -1905,8 +1911,8 @@ export default function App() {
                   <button
                     className="head-icon"
                     type="button"
-                    aria-label={view === 'trip' ? '여행에서 나가기' : '가계부에서 나가기'}
-                    title="나가기"
+                    aria-label={view === 'trip' ? t('여행에서 나가기') : t('가계부에서 나가기')}
+                    title={t('나가기')}
                     onClick={() => (view === 'trip' ? setTripLeaveSignal((cur) => cur + 1) : setAskLeave(true))}
                   >
                     <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -1927,8 +1933,8 @@ export default function App() {
                   <button
                     className="who who-btn"
                     type="button"
-                    title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
-                    aria-label="함께 쓰는 사람과 권한 보기"
+                    title={memberNames ? t('함께 쓰는 사람 · {names}', { names: memberNames }) : t('함께 쓰는 사람')}
+                    aria-label={t('함께 쓰는 사람과 권한 보기')}
                     onClick={() => setInviting(true)}
                   >
                     {heads.map((member) => (
@@ -1947,8 +1953,8 @@ export default function App() {
                   <button
                     className="who who-btn"
                     type="button"
-                    title={memberNames ? `함께 쓰는 사람 · ${memberNames}` : '함께 쓰는 사람'}
-                    aria-label="함께 쓰는 사람과 권한 보기"
+                    title={memberNames ? t('함께 쓰는 사람 · {names}', { names: memberNames }) : t('함께 쓰는 사람')}
+                    aria-label={t('함께 쓰는 사람과 권한 보기')}
                     onClick={() => setInviting(true)}
                   >
                     {heads.map((member) => (
@@ -1962,8 +1968,8 @@ export default function App() {
                   <button
                     className="who who-btn"
                     type="button"
-                    title={tripMateNames.length ? `이 여행 함께 보는 사람 · ${tripMateNames.join(', ')}` : '이 여행 함께 보는 사람'}
-                    aria-label="이 여행 함께 보는 사람 보기"
+                    title={tripMateNames.length ? t('이 여행 함께 보는 사람 · {names}', { names: tripMateNames.join(', ') }) : t('이 여행 함께 보는 사람')}
+                    aria-label={t('이 여행 함께 보는 사람 보기')}
                     onClick={() => setTripInviteSignal((cur) => cur + 1)}
                   >
                     {tripMateNames.slice(0, 3).map((name) => (
@@ -1977,8 +1983,8 @@ export default function App() {
                   <button
                     className="who who-btn"
                     type="button"
-                    title={`재무결산 함께 보는 사람 · ${recurringMateNames.join(', ')}`}
-                    aria-label="재무결산 함께 보는 사람 보기"
+                    title={t('재무결산 함께 보는 사람 · {names}', { names: recurringMateNames.join(', ') })}
+                    aria-label={t('재무결산 함께 보는 사람 보기')}
                     onClick={() => setRecurringInviteSignal((cur) => cur + 1)}
                   >
                     {recurringMateNames.slice(0, 3).map((name) => (
@@ -1992,8 +1998,8 @@ export default function App() {
                   <button
                     className="who who-btn"
                     type="button"
-                    title={`요리일지 함께 보는 사람 · ${cookbookMateNames.join(', ')}`}
-                    aria-label="요리일지 함께 보는 사람 보기"
+                    title={t('요리일지 함께 보는 사람 · {names}', { names: cookbookMateNames.join(', ') })}
+                    aria-label={t('요리일지 함께 보는 사람 보기')}
                     onClick={() => setCookbookInviteSignal((cur) => cur + 1)}
                   >
                     {cookbookMateNames.slice(0, 3).map((name) => (
@@ -2010,9 +2016,9 @@ export default function App() {
             <button
               className="head-icon head-eye"
               type="button"
-              aria-label={maskRecurring ? '금액 보이기' : '금액 가리기'}
+              aria-label={maskRecurring ? t('금액 보이기') : t('금액 가리기')}
               aria-pressed={maskRecurring}
-              title={maskRecurring ? '금액 보이기' : '금액 가리기'}
+              title={maskRecurring ? t('금액 보이기') : t('금액 가리기')}
               onClick={() => setMaskRecurring(!maskRecurring)}
             >
               {maskRecurring ? <IconEyeOff /> : <IconEye />}
@@ -2023,16 +2029,16 @@ export default function App() {
         {!online || pendingOps > 0 ? (
           <p className="offline-banner" role="status">
             {!online
-              ? '오프라인 · 기기에 저장 중이에요'
-              : `동기화 대기 ${pendingOps}건 · 연결되면 자동으로 올라가요`}
+              ? t('오프라인 · 기기에 저장 중이에요')
+              : t('동기화 대기 {n}건 · 연결되면 자동으로 올라가요', { n: pendingOps })}
           </p>
         ) : null}
 
         {guestMode ? (
           <p className="guest-banner" role="status">
-            <span>게스트 모드 · 이 기기에만 저장돼요</span>
+            <span>{t('게스트 모드 · 이 기기에만 저장돼요')}</span>
             <button type="button" onClick={handleSignOut}>
-              로그인으로 돌아가기
+              {t('로그인으로 돌아가기')}
             </button>
           </p>
         ) : null}
@@ -2047,14 +2053,13 @@ export default function App() {
           ) : view === 'cookbook' && !noLedger ? (
             <LazyView><CookbookView ledgerId={currentLedgerId} canWrite={canWrite} localOnly={guestMode} myEmail={email} myName={myName} ledgerName={currentLedger?.name ?? ''} ledgerRole={myRole} inviteSignal={cookbookInviteSignal} onCanInviteChange={setCookbookCanInvite} onMembersChange={setCookbookMateNames} /></LazyView>
           ) : noLedger ? (
-            <section className="card empty-book" aria-label="가계부 만들기">
-              <h2>아직 가계부가 없어요</h2>
+            <section className="card empty-book" aria-label={t('가계부 만들기')}>
+              <h2>{t('아직 가계부가 없어요')}</h2>
               <p>
-                새 가계부를 만들면 바로 기록을 시작할 수 있어요. 초대받은 가계부는 초대한 주소로
-                로그인하면 여기에 나타나요.
+                {t('새 가계부를 만들면 바로 기록을 시작할 수 있어요. 초대받은 가계부는 초대한 주소로 로그인하면 여기에 나타나요.')}
               </p>
               <button className="save-btn" type="button" onClick={() => setSideOpen(true)}>
-                가계부 만들기
+                {t('가계부 만들기')}
               </button>
             </section>
           ) : view === 'calendar' ? (
@@ -2087,7 +2092,7 @@ export default function App() {
           ) : view === 'settings' ? (
             <LazyView><SettingsView
               myName={myName}
-              email={guestMode ? '게스트 모드 · 이 기기에만 저장' : email}
+              email={guestMode ? t('게스트 모드 · 이 기기에만 저장') : email}
               guest={guestMode}
               google={{
                 connected: Boolean(gcalToken),
@@ -2127,12 +2132,12 @@ export default function App() {
 
               {myRole === 'viewer' ? (
                 <p className="view-banner" role="status">
-                  <IconEye className="banner-ico" /> 읽기 전용으로 보고 있어요 · 내역 고치기는 막혀 있어요
+                  <IconEye className="banner-ico" /> {t('읽기 전용으로 보고 있어요 · 내역 고치기는 막혀 있어요')}
                 </p>
               ) : null}
               {syncText ? <p className="sync warn">{syncText}</p> : null}
               {sync === 'ok' && syncedAt ? (
-                <p className="sync sr-only">{`공용 장부 연결됨 · ${clockLabel(syncedAt)} 동기화`}</p>
+                <p className="sync sr-only">{t('공용 장부 연결됨 · {time} 동기화', { time: clockLabel(syncedAt) })}</p>
               ) : null}
 
               <SummaryCard
@@ -2197,7 +2202,7 @@ export default function App() {
         <button
           className="fab"
           type="button"
-          aria-label="일정 추가"
+          aria-label={t('일정 추가')}
           onClick={() => setEventDialog({ initial: null })}
         >
           <IconPlus />
@@ -2210,8 +2215,8 @@ export default function App() {
           <button
             className="fab fab-share"
             type="button"
-            aria-label="1시간 동안 열리는 보기 링크 만들기"
-            title="1시간 보기 링크"
+            aria-label={t('1시간 동안 열리는 보기 링크 만들기')}
+            title={t('1시간 보기 링크')}
             disabled={shareBusy}
             onClick={() => void handleShare()}
           >
@@ -2224,7 +2229,7 @@ export default function App() {
           </button>
           )}
           {canWrite ? (
-            <button className="fab" type="button" aria-label="내역 추가" onClick={openAdd}>
+            <button className="fab" type="button" aria-label={t('내역 추가')} onClick={openAdd}>
               <IconPlus />
             </button>
           ) : null}
@@ -2292,11 +2297,11 @@ export default function App() {
           onInvite={handleInvite}
           onChangeRole={(member, role) => {
             const target = currentMembers.find((row) => row.id === member.id);
-            return target ? handleChangeRole(target, role) : Promise.resolve('멤버를 찾지 못했어요.');
+            return target ? handleChangeRole(target, role) : Promise.resolve(t('멤버를 찾지 못했어요.'));
           }}
           onRemove={(member) => {
             const target = currentMembers.find((row) => row.id === member.id);
-            return target ? handleRemoveMember(target) : Promise.resolve('멤버를 찾지 못했어요.');
+            return target ? handleRemoveMember(target) : Promise.resolve(t('멤버를 찾지 못했어요.'));
           }}
         />
       ) : null}
@@ -2327,9 +2332,9 @@ export default function App() {
 
       {askLeave ? (
         <ConfirmDialog
-          title="가계부에서 나갈까요?"
-          text="정말 이 가계부에서 나가시겠어요? 마지막 멤버가 나가면 가계부 데이터가 모두 삭제됩니다"
-          confirmLabel="나가기"
+          title={t('가계부에서 나갈까요?')}
+          text={t('정말 이 가계부에서 나가시겠어요? 마지막 멤버가 나가면 가계부 데이터가 모두 삭제됩니다')}
+          confirmLabel={t('나가기')}
           onCancel={() => setAskLeave(false)}
           onConfirm={() => void confirmLeave()}
         />
@@ -2364,10 +2369,12 @@ export default function App() {
 
       {pendingDelete ? (
         <ConfirmDialog
-          title="내역을 삭제할까요?"
-          text={`${pendingDelete.category} ${formatAmount(pendingDelete.amount)}원${
-            pendingDelete.memo ? ` · ${pendingDelete.memo}` : ''
-          } 내역을 지웁니다. 되돌릴 수 없어요.`}
+          title={t('내역을 삭제할까요?')}
+          text={t('{summary} 내역을 지웁니다. 되돌릴 수 없어요.', {
+            summary: `${pendingDelete.category} ${t('{amount}원', { amount: formatAmount(pendingDelete.amount) })}${
+              pendingDelete.memo ? ` · ${pendingDelete.memo}` : ''
+            }`,
+          })}
           onCancel={() => setPendingDelete(null)}
           onConfirm={() => void handleDelete(pendingDelete)}
         />

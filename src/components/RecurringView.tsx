@@ -29,6 +29,7 @@ import {
   type RecurringMember,
 } from '../lib/recurringMembers';
 import type { MemberRole } from '../types';
+import { useI18n } from '../lib/i18n';
 import DragSheet from './DragSheet';
 import useReorder from './useReorder';
 import InviteDialog, { type InviteMember } from './InviteDialog';
@@ -172,6 +173,7 @@ export default function RecurringView({
   onCanInviteChange,
   onMembersChange,
 }: RecurringViewProps) {
+  const { t } = useI18n();
   /* 재무결산 공간 — 내 가계부의 재무결산이 기본, 초대받은 공간으로 바꿔 볼 수 있다.
      멤버십은 가계부와 따로 관리한다 (초대해도 가계부 멤버십에 영향 없음). */
   const [spaceId, setSpaceId] = useState(ledgerId);
@@ -850,14 +852,14 @@ export default function RecurringView({
   const yearSumBody = (
     <div
       className={`rc-year-sum${yearSumLong ? ' is-long' : ''}`}
-      aria-label="연도별 수입·지출·저축액 합계"
+      aria-label={t('연도별 수입·지출·저축액 합계')}
       onClickCapture={cardClick('yearSum')}
     >
         <div className="rc-year-sum-head">
-          <span className="rc-list-title">연도별 합계</span>
+          <span className="rc-list-title">{t('연도별 합계')}</span>
           <div className="rc-year-range" data-mask-exempt>
             <label>
-              <span className="sr-only">합계 시작 연도</span>
+              <span className="sr-only">{t('합계 시작 연도')}</span>
               <select
                 value={rangeFrom}
                 onChange={(event) => {
@@ -868,14 +870,14 @@ export default function RecurringView({
               >
                 {yearSumDataYears.map((option) => (
                   <option key={option} value={option}>
-                    {option}년
+                    {t('{year}년', { year: option })}
                   </option>
                 ))}
               </select>
             </label>
             <span aria-hidden="true">~</span>
             <label>
-              <span className="sr-only">합계 끝 연도</span>
+              <span className="sr-only">{t('합계 끝 연도')}</span>
               <select
                 value={rangeTo}
                 onChange={(event) => {
@@ -885,7 +887,7 @@ export default function RecurringView({
               >
                 {yearSumDataYears.map((option) => (
                   <option key={option} value={option}>
-                    {option}년
+                    {t('{year}년', { year: option })}
                   </option>
                 ))}
               </select>
@@ -896,7 +898,7 @@ export default function RecurringView({
                 className="rc-year-range-all"
                 onClick={() => changeYearRange(null, null)}
               >
-                전체
+                {t('전체')}
               </button>
             ) : null}
           </div>
@@ -904,7 +906,7 @@ export default function RecurringView({
         <div
           className="chips rc-trend-people"
           role="tablist"
-          aria-label="연도별 합계 사람 고르기"
+          aria-label={t('연도별 합계 사람 고르기')}
           data-mask-exempt
           onClick={(event) => event.stopPropagation()}
         >
@@ -917,48 +919,48 @@ export default function RecurringView({
               className={yearSumPerson === tab ? 'p-chip is-on' : 'p-chip'}
               onClick={() => setYearSumPerson(tab)}
             >
-              {tab}
+              {tab === '전체' ? t('전체') : tab}
             </button>
           ))}
         </div>
         {yearSumRows.length === 0 ? (
-          <p className="rc-none">고른 사람의 연도별 데이터가 없어요.</p>
+          <p className="rc-none">{t('고른 사람의 연도별 데이터가 없어요.')}</p>
         ) : null}
         <div className="rc-month-head">
-          <span>연도</span>
-          <span>수입</span>
-          <span>지출</span>
-          <span>저축액</span>
+          <span>{t('연도')}</span>
+          <span>{t('수입')}</span>
+          <span>{t('지출')}</span>
+          <span>{t('저축액')}</span>
         </div>
         {yearSumRows.map((row) => (
           <button
             type="button"
             key={row.year}
             className={`rc-month-row rc-year-sum-row${row.year === year ? ' is-selected' : ''}`}
-            aria-label={`${row.year}년으로 보기`}
+            aria-label={t('{year}년으로 보기', { year: row.year })}
             onClick={() => setYear(row.year)}
           >
-            <span>{row.year}년</span>
-            <span className="m-value inc"><b>{amt('yearSum', row.income)}</b><i>원</i></span>
-            <span className="m-value exp"><b>{amt('yearSum', row.expense)}</b><i>원</i></span>
+            <span>{t('{year}년', { year: row.year })}</span>
+            <span className="m-value inc"><b>{amt('yearSum', row.income)}</b><i>{t('원')}</i></span>
+            <span className="m-value exp"><b>{amt('yearSum', row.expense)}</b><i>{t('원')}</i></span>
             <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-              <b>{amt('yearSum', row.saving)}</b><i>원</i>
+              <b>{amt('yearSum', row.saving)}</b><i>{t('원')}</i>
             </span>
           </button>
         ))}
         <div className="rc-month-row is-total">
-          <span>합계</span>
-          <span className="m-value inc"><b>{amt('yearSum', yearSumTotal.income)}</b><i>원</i></span>
-          <span className="m-value exp"><b>{amt('yearSum', yearSumTotal.expense)}</b><i>원</i></span>
+          <span>{t('합계')}</span>
+          <span className="m-value inc"><b>{amt('yearSum', yearSumTotal.income)}</b><i>{t('원')}</i></span>
+          <span className="m-value exp"><b>{amt('yearSum', yearSumTotal.expense)}</b><i>{t('원')}</i></span>
           <span className={`m-value${yearSumTotal.saving < 0 ? ' is-neg' : ' inc'}`}>
-            <b>{amt('yearSum', yearSumTotal.saving)}</b><i>원</i>
+            <b>{amt('yearSum', yearSumTotal.saving)}</b><i>{t('원')}</i>
           </span>
         </div>
     </div>
   );
 
   const trendCard = (
-    <section className="card rc-trend" aria-label="연도별 추이 그래프">
+    <section className="card rc-trend" aria-label={t('연도별 추이 그래프')}>
       <div className="rc-trend-head">
         <button
           type="button"
@@ -966,15 +968,15 @@ export default function RecurringView({
           aria-expanded={trendOpen}
           onClick={() => setTrendOpen(!trendOpen)}
         >
-          <span className="rc-list-title">연도별 추이</span>
+          <span className="rc-list-title">{t('연도별 추이')}</span>
         </button>
         {yearSumHasData ? (
           <button
             type="button"
             className={`rc-sort-btn rc-year-sum-btn${yearSumOpen ? ' is-on' : ''}`}
-            aria-label="연도별 합계 리스트 보기"
+            aria-label={t('연도별 합계 리스트 보기')}
             aria-pressed={yearSumOpen}
-            title="연도별 합계"
+            title={t('연도별 합계')}
             onClick={() => {
               if (!yearSumOpen) setTrendOpen(true);
               setYearSumOpen(!yearSumOpen);
@@ -986,7 +988,7 @@ export default function RecurringView({
         <button
           type="button"
           className="rc-trend-chev-btn"
-          aria-label={trendOpen ? '연도별 추이 접기' : '연도별 추이 펼치기'}
+          aria-label={trendOpen ? t('연도별 추이 접기') : t('연도별 추이 펼치기')}
           aria-expanded={trendOpen}
           onClick={() => setTrendOpen(!trendOpen)}
         >
@@ -1002,7 +1004,7 @@ export default function RecurringView({
             <div
               className="chips rc-trend-people"
               role="tablist"
-              aria-label="연간 추이 사람 고르기"
+              aria-label={t('연간 추이 사람 고르기')}
               onClick={(event) => event.stopPropagation()}
             >
               {['전체', ...bonusPeople].map((tab) => (
@@ -1014,13 +1016,13 @@ export default function RecurringView({
                   className={annualTrendPerson === tab ? 'p-chip is-on' : 'p-chip'}
                   onClick={() => setAnnualTrendPerson(tab)}
                 >
-                  {tab}
+                  {tab === '전체' ? t('전체') : tab}
                 </button>
               ))}
             </div>
           ) : null}
           {trendYears.length === 0 ? (
-            <p className="rc-none">보여 줄 연도별 데이터가 없어요.</p>
+            <p className="rc-none">{t('보여 줄 연도별 데이터가 없어요.')}</p>
           ) : (
           <div
             className="rc-trend-body"
@@ -1069,7 +1071,7 @@ export default function RecurringView({
                 ))}
               </div>
               <div className="rc-trend-ctrls" onClick={(event) => event.stopPropagation()}>
-                <div className="rc-trend-kind" role="tablist" aria-label="그래프 종류">
+                <div className="rc-trend-kind" role="tablist" aria-label={t('그래프 종류')}>
                   {(
                     [
                       ['bar', '막대'],
@@ -1084,15 +1086,15 @@ export default function RecurringView({
                       className={trendChart === value ? 'is-on' : ''}
                       onClick={() => changeTrendChart(value)}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
                 <label className="rc-trend-unit">
-                  단위
+                  {t('단위')}
                   <select
                     value={trendUnit}
-                    aria-label="그래프 단위"
+                    aria-label={t('그래프 단위')}
                     onClick={(event) => event.stopPropagation()}
                     onChange={(event) => changeTrendUnit(event.target.value as TrendUnit)}
                   >
@@ -1550,7 +1552,7 @@ export default function RecurringView({
 
   /* 사람 이름 선택은 상단 탭이 아니라 목록 카드 안에서 한다 — 고른 사람 내역만 보인다 */
   const personChips = (
-    <div className="chips rc-card-people" role="tablist" aria-label="사람 이름 고르기">
+    <div className="chips rc-card-people" role="tablist" aria-label={t('사람 이름 고르기')}>
       {['전체', ...(mode === 'bonus' ? bonusPeople : people)].map((tab) => (
         <button
           key={tab}
@@ -1560,7 +1562,7 @@ export default function RecurringView({
           className={person === tab ? 'p-chip is-on' : 'p-chip'}
           onClick={() => setPerson(tab)}
         >
-          {tab}
+          {tab === '전체' ? t('전체') : tab}
         </button>
       ))}
     </div>
@@ -1572,16 +1574,16 @@ export default function RecurringView({
     const cur = sortOf(group);
     const curLabel =
       cur.key === 'default'
-        ? '기본순'
-        : `${cur.key === 'purpose' ? '용도순' : '금액순'} ${cur.dir === 'asc' ? '↑' : '↓'}`;
+        ? t('기본순')
+        : `${cur.key === 'purpose' ? t('용도순') : t('금액순')} ${cur.dir === 'asc' ? '↑' : '↓'}`;
     return (
       <div className="rc-list-head">
-        <h2 className="rc-list-title">{title}</h2>
+        <h2 className="rc-list-title">{t(title)}</h2>
         <div className="rc-sort-wrap">
           <button
             type="button"
             className={`rc-sort-btn${cur.key !== 'default' ? ' is-on' : ''}`}
-            aria-label={`${title} 정렬 고르기 (지금 ${curLabel})`}
+            aria-label={t('{title} 정렬 고르기 (지금 {cur})', { title: t(title), cur: curLabel })}
             aria-haspopup="menu"
             aria-expanded={sortMenuOpen}
             onClick={() => setSortMenuOpen((open) => !open)}
@@ -1599,7 +1601,7 @@ export default function RecurringView({
               <div
                 className="rc-sort-menu"
                 role="menu"
-                aria-label={`${title} 정렬 고르기`}
+                aria-label={t('{title} 정렬 고르기', { title: t(title) })}
               >
                 {(
                   [
@@ -1622,7 +1624,7 @@ export default function RecurringView({
                     <span className="rc-sort-check">
                       {cur.key === key ? <IconCheck /> : null}
                     </span>
-                    {label}
+                    {t(label)}
                     {cur.key === key && key !== 'default'
                       ? cur.dir === 'asc'
                         ? ' ↑'
@@ -1666,7 +1668,7 @@ export default function RecurringView({
       </span>
       <span className={item.kind === 'income' ? 'rc-amt is-inc' : 'rc-amt is-exp'}>
         {item.kind === 'income' ? '+' : '-'}
-        {amt('list', item.amount)}원
+        {amt('list', item.amount)}{t('원')}
       </span>
     </button>
     );
@@ -1677,12 +1679,12 @@ export default function RecurringView({
       {!localOnly && invitedSpaces.length > 0 ? (
         <div className="rc-spacebar">
           <label className="rc-space-label">
-            <span className="sr-only">재무결산 공간 고르기</span>
+            <span className="sr-only">{t('재무결산 공간 고르기')}</span>
             <select value={spaceId} onChange={(event) => setSpaceId(event.target.value)}>
-              <option value={ledgerId}>{ledgerName || '내 가계부'} 재무결산</option>
+              <option value={ledgerId}>{t('{name} 재무결산', { name: ledgerName || t('내 가계부') })}</option>
               {invitedSpaces.map((space) => (
                 <option key={space.ledgerId} value={space.ledgerId}>
-                  {space.spaceName || '초대받은 재무결산'}
+                  {space.spaceName || t('초대받은 재무결산')}
                 </option>
               ))}
             </select>
@@ -1691,7 +1693,7 @@ export default function RecurringView({
       ) : null}
 
       {/* 여행 상세처럼 탭을 맨 위에 둔다 */}
-      <ol className="tp-stepper rc-stepper" role="tablist" aria-label="이체현황·월간·비정기·연간 고르기">
+      <ol className="tp-stepper rc-stepper" role="tablist" aria-label={t('이체현황·월간·비정기·연간 고르기')}>
         {(
           [
             ['transfer', '이체현황'],
@@ -1709,7 +1711,7 @@ export default function RecurringView({
               aria-current={mode === value ? 'step' : undefined}
               onClick={() => setMode(value)}
             >
-              <span className="tp-step-lb">{label}</span>
+              <span className="tp-step-lb">{t(label)}</span>
             </button>
           </li>
         ))}
@@ -1760,17 +1762,17 @@ export default function RecurringView({
           <button
             type="button"
             className="month-btn"
-            aria-label="이전 연도"
+            aria-label={t('이전 연도')}
             onClick={() => setYear(year - 1)}
           >
             ‹
           </button>
           <label className="rc-year-label">
-            <span className="sr-only">연도</span>
+            <span className="sr-only">{t('연도')}</span>
             <select value={year} onChange={(event) => setYear(Number(event.target.value))}>
               {years.map((option) => (
                 <option key={option} value={option}>
-                  {option}년
+                  {t('{year}년', { year: option })}
                 </option>
               ))}
             </select>
@@ -1778,7 +1780,7 @@ export default function RecurringView({
           <button
             type="button"
             className="month-btn"
-            aria-label="다음 연도"
+            aria-label={t('다음 연도')}
             onClick={() => setYear(year + 1)}
           >
             ›
@@ -1789,45 +1791,45 @@ export default function RecurringView({
           className={`rc-summary${mode === 'annual' ? ' is-annual' : ''}${summaryLong ? ' is-long' : ''}`}
         >
         {mode === 'annual' ? (
-          <div aria-label={`${year}년 연간 전체·사람별 수입·지출·저축액`}>
+          <div aria-label={t('{year}년 연간 전체·사람별 수입·지출·저축액', { year })}>
             <div className="rc-month-head">
-              <span>구분</span>
-              <span>수입</span>
-              <span>지출</span>
-              <span>저축액</span>
+              <span>{t('구분')}</span>
+              <span>{t('수입')}</span>
+              <span>{t('지출')}</span>
+              <span>{t('저축액')}</span>
             </div>
             {annualRows.map((row) => (
               <div
                 className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
                 key={row.name}
               >
-                <span>{row.name}</span>
-                <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>원</i></span>
-                <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>원</i></span>
+                <span>{row.name === '전체' ? t('전체') : row.name}</span>
+                <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>{t('원')}</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>{t('원')}</i></span>
                 <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-                  <b>{amt('summary', row.saving)}</b><i>원</i>
+                  <b>{amt('summary', row.saving)}</b><i>{t('원')}</i>
                 </span>
               </div>
             ))}
           </div>
         ) : mode === 'bonus' ? (
-          <div aria-label={`${year}년 비정기 전체·이름별 수입·지출·저축액`}>
+          <div aria-label={t('{year}년 비정기 전체·이름별 수입·지출·저축액', { year })}>
             <div className="rc-month-head">
-              <span>구분</span>
-              <span>수입</span>
-              <span>지출</span>
-              <span>저축액</span>
+              <span>{t('구분')}</span>
+              <span>{t('수입')}</span>
+              <span>{t('지출')}</span>
+              <span>{t('저축액')}</span>
             </div>
             {bonusRows.map((row) => (
               <div
                 className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
                 key={row.name}
               >
-                <span>{row.name}</span>
-                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>원</i></span>
-                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>원</i></span>
+                <span>{row.name === '전체' ? t('전체') : row.name}</span>
+                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>{t('원')}</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>{t('원')}</i></span>
                 <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-                  <b>{amt('summary', row.saving)}</b><i>원</i>
+                  <b>{amt('summary', row.saving)}</b><i>{t('원')}</i>
                 </span>
               </div>
             ))}
@@ -1836,26 +1838,26 @@ export default function RecurringView({
           <div
             aria-label={
               mode === 'transfer'
-                ? `${year}년 이체 수입·지출·저축액`
-                : `${year}년 월 정기수입·정기지출·저축액`
+                ? t('{year}년 이체 수입·지출·저축액', { year })
+                : t('{year}년 월 정기수입·정기지출·저축액', { year })
             }
           >
             <div className="rc-month-head">
-              <span>구분</span>
-              <span>수입</span>
-              <span>지출</span>
-              <span>저축액</span>
+              <span>{t('구분')}</span>
+              <span>{t('수입')}</span>
+              <span>{t('지출')}</span>
+              <span>{t('저축액')}</span>
             </div>
             {(mode === 'transfer' ? transferRows : monthlyRows).map((row) => (
               <div
                 className={`rc-month-row${row.name === '전체' ? ' is-total' : ''}`}
                 key={row.name}
               >
-                <span>{row.name}</span>
-                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>원</i></span>
-                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>원</i></span>
+                <span>{row.name === '전체' ? t('전체') : row.name}</span>
+                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>{t('원')}</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>{t('원')}</i></span>
                 <span className={`m-value${row.balance < 0 ? ' is-neg' : ' inc'}`}>
-                  <b>{amt('summary', row.balance)}</b><i>원</i>
+                  <b>{amt('summary', row.balance)}</b><i>{t('원')}</i>
                 </span>
               </div>
             ))}
@@ -1867,11 +1869,11 @@ export default function RecurringView({
       {mode === 'transfer' ? null : trendCard}
 
       {loading ? (
-        <section className="card rc-empty">불러오는 중이에요…</section>
+        <section className="card rc-empty">{t('불러오는 중이에요…')}</section>
       ) : mode === 'annual' ? null : mode === 'regular' || mode === 'transfer' ? (
         <section
           className="card rc-list"
-          aria-label={mode === 'transfer' ? '이체 수입/지출 목록' : '정기수입/지출 목록'}
+          aria-label={mode === 'transfer' ? t('이체 수입/지출 목록') : t('정기수입/지출 목록')}
           onClickCapture={cardClick('list')}
         >
           {mode === 'transfer' ? listHead('transfer', '이체 수입/지출') : listHead('regular', '정기수입/지출')}
@@ -1884,20 +1886,20 @@ export default function RecurringView({
             </div>
           ) : (
             <p className="rc-none">
-              {year}년{person === '전체' ? '' : ` ${person}`}{' '}
-              {mode === 'transfer' ? '이체 수입·지출이 없어요.' : '정기수입·정기지출이 없어요.'}
+              {t('{year}년', { year })}{person === '전체' ? '' : ` ${person}`}{' '}
+              {mode === 'transfer' ? t('이체 수입·지출이 없어요.') : t('정기수입·정기지출이 없어요.')}
             </p>
           )}
         </section>
       ) : (
-        <section className="card rc-list" aria-label="비정기 수입/지출 목록" onClickCapture={cardClick('list')}>
+        <section className="card rc-list" aria-label={t('비정기 수입/지출 목록')} onClickCapture={cardClick('list')}>
           {listHead('bonus', '비정기 수입/지출')}
           {personChips}
           {bonuses.length > 0 ? (
             <div data-drag-list="rc-bonus">{bonuses.map((item) => row(item, bonuses))}</div>
           ) : (
             <p className="rc-none">
-              {year}년{person === '전체' ? '' : ` ${person}`} 비정기 수입·지출이 없어요.
+              {t('{year}년', { year })}{person === '전체' ? '' : ` ${person}`} {t('비정기 수입·지출이 없어요.')}
             </p>
           )}
         </section>
@@ -1906,7 +1908,7 @@ export default function RecurringView({
       </div>
 
       {!synced ? (
-        <p className="sync warn">지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요</p>
+        <p className="sync warn">{t('지금은 이 기기에만 저장돼요 · DB 표가 생기면 함께 맞춰져요')}</p>
       ) : null}
 
       {canWrite && mode !== 'annual' ? (
@@ -1914,7 +1916,7 @@ export default function RecurringView({
           className="fab"
           type="button"
           aria-label={
-            mode === 'bonus' ? '비정기 항목 추가' : mode === 'transfer' ? '이체 항목 추가' : '정기 항목 추가'
+            mode === 'bonus' ? t('비정기 항목 추가') : mode === 'transfer' ? t('이체 항목 추가') : t('정기 항목 추가')
           }
           onClick={() => openAdd(mode !== 'bonus', mode === 'transfer')}
         >
@@ -1944,7 +1946,7 @@ export default function RecurringView({
           <button
             className="backdrop"
             type="button"
-            aria-label="닫기"
+            aria-label={t('닫기')}
             onClick={() => setDraft(null)}
           />
           <DragSheet
@@ -1956,15 +1958,15 @@ export default function RecurringView({
           >
             <div className="grip" />
             <div className="sheet-head">
-              <h3 id="rcTitle">{draft.transfer ? '이체 항목' : draft.regular ? '정기 항목' : '비정기 항목'} {draft.id ? '수정' : '추가'}</h3>
+              <h3 id="rcTitle">{t(draft.transfer ? (draft.id ? '이체 항목 수정' : '이체 항목 추가') : draft.regular ? (draft.id ? '정기 항목 수정' : '정기 항목 추가') : draft.id ? '비정기 항목 수정' : '비정기 항목 추가')}</h3>
               {/* 다른 수정 팝업처럼 글자 단추 대신 우상단 휴지통 하나로 */}
               <div className="tp-sheet-acts">
                 {draft.id ? (
                   <button
                     className="tp-sheet-del"
                     type="button"
-                    aria-label="이 항목 삭제하기"
-                    title="이 항목 삭제하기"
+                    aria-label={t('이 항목 삭제하기')}
+                    title={t('이 항목 삭제하기')}
                     onClick={() => void remove()}
                   >
                     <IconTrash />
@@ -1973,8 +1975,8 @@ export default function RecurringView({
                 <button
                   className="icon-btn sheet-close is-icon rc-sheet-close"
                   type="button"
-                  aria-label="닫기"
-                  title="닫기"
+                  aria-label={t('닫기')}
+                  title={t('닫기')}
                   onClick={() => setDraft(null)}
                 >
                   <IconClose />
@@ -1993,7 +1995,7 @@ export default function RecurringView({
                 {copyOpen ? null : (
                 <>
                 {/* 정기/비정기는 탭에서 정해진다 — 폼에서 바꾸지 않는다 */}
-                <div className="seg" role="tablist" aria-label="수입·지출 고르기">
+                <div className="seg" role="tablist" aria-label={t('수입·지출 고르기')}>
                   {(
                     [
                       ['income', '수입'],
@@ -2007,13 +2009,13 @@ export default function RecurringView({
                       className={draft.kind === kind ? 'seg-btn is-on' : 'seg-btn'}
                       onClick={() => setDraft({ ...draft, kind })}
                     >
-                      {label}
+                      {t(label)}
                     </button>
                   ))}
                 </div>
 
                 <div className="group">
-                  <span className="g-label">이름</span>
+                  <span className="g-label">{t('이름')}</span>
                   <div className="chips">
                     {(namesFor(draft.regular).includes(draft.name)
                       ? namesFor(draft.regular)
@@ -2033,14 +2035,14 @@ export default function RecurringView({
 
                 <div className="group">
                   <label className="g-label" htmlFor="rcPurpose">
-                    용도
+                    {t('용도')}
                   </label>
                   <input
                     id="rcPurpose"
                     className="text-input"
                     type="text"
                     maxLength={80}
-                    placeholder="예: 월급, 휴대폰 요금"
+                    placeholder={t('예: 월급, 휴대폰 요금')}
                     value={draft.purpose}
                     onChange={(event) => setDraft({ ...draft, purpose: event.target.value })}
                   />
@@ -2048,7 +2050,7 @@ export default function RecurringView({
 
                 <div className="group">
                   <label className="g-label" htmlFor="rcAmount">
-                    금액
+                    {t('금액')}
                   </label>
                   <input
                     id="rcAmount"
@@ -2068,7 +2070,7 @@ export default function RecurringView({
 
                 <div className="group">
                   <label className="g-label" htmlFor="rcYear">
-                    연도
+                    {t('연도')}
                   </label>
                   <input
                     id="rcYear"
@@ -2091,11 +2093,11 @@ export default function RecurringView({
                       aria-expanded={copyOpen}
                       onClick={() => { setCopyOpen(!copyOpen); setError(''); }}
                     >
-                      다른 연도 항목 복사 {copyOpen ? '접기' : ''}
+                      {t('다른 연도 항목 복사')} {copyOpen ? t('접기') : ''}
                     </button>
                     {copyOpen ? (
                       <>
-                        <div className="chips rc-copy-years" role="tablist" aria-label="복사할 연도 고르기">
+                        <div className="chips rc-copy-years" role="tablist" aria-label={t('복사할 연도 고르기')}>
                           {copySourceYears.map((option) => (
                             <button
                               key={option}
@@ -2108,14 +2110,14 @@ export default function RecurringView({
                                 setCopyPicked(null);
                               }}
                             >
-                              {option}년
+                              {t('{year}년', { year: option })}
                             </button>
                           ))}
                         </div>
                         <p className="rc-copy-note">
                           {copyTargetValid
-                            ? `${copyFromYear}년 항목을 ${copyTargetYear}년으로 복사해요. ${copyTargetYear}년에 이미 있는 항목은 빼고 복사해요.`
-                            : '복사할 연도를 먼저 확인해 주세요.'}
+                            ? t('{from}년 항목을 {to}년으로 복사해요. {to}년에 이미 있는 항목은 빼고 복사해요.', { from: copyFromYear, to: copyTargetYear })
+                            : t('복사할 연도를 먼저 확인해 주세요.')}
                         </p>
                         <div className="rc-copy-list">
                           {copyCandidates.map((item) => {
@@ -2151,11 +2153,11 @@ export default function RecurringView({
                                 </span>
                                 <span className="rc-row-main">
                                   <b>{item.purpose}</b>
-                                  {duplicate ? <small>이미 있음</small> : null}
+                                  {duplicate ? <small>{t('이미 있음')}</small> : null}
                                 </span>
                                 <span className={item.kind === 'income' ? 'rc-amt is-inc' : 'rc-amt is-exp'}>
                                   {item.kind === 'income' ? '+' : '-'}
-                                  {amt('list', item.amount)}원
+                                  {amt('list', item.amount)}{t('원')}
                                 </span>
                               </label>
                             );
@@ -2167,7 +2169,7 @@ export default function RecurringView({
                           disabled={!copyTargetValid || copyChosen.length === 0}
                           onClick={() => void copyItems()}
                         >
-                          선택한 {copyChosen.length}건 {copyTargetValid ? `${copyTargetYear}년으로 ` : ''}복사하기
+                          {copyTargetValid ? t('선택한 {n}건 {year}년으로 복사하기', { n: copyChosen.length, year: copyTargetYear }) : t('선택한 {n}건 복사하기', { n: copyChosen.length })}
                         </button>
                       </>
                     ) : null}
@@ -2182,7 +2184,7 @@ export default function RecurringView({
 
                 {copyOpen ? null : (
                   <button className="save-btn" type="submit">
-                    저장
+                    {t('저장')}
                   </button>
                 )}
               </form>

@@ -1,4 +1,5 @@
 import PiggyBank from './PiggyBank';
+import { useI18n } from '../lib/i18n';
 
 interface LoadingScreenProps {
   /** 사라질 때는 부드럽게 흐려진다. */
@@ -12,12 +13,13 @@ interface LoadingScreenProps {
  * 단계가 바뀌어도 문구는 '로딩중' 한 줄만 둔다.
  */
 export default function LoadingScreen({ leaving }: LoadingScreenProps) {
+  const { t } = useI18n();
   return (
     <div className={`boot${leaving ? ' is-leaving' : ''}`} role="status" aria-live="polite">
       <span className="boot-bag">
         <PiggyBank />
       </span>
-      <p className="boot-label">로딩중</p>
+      <p className="boot-label">{t('로딩중')}</p>
       <span className="boot-bar" aria-hidden="true">
         <span />
       </span>

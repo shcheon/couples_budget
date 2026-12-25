@@ -7,6 +7,7 @@
  */
 
 import type { LedgerMember, MemberRole, MemberRoleStored } from '../types';
+import { tr } from './i18n';
 
 export function roleOf(role: MemberRoleStored | string | null | undefined): MemberRole {
   if (role === 'owner') return 'owner';
@@ -16,16 +17,16 @@ export function roleOf(role: MemberRoleStored | string | null | undefined): Memb
 
 /** 화면에 보이는 짧은 이름 */
 export function roleLabel(role: MemberRole): string {
-  if (role === 'owner') return '만든 사람';
-  if (role === 'viewer') return '읽기 전용';
-  return '쓰기 가능';
+  if (role === 'owner') return tr('만든 사람');
+  if (role === 'viewer') return tr('읽기 전용');
+  return tr('쓰기 가능');
 }
 
 /** 할 수 있는 일을 한 줄로 */
 export function roleHelp(role: MemberRole): string {
-  if (role === 'owner') return '내역·일정·초대·멤버 권한·CSV 내보내기';
-  if (role === 'viewer') return '보기만 (내역·일정 고치기 없음)';
-  return '내역·일정 넣고 고치기';
+  if (role === 'owner') return tr('내역·일정·초대·멤버 권한·CSV 내보내기');
+  if (role === 'viewer') return tr('보기만 (내역·일정 고치기 없음)');
+  return tr('내역·일정 넣고 고치기');
 }
 
 /** 쓰기(내역·일정)를 할 수 있는 역할인지 */

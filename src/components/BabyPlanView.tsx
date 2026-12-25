@@ -27,6 +27,7 @@ import {
 import { readBabyDue, readBabyStep, readBabyTicks, saveBabyDue, saveBabyStep, saveBabyTick } from '../lib/babyPlan';
 import { todayISO } from '../lib/format';
 import { IconCheck, IconChevron } from './Icons';
+import { useI18n } from '../lib/i18n';
 
 const ROLE_LABEL: Record<BabyRole, string> = { husband: '남편', wife: '아내', both: '함께' };
 const NEED_LABEL: Record<BabyNeed, string> = { must: '필수', opt: '옵션' };
@@ -72,6 +73,7 @@ function dueSummary(due: string): { dday: string; note: string } | null {
 }
 
 export default function BabyPlanView() {
+  const { t } = useI18n();
   const [step, setStep] = useState<BabyStepKey>(readBabyStep);
   const [role, setRole] = useState<RoleFilter>('all');
   const [need, setNeed] = useState<NeedFilter>('all');
@@ -127,9 +129,9 @@ export default function BabyPlanView() {
   return (
     <div className="bp">
       {/* ---------- 머리: 전체 진행률 ---------- */}
-      <section className="bp-hero" aria-label="2세 계획 준비 진행률">
+      <section className="bp-hero" aria-label={t('2세 계획 준비 진행률')}>
         <span className="bp-hero-badge">
-          <span aria-hidden="true">🍼</span> 우리 아이 로드맵
+          <span aria-hidden="true">🍼</span> {t('우리 아이 로드맵')}
         </span>
         <div className="bp-hero-row">
           <p className="bp-hero-pct">
@@ -137,8 +139,8 @@ export default function BabyPlanView() {
             <i>%</i>
           </p>
           <p className="bp-hero-meta">
-            <b>{overallDone}개 완료</b>
-            <span>체크리스트 {BABY_TOTAL}개</span>
+            <b>{t('{n}개 완료', { n: overallDone })}</b>
+            <span>{t('체크리스트 {n}개', { n: BABY_TOTAL })}</span>
           </p>
         </div>
         <div className="bp-bar" role="presentation">
@@ -147,7 +149,7 @@ export default function BabyPlanView() {
       </section>
 
       {/* ---------- 3단계 스텝퍼 ---------- */}
-      <ol className="bp-steps" aria-label="2세 계획 단계">
+      <ol className="bp-steps" aria-label={t('2세 계획 단계')}>
         {BABY_STEPS.map((item) => {
           const list = babyItemsOfStep(item.key);
           const done = doneCount(list);
@@ -164,7 +166,7 @@ export default function BabyPlanView() {
                 <span className="bp-step-no" aria-hidden="true">
                   {full ? <IconCheck /> : item.no}
                 </span>
-                <span className="bp-step-lb">{item.name}</span>
+                <span className="bp-step-lb">{t(item.name)}</span>
                 <span className="bp-step-n">
                   {done}/{list.length}
                 </span>
@@ -178,10 +180,10 @@ export default function BabyPlanView() {
 
       {/* ---------- 2단계: 출산예정일 D-day ---------- */}
       {step === 'preg' ? (
-        <section className="card bp-due" aria-label="출산예정일">
+        <section className="card bp-due" aria-label={t('출산예정일')}>
           <div className="bp-due-head">
-            <h2>출산예정일</h2>
-            {due ? <button className="bp-due-clear" type="button" onClick={() => changeDue('')}>지우기</button> : null}
+            <h2>{t('출산예정일')}</h2>
+            {due ? <button className="bp-due-clear" type="button" onClick={() => changeDue('')}>{t('지우기')}</button> : null}
           </div>
           {dueInfo ? (
             <div className="bp-due-nums">
@@ -189,23 +191,23 @@ export default function BabyPlanView() {
               <span>{dueInfo.note}</span>
             </div>
           ) : (
-            <p className="bp-due-empty">예정일을 넣으면 D-day와 임신 주수가 보여요.</p>
+            <p className="bp-due-empty">{t('예정일을 넣으면 D-day와 임신 주수가 보여요.')}</p>
           )}
           <input
             className="bp-due-input"
             type="date"
             value={due}
-            aria-label="출산예정일"
+            aria-label={t('출산예정일')}
             onChange={(event) => changeDue(event.target.value)}
           />
         </section>
       ) : null}
 
       {/* ---------- 체크리스트 ---------- */}
-      <section className="card bp-list" aria-label="체크리스트">
+      <section className="card bp-list" aria-label={t('체크리스트')}>
         <div className="bp-list-head">
           <h2>
-            {stepDef.name} 체크리스트
+            {t('{step} 체크리스트', { step: t(stepDef.name) })}
             <em>
               {doneCount(step === 'birth' ? stepItems.filter((item) => item.stage === part) : stepItems)}/
               {step === 'birth' ? stepItems.filter((item) => item.stage === part).length : stepItems.length}
@@ -214,7 +216,7 @@ export default function BabyPlanView() {
         </div>
 
         {step === 'birth' ? (
-          <div className="bp-parts" role="tablist" aria-label="출산 단계 안의 갈래">
+          <div className="bp-parts" role="tablist" aria-label={t('출산 단계 안의 갈래')}>
             {stepParts.map((partDef) => {
               const list = stepItems.filter((item) => item.stage === partDef.stage);
               const now = partDef.stage === part;
@@ -230,8 +232,8 @@ export default function BabyPlanView() {
                     setOpenItem(null);
                   }}
                 >
-                  <b>{partDef.name}</b>
-                  <i>{partDef.line}</i>
+                  <b>{t(partDef.name)}</b>
+                  <i>{t(partDef.line)}</i>
                   <span>
                     {doneCount(list)}/{list.length}
                   </span>
@@ -242,8 +244,8 @@ export default function BabyPlanView() {
         ) : null}
 
         <div className="bp-filters">
-          <div className="bp-filter" role="group" aria-label="역할로 거르기">
-            <span className="bp-filter-lb">역할</span>
+          <div className="bp-filter" role="group" aria-label={t('역할로 거르기')}>
+            <span className="bp-filter-lb">{t('역할')}</span>
             {ROLE_TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -252,12 +254,12 @@ export default function BabyPlanView() {
                 aria-pressed={role === tab.key}
                 onClick={() => setRole(tab.key)}
               >
-                {tab.label}
+                {t(tab.label)}
               </button>
             ))}
           </div>
-          <div className="bp-filter" role="group" aria-label="필수·옵션으로 거르기">
-            <span className="bp-filter-lb">구분</span>
+          <div className="bp-filter" role="group" aria-label={t('필수·옵션으로 거르기')}>
+            <span className="bp-filter-lb">{t('구분')}</span>
             {NEED_TABS.map((tab) => (
               <button
                 key={tab.key}
@@ -266,7 +268,7 @@ export default function BabyPlanView() {
                 aria-pressed={need === tab.key}
                 onClick={() => setNeed(tab.key)}
               >
-                {tab.label}
+                {t(tab.label)}
               </button>
             ))}
           </div>
@@ -274,7 +276,7 @@ export default function BabyPlanView() {
 
         {visible.length === 0 ? (
           <div className="bp-empty">
-            <p>고른 조건에 맞는 항목이 없어요.</p>
+            <p>{t('고른 조건에 맞는 항목이 없어요.')}</p>
             <button
               type="button"
               onClick={() => {
@@ -282,7 +284,7 @@ export default function BabyPlanView() {
                 setNeed('all');
               }}
             >
-              조건 풀기
+              {t('조건 풀기')}
             </button>
           </div>
         ) : (
@@ -309,7 +311,7 @@ export default function BabyPlanView() {
                           className="bp-check"
                           role="checkbox"
                           aria-checked={on}
-                          aria-label={`${item.title} ${on ? '완료 취소' : '완료로 표시'}`}
+                          aria-label={`${item.title} ${on ? t('완료 취소') : t('완료로 표시')}`}
                           onClick={() => toggle(item.id)}
                         >
                           {on ? <IconCheck /> : null}
@@ -323,8 +325,8 @@ export default function BabyPlanView() {
                           >
                             <b>{item.title}</b>
                             <span className="bp-badges">
-                              <i className={`bp-role r-${item.role}`}>{ROLE_LABEL[item.role]}</i>
-                              <i className={`bp-need n-${item.need}`}>{NEED_LABEL[item.need]}</i>
+                              <i className={`bp-role r-${item.role}`}>{t(ROLE_LABEL[item.role])}</i>
+                              <i className={`bp-need n-${item.need}`}>{t(NEED_LABEL[item.need])}</i>
                               {item.when ? <i className="bp-when">{item.when}</i> : null}
                               {item.amount ? <i className="bp-amt">{item.amount}</i> : null}
                             </span>
@@ -339,7 +341,7 @@ export default function BabyPlanView() {
                                 aria-expanded={opened}
                                 onClick={() => setOpenItem(opened ? null : item.id)}
                               >
-                                {opened ? '접기' : '자세히'}
+                                {opened ? t('접기') : t('자세히')}
                                 <IconChevron className={opened ? 'is-up' : undefined} />
                               </button>
                             </>
@@ -357,12 +359,12 @@ export default function BabyPlanView() {
 
       {/* ---------- 지원금 ---------- */}
       {stepBenefits.length > 0 ? (
-        <section className="card bp-sec" aria-label="받을 수 있는 지원금">
+        <section className="card bp-sec" aria-label={t('받을 수 있는 지원금')}>
           <div className="bp-sec-head">
             <h2>
-              받을 수 있는 지원금 <em>{stepBenefits.length}</em>
+              {t('받을 수 있는 지원금')} <em>{stepBenefits.length}</em>
             </h2>
-            <p>2026년 기준 · 신청 전 담당 기관에 한 번 더 확인하세요</p>
+            <p>{t('2026년 기준 · 신청 전 담당 기관에 한 번 더 확인하세요')}</p>
           </div>
           <ul className="bp-benefits">
             {stepBenefits.map((benefit: BabyBenefit) => {
@@ -386,19 +388,19 @@ export default function BabyPlanView() {
                       <dl>
                         {benefit.who ? (
                           <>
-                            <dt>누가</dt>
+                            <dt>{t('누가')}</dt>
                             <dd>{benefit.who}</dd>
                           </>
                         ) : null}
                         {benefit.when ? (
                           <>
-                            <dt>언제</dt>
+                            <dt>{t('언제')}</dt>
                             <dd>{benefit.when}</dd>
                           </>
                         ) : null}
                         {benefit.how ? (
                           <>
-                            <dt>어떻게</dt>
+                            <dt>{t('어떻게')}</dt>
                             <dd>{benefit.how}</dd>
                           </>
                         ) : null}
@@ -420,12 +422,12 @@ export default function BabyPlanView() {
 
       {/* ---------- 3단계: 검진·접종 일정 ---------- */}
       {step === 'birth' ? (
-        <section className="card bp-sec" aria-label="검진·접종 일정">
+        <section className="card bp-sec" aria-label={t('검진·접종 일정')}>
           <div className="bp-sec-head">
             <h2>
-              검진·접종 일정 <em>{BABY_SCHEDULE.length}</em>
+              {t('검진·접종 일정')} <em>{BABY_SCHEDULE.length}</em>
             </h2>
-            <p>출생 직후 ~ 만 6세 · 누르면 체크리스트와 함께 체크돼요</p>
+            <p>{t('출생 직후 ~ 만 6세 · 누르면 체크리스트와 함께 체크돼요')}</p>
           </div>
           <ol className="bp-tl">
             {BABY_SCHEDULE.map((row, index) => {
@@ -443,7 +445,7 @@ export default function BabyPlanView() {
                       className="bp-tl-check"
                       role="checkbox"
                       aria-checked={on}
-                      aria-label={`${row.title} ${on ? '완료 취소' : '완료로 표시'}`}
+                      aria-label={`${row.title} ${on ? t('완료 취소') : t('완료로 표시')}`}
                       onClick={() => toggle(row.item)}
                     >
                       {on ? <IconCheck /> : null}
@@ -466,7 +468,7 @@ export default function BabyPlanView() {
           disabled={stepIndex === 0}
           onClick={() => goStep(BABY_STEPS[stepIndex - 1].key)}
         >
-          ← 이전
+          {t('← 이전')}
         </button>
         <button
           type="button"
@@ -474,7 +476,7 @@ export default function BabyPlanView() {
           disabled={stepIndex === BABY_STEPS.length - 1}
           onClick={() => goStep(BABY_STEPS[stepIndex + 1].key)}
         >
-          {stepIndex === BABY_STEPS.length - 1 ? '마지막 단계' : `다음 · ${BABY_STEPS[stepIndex + 1].name} →`}
+          {stepIndex === BABY_STEPS.length - 1 ? t('마지막 단계') : t('다음 · {name} →', { name: t(BABY_STEPS[stepIndex + 1].name) })}
         </button>
       </div>
 

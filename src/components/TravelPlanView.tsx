@@ -48,6 +48,7 @@ import {
   type TripSyncError,
 } from '../lib/tripSync';
 import { formatAmount } from '../lib/format';
+import { useI18n } from '../lib/i18n';
 import { countryFlag, countryName, searchCountries } from '../lib/countries';
 import { personTone } from '../lib/people';
 import type { TripCheckItem, TripDay, TripTag } from '../data/tripItaly';
@@ -2520,6 +2521,7 @@ function buildCost(values: Record<string, string>, id: string): TripCostEntry {
 }
 
 function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSignal, myName = '나', myEmail = '', onMatesChange, syncReady = false, trip, userTrips, onSelectTrip, onAddTrip, onUpdateTrip, onUpdateTripPhotos, onLeaveTrip, tab, onTabChange: setTab }: TravelPlanViewProps) {
+  const { t } = useI18n();
   const sample = sampleTripOf(trip.id);
   const isItaly = trip.id === 'italy-2025';
   /** 여행별 저장 키 — 이탈리아는 예전 키 그대로, 새 여행은 여행 id 를 붙인다 */
@@ -3587,16 +3589,16 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       type="button"
       aria-label={
         !tripOpen
-          ? '새 여행 추가'
+          ? t('새 여행 추가')
           : tab === 'check'
-            ? '체크 항목 추가'
+            ? t('체크 항목 추가')
             : tab === 'budget'
-              ? '경비 항목 추가'
+              ? t('경비 항목 추가')
               : tab === 'food'
-                ? '일비 추가'
+                ? t('일비 추가')
                 : tab === 'settle'
-                  ? '정산 항목 추가'
-                  : '일정 추가'
+                  ? t('정산 항목 추가')
+                  : t('일정 추가')
       }
       aria-haspopup={tripOpen ? 'dialog' : undefined}
       aria-expanded={tripOpen ? Boolean(addForm) || Boolean(checkForm) : undefined}
@@ -3634,10 +3636,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   /* 빈 탭 가이드 카드 — 추가된 값이 없으면 안내하고 오른쪽 아래 + 버튼으로 추가할 수 있음을 알린다 (v1.18.49) */
   const emptyGuide = (label: string, category: string) => (
-    <div className="card tp-empty-card tp-guide-card" role="note" aria-label={`${label} 추가 안내`}>
+    <div className="card tp-empty-card tp-guide-card" role="note" aria-label={t('{label} 추가 안내', { label: t(label) })}>
       <SectionIcon category={category} />
-      <b>추가된 {label}가 없어요</b>
-      <p>오른쪽 아래 + 버튼을 눌러 {label}를 추가해 보세요.</p>
+      <b>{t('추가된 {label}가 없어요', { label: t(label) })}</b>
+      <p>{t('오른쪽 아래 + 버튼을 눌러 {label}를 추가해 보세요.', { label: t(label) })}</p>
     </div>
   );
 
@@ -4248,13 +4250,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
   const tripFormNode = tripForm ? (
     <div className="sheet-wrap">
-      <button className="backdrop" type="button" aria-label="닫기" onClick={() => setTripForm(null)} />
-      <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? '전체일정 수정' : '새 여행 추가'} onClose={() => setTripForm(null)}>
+      <button className="backdrop" type="button" aria-label={t('닫기')} onClick={() => setTripForm(null)} />
+      <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={tripForm.editing ? t('전체일정 수정') : t('새 여행 추가')} onClose={() => setTripForm(null)}>
         <div className="grip" />
         <div className="sheet-head">
-          <h3>{tripForm.editing ? '전체일정 수정' : '새 여행 추가'}</h3>
+          <h3>{tripForm.editing ? t('전체일정 수정') : t('새 여행 추가')}</h3>
           <div className="tp-sheet-acts">
-            <button className="tp-sheet-x" type="button" aria-label="닫기" title="닫기" onClick={() => setTripForm(null)}>
+            <button className="tp-sheet-x" type="button" aria-label={t('닫기')} title={t('닫기')} onClick={() => setTripForm(null)}>
               <IconClose />
             </button>
           </div>
@@ -4462,7 +4464,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       <div className="tp">
         {syncError ? (
           <div className="tp-sync-error" role="alert">
-            <b>여행 DB 동기화 실패</b>
+            <b>{t('여행 DB 동기화 실패')}</b>
             <span>
               {syncError.table} · {syncError.op}
               {syncError.code ? ` · ${syncError.code}` : ''}
@@ -4472,7 +4474,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             {syncError.hint ? <span>{syncError.hint}</span> : null}
           </div>
         ) : null}
-        <section className="tp-list-sec" aria-label="여행 목록">
+        <section className="tp-list-sec" aria-label={t('여행 목록')}>
           {allTrips.length > 0 ? (
             tripNodes
           ) : (
@@ -4504,11 +4506,11 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             }
           }}
         >
-          <span aria-hidden="true">←</span> 목록으로
+          <span aria-hidden="true">←</span> {t('목록으로')}
         </button>
       ) : null}
 
-      <ol className="tp-stepper" role="tablist" aria-label="여행 카테고리">
+      <ol className="tp-stepper" role="tablist" aria-label={t('여행 카테고리')}>
         {TABS.map((item) => {
           const on = tab === item.key;
           return (
@@ -4522,7 +4524,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 aria-current={on ? 'step' : undefined}
                 onClick={() => setTab(item.key)}
               >
-                <span className="tp-step-lb">{item.label}</span>
+                <span className="tp-step-lb">{t(item.label)}</span>
               </button>
             </li>
           );
@@ -4530,13 +4532,13 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       </ol>
 
       {tab === 'plan' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="일정">
+        <div className="tp-panel" role="tabpanel" aria-label={t('일정')}>
           <section
             className="tp-hero is-editable"
-            aria-label="전체 여행일정"
+            aria-label={t('전체 여행일정')}
             role="button"
             tabIndex={0}
-            title="전체일정 수정"
+            title={t('전체일정 수정')}
             onClick={() => {
               setTripFormError('');
               setCountryListOpen(false);
@@ -4556,18 +4558,18 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
             </h2>
             <p className="tp-hero-meta">
               {tripDateText(trip).split(' · ')[0]}
-              <span className="tp-nights-tag">{tripNights(trip)}박 {tripNights(trip) + 1}일</span>
+              <span className="tp-nights-tag">{t('{n}박 {m}일', { n: tripNights(trip), m: tripNights(trip) + 1 })}</span>
             </p>
             {trip.overview ? <p className="tp-hero-overview">{trip.overview}</p> : null}
             {/* 코스안내 — 일차별로 한 줄씩 (v1.18.25) */}
-            <div className="tp-course-lines" aria-label="일차별 코스">
+            <div className="tp-course-lines" aria-label={t('일차별 코스')}>
               <button
                 type="button"
                 className={day === 0 ? 'is-on' : ''}
                 onClick={(event) => { event.stopPropagation(); setDay(0); }}
               >
-                <b>전체</b>
-                <span>{tripDays.length}일 일정</span>
+                <b>{t('전체')}</b>
+                <span>{t('{n}일 일정', { n: tripDays.length })}</span>
               </button>
               {tripDays.map((d) => (
                 <button
@@ -4576,7 +4578,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                   className={day === d.day ? 'is-on' : ''}
                   onClick={(event) => { event.stopPropagation(); setDay(d.day); }}
                 >
-                  <b>{d.day}일차</b>
+                  <b>{t('{n}일차', { n: d.day })}</b>
                   <span>{dayTitleOf(d.day)}</span>
                 </button>
               ))}
@@ -4586,10 +4588,10 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           {dayTitleEdit ? (
             <div className="sheet-wrap">
               <button className="backdrop" type="button" aria-label="닫기" onClick={() => setDayTitleEdit(null)} />
-              <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label="일정 제목 수정" onClose={() => setDayTitleEdit(null)}>
+              <DragSheet className="sheet tp-sheet" role="dialog" aria-modal="true" aria-label={t('일정 제목 수정')} onClose={() => setDayTitleEdit(null)}>
                 <div className="grip" />
                 <div className="sheet-head">
-                  <h3>일정 제목 수정</h3>
+                  <h3>{t('일정 제목 수정')}</h3>
                   <div className="tp-sheet-acts">
                     <button className="tp-sheet-x" type="button" aria-label="닫기" title="닫기" onClick={() => setDayTitleEdit(null)}>
                       <IconClose />
@@ -4598,7 +4600,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 </div>
                 <div className="sheet-body">
                   <label className="tp-field">
-                    <span>{dayTitleEdit.day}일차 제목</span>
+                    <span>{t('{n}일차 제목', { n: dayTitleEdit.day })}</span>
                     <input
                       className="tp-input"
                       value={dayTitleEdit.value}
@@ -4621,7 +4623,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                       setDayTitleEdit(null);
                     }}
                   >
-                    수정하기
+                    {t('수정하기')}
                   </button>
                 </div>
               </DragSheet>
@@ -4630,17 +4632,17 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
 
           {dayViews.every((view) => view.entries.length === 0) ? emptyGuide('일정', '항공·이동') : null}
           {dayViews.map((view) => (
-            <section className="card tp-card" key={view.day} aria-label={`${view.day}일차 일정`}>
+            <section className="card tp-card" key={view.day} aria-label={t('{n}일차 일정', { n: view.day })}>
               <div className="tp-card-head">
                 <h3>
                   <button
                     type="button"
                     className="tp-day-head-btn"
-                    aria-label={`${view.day}일차 일정 제목 수정`}
-                    title="일정 제목 수정"
+                    aria-label={t('{n}일차 일정 제목 수정', { n: view.day })}
+                    title={t('일정 제목 수정')}
                     onClick={() => setDayTitleEdit({ day: view.day, value: view.title })}
                   >
-                    <SectionIcon category="항공·이동" /> {view.day}일차{' '}
+                    <SectionIcon category="항공·이동" /> {t('{n}일차', { n: view.day })}{' '}
                     <em>{view.dateText}</em>
                   </button>
                 </h3>
@@ -4652,7 +4654,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
               </ol>
               {view.hidden > 0 ? (
                 <button className="tp-tl-restore" type="button" onClick={() => restoreHiddenDay(view.day)}>
-                  숨긴 샘플 일정 {view.hidden}개 되살리기
+                  {t('숨긴 샘플 일정 {n}개 되살리기', { n: view.hidden })}
                 </button>
               ) : null}
             </section>
@@ -4661,7 +4663,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ) : null}
 
       {tab === 'budget' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="경비">
+        <div className="tp-panel" role="tabpanel" aria-label={t('경비')}>
           {/* v1.17.2 — 경비 탭 = 항공편 · 렌트카 · 현지 교통 · 숙소 네 영역. v1.17.3 — 항목이 1건 이상 있는 영역만 보여 준다 */}
           {(() => {
             const transportSamples = tripTransport.filter((card) => !deletedTransportSamples.includes(card.key)).map(
@@ -4774,7 +4776,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ) : null}
 
       {tab === 'food' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="일비">
+        <div className="tp-panel" role="tabpanel" aria-label={t('일비')}>
           {allFoods.length === 0 ? (
             emptyGuide('일비', '식비')
           ) : (
@@ -4840,7 +4842,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ) : null}
 
       {tab === 'check' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="체크">
+        <div className="tp-panel" role="tabpanel" aria-label={t('체크')}>
           {checkGroupOrder.length === 0 && shopRows.length === 0 ? emptyGuide('체크', '투어·입장권') : null}
           {/* v1.18.3 — 분류 카드 순서도 꾹 눌러 끌어 바꾸고(`rb_trip_order['check-groups']`) 저장한다.
               손잡이(⠿)에서 시작한 눌림만 끌리므로 항목 끌기 · 분류 삭제 롱프레스와 겹치지 않는다 */}
@@ -5015,8 +5017,8 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ) : null}
 
       {tab === 'settle' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="정산">
-          <section className="card dash" aria-label="여행 경비 현황">
+        <div className="tp-panel" role="tabpanel" aria-label={t('정산')}>
+          <section className="card dash" aria-label={t('여행 경비 현황')}>
             <div className="metrics">
               <div className="metric">
                 <span className="m-label">총 지출</span>
@@ -5232,7 +5234,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
       ) : null}
 
       {tab === 'photos' ? (
-        <div className="tp-panel" role="tabpanel" aria-label="사진">
+        <div className="tp-panel" role="tabpanel" aria-label={t('사진')}>
           <TripPhotosPanel
             item={trip}
             myEmail={myEmail}
