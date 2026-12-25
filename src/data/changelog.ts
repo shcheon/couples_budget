@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.1",
+  "date": "2026-12-25",
+  "title": "설정 화폐 단위",
+  "items": [
+    "설정에서 화폐 단위(원·달러·엔·위안·유로·파운드) 고르기, 앱 전체 금액 단위 표기에 바로 반영",
+    "단위 표기만 바뀌고 저장된 금액 숫자는 그대로 (환율 변환 없음), 고른 값은 이 기기에 저장"
+  ]
+},
+{
   "version": "v2.1.0",
   "date": "2026-12-25",
   "title": "앱 다국어 지원(한·영·일·중) · 설정 언어 전환",

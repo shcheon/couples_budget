@@ -3,7 +3,7 @@ import DatePicker from './DatePicker';
 import { CategoryIcon } from './Icons';
 import { categoryMeta } from '../lib/categories';
 import { categoryOptions, digitsOnly, MAX_MEMO_LENGTH, memoSuggestions, validateDraft } from '../lib/entries';
-import { formatAmount, oneLine } from '../lib/format';
+import { currencyUnit, formatAmount, oneLine } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry, EntryDraft, TxType } from '../types';
 import { useI18n } from '../lib/i18n';
@@ -134,7 +134,7 @@ export default function EntryForm({ initial, people, entries, submitLabel, onSav
             setError(null);
           }}
         />
-        <span className="amount-unit">{t('원')}</span>
+        <span className="amount-unit">{currencyUnit()}</span>
       </label>
 
       <div className="group">

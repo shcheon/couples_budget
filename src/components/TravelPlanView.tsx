@@ -47,7 +47,7 @@ import {
   type TripSnapshot,
   type TripSyncError,
 } from '../lib/tripSync';
-import { formatAmount } from '../lib/format';
+import { currencyUnit, formatAmount, won } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { countryFlag, countryName, searchCountries } from '../lib/countries';
 import { personTone } from '../lib/people';
@@ -1054,10 +1054,6 @@ function stayDatesText(text?: string, yearText = '2025'): string {
     return `${one[1].padStart(2, '0')}.${one[2].padStart(2, '0')}(${WEEKDAYS[day.getDay()]})`;
   }
   return raw;
-}
-
-function won(value: number): string {
-  return `${value.toLocaleString('ko-KR')}원`;
 }
 
 /** `06.05(목) 12:20` 같은 카드 일시 → `<input type="datetime-local">` 값 `2025-06-05T12:20` (v1.17.3) */
@@ -5024,21 +5020,21 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                 <span className="m-label">총 지출</span>
                 <span className="m-value exp">
                   <b>{formatAmount(costTotal)}</b>
-                  <i>원</i>
+                  <i>{currencyUnit()}</i>
                 </span>
               </div>
               <div className="metric">
                 <span className="m-label">1인당</span>
                 <span className="m-value inc">
                   <b>{formatAmount(costPerPerson)}</b>
-                  <i>원</i>
+                  <i>{currencyUnit()}</i>
                 </span>
               </div>
               <div className="metric">
                 <span className="m-label">경비 지출</span>
                 <span className="m-value exp">
                   <b>{formatAmount(expenseTotal)}</b>
-                  <i>원</i>
+                  <i>{currencyUnit()}</i>
                 </span>
               </div>
             </div>
@@ -5111,7 +5107,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
                           role="gridcell"
                           disabled={!inTrip}
                           className={`ec-day${inTrip ? ' is-trip' : ' is-off'}${isOn ? ' is-on' : ''}${amount ? ' has-spend' : ''}`}
-                          aria-label={inTrip ? `${month}월 ${dayNum}일 일비${amount ? ` ${formatAmount(amount)}원` : ''}` : undefined}
+                          aria-label={inTrip ? `${month}월 ${dayNum}일 일비${amount ? ` ${won(amount)}` : ''}` : undefined}
                           aria-pressed={isOn}
                           onClick={() => { setSettleDay(isOn ? null : dayKey); setSettleListTab('food'); }}
                         >

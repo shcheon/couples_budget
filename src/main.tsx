@@ -5,6 +5,7 @@ import './index.css';
 import { applyTheme, readTheme } from './lib/theme';
 import { applyLang, I18nProvider, readLang } from './lib/i18n';
 import { watchNumSize } from './lib/numSize';
+import { CurrencyProvider } from './lib/currency';
 
 // index.html 부트 스크립트가 이미 붙였지만, 저장된 값과 <html> 이 어긋나 있으면 여기서 맞춘다.
 applyTheme(readTheme());
@@ -30,7 +31,9 @@ if ('serviceWorker' in navigator) {
 createRoot(container).render(
   <StrictMode>
     <I18nProvider>
-      <App />
+      <CurrencyProvider>
+        <App />
+      </CurrencyProvider>
     </I18nProvider>
   </StrictMode>,
 );

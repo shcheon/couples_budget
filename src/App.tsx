@@ -69,10 +69,10 @@ import {
 import {
   clockLabel,
   currentMonth,
-  formatAmount,
   monthOf,
   shiftMonth,
   todayISO,
+  won,
 } from './lib/format';
 import {
   cacheGcalToken,
@@ -2371,7 +2371,7 @@ export default function App() {
         <ConfirmDialog
           title={t('내역을 삭제할까요?')}
           text={t('{summary} 내역을 지웁니다. 되돌릴 수 없어요.', {
-            summary: `${pendingDelete.category} ${t('{amount}원', { amount: formatAmount(pendingDelete.amount) })}${
+            summary: `${pendingDelete.category} ${won(pendingDelete.amount)}${
               pendingDelete.memo ? ` · ${pendingDelete.memo}` : ''
             }`,
           })}

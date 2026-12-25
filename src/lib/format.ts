@@ -1,7 +1,10 @@
 /** 숫자·날짜를 화면에 쓰는 모양으로 바꾸는 함수들. */
 
 import { holidayName } from './holidays';
-import { getLang, tr, type Lang } from './i18n';
+import { getLang, type Lang } from './i18n';
+import { currencyUnit, getCurrency, type Currency } from './currency';
+
+export { currencyUnit };
 
 /** 요일 이름 — 고른 언어에 맞춰 보여 준다 (사전 kr·en·ja·zh) */
 const WEEKDAYS: Record<Lang, readonly string[]> = {
@@ -38,11 +41,19 @@ export function formatAmount(value: number): string {
   return negative ? `-${out}` : out;
 }
 
-/** 1234567 -> "1,234,567원" (en: "1,234,567 KRW" · ja: "1,234,567ウォン" · zh: "1,234,567韩元") */
-export function won(value: number): string {
-  const unit = tr('원');
-  const gap = getLang() === 'en' ? ' ' : '';
+/**
+ * 금액 + 화폐 단위 — 기본은 "1,234,567원" (en: "1,234,567 KRW" · ja: "1,234,567ウォン" ·
+ * zh: "1,234,567韩元"), 설정에서 다른 화폐를 고르면 "1,234,567 USD"처럼 코드가 붙는다.
+ * 숫자는 저장된 값 그대로다 (환율 변환 없음).
+ */
+export function moneyText(value: number, currency: Currency = getCurrency()): string {
+  const unit = currencyUnit(currency);
+  const gap = currency !== 'KRW' || getLang() === 'en' ? ' ' : '';
   return `${formatAmount(value)}${gap}${unit}`;
+}
+
+export function won(value: number): string {
+  return moneyText(value);
 }
 
 /** 오늘 날짜 YYYY-MM-DD (기기 시간대 기준). */

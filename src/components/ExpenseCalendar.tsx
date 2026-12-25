@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { formatAmount, pad2, todayISO, weekdayNames } from '../lib/format';
+import { formatAmount, pad2, todayISO, weekdayNames, won } from '../lib/format';
 import { useI18n } from '../lib/i18n';
 import { dateTone, holidayName } from '../lib/holidays';
 import type { BudgetEntry } from '../types';
@@ -205,8 +205,8 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
           const label = [
             t('{m}월 {d}일', { m: Number(cell.date.slice(5, 7)), d: Number(cell.date.slice(8, 10)) }),
             holidayName(cell.date),
-            income ? t('수입 {amount}원', { amount: formatAmount(income) }) : '',
-            amount ? t('지출 {amount}원', { amount: formatAmount(amount) }) : '',
+            income ? t('수입 {amount}', { amount: won(income) }) : '',
+            amount ? t('지출 {amount}', { amount: won(amount) }) : '',
           ]
             .filter(Boolean)
             .join(' ');
@@ -241,7 +241,7 @@ export default function ExpenseCalendar({ month, entries, selected, onSelect, on
       </div>
 
       <div className="ec-foot">
-        <span>{t('이번 달 수입 +{income}원 · 지출 {expense}원', { income: formatAmount(earned), expense: formatAmount(spent) })}</span>
+        <span>{t('이번 달 수입 +{income} · 지출 {expense}', { income: won(earned), expense: won(spent) })}</span>
         {selected ? (
           <button className="ec-clear" type="button" onClick={() => onSelect(null)}>
             {t('전체 보기')}

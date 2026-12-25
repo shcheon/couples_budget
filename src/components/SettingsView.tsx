@@ -15,6 +15,8 @@ import {
 import { useTheme } from '../lib/theme';
 import { NUM_SIZES, numSizePx, resolveNumSize, useNumSize, type NumSize } from '../lib/numSize';
 import { HTML_LANG, LANG_OPTIONS, useI18n, type Lang } from '../lib/i18n';
+import { CURRENCIES, useCurrency, type Currency } from '../lib/currency';
+import { moneyText, won } from '../lib/format';
 
 interface SettingsViewProps {
   myName: string;
@@ -493,7 +495,7 @@ function NumSizeRow() {
                 <span className="set-mode-txt">
                   <b>{t(item.label)}</b>
                   <i className="set-num-preview" style={{ fontSize: numSizePx(item.key) }}>
-                    {t('{amount}원', { amount: '123,456,789' })}
+                    {won(123456789)}
                   </i>
                 </span>
                 <span
@@ -577,6 +579,75 @@ function LanguageRow() {
   );
 }
 
+
+/**
+ * 화폐 단위 — 원·달러·엔·위안·유로·파운드 중 하나를 고른다.
+ * 금액 숫자 뒤 단위 표기만 바뀌고 저장된 금액·환율은 바뀌지 않는다.
+ * 고른 값은 localStorage(rb_currency)에 남는다.
+ */
+function CurrencyRow() {
+  const { t } = useI18n();
+  const { currency, setCurrency } = useCurrency();
+  const [open, setOpen] = useState(false);
+  const current = CURRENCIES.find((item) => item.code === currency) ?? CURRENCIES[0];
+
+  const pick = (next: Currency) => {
+    setCurrency(next);
+    setOpen(false);
+  };
+
+  return (
+    <>
+      <button
+        className="set-row"
+        type="button"
+        aria-haspopup="dialog"
+        aria-label={t('화폐 단위')}
+        onClick={() => setOpen(true)}
+      >
+        <span className="set-row-name">{t('화폐 단위')}</span>
+        <span className="set-badge">{current.code}</span>
+        <span className="chev" aria-hidden="true">
+          <IconChevron />
+        </span>
+      </button>
+
+      {open ? (
+        <SettingsDialog title={t('화폐 단위')} onClose={() => setOpen(false)}>
+          <div className="set-modes" role="radiogroup" aria-label={t('화폐 단위')}>
+            {CURRENCIES.map((item) => (
+              <button
+                key={item.code}
+                className={currency === item.code ? 'set-mode is-on' : 'set-mode'}
+                type="button"
+                role="radio"
+                aria-checked={currency === item.code}
+                onClick={() => pick(item.code)}
+              >
+                <span className="set-mode-txt">
+                  <b>
+                    {item.symbol} {t(item.label)} ({item.code})
+                  </b>
+                  <i>{moneyText(123456, item.code)}</i>
+                </span>
+                <span
+                  className={currency === item.code ? 'set-mode-check is-on' : 'set-mode-check'}
+                  aria-hidden="true"
+                >
+                  {currency === item.code ? <IconCheck /> : null}
+                </span>
+              </button>
+            ))}
+          </div>
+          <p className="set-note">
+            {t('금액 뒤 단위 표기만 바뀌어요. 저장된 금액 숫자는 그대로이고 환율 변환은 하지 않아요. 고른 값은 이 기기에 저장돼요.')}
+          </p>
+        </SettingsDialog>
+      ) : null}
+    </>
+  );
+}
+
 /**
  * 설정 — 내 계정(이름·이메일) 한 칸과, 누르면 팝업이 열리는 설정 줄
  * (화면 모드 · 숫자 폰트 크기 · AI 연결 · 구글 캘린더 · 알림), 그리고 로그아웃.
@@ -642,6 +713,8 @@ export default function SettingsView({
         <ThemeRow />
 
         <LanguageRow />
+
+        <CurrencyRow />
 
         <NumSizeRow />
 

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { formatAmount, won } from '../lib/format';
+import { currencyUnit, formatAmount, won } from '../lib/format';
 import { personTone } from '../lib/people';
 import type { BudgetEntry, Totals } from '../types';
 import CategoryBar from './CategoryBar';
@@ -54,21 +54,21 @@ export default function SummaryCard({
           <span className="m-label">{t('수입')}</span>
           <span className="m-value inc">
             <b>{formatAmount(totals.income)}</b>
-            <i>{t('원')}</i>
+            <i>{currencyUnit()}</i>
           </span>
         </div>
         <div className="metric">
           <span className="m-label">{t('지출')}</span>
           <span className="m-value exp">
             <b>{formatAmount(totals.expense)}</b>
-            <i>{t('원')}</i>
+            <i>{currencyUnit()}</i>
           </span>
         </div>
         <div className={totals.balance < 0 ? 'metric is-neg' : 'metric'}>
           <span className="m-label">{t('잔액')}</span>
           <span className="m-value inc">
             <b>{formatAmount(totals.balance)}</b>
-            <i>{t('원')}</i>
+            <i>{currencyUnit()}</i>
           </span>
         </div>
       </div>

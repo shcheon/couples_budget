@@ -7,7 +7,8 @@
  */
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
-import { formatAmount } from '../lib/format';
+import { currencyUnit, formatAmount } from '../lib/format';
+import { getCurrency } from '../lib/currency';
 import { useMaskRecurring } from '../lib/maskRecurring';
 import {
   deleteRecurringItem,
@@ -64,11 +65,18 @@ const groupOf = (item: RecurringItem): ListGroup =>
 
 /* 추이 그래프 단위 — 우측 상단에 표기하고 사용자가 고른다. 막대 위 숫자는 단위 없이 숫자만. */
 type TrendUnit = 'won' | 'man' | 'eok';
-const TREND_UNITS: { value: TrendUnit; label: string; divisor: number }[] = [
-  { value: 'won', label: '원', divisor: 1 },
-  { value: 'man', label: '만원', divisor: 10_000 },
-  { value: 'eok', label: '억원', divisor: 100_000_000 },
+const TREND_UNITS: { value: TrendUnit; divisor: number }[] = [
+  { value: 'won', divisor: 1 },
+  { value: 'man', divisor: 10_000 },
+  { value: 'eok', divisor: 100_000_000 },
 ];
+/* 추이 단위 이름 — 고른 화폐 단위를 따른다 (원: 원·만원·억원 / 그 밖: USD·만 USD·억 USD) */
+const trendUnitLabel = (value: TrendUnit): string => {
+  const unit = currencyUnit();
+  if (value === 'won') return unit;
+  const head = value === 'man' ? '만' : '억';
+  return getCurrency() === 'KRW' && unit === '원' ? `${head}${unit}` : `${head} ${unit}`;
+};
 const TREND_UNIT_STORE = 'rb_trend_unit';
 const loadTrendUnit = (): TrendUnit => {
   try {
@@ -941,19 +949,19 @@ export default function RecurringView({
             onClick={() => setYear(row.year)}
           >
             <span>{t('{year}년', { year: row.year })}</span>
-            <span className="m-value inc"><b>{amt('yearSum', row.income)}</b><i>{t('원')}</i></span>
-            <span className="m-value exp"><b>{amt('yearSum', row.expense)}</b><i>{t('원')}</i></span>
+            <span className="m-value inc"><b>{amt('yearSum', row.income)}</b><i>{currencyUnit()}</i></span>
+            <span className="m-value exp"><b>{amt('yearSum', row.expense)}</b><i>{currencyUnit()}</i></span>
             <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-              <b>{amt('yearSum', row.saving)}</b><i>{t('원')}</i>
+              <b>{amt('yearSum', row.saving)}</b><i>{currencyUnit()}</i>
             </span>
           </button>
         ))}
         <div className="rc-month-row is-total">
           <span>{t('합계')}</span>
-          <span className="m-value inc"><b>{amt('yearSum', yearSumTotal.income)}</b><i>{t('원')}</i></span>
-          <span className="m-value exp"><b>{amt('yearSum', yearSumTotal.expense)}</b><i>{t('원')}</i></span>
+          <span className="m-value inc"><b>{amt('yearSum', yearSumTotal.income)}</b><i>{currencyUnit()}</i></span>
+          <span className="m-value exp"><b>{amt('yearSum', yearSumTotal.expense)}</b><i>{currencyUnit()}</i></span>
           <span className={`m-value${yearSumTotal.saving < 0 ? ' is-neg' : ' inc'}`}>
-            <b>{amt('yearSum', yearSumTotal.saving)}</b><i>{t('원')}</i>
+            <b>{amt('yearSum', yearSumTotal.saving)}</b><i>{currencyUnit()}</i>
           </span>
         </div>
     </div>
@@ -1100,7 +1108,7 @@ export default function RecurringView({
                   >
                     {TREND_UNITS.map((unit) => (
                       <option key={unit.value} value={unit.value}>
-                        {unit.label}
+                        {trendUnitLabel(unit.value)}
                       </option>
                     ))}
                   </select>
@@ -1668,7 +1676,7 @@ export default function RecurringView({
       </span>
       <span className={item.kind === 'income' ? 'rc-amt is-inc' : 'rc-amt is-exp'}>
         {item.kind === 'income' ? '+' : '-'}
-        {amt('list', item.amount)}{t('원')}
+        {amt('list', item.amount)} {currencyUnit()}
       </span>
     </button>
     );
@@ -1804,10 +1812,10 @@ export default function RecurringView({
                 key={row.name}
               >
                 <span>{row.name === '전체' ? t('전체') : row.name}</span>
-                <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>{t('원')}</i></span>
-                <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>{t('원')}</i></span>
+                <span className="m-value inc"><b>{amt('summary', row.incomeTotal)}</b><i>{currencyUnit()}</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expenseTotal)}</b><i>{currencyUnit()}</i></span>
                 <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-                  <b>{amt('summary', row.saving)}</b><i>{t('원')}</i>
+                  <b>{amt('summary', row.saving)}</b><i>{currencyUnit()}</i>
                 </span>
               </div>
             ))}
@@ -1826,10 +1834,10 @@ export default function RecurringView({
                 key={row.name}
               >
                 <span>{row.name === '전체' ? t('전체') : row.name}</span>
-                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>{t('원')}</i></span>
-                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>{t('원')}</i></span>
+                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>{currencyUnit()}</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>{currencyUnit()}</i></span>
                 <span className={`m-value${row.saving < 0 ? ' is-neg' : ' inc'}`}>
-                  <b>{amt('summary', row.saving)}</b><i>{t('원')}</i>
+                  <b>{amt('summary', row.saving)}</b><i>{currencyUnit()}</i>
                 </span>
               </div>
             ))}
@@ -1854,10 +1862,10 @@ export default function RecurringView({
                 key={row.name}
               >
                 <span>{row.name === '전체' ? t('전체') : row.name}</span>
-                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>{t('원')}</i></span>
-                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>{t('원')}</i></span>
+                <span className="m-value inc"><b>{amt('summary', row.income)}</b><i>{currencyUnit()}</i></span>
+                <span className="m-value exp"><b>{amt('summary', row.expense)}</b><i>{currencyUnit()}</i></span>
                 <span className={`m-value${row.balance < 0 ? ' is-neg' : ' inc'}`}>
-                  <b>{amt('summary', row.balance)}</b><i>{t('원')}</i>
+                  <b>{amt('summary', row.balance)}</b><i>{currencyUnit()}</i>
                 </span>
               </div>
             ))}
@@ -2157,7 +2165,7 @@ export default function RecurringView({
                                 </span>
                                 <span className={item.kind === 'income' ? 'rc-amt is-inc' : 'rc-amt is-exp'}>
                                   {item.kind === 'income' ? '+' : '-'}
-                                  {amt('list', item.amount)}{t('원')}
+                                  {amt('list', item.amount)} {currencyUnit()}
                                 </span>
                               </label>
                             );

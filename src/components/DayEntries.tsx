@@ -1,5 +1,5 @@
 import EntryRow from './EntryRow';
-import { dayCore, formatAmount } from '../lib/format';
+import { dayCore, won } from '../lib/format';
 import { dateTone, holidayName } from '../lib/holidays';
 import type { BudgetEntry } from '../types';
 import { useI18n } from '../lib/i18n';
@@ -49,8 +49,8 @@ export default function DayEntries({
           </h3>
           <p>
             {count ? t('내역 {n}건', { n: count }) : t('지출·수입 없음')}
-            {expense ? t(' · 지출 {amount}원', { amount: formatAmount(expense) }) : ''}
-            {income ? t(' · 수입 {amount}원', { amount: formatAmount(income) }) : ''}
+            {expense ? t(' · 지출 {amount}', { amount: won(expense) }) : ''}
+            {income ? t(' · 수입 {amount}', { amount: won(income) }) : ''}
           </p>
         </div>
         {readOnly ? <span className="view-badge">{t('읽기 전용')}</span> : null}
