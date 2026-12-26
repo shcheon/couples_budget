@@ -19,7 +19,7 @@ import PhotoViewer from './PhotoViewer';
 import EdgeSwipeBack from './EdgeSwipeBack';
 import TripDateField from './TripDatePicker';
 import useReorder, { type ReorderRowProps } from './useReorder';
-import { CategoryIcon, IconChevron, IconClose, IconImage, IconTrash } from './Icons';
+import { CategoryIcon, IconChevron, IconClose, IconEdit, IconImage, IconTrash } from './Icons';
 import {
   deleteTripPhoto,
   isLocalPhoto,
@@ -781,6 +781,15 @@ function TripPhotosPanel({
                 </span>
               </>
             ) : null}
+            <button
+              className="tp-feed-photo-btn tp-photos-edit-btn"
+              type="button"
+              aria-label={`${item.name} 사진 편집`}
+              onClick={() => setEditing(true)}
+            >
+              <IconEdit />
+              편집
+            </button>
           </div>
           <div className="tp-photo-grid tp-photos-grid" data-drag-list="trip-photos">
             {photos.map((ref, index) => (
@@ -804,15 +813,18 @@ function TripPhotosPanel({
           </div>
         </>
       ) : (
-        <p className="tp-photo-empty">아직 사진이 없어요. 아래 단추로 넣어 보세요.</p>
+        <div className="tp-photos-empty">
+          <p className="tp-photo-empty">아직 사진이 없어요.</p>
+          <button
+            className="tp-feed-photo-btn is-list tp-photos-empty-btn"
+            type="button"
+            onClick={() => setEditing(true)}
+          >
+            <IconImage />
+            사진 넣기
+          </button>
+        </div>
       )}
-      <button
-        className="tp-form-save tp-photo-add"
-        type="button"
-        onClick={() => setEditing(true)}
-      >
-        사진 편집
-      </button>
         </>
       )}
       {viewerOpen ? (
