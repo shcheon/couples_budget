@@ -423,6 +423,7 @@ function TripFeedCard({
   const upcoming = item.end >= todayIso;
   const dday = Math.round((Date.parse(`${item.start}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
   const status = !upcoming ? '' : item.start > todayIso ? `D-${dday}` : '여행 중';
+  const mates = readTripMates(item.id, myName, myEmail);
 
   const goSlide = (index: number) => {
     const track = trackRef.current;
@@ -454,8 +455,20 @@ function TripFeedCard({
           ) : null}
           <span className="tp-feed-who">
             <b>
-              {item.country ? <span className="tp-country-flag" aria-label={countryName(item.country)}>{countryFlag(item.country)} </span> : null}
-              {item.name}
+              <span className="tp-feed-title">
+                {item.country ? <span className="tp-country-flag" aria-label={countryName(item.country)}>{countryFlag(item.country)} </span> : null}
+                {item.name}
+              </span>
+              {mates.length > 1 ? (
+                <span className="tp-feed-mates" aria-label={`함께 보는 사람 ${mates.map((mate) => mate.displayName).join(', ')}`}>
+                  {mates.slice(0, 3).map((mate) => (
+                    <span className="tp-feed-mate" key={mate.id} aria-hidden="true">
+                      {mate.displayName.trim().slice(0, 1)}
+                    </span>
+                  ))}
+                  {mates.length > 3 ? <span className="tp-feed-mate" aria-hidden="true">+{mates.length - 3}</span> : null}
+                </span>
+              ) : null}
             </b>
             <small>{tripDateText(item)}</small>
             {photos.length === 0 && (item.route || item.overview?.trim()) ? (
