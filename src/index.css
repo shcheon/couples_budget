@@ -4441,21 +4441,6 @@ button.dr-book.is-on {
   background: var(--card);
 }
 
-.event-delete-ask {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
-}
-
-.event-delete-ask p {
-  margin: 0;
-  font-size: 12px;
-  color: var(--ink-2);
-}
-
-.event-delete-ask .dialog-actions {
-  margin-top: 8px;
-}
 
 /* ---------- 일정관리 ---------- */
 /* 일정관리 머리 — 보라 그라데이션 요약 카드. 가계부의 흰 카드들과 바로 갈라진다. */
@@ -4611,6 +4596,8 @@ button.dr-book.is-on {
 
 .sched {
   padding-bottom: 12px;
+  /* 세로 스크롤은 그대로, 좌우 스와이프는 달 넘기기가 받는다 */
+  touch-action: pan-y;
 }
 
 .sched-head {

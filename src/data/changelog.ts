@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.4",
+  "date": "2026-12-26",
+  "title": "일정관리 달력 스와이프·일정 바로 삭제",
+  "items": [
+    "일정관리 달력을 좌우로 밀면 애니메이션과 함께 다음/이전 달로 이동",
+    "일정 수정 팝업에서 삭제 버튼을 누르면 확인 없이 바로 삭제"
+  ]
+},
+{
   "version": "v2.1.3",
   "date": "2026-12-25",
   "title": "카테고리별 접기·펼치기 아이콘",

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { IconCalendar, IconChevron } from './Icons';
 import DDaySection from './DDaySection';
 import { dayCore, dayLabel, monthText, pad2, todayISO, weekdayNames } from '../lib/format';
@@ -141,6 +141,56 @@ export default function ScheduleView({
   const todayCount = eventsOn(events, today).length;
   const leftCount = monthEvents.filter((event) => event.end_date >= today).length;
 
+  /* 달력 스와이프 애니메이션 — 가계부·요리일지 달력과 같은 방식.
+     손가락을 따라 달력이 움직이고, 놓으면 다음/이전 달이 밀려 들어오거나 제자리로 돌아온다. */
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
+  /* 이번 터치에서 가로로 가장 멀리 움직인 거리 — 짧은 누름의 손가락 흔들림과
+     스와이프를 가르는 기준. 흔들림까지 스와이프로 보면 날짜 누름이 먹힌다. */
+  const touchMaxDx = useRef(0);
+  const swipedAt = useRef(0);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const animTimer = useRef<number | null>(null);
+  const animating = useRef(false);
+  const [slide, setSlide] = useState<{ x: number; animate: boolean }>({ x: 0, animate: false });
+
+  useEffect(
+    () => () => {
+      if (animTimer.current) window.clearTimeout(animTimer.current);
+    },
+    [],
+  );
+
+  const slideBack = () => {
+    setSlide({ x: 0, animate: true });
+  };
+
+  const finishSwipe = (dir: 1 | -1) => {
+    const width = viewportRef.current?.clientWidth ?? 320;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      setSlide({ x: 0, animate: false });
+      if (dir === 1) onNext();
+      else onPrev();
+      return;
+    }
+    animating.current = true;
+    /* 지금 달이 밀려 나가고, 새 달이 반대쪽에서 들어온다 */
+    setSlide({ x: dir === 1 ? -width : width, animate: true });
+    animTimer.current = window.setTimeout(() => {
+      if (dir === 1) onNext();
+      else onPrev();
+      setSlide({ x: dir === 1 ? width : -width, animate: false });
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setSlide({ x: 0, animate: true });
+          animTimer.current = window.setTimeout(() => {
+            animating.current = false;
+          }, 240);
+        });
+      });
+    }, 205);
+  };
+
   return (
     <>
       {/* 일정관리 전용 머리 — 가계부(흰 카드·블루)와 한눈에 갈라지는 보라 요약 */}
@@ -182,7 +232,75 @@ export default function ScheduleView({
 
       {syncNote ? <p className="sync warn">{syncNote}</p> : null}
 
-      <section className="card sched" aria-label={t('일정 달력')}>
+      <section
+        className="card sched"
+        aria-label={t('일정 달력')}
+        onTouchStart={(event) => {
+          const touch = event.touches[0];
+          /* 왼쪽 가장자리 36px는 사이드 메뉴 스와이프 자리라 달 넘기기가 겹치지 않게 비운다 */
+          touchMaxDx.current = 0;
+          touchStart.current =
+            touch && event.touches.length === 1 && touch.clientX > 36 && !animating.current
+              ? { x: touch.clientX, y: touch.clientY }
+              : null;
+        }}
+        onTouchMove={(event) => {
+          /* 손가락을 따라 달력이 함께 움직인다. 세로 스크롤이면 따라가지 않고,
+             누를 때의 작은 흔들림(10px 이하)에는 달력이 움직이지 않는다. */
+          const start = touchStart.current;
+          if (!start) return;
+          const touch = event.touches[0];
+          if (!touch) return;
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) <= Math.abs(dy)) {
+            if (slide.x !== 0) slideBack();
+            return;
+          }
+          touchMaxDx.current = Math.max(touchMaxDx.current, Math.abs(dx));
+          if (Math.abs(dx) <= 10) return;
+          setSlide({ x: dx - Math.sign(dx) * 10, animate: false });
+        }}
+        onTouchCancel={() => {
+          touchStart.current = null;
+          touchMaxDx.current = 0;
+          slideBack();
+        }}
+        onTouchEnd={(event) => {
+          /* 좌우 스와이프 — 왼쪽으로 밀면 다음 달, 오른쪽으로 밀면 이전 달.
+             세로 스크롤과 헷갈리지 않게 가로 움직임이 더 클 때만 넘긴다. */
+          const start = touchStart.current;
+          touchStart.current = null;
+          const maxDx = touchMaxDx.current;
+          touchMaxDx.current = 0;
+          if (!start) return;
+          const touch = event.changedTouches[0];
+          if (!touch) {
+            slideBack();
+            return;
+          }
+          const dx = touch.clientX - start.x;
+          const dy = touch.clientY - start.y;
+          if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) {
+            /* 달을 넘기지 않은 짧은 끌기(24px 이상) 뒤에 따라오는 누름만 막고,
+               그보다 작은 흔들림은 날짜 누름으로 그대로 통과시킨다. */
+            if (maxDx >= 24) swipedAt.current = Date.now();
+            if (slide.x !== 0) slideBack();
+            return;
+          }
+          swipedAt.current = Date.now();
+          finishSwipe(dx < 0 ? 1 : -1);
+        }}
+        onClickCapture={(event) => {
+          /* 스와이프 직후 따라오는 누름은 날짜 선택으로 실행하지 않는다.
+             한 번 막으면 표시를 지워, 바로 이어지는 다음 날짜 누름까지 먹지 않는다. */
+          if (Date.now() - swipedAt.current < 350) {
+            swipedAt.current = 0;
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
+      >
         <div className="sched-head">
           <h2>
             <IconCalendar className="sched-ico" />
@@ -193,6 +311,11 @@ export default function ScheduleView({
           </div>
         </div>
 
+        <div className="ec-viewport" ref={viewportRef}>
+          <div
+            className={slide.animate ? 'ec-slide is-animating' : 'ec-slide'}
+            style={{ transform: `translateX(${slide.x}px)` }}
+          >
         <div className="sc-wd" aria-hidden="true">
           {weekdayNames().map((name) => (
             <span key={name}>{name}</span>
@@ -238,6 +361,8 @@ export default function ScheduleView({
               </button>
             );
           })}
+        </div>
+          </div>
         </div>
       </section>
 

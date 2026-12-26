@@ -71,7 +71,6 @@ export default function EventDialog({
   const [endTime, setEndTime] = useState(initial?.end_time || '10:00');
   const [calendarId, setCalendarId] = useState(initialCalendarId || PRIMARY_CALENDAR);
   const [busy, setBusy] = useState(false);
-  const [askDelete, setAskDelete] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const locked = Boolean(lockedSource);
 
@@ -130,7 +129,17 @@ export default function EventDialog({
                 type="button"
                 aria-label={t('이 일정 삭제하기')}
                 title={t('이 일정 삭제하기')}
-                onClick={() => setAskDelete(true)}
+                disabled={busy}
+                onClick={async () => {
+                  /* 확인 없이 바로 삭제 */
+                  if (busy) return;
+                  setBusy(true);
+                  setError(null);
+                  const failure = await onDelete(initial);
+                  setBusy(false);
+                  if (failure) setError(failure);
+                  else clearDraft();
+                }}
               >
                 <IconTrash />
               </button>
@@ -257,33 +266,6 @@ export default function EventDialog({
               {t('취소')}
             </button>
           </div>
-
-          {initial && onDelete && !locked ? (
-            askDelete ? (
-              <div className="event-delete-ask">
-                <p>{t('이 일정을 지울까요? 되돌릴 수 없어요.')}</p>
-                <div className="dialog-actions">
-                  <button className="d-ghost" type="button" onClick={() => setAskDelete(false)}>
-                    {t('취소')}
-                  </button>
-                  <button
-                    className="d-danger"
-                    type="button"
-                    disabled={busy}
-                    onClick={async () => {
-                      setBusy(true);
-                      const failure = await onDelete(initial);
-                      setBusy(false);
-                      if (failure) setError(failure);
-                      else clearDraft();
-                    }}
-                  >
-                    {t('지우기')}
-                  </button>
-                </div>
-              </div>
-            ) : null
-          ) : null}
         </form>
       </div>
     </div>
