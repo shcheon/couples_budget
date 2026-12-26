@@ -3939,8 +3939,8 @@ button.dr-book.is-on {
 }
 
 .invite-dialog .invite-done {
-  margin: 14px 0 0;
-  padding: 12px;
+  margin: 2px 0 0;
+  padding: 10px 12px;
   border-radius: 12px;
   background: var(--shared-bg);
   color: var(--shared-ink);
@@ -4106,8 +4106,24 @@ button.dr-book.is-on {
   max-height: min(86vh, 700px);
   overflow-y: auto;
   -webkit-overflow-scrolling: touch;
-  padding: 14px 14px 12px;
+  padding: 18px 16px 14px;
+  border-radius: 20px;
 }
+.invite-head-txt { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.invite-head-txt h3 { margin: 0; }
+.invite-head-txt i {
+  font-style: normal; font-size: 11.5px; color: var(--ink-3);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.invite-email-wrap { position: relative; display: block; }
+.invite-email-wrap .dr-input { width: 100%; padding-right: 38px; box-sizing: border-box; }
+.invite-email-clear {
+  position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  width: 28px; height: 28px; border: 0; border-radius: 999px;
+  background: var(--paper-2); color: var(--ink-3); cursor: pointer;
+  display: grid; place-items: center;
+}
+.invite-email-clear svg { width: 13px; height: 13px; }
 
 .invite-head {
   display: flex;
@@ -4117,10 +4133,10 @@ button.dr-book.is-on {
 }
 
 .invite-form {
-  margin-top: 10px;
+  margin-top: 14px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
 }
 
 .invite-label {
@@ -4193,14 +4209,16 @@ button.dr-book.is-on {
 .role-chip {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
   text-align: center;
-  padding: 8px;
-  border-radius: 12px;
+  padding: 10px 8px;
+  border-radius: 14px;
   border: 0;
   background: var(--paper-2);
   color: var(--ink-2);
   cursor: pointer;
+  transition: background .15s ease, box-shadow .15s ease;
 }
 
 .role-chip b {
@@ -4227,9 +4245,10 @@ button.dr-book.is-on {
 }
 
 .invite-members {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding: 12px 12px 4px;
+  border-radius: 16px;
+  background: var(--paper-2);
 }
 
 .invite-members-head {
@@ -4259,8 +4278,8 @@ button.dr-book.is-on {
 .invite-member {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 0;
+  gap: 9px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--line);
 }
 
@@ -4305,19 +4324,19 @@ button.dr-book.is-on {
   font-size: 11.5px;
   font-weight: 700;
   color: var(--ink-2);
-  background: var(--paper-2);
-  border: 0;
-  border-radius: 9px;
-  padding: 6px 5px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 8px;
 }
 
 .im-remove {
   border: 0;
-  background: var(--red-soft);
+  background: transparent;
   color: var(--red);
   border-radius: 9px;
-  padding: 6px 8px;
-  font-size: 10.5px;
+  padding: 6px 4px;
+  font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }

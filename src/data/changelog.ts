@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.8",
+  "date": "2026-12-26",
+  "title": "초대 팝업 정리",
+  "items": [
+    "초대 팝업에 어디에 초대하는지 표시, 권한 설명과 이메일 지우기 추가",
+    "함께 있는 사람 목록을 카드로 정리"
+  ]
+},
+{
   "version": "v2.1.7",
   "date": "2026-12-26",
   "title": "여행 목록 함께 보는 사람",

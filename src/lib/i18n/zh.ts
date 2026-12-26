@@ -633,4 +633,6 @@ export const zh: Record<string, string> = {
   "수입 {amount}": "收入 {amount}",
   "지출 {amount}": "支出 {amount}",
   "이번 달 수입 +{income} · 지출 {expense}": "本月收入 +{income} · 支出 {expense}",
+  "같이 보고 고칠 수 있어요": "可以一起查看和编辑",
+  "보기만 할 수 있어요": "只能查看",
 };

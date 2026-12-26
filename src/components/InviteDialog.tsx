@@ -49,7 +49,7 @@ interface InviteDialogProps {
  */
 export default function InviteDialog({
   title,
-  contextName: _contextName,
+  contextName,
   members,
   memberNoun,
   description: _description,
@@ -180,14 +180,19 @@ export default function InviteDialog({
       <button className="backdrop" type="button" aria-label={t('닫기')} onClick={onClose} />
       <div className="dialog invite-dialog" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
         <div className="invite-head">
-          <h3 id="inviteTitle">{dialogTitle}</h3>
+          <span className="invite-head-txt">
+            <h3 id="inviteTitle">{dialogTitle}</h3>
+            {contextName ? <i>{contextName}</i> : null}
+          </span>
           <button className="icon-btn" type="button" aria-label={t('닫기')} onClick={onClose}>
             <IconClose />
           </button>
         </div>
 
         <form className="invite-form" onSubmit={submit}>
+          <span className="invite-email-wrap">
           <input
+            autoFocus
             id="inviteEmail"
             className="dr-input"
             type="email"
@@ -203,6 +208,17 @@ export default function InviteDialog({
               setDone(null);
             }}
           />
+          {email ? (
+            <button
+              className="invite-email-clear"
+              type="button"
+              aria-label={t('지우기')}
+              onClick={() => { setEmail(''); setLookup(null); setError(null); }}
+            >
+              <IconClose />
+            </button>
+          ) : null}
+          </span>
           {showSuggestions ? (
             <ul className="user-suggest" aria-label={t('가입한 사람 후보')}>
               {suggestions.map((hit) => (
@@ -218,8 +234,10 @@ export default function InviteDialog({
                     <span className={`av av-${personTone(hit.display_name || hit.email)}`} aria-hidden="true">
                       {initialOf(hit.display_name || hit.email)}
                     </span>
-                    <b>{hit.display_name || hit.email}</b>
-                    <i>{hit.email}</i>
+                    <span className="im-txt">
+                      <b>{hit.display_name || hit.email}</b>
+                      <i>{hit.email}</i>
+                    </span>
                   </button>
                 </li>
               ))}
@@ -240,6 +258,7 @@ export default function InviteDialog({
               onClick={() => setRole('editor')}
             >
               <b>{t('쓰기 가능')}</b>
+              <i>{t('같이 보고 고칠 수 있어요')}</i>
             </button>
             <button
               className={role === 'viewer' ? 'role-chip is-on' : 'role-chip'}
@@ -248,6 +267,7 @@ export default function InviteDialog({
               onClick={() => setRole('viewer')}
             >
               <b>{t('읽기 전용')}</b>
+              <i>{t('보기만 할 수 있어요')}</i>
             </button>
           </div>
 
@@ -263,7 +283,7 @@ export default function InviteDialog({
           ) : null}
 
           <div className="dr-form-row">
-            <button className="dr-save" type="submit" disabled={busy || already}>
+            <button className="dr-save" type="submit" disabled={busy || already || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())}>
               {busy ? t('초대하는 중…') : t('초대하기')}
             </button>
           </div>

@@ -633,4 +633,6 @@ export const en: Record<string, string> = {
   "수입 {amount}": "Income {amount}",
   "지출 {amount}": "Expense {amount}",
   "이번 달 수입 +{income} · 지출 {expense}": "This month: income +{income} · expenses {expense}",
+  "같이 보고 고칠 수 있어요": "Can view and edit together",
+  "보기만 할 수 있어요": "Can only view",
 };

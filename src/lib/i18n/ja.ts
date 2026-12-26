@@ -633,4 +633,6 @@ export const ja: Record<string, string> = {
   "수입 {amount}": "収入 {amount}",
   "지출 {amount}": "支出 {amount}",
   "이번 달 수입 +{income} · 지출 {expense}": "今月の収入 +{income} · 支出 {expense}",
+  "같이 보고 고칠 수 있어요": "一緒に見て編集できます",
+  "보기만 할 수 있어요": "見るだけです",
 };
