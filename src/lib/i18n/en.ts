@@ -380,7 +380,7 @@ export const en: Record<string, string> = {
   "오른쪽 아래 + 로 일정을 남겨 보세요.": "Add an event with the + button at the bottom right.",
   "오른쪽 아래 + 버튼을 누르면 아래에서 추가 시트가 올라와 지출·수입을 한 줄로 남길 수 있어요.": "Tap the + button at the bottom right to open the add sheet and record an expense or income in one line.",
   "오른쪽 아래 + 버튼을 눌러 {label}를 추가해 보세요.": "Tap + at the bottom right to add {label}.",
-  "오른쪽 위 초대(사람+) 아이콘으로 이메일 초대·권한을, 오른쪽 아래 공유 버튼으로 1시간 보기 링크를 만들어요.": "Use the invite (person+) icon at the top right for email invites and roles, and the share button at the bottom right to create a 1-hour view link.",
+  "오른쪽 위 초대(사람+) 아이콘으로 이메일 초대와 권한을 관리해요.": "Use the invite (person+) icon at the top right to manage email invites and roles.",
   "오프라인 · 기기에 저장 중이에요": "Offline · saving on this device",
   "오프라인 · 기기에 저장했어요.": "Offline · saved on this device.",
   "옵션": "Optional",

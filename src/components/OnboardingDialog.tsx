@@ -21,7 +21,7 @@ const TIPS: { icon: ReactElement; titleKey: string; bodyKey: string }[] = [
   {
     icon: <IconUsers />,
     titleKey: '함께 쓰기',
-    bodyKey: '오른쪽 위 초대(사람+) 아이콘으로 이메일 초대·권한을, 오른쪽 아래 공유 버튼으로 1시간 보기 링크를 만들어요.',
+    bodyKey: '오른쪽 위 초대(사람+) 아이콘으로 이메일 초대와 권한을 관리해요.',
   },
   {
     icon: <IconMenu />,

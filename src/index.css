@@ -4100,34 +4100,6 @@ button.dr-book.is-on {
   color: var(--ink-3);
 }
 
-/* ---------- 오른쪽 아래 공유 단추 ---------- */
-/* 흰 카드 + 옅은 테두리 + 다크 네이비 아이콘 — 아래 + 단추(파란 원)·
-   지출 달력(핑크)과 색을 통째로 달리해 한눈에 구분된다. */
-.fab.fab-share {
-  bottom: calc(18px + 56px + 12px + env(safe-area-inset-bottom));
-  width: 46px;
-  height: 46px;
-  right: 21px;
-  background: var(--share-bg);
-  color: var(--share-ink);
-  border: 1.5px solid var(--share-line);
-  box-shadow: 0 8px 20px -14px rgba(23, 37, 63, 0.55), 0 1px 3px rgba(23, 37, 63, 0.06);
-}
-
-.fab.fab-share svg {
-  width: 20px;
-  height: 20px;
-}
-
-.fab.fab-share:active {
-  transform: scale(0.94);
-  background: #f2f6fc;
-}
-
-.fab.fab-share[disabled] {
-  opacity: 0.55;
-}
-
 /* ---------- 초대 · 권한 창 ---------- */
 .invite-dialog {
   max-width: 400px;
@@ -8258,6 +8230,30 @@ html[data-theme='dark'] .brand-icon.is-baby {
   margin-top: 14px;
 }
 .tp-photo-add:disabled {
+  opacity: 0.55;
+}
+.tp-photo-edit-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+.tp-photo-edit-actions .tp-photo-save {
+  flex: 1;
+  margin-top: 0;
+}
+.tp-photo-cancel {
+  flex: none;
+  padding: 13px 20px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.tp-photo-cancel:disabled {
   opacity: 0.55;
 }
 .tp-photo-note {

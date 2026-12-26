@@ -117,11 +117,9 @@ import {
   type PushPrefs,
 } from './lib/push';
 import { myRoleIn } from './lib/roles';
-import { shareOrCopy } from './lib/share';
 import {
   addMember,
   createLedger,
-  createShareLink,
   deleteCalendarEvent,
   deleteEntry,
   fetchCalendarEvents,
@@ -431,7 +429,6 @@ export default function App() {
   const [pendingOps, setPendingOps] = useState(0);
   /* 재연결 때 여행·재무결산·요리일지 화면을 다시 열어 진입 동기화를 다시 돌리는 신호 */
   const [onlineTick, setOnlineTick] = useState(0);
-  const [shareBusy, setShareBusy] = useState(false);
 
   const [gcalToken, setGcalToken] = useState<string | null>(() =>
     isGcalReleased() ? null : readCachedGcalToken(),
@@ -1447,34 +1444,6 @@ export default function App() {
     [currentLedgerId, canWrite, showToast, guestMode],
   );
 
-  const handleShare = useCallback(async () => {
-    if (guestMode) {
-      showToast(tr('게스트 모드에서는 보기 링크를 만들 수 없어요. 로그인하면 만들 수 있어요.'));
-      return;
-    }
-    if (!currentLedgerId || shareBusy) return;
-    setShareBusy(true);
-    try {
-      const link = await createShareLink(currentLedgerId, email, 60);
-      const outcome = await shareOrCopy(
-        link.url,
-        tr('{name} 보기', { name: currentLedger?.name ?? '리치봉봉' }),
-      );
-      if (outcome === 'copied') showToast(tr('1시간 동안 유효한 보기 링크가 복사됐어요'));
-      else if (outcome === 'shared') showToast(tr('1시간 동안 유효한 보기 링크를 공유했어요'));
-      else showToast(tr('보기 링크를 만들었어요 · {url}', { url: link.url }));
-    } catch (failure) {
-      const text = failure instanceof Error ? failure.message : '';
-      showToast(
-        text === 'share_unavailable'
-          ? tr('보기 링크는 Supabase SQL 준비 후에 쓸 수 있어요')
-          : tr('보기 링크를 만들지 못했어요. 잠시 뒤 다시 해 주세요.'),
-      );
-    } finally {
-      setShareBusy(false);
-    }
-  }, [currentLedgerId, email, currentLedger, shareBusy, showToast, guestMode]);
-
   const closeSide = useCallback(() => {
     setSideOpen(false);
     menuBtnRef.current?.focus({ preventScroll: true });
@@ -2220,23 +2189,6 @@ export default function App() {
 
       {!noLedger && view === 'budget' ? (
         <>
-          {guestMode ? null : (
-          <button
-            className="fab fab-share"
-            type="button"
-            aria-label={t('1시간 동안 열리는 보기 링크 만들기')}
-            title={t('1시간 보기 링크')}
-            disabled={shareBusy}
-            onClick={() => void handleShare()}
-          >
-            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-              <circle cx="5" cy="10" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <circle cx="15" cy="4.6" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <circle cx="15" cy="15.4" r="2.2" fill="none" stroke="currentColor" strokeWidth="1.6" />
-              <path d="M7 9 13 5.6M7 11l6 3.4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" fill="none" />
-            </svg>
-          </button>
-          )}
           {canWrite ? (
             <button className="fab" type="button" aria-label={t('내역 추가')} onClick={openAdd}>
               <IconPlus />

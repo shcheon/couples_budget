@@ -108,6 +108,259 @@ function tripDateText(trip: { start: string; end: string }): string {
   const sameYear = trip.start.slice(0, 4) === trip.end.slice(0, 4);
   return `${fmt(trip.start, true)} ~ ${fmt(trip.end, !sameYear)} · ${nights}박 ${nights + 1}일`;
 }
+/** 사진 편집 초안 한 장 — 기존 사진(ref) 또는 새로 고른 사진(blob·미리보기 url) */
+interface TripPhotoDraft {
+  key: string;
+  ref?: string;
+  blob?: Blob;
+  url?: string;
+}
+
+/**
+ * 여행 사진 편집기 — 추가·삭제·순서 변경을 초안에만 모아 두고,
+ * 저장 버튼을 눌러야 실제 사진 목록·서버에 반영된다. 취소·닫기는 초안을 버린다.
+ * 목록 카드 사진 시트와 상세 사진 탭이 함께 쓴다.
+ */
+function TripPhotoEditor({
+  item,
+  myEmail,
+  myName,
+  onPhotosChange,
+  notify,
+  onDone,
+}: {
+  item: UserTrip;
+  myEmail: string;
+  myName: string;
+  onPhotosChange: (photos: string[], remoteId?: string) => void;
+  notify: (message: string) => void;
+  /** 저장했거나 취소했을 때 — 시트 닫기·편집 모드 종료 */
+  onDone: () => void;
+}) {
+  const original = (item.photos ?? []).filter(Boolean);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const [draft, setDraft] = useState<TripPhotoDraft[]>(() =>
+    original.map((ref) => ({ key: ref, ref })),
+  );
+  const [busy, setBusy] = useState(false);
+  const [existingUrls, setExistingUrls] = useState<Record<string, string | null>>(() => {
+    const peeked = peekPhotoUrls(original);
+    return Object.fromEntries(original.map((ref, index) => [ref, peeked[index] ?? null]));
+  });
+  useEffect(() => {
+    let cancelled = false;
+    void resolvePhotoUrls(original).then((urls) => {
+      if (!cancelled)
+        setExistingUrls(Object.fromEntries(original.map((ref, index) => [ref, urls[index] ?? null])));
+    });
+    return () => {
+      cancelled = true;
+    };
+    // 편집기를 열 때의 사진 목록만 읽는다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const discardUrls = (entries: TripPhotoDraft[]) => {
+    for (const entry of entries) if (entry.url) URL.revokeObjectURL(entry.url);
+  };
+
+  const addFiles = async (files: FileList | null) => {
+    const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
+    if (picked.length === 0 || busy) return;
+    setBusy(true);
+    const added: TripPhotoDraft[] = [];
+    for (const file of picked) {
+      try {
+        const blob = await resizePhoto(file);
+        added.push({
+          key: `new:${Date.now()}:${added.length}:${Math.random().toString(36).slice(2)}`,
+          blob,
+          url: URL.createObjectURL(blob),
+        });
+      } catch {
+        /* 못 읽은 파일은 초안에 넣지 않는다 */
+      }
+    }
+    setBusy(false);
+    if (added.length > 0) setDraft((prev) => [...prev, ...added]);
+    else notify('사진을 넣지 못했어요');
+  };
+
+  const reorder = useReorder((_listId, nextKeys) => {
+    setDraft((prev) => {
+      const byKey = new Map(prev.map((entry) => [entry.key, entry]));
+      return nextKeys.map((key) => byKey.get(key)).filter((entry): entry is TripPhotoDraft => Boolean(entry));
+    });
+  });
+
+  const cancel = () => {
+    if (busy) return;
+    discardUrls(draft);
+    onDone();
+  };
+
+  const save = async () => {
+    if (busy) return;
+    setBusy(true);
+    const next: string[] = [];
+    let deviceOnly = false;
+    let deviceOnlyReason = '';
+    let denied = false;
+    let failed = 0;
+    let remoteId = item.remoteId;
+    const hasNew = draft.some((entry) => entry.blob);
+    if (hasNew && myEmail) {
+      remoteId =
+        (await ensureTripRowForPhoto(item, myEmail, myName).catch(() => null)) ?? remoteId;
+      if (!remoteId) deviceOnlyReason = '여행 행을 DB에 만들지 못했어요';
+    }
+    for (const entry of draft) {
+      if (entry.ref) {
+        next.push(entry.ref);
+        continue;
+      }
+      if (!entry.blob) continue;
+      if (remoteId && myEmail) {
+        try {
+          next.push(await uploadTripPhoto(remoteId, entry.blob, next.length, myEmail));
+          continue;
+        } catch (error) {
+          const stage = (error as { photoStage?: string })?.photoStage;
+          if (isPhotoPermissionDenied(error) && stage !== 'storage') {
+            denied = true;
+            continue;
+          }
+          deviceOnlyReason = String(
+            (error as { message?: string })?.message ?? '사진 저장소가 준비되지 않았어요',
+          ).slice(0, 80);
+        }
+      }
+      try {
+        next.push(await saveLocalPhoto(entry.blob));
+        deviceOnly = true;
+      } catch {
+        failed += 1;
+      }
+    }
+    /* 초안에서 뺀 기존 사진은 저장할 때 지운다 */
+    const removed = original.filter((ref) => !next.includes(ref));
+    for (const ref of removed) await deleteTripPhoto(ref).catch(() => undefined);
+    onPhotosChange(next, remoteId);
+    /* 순서도 저장할 때 서버에 맞춘다 */
+    const cloudCount = next.filter((ref) => !isLocalPhoto(ref)).length;
+    let orderDeviceOnly = false;
+    if (myEmail && cloudCount > 0) {
+      try {
+        const changed = await updateTripPhotoOrder(next);
+        if (changed < cloudCount) orderDeviceOnly = true;
+      } catch {
+        orderDeviceOnly = true;
+      }
+    }
+    discardUrls(draft);
+    setBusy(false);
+    if (denied) notify('읽기 전용이라 일부 사진은 올리지 못했어요');
+    else if (deviceOnly)
+      notify(
+        deviceOnlyReason
+          ? `지금은 이 기기에만 저장돼요 (${deviceOnlyReason})`
+          : '지금은 이 기기에만 저장돼요',
+      );
+    else if (failed > 0) notify('일부 사진을 저장하지 못했어요');
+    else if (orderDeviceOnly) notify('읽기 전용이라 순서는 이 기기에만 바뀌어요');
+    else notify('사진을 저장했어요');
+    onDone();
+  };
+
+  const hasLocalOnly = draft.some((entry) => entry.ref && isLocalPhoto(entry.ref));
+  return (
+    <>
+      {draft.length > 0 ? (
+        <div className="tp-photo-grid" data-drag-list={`trip-photo-edit-${item.id}`}>
+          {draft.map((entry, index) => {
+            const url = entry.url ?? (entry.ref ? existingUrls[entry.ref] : null);
+            return (
+              <div
+                className={`tp-photo-cell tp-photos-cell ${reorder.rowClass(entry.key)}`}
+                key={entry.key}
+                aria-label={`${index + 1}번째 사진 — 꾹 눌러 끌어 순서 바꾸기`}
+                {...reorder.rowProps(
+                  `trip-photo-edit-${item.id}`,
+                  entry.key,
+                  draft.map((d) => d.key),
+                  { grid: true },
+                )}
+              >
+                {url ? (
+                  <img src={url} alt={`${item.name} 사진 ${index + 1}`} loading="lazy" decoding="async" draggable={false} />
+                ) : (
+                  <span className="tp-photo-cell-empty" aria-hidden="true">
+                    <IconImage />
+                  </span>
+                )}
+                <button
+                  className="tp-photo-del"
+                  type="button"
+                  data-no-drag
+                  aria-label={`${index + 1}번째 사진 지우기`}
+                  title="지우기"
+                  disabled={busy}
+                  onClick={() =>
+                    setDraft((prev) => {
+                      const target = prev.find((d) => d.key === entry.key);
+                      if (target?.url) URL.revokeObjectURL(target.url);
+                      return prev.filter((d) => d.key !== entry.key);
+                    })
+                  }
+                >
+                  <IconTrash />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="tp-photo-empty">아직 사진이 없어요. 아래 단추로 넣어 보세요.</p>
+      )}
+      <input
+        ref={fileRef}
+        className="tp-photo-input"
+        type="file"
+        accept="image/*"
+        multiple
+        aria-label="사진 고르기"
+        onChange={(event) => {
+          void addFiles(event.target.files);
+          event.target.value = '';
+        }}
+      />
+      <button
+        className="tp-form-save tp-photo-add"
+        type="button"
+        disabled={busy}
+        onClick={() => fileRef.current?.click()}
+      >
+        {busy ? '처리 중…' : '사진 넣기'}
+      </button>
+      <div className="tp-photo-edit-actions">
+        <button className="tp-photo-cancel" type="button" disabled={busy} onClick={cancel}>
+          취소
+        </button>
+        <button className="tp-form-save tp-photo-save" type="button" disabled={busy} onClick={() => void save()}>
+          {busy ? '저장 중…' : '저장'}
+        </button>
+      </div>
+      <p className="tp-photo-note">
+        {!myEmail
+          ? '게스트 모드라 사진은 이 기기에만 저장돼요.'
+          : hasLocalOnly
+            ? '일부 사진은 아직 이 기기에만 있어요. 사진 저장소가 준비되면 자동으로 올라가요.'
+            : '저장을 눌러야 추가·삭제·순서가 반영돼요.'}
+      </p>
+    </>
+  );
+}
+
 /**
  * 여행 목록 피드 카드 (v1.19.62 인스타식, v1.19.63 사진 넣기) — 머리줄 · 큰 사진
  * 자리(좌우 넘기기) · 설명으로 구성한다. 등록된 사진이 없으면 큰 표지 자리 없이
@@ -139,12 +392,10 @@ function TripFeedCard({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const [slide, setSlide] = useState(0);
   const [trackTouched, setTrackTouched] = useState(false);
   const [viewerOpen, setViewerOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
   const photos = (item.photos ?? []).filter(Boolean);
   const photosKey = photos.join('\n');
   const [photoUrls, setPhotoUrls] = useState<(string | null)[]>(() => peekPhotoUrls(photos));
@@ -172,7 +423,6 @@ function TripFeedCard({
   const upcoming = item.end >= todayIso;
   const dday = Math.round((Date.parse(`${item.start}T00:00:00Z`) - Date.parse(`${todayIso}T00:00:00Z`)) / 86400000);
   const status = !upcoming ? '' : item.start > todayIso ? `D-${dday}` : '여행 중';
-  const hasLocalOnly = photos.some(isLocalPhoto);
 
   const goSlide = (index: number) => {
     const track = trackRef.current;
@@ -192,101 +442,6 @@ function TripFeedCard({
     const track = trackRef.current;
     if (track) track.scrollTo({ left: shownSlide * track.clientWidth, behavior: 'auto' });
   }, [shownSlide]);
-
-  const addFiles = async (files: FileList | null) => {
-    const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
-    if (picked.length === 0 || busy) return;
-    setBusy(true);
-    const next = [...photos];
-    let added = 0;
-    let deviceOnly = false;
-    let deviceOnlyReason = '';
-    let denied = false;
-    let failed = 0;
-    /* 사진 행이 가리킬 여행 행(trips)만 먼저 보장한다. 전체 스냅샷 push 가
-       자식 표 하나 때문에 실패해도 사진까지 기기 저장으로 물러나지 않게,
-       여행 행·내 멤버 행만 확인·생성하는 경로를 쓴다(ensureTripRowForPhoto).
-       원격 id 가 로컬에 남아 있어도 행이 없거나 주인 값이 어긋난 경우가 있어
-       항상 확인한다. */
-    let remoteId = item.remoteId;
-    if (myEmail) {
-      remoteId =
-        (await ensureTripRowForPhoto(item, myEmail, myName).catch(() => null)) ?? remoteId;
-      if (!remoteId) deviceOnlyReason = '여행 행을 DB에 만들지 못했어요';
-    }
-    for (const file of picked) {
-      try {
-        const blob = await resizePhoto(file);
-        if (remoteId && myEmail) {
-          try {
-            next.push(await uploadTripPhoto(remoteId, blob, next.length, myEmail));
-            added += 1;
-            continue;
-          } catch (error) {
-            const stage = (error as { photoStage?: string })?.photoStage;
-            /* 읽기 전용(viewer)이라 행 자체가 막힌 경우만 사진을 버린다.
-               행은 들어갔는데 파일이 막힌 경우(버킷·버킷 정책)는 기기에 남겨
-               다음 진입 마이그레이션으로 다시 올린다. */
-            if (isPhotoPermissionDenied(error) && stage !== 'storage') {
-              denied = true;
-              continue;
-            }
-            /* 그 밖의 실패(표·버킷 없음, 여행 행 없음 FK, 일시 오류)는
-               사진을 잃지 않게 기기에 저장하고 사유를 토스트에 남긴다 */
-            deviceOnlyReason = String(
-              (error as { message?: string })?.message ?? '사진 저장소가 준비되지 않았어요',
-            ).slice(0, 80);
-          }
-        }
-        next.push(await saveLocalPhoto(blob));
-        added += 1;
-        deviceOnly = true;
-      } catch {
-        failed += 1;
-      }
-    }
-    setBusy(false);
-    if (added > 0) onPhotosChange(next, remoteId);
-    if (denied && added > 0) notify('읽기 전용이라 일부 사진은 올리지 못했어요');
-    else if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
-    else if (added > 0 && deviceOnly)
-      notify(
-        deviceOnlyReason
-          ? `지금은 이 기기에만 저장돼요 (${deviceOnlyReason})`
-          : '지금은 이 기기에만 저장돼요',
-      );
-    else if (added > 0) notify(`사진 ${added}장을 넣었어요`);
-    else if (failed > 0) notify('사진을 넣지 못했어요');
-  };
-
-  const removePhoto = async (ref: string) => {
-    if (busy) return;
-    setBusy(true);
-    onPhotosChange(photos.filter((photo) => photo !== ref));
-    await deleteTripPhoto(ref).catch(() => undefined);
-    setBusy(false);
-    notify('사진을 지웠어요');
-  };
-
-  /* 사진 시트 격자를 꾹 눌러 끌어 순서 바꾸기 — 상세 사진 탭과 같은 방식 */
-  const sheetReorder = useReorder((_listId, next) => {
-    const currentRef = photos[shownSlide];
-    onPhotosChange(next);
-    const nextSlide = Math.max(0, next.indexOf(currentRef));
-    setSlide(nextSlide);
-    requestAnimationFrame(() => {
-      const track = trackRef.current;
-      if (track) track.scrollTo({ left: nextSlide * track.clientWidth, behavior: 'auto' });
-    });
-    const cloudCount = next.filter((ref) => !isLocalPhoto(ref)).length;
-    if (myEmail && cloudCount > 0) {
-      void updateTripPhotoOrder(next)
-        .then((changed) => {
-          if (changed < cloudCount) notify('읽기 전용이라 순서는 이 기기에만 바뀌어요');
-        })
-        .catch(() => notify('순서를 서버에 저장하지 못했어요'));
-    }
-  });
 
   return (
     <article className={`tp-feed-card${photos.length === 0 ? ' is-list' : ''}`}>
@@ -468,66 +623,14 @@ function TripFeedCard({
               </button>
             </div>
             <div className="sheet-body">
-              {photos.length > 0 ? (
-                <div className="tp-photo-grid" data-drag-list={`trip-feed-photos-${item.id}`}>
-                  {photos.map((ref, index) => (
-                    <div
-                      className={`tp-photo-cell tp-photos-cell ${sheetReorder.rowClass(ref)}`}
-                      key={`${ref}-${index}`}
-                      aria-label={`${index + 1}번째 사진 — 꾹 눌러 끌어 순서 바꾸기`}
-                      {...sheetReorder.rowProps(`trip-feed-photos-${item.id}`, ref, photos, { grid: true })}
-                    >
-                      {photoUrls[index] ? (
-                        <img src={photoUrls[index] as string} alt={`${item.name} 사진 ${index + 1}`} loading="lazy" decoding="async" draggable={false} />
-                      ) : (
-                        <span className="tp-photo-cell-empty" aria-hidden="true">
-                          <IconImage />
-                        </span>
-                      )}
-                      <button
-                        className="tp-photo-del"
-                        type="button"
-                        data-no-drag
-                        aria-label={`${index + 1}번째 사진 지우기`}
-                        title="지우기"
-                        disabled={busy}
-                        onClick={() => void removePhoto(ref)}
-                      >
-                        <IconTrash />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="tp-photo-empty">아직 사진이 없어요. 아래 단추로 넣어 보세요.</p>
-              )}
-              <input
-                ref={fileRef}
-                className="tp-photo-input"
-                type="file"
-                accept="image/*"
-                multiple
-                aria-label="사진 고르기"
-                onChange={(event) => {
-                  void addFiles(event.target.files);
-                  event.target.value = '';
-                }}
+              <TripPhotoEditor
+                item={item}
+                myEmail={myEmail}
+                myName={myName}
+                onPhotosChange={onPhotosChange}
+                notify={notify}
+                onDone={() => setSheetOpen(false)}
               />
-              <button
-                className="tp-form-save tp-photo-add"
-                type="button"
-                disabled={busy}
-                onClick={() => fileRef.current?.click()}
-              >
-                {busy ? '넣는 중…' : '사진 넣기'}
-              </button>
-              <p className="tp-photo-note">
-                {!myEmail
-                  ? '게스트 모드라 사진은 이 기기에만 저장돼요.'
-                  : hasLocalOnly
-                    ? '일부 사진은 아직 이 기기에만 있어요. 사진 저장소가 준비되면 자동으로 올라가요.'
-                    : '사진은 함께 보는 사람만 볼 수 있게 저장돼요.'}
-              </p>
             </div>
           </DragSheet>
         </div>
@@ -553,10 +656,9 @@ function TripPhotosPanel({
 }) {
   const trackRef = useRef<HTMLDivElement | null>(null);
   const tapStartRef = useRef<{ x: number; y: number } | null>(null);
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const [slide, setSlide] = useState(0);
   const [viewerOpen, setViewerOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const photos = (item.photos ?? []).filter(Boolean);
   const photosKey = photos.join('\n');
   const [photoUrls, setPhotoUrls] = useState<(string | null)[]>(() => peekPhotoUrls(photos));
@@ -581,7 +683,6 @@ function TripPhotosPanel({
 
   const slideCount = photos.length;
   const shownSlide = Math.min(slide, Math.max(0, slideCount - 1));
-  const hasLocalOnly = photos.some(isLocalPhoto);
 
   const goSlide = (index: number) => {
     setSlide(index);
@@ -602,95 +703,19 @@ function TripPhotosPanel({
     if (track) track.scrollTo({ left: shownSlide * track.clientWidth, behavior: 'auto' });
   }, [shownSlide]);
 
-  const addFiles = async (files: FileList | null) => {
-    const picked = files ? Array.from(files).filter((file) => file.type.startsWith('image/')) : [];
-    if (picked.length === 0 || busy) return;
-    setBusy(true);
-    const next = [...photos];
-    let added = 0;
-    let deviceOnly = false;
-    let deviceOnlyReason = '';
-    let denied = false;
-    let failed = 0;
-    let remoteId = item.remoteId;
-    if (myEmail) {
-      remoteId =
-        (await ensureTripRowForPhoto(item, myEmail, myName).catch(() => null)) ?? remoteId;
-      if (!remoteId) deviceOnlyReason = '여행 행을 DB에 만들지 못했어요';
-    }
-    for (const file of picked) {
-      try {
-        const blob = await resizePhoto(file);
-        if (remoteId && myEmail) {
-          try {
-            next.push(await uploadTripPhoto(remoteId, blob, next.length, myEmail));
-            added += 1;
-            continue;
-          } catch (error) {
-            const stage = (error as { photoStage?: string })?.photoStage;
-            if (isPhotoPermissionDenied(error) && stage !== 'storage') {
-              denied = true;
-              continue;
-            }
-            deviceOnlyReason = String(
-              (error as { message?: string })?.message ?? '사진 저장소가 준비되지 않았어요',
-            ).slice(0, 80);
-          }
-        }
-        next.push(await saveLocalPhoto(blob));
-        added += 1;
-        deviceOnly = true;
-      } catch {
-        failed += 1;
-      }
-    }
-    setBusy(false);
-    if (added > 0) onPhotosChange(next, remoteId);
-    if (denied && added > 0) notify('읽기 전용이라 일부 사진은 올리지 못했어요');
-    else if (denied) notify('읽기 전용이라 사진을 올릴 수 없어요');
-    else if (added > 0 && deviceOnly)
-      notify(
-        deviceOnlyReason
-          ? `지금은 이 기기에만 저장돼요 (${deviceOnlyReason})`
-          : '지금은 이 기기에만 저장돼요',
-      );
-    else if (added > 0) notify(`사진 ${added}장을 넣었어요`);
-    else if (failed > 0) notify('사진을 넣지 못했어요');
-  };
-
-  /* 격자 사진을 꾹 눌러 끌어 순서 바꾸기 — 기기에 먼저 반영하고 서버 순서도 맞춘다.
-     보고 있던 사진은 새 자리로 따라가고, 읽기 전용이라 서버에 못 쓰면 안내한다. */
-  const reorder = useReorder((_listId, next) => {
-    const currentRef = photos[shownSlide];
-    onPhotosChange(next);
-    const nextSlide = Math.max(0, next.indexOf(currentRef));
-    setSlide(nextSlide);
-    requestAnimationFrame(() => {
-      const track = trackRef.current;
-      if (track) track.scrollTo({ left: nextSlide * track.clientWidth, behavior: 'auto' });
-    });
-    const cloudCount = next.filter((ref) => !isLocalPhoto(ref)).length;
-    if (myEmail && cloudCount > 0) {
-      void updateTripPhotoOrder(next)
-        .then((changed) => {
-          if (changed < cloudCount) notify('읽기 전용이라 순서는 이 기기에만 바뀌어요');
-        })
-        .catch(() => notify('순서를 서버에 저장하지 못했어요'));
-    }
-  });
-
-  const removeCurrent = async () => {
-    const ref = photos[shownSlide];
-    if (!ref || busy) return;
-    setBusy(true);
-    onPhotosChange(photos.filter((photo) => photo !== ref));
-    await deleteTripPhoto(ref).catch(() => undefined);
-    setBusy(false);
-    notify('사진을 지웠어요');
-  };
-
   return (
     <section className="card tp-photos-card" aria-label={`${item.name} 사진`}>
+      {editing ? (
+        <TripPhotoEditor
+          item={item}
+          myEmail={myEmail}
+          myName={myName}
+          onPhotosChange={onPhotosChange}
+          notify={notify}
+          onDone={() => setEditing(false)}
+        />
+      ) : (
+        <>
       {photos.length > 0 ? (
         <>
           <div className="tp-feed-media tp-photos-media">
@@ -756,27 +781,16 @@ function TripPhotosPanel({
                 </span>
               </>
             ) : null}
-            <button
-              className="tp-photo-del tp-photos-del"
-              type="button"
-              aria-label="지금 사진 지우기"
-              title="지우기"
-              disabled={busy}
-              onClick={() => void removeCurrent()}
-            >
-              <IconTrash />
-            </button>
           </div>
           <div className="tp-photo-grid tp-photos-grid" data-drag-list="trip-photos">
             {photos.map((ref, index) => (
               <button
-                className={`tp-photo-cell tp-photos-cell${index === shownSlide ? ' is-on' : ''} ${reorder.rowClass(ref)}`}
+                className={`tp-photo-cell tp-photos-cell${index === shownSlide ? ' is-on' : ''}`}
                 type="button"
                 key={`${ref}-${index}`}
-                aria-label={`${index + 1}번째 사진 보기 — 꾹 눌러 끌어 순서 바꾸기`}
+                aria-label={`${index + 1}번째 사진 보기`}
                 aria-current={index === shownSlide ? 'true' : undefined}
                 onClick={() => goSlide(index)}
-                {...reorder.rowProps('trip-photos', ref, photos, { grid: true })}
               >
                 {photoUrls[index] ? (
                   <img src={photoUrls[index] as string} alt="" loading="lazy" decoding="async" draggable={false} />
@@ -792,33 +806,15 @@ function TripPhotosPanel({
       ) : (
         <p className="tp-photo-empty">아직 사진이 없어요. 아래 단추로 넣어 보세요.</p>
       )}
-      <input
-        ref={fileRef}
-        className="tp-photo-input"
-        type="file"
-        accept="image/*"
-        multiple
-        aria-label="사진 고르기"
-        onChange={(event) => {
-          void addFiles(event.target.files);
-          event.target.value = '';
-        }}
-      />
       <button
         className="tp-form-save tp-photo-add"
         type="button"
-        disabled={busy}
-        onClick={() => fileRef.current?.click()}
+        onClick={() => setEditing(true)}
       >
-        {busy ? '넣는 중…' : '사진 넣기'}
+        사진 편집
       </button>
-      <p className="tp-photo-note">
-        {!myEmail
-          ? '게스트 모드라 사진은 이 기기에만 저장돼요.'
-          : hasLocalOnly
-            ? '일부 사진은 아직 이 기기에만 있어요. 사진 저장소가 준비되면 자동으로 올라가요.'
-            : '사진은 함께 보는 사람만 볼 수 있게 저장돼요.'}
-      </p>
+        </>
+      )}
       {viewerOpen ? (
         <PhotoViewer
           name={item.name}
