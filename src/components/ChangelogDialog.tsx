@@ -42,13 +42,11 @@ export function ChangelogBody() {
 export default function ChangelogDialog({ onClose }: ChangelogDialogProps) {
   const { t } = useI18n();
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -19,13 +19,11 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   const { t } = useI18n();
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCancel();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [onCancel]);

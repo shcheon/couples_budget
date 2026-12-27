@@ -35,13 +35,11 @@ export default function PhotoViewer({
   }, []);
 
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
     return () => {
-      document.body.classList.remove('is-locked');
       window.removeEventListener('keydown', onKey);
     };
   }, [onClose]);

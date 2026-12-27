@@ -78,7 +78,6 @@ export default function InviteDialog({
   const isOwner = myRole === 'owner';
 
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         if (confirmRemove) setConfirmRemove(null);
@@ -87,7 +86,6 @@ export default function InviteDialog({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

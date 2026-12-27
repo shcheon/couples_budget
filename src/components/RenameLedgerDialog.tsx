@@ -16,7 +16,6 @@ export default function RenameLedgerDialog({ currentName, onClose, onRename }: R
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const timer = window.setTimeout(() => {
       inputRef.current?.focus({ preventScroll: true });
       inputRef.current?.select();
@@ -26,7 +25,6 @@ export default function RenameLedgerDialog({ currentName, onClose, onRename }: R
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       window.clearTimeout(timer);
       document.removeEventListener('keydown', onKeyDown);
     };

@@ -1,4 +1,4 @@
-import { useEffect, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import PiggyBank from './PiggyBank';
 import { IconCalendar, IconMenu, IconPlus, IconUsers } from './Icons';
 import { useI18n } from '../lib/i18n';
@@ -35,11 +35,6 @@ const TIPS: { icon: ReactElement; titleKey: string; bodyKey: string }[] = [
  */
 export default function OnboardingDialog({ onDone }: OnboardingDialogProps) {
   const { t } = useI18n();
-  useEffect(() => {
-    document.body.classList.add('is-locked');
-    return () => document.body.classList.remove('is-locked');
-  }, []);
-
   return (
     <div
       className="onboarding"

@@ -76,7 +76,6 @@ export default function SidePanel({
   }, []);
 
   useEffect(() => {
-    document.body.classList.add('is-locked');
     // 한 프레임 뒤에 열어야 닫힌 위치에서 시작해 미끄러지는 모습이 보인다.
     const frame = window.requestAnimationFrame(() => setOpen(true));
     const focusTimer = window.setTimeout(() => closeRef.current?.focus({ preventScroll: true }), 160);
@@ -85,7 +84,6 @@ export default function SidePanel({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       window.cancelAnimationFrame(frame);
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKeyDown);

@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.9",
+  "date": "2026-12-27",
+  "title": "팝업 배경 스크롤 잠금",
+  "items": [
+    "팝업·시트가 열려 있을 때 바깥 화면이 움직이지 않게 잠금"
+  ]
+},
+{
   "version": "v2.1.8",
   "date": "2026-12-26",
   "title": "초대 팝업 정리",

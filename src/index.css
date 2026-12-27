@@ -868,6 +868,22 @@ body::before {
 
 body.is-locked {
   overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* 팝업·시트 바깥(어두운 배경)을 끌어도 뒤 화면이 움직이지 않게 (v2.1.9).
+   잠금 자체는 src/lib/scrollLock.ts 가 body 를 고정해 건다. */
+.backdrop,
+.drawer-backdrop {
+  touch-action: none;
+}
+
+.sheet-wrap,
+.dialog-wrap,
+.cb-post-wrap,
+.onboarding,
+.drawer-wrap {
+  overscroll-behavior: contain;
 }
 
 button {
@@ -2611,6 +2627,9 @@ body.is-locked .fab {
   position: relative;
   width: 100%;
   max-width: 340px;
+  max-height: calc(100dvh - 44px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: var(--card);
   border-radius: 24px;
   padding: 22px 20px 18px;

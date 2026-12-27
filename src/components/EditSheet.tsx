@@ -21,13 +21,11 @@ interface EditSheetProps {
 export default function EditSheet({ entry, people, entries, onClose, onSave, onDelete }: EditSheetProps) {
   const { t } = useI18n();
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [onClose]);

@@ -2709,7 +2709,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
   /* 추가 메뉴 시트 · 체크 항목 팝업 · 항목 추가 팝업 · 일정 수정 팝업이 열려 있는 동안 뒤 화면 스크롤을 잠근다 */
   useEffect(() => {
     if (!checkForm && !addForm && !inviteOpen && !editForm) return;
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setCheckForm(null);
@@ -2720,7 +2719,6 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [checkForm, addForm, inviteOpen, editForm]);

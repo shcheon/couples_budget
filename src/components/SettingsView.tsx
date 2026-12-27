@@ -81,13 +81,11 @@ function SettingsDialog({
   lockedRef.current = locked;
 
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !lockedRef.current) closeRef.current();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
   }, []);

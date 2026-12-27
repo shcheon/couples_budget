@@ -20,13 +20,11 @@ interface AddSheetProps {
 export default function AddSheet({ initial, people, entries, onClose, onSave }: AddSheetProps) {
   const { t } = useI18n();
   useEffect(() => {
-    document.body.classList.add('is-locked');
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
-      document.body.classList.remove('is-locked');
       document.removeEventListener('keydown', onKeyDown);
     };
   }, [onClose]);

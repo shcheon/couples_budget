@@ -6,6 +6,7 @@ import { applyTheme, readTheme } from './lib/theme';
 import { applyLang, I18nProvider, readLang } from './lib/i18n';
 import { watchNumSize } from './lib/numSize';
 import { CurrencyProvider } from './lib/currency';
+import { watchModalScrollLock } from './lib/scrollLock';
 
 // index.html 부트 스크립트가 이미 붙였지만, 저장된 값과 <html> 이 어긋나 있으면 여기서 맞춘다.
 applyTheme(readTheme());
@@ -13,6 +14,8 @@ applyTheme(readTheme());
 applyLang(readLang());
 // 숫자 크기 — 자동이면 창 너비가 바뀔 때 모바일 '크게'·PC '더 크게'로 따라간다.
 watchNumSize();
+// 팝업·시트가 열리면 바깥 화면 스크롤을 잠근다 (모든 팝업 공통).
+watchModalScrollLock();
 
 const container = document.getElementById('root');
 if (!container) {
