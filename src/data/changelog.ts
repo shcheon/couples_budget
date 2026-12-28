@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.10",
+  "date": "2026-12-28",
+  "title": "요리 기록 날짜 글자 위치",
+  "items": [
+    "해먹은 날 날짜 글자를 만든 사람 칸과 같은 높이로 가운데 맞춤"
+  ]
+},
+{
   "version": "v2.1.9",
   "date": "2026-12-27",
   "title": "팝업 배경 스크롤 잠금",

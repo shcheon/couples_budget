@@ -12880,19 +12880,25 @@ html[data-theme='dark'] .cb-ai-tips-del { background: var(--warn-soft); }
 .cb-compose-row .group { min-width: 0; }
 /* 한 줄 2열 칸(해먹은 날·만든 사람) 높이 맞춤 — 브라우저 기본 date 칸이 2.5px 더 높아
    아래 가장자리가 어긋나던 것 */
-.cb-compose-row .text-input { height: 33px; min-height: 33px; box-sizing: border-box; }
+.cb-compose-row .text-input {
+  height: 33px; min-height: 33px; box-sizing: border-box;
+  padding-top: 0; padding-bottom: 0; line-height: 33px;
+}
 /* 해먹은 날 날짜 칸 — iOS WebKit 이 안쪽 값을 가운데 정렬하는 기본 동작을 막고(여행 시트 v1.17.4 와 같게)
-   글자 크기는 다른 입력칸을 그대로 물려받게 한다 (v2.0.3) */
+   글자 크기는 다른 입력칸을 그대로 물려받게 한다 (v2.0.3).
+   날짜 글자는 만든 사람 칸과 같은 높이·줄높이로 세로 가운데에 맞춘다 (v2.1.10) */
 .cb-compose-row input[type='date'].text-input {
   -webkit-appearance: none; appearance: none;
-  display: block; width: 100%; min-width: 0; max-width: 100%;
-  padding: 0 12px; line-height: normal; text-align: left;
+  display: flex; align-items: center;
+  width: 100%; min-width: 0; max-width: 100%;
+  padding: 0 12px; line-height: 33px; text-align: left;
 }
 .cb-compose-row input[type='date']::-webkit-date-and-time-value {
-  font-size: inherit; text-align: left;
+  font-size: inherit; line-height: 33px; text-align: left; margin: 0;
 }
 .cb-compose-row input[type='date']::-webkit-datetime-edit {
-  text-align: left; justify-content: flex-start; padding: 0;
+  display: flex; align-items: center; height: 100%;
+  line-height: 33px; text-align: left; justify-content: flex-start; padding: 0;
 }
 .cb-compose-row input[type='date']::-webkit-calendar-picker-indicator { margin-left: auto; }
 /* 다크 테마 — AI 알약 배경만 옅은 황갈색으로 (글자는 --ai-ink 다크 값) */
@@ -13036,7 +13042,9 @@ html[data-theme='dark'] .cb-rec-save {
     font-size: 22px;
   }
   /* PC 글자(13.5px)에 맞춘 2열 칸 높이 — 제목 칸(34px)과 같게 */
-  .sheet .cb-compose-row .text-input { height: 34px; min-height: 34px; }
+  .sheet .cb-compose-row .text-input { height: 34px; min-height: 34px; line-height: 34px; }
+  .sheet .cb-compose-row input[type='date']::-webkit-date-and-time-value,
+  .sheet .cb-compose-row input[type='date']::-webkit-datetime-edit { line-height: 34px; }
   .sheet .date-btn,
   .dialog .date-btn,
   .sheet .seg-btn,
