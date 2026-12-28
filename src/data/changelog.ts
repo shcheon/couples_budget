@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.11",
+  "date": "2026-12-28",
+  "title": "2세 계획 목록·상세 분리",
+  "items": [
+    "2세 계획을 여행계획처럼 단계 목록 → 상세 탭(체크리스트·지원금·비용·검진·접종)으로 나눔, 비용은 재무결산식 요약표·항목별 금액"
+  ]
+},
+{
   "version": "v2.1.10",
   "date": "2026-12-28",
   "title": "요리 기록 날짜 글자 위치",

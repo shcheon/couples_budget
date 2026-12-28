@@ -635,4 +635,12 @@ export const en: Record<string, string> = {
   "이번 달 수입 +{income} · 지출 {expense}": "This month: income +{income} · expenses {expense}",
   "같이 보고 고칠 수 있어요": "Can view and edit together",
   "보기만 할 수 있어요": "Can only view",
+  "비용": "Costs",
+  "일회성 지원": "One-time support",
+  "월 지원": "Monthly support",
+  "조건부·무료": "Conditional · free",
+  "항목": "Items",
+  "월": "Monthly",
+  "받을 수 있는 지원금을 일회성·월·조건부로 나눈 대표 금액이에요": "Representative support amounts split into one-time, monthly, and conditional",
+  "합계는 첫째·대표 금액 기준이고, 조건부·무료 항목은 합계에서 뺐어요. 실제 금액은 소득·지역·출산 순위에 따라 달라져요.": "Totals use first-child representative amounts and exclude conditional/free items. Actual amounts vary by income, region, and birth order.",
 };

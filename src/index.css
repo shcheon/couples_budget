@@ -7696,6 +7696,46 @@ html[data-theme='dark'] .head-icon {
   cursor: default;
 }
 
+/* ---------- 목록: 단계별 항목 카드 ---------- */
+.bp-cards { display: grid; gap: 10px; margin: 12px 0 0; padding: 0; list-style: none; }
+.bp-card { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px; border: 0; text-align: left; font-family: inherit; cursor: pointer; }
+.bp-card-no { flex: none; display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--baby-soft); color: var(--baby-ink); font-size: 14px; font-weight: 800; }
+.bp-card-no.is-full { background: var(--baby); color: #fff; }
+.bp-card-no svg { width: 15px; height: 15px; }
+.bp-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.bp-card-main b { font-size: 15px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.bp-card-main i { font-style: normal; font-size: 12px; color: var(--ink-3); line-height: 1.4; }
+.bp-card-bar { display: block; height: 5px; margin-top: 6px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.bp-card-bar span { display: block; height: 100%; border-radius: 999px; background: var(--baby); transition: width .3s ease; }
+.bp-card-main em { margin-top: 5px; font-style: normal; font-size: 11px; font-weight: 700; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.bp-card-chev { flex: none; width: 16px; height: 16px; color: var(--ink-3); transform: rotate(-90deg); }
+
+/* ---------- 상세: 목록으로 · 머리 · 탭 ---------- */
+.bp-back { display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 10px; padding: 6px 2px; border: 0; background: transparent; color: var(--ink-2); font-family: inherit; font-size: 13px; font-weight: 800; cursor: pointer; }
+.bp-detail-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; }
+.bp-detail-head h2 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink); letter-spacing: -0.02em; }
+.bp-detail-head p { margin: 3px 0 0; font-size: 12px; color: var(--ink-3); line-height: 1.45; }
+.bp-detail-head > b { flex: none; font-size: 15px; font-weight: 800; color: var(--baby-ink); font-variant-numeric: tabular-nums; }
+.bp-tabs { display: grid; gap: 4px; margin: 10px 0 0; padding: 4px; list-style: none; background: var(--card); border-radius: 16px; box-shadow: 0 0 0 1px rgba(23,37,63,.035), var(--shadow); }
+.bp-tabs li { min-width: 0; }
+.bp-tabs button { width: 100%; padding: 8px 2px; border: 0; border-radius: 12px; background: transparent; color: var(--ink-3); font-family: inherit; font-size: 12.5px; font-weight: 800; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.bp-tabs li.is-now button { background: var(--baby-soft); color: var(--baby-ink); }
+
+.bp-cost-table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 12.5px; }
+.bp-cost-table th, .bp-cost-table td { padding: 7px 4px; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
+.bp-cost-table th:first-child, .bp-cost-table td:first-child { text-align: left; }
+.bp-cost-table th { color: var(--ink-3); font-size: 11px; font-weight: 800; }
+.bp-cost-table td { color: var(--ink); font-weight: 700; }
+.bp-cost-table td:last-child { color: var(--baby-ink); font-weight: 800; }
+.bp-cost-items { margin: 0; padding: 0; list-style: none; }
+.bp-cost-items li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+.bp-cost-items li:last-child { border-bottom: 0; }
+.bp-cost-items span { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.bp-cost-items b { font-size: 13px; font-weight: 700; color: var(--ink); }
+.bp-cost-items i { font-style: normal; font-size: 11px; color: var(--ink-3); }
+.bp-cost-items em { flex: none; font-style: normal; font-size: 12px; font-weight: 800; color: var(--baby-ink); text-align: right; }
+.bp-cost-note { margin: 10px 2px 0; font-size: 11px; line-height: 1.55; color: var(--ink-3); }
+
 .bp-note {
   margin: 12px 2px 0;
   font-size: 11px;

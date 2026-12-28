@@ -27,12 +27,40 @@ import {
 import { readBabyDue, readBabyStep, readBabyTicks, saveBabyDue, saveBabyStep, saveBabyTick } from '../lib/babyPlan';
 import { todayISO } from '../lib/format';
 import { IconCheck, IconChevron } from './Icons';
+import EdgeSwipeBack from './EdgeSwipeBack';
 import { useI18n } from '../lib/i18n';
 
 const ROLE_LABEL: Record<BabyRole, string> = { husband: '남편', wife: '아내', both: '함께' };
 const NEED_LABEL: Record<BabyNeed, string> = { must: '필수', opt: '옵션' };
 
 type RoleFilter = BabyRole | 'all';
+
+/** 비용 탭 — 지원금을 재무결산처럼 일회성/월/조건부·무료로 나눈 대표 금액(원). 조건부는 합계에서 뺀다. */
+const BABY_COST: Record<string, { kind: 'once' | 'monthly' | 'cond'; won?: number }> = {
+  bn_amh: { kind: 'once', won: 180000 },
+  bn_infert: { kind: 'cond' },
+  bn_card: { kind: 'once', won: 1000000 },
+  bn_highrisk: { kind: 'cond' },
+  bn_folic: { kind: 'cond' },
+  bn_farm: { kind: 'cond' },
+  bn_first: { kind: 'once', won: 2000000 },
+  bn_parent: { kind: 'monthly', won: 1000000 },
+  bn_child: { kind: 'monthly', won: 100000 },
+  bn_care: { kind: 'once', won: 764000 },
+  bn_screen: { kind: 'cond' },
+  bn_preterm: { kind: 'cond' },
+  bn_work: { kind: 'cond' },
+  bn_pension: { kind: 'cond' },
+  bn_check: { kind: 'cond' },
+  bn_vac: { kind: 'cond' },
+  bn_yangyuk: { kind: 'monthly', won: 100000 },
+  bn_idolbom: { kind: 'cond' },
+  bn_nuri: { kind: 'cond' },
+};
+
+function wonText(won: number): string {
+  return won >= 10000 ? `${(won / 10000).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}만원` : `${won.toLocaleString('ko-KR')}원`;
+}
 type NeedFilter = BabyNeed | 'all';
 
 const ROLE_TABS: { key: RoleFilter; label: string }[] = [
@@ -84,6 +112,9 @@ export default function BabyPlanView() {
   /** 3단계 안에서 보는 갈래 — 출산·신생아 / 영유아 */
   const [part, setPart] = useState<BabyStage>('birth');
   const [due, setDue] = useState<string>(readBabyDue);
+  /** 여행계획처럼 목록(단계 항목) → 상세(탭)로 나눈다 */
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<'check' | 'benefit' | 'cost' | 'schedule'>('check');
 
   const stepIndex = BABY_STEPS.findIndex((item) => item.key === step);
   const stepDef = BABY_STEPS[stepIndex];
@@ -96,7 +127,16 @@ export default function BabyPlanView() {
     setStep(key);
     saveBabyStep(key);
     setOpenItem(null);
+    setOpenBenefit(null);
+    setTab('check');
+    setOpen(true);
     if (key === 'birth') setPart('birth');
+    window.scrollTo(0, 0);
+  };
+
+  const goList = () => {
+    setOpen(false);
+    window.scrollTo(0, 0);
   };
 
   const toggle = (id: string) => {
@@ -127,8 +167,9 @@ export default function BabyPlanView() {
   const dueInfo = dueSummary(due);
 
   return (
-    <div className="bp">
-      {/* ---------- 머리: 전체 진행률 ---------- */}
+    <EdgeSwipeBack className="bp" onBack={() => { if (open) goList(); }}>
+      {/* ---------- 머리: 전체 진행률 (목록) ---------- */}
+      {!open ? (
       <section className="bp-hero" aria-label={t('2세 계획 준비 진행률')}>
         <span className="bp-hero-badge">
           <span aria-hidden="true">🍼</span> {t('우리 아이 로드맵')}
@@ -147,39 +188,96 @@ export default function BabyPlanView() {
           <span style={{ width: `${overallPct}%` }} />
         </div>
       </section>
+      ) : null}
 
-      {/* ---------- 3단계 스텝퍼 ---------- */}
-      <ol className="bp-steps" aria-label={t('2세 계획 단계')}>
-        {BABY_STEPS.map((item) => {
-          const list = babyItemsOfStep(item.key);
-          const done = doneCount(list);
-          const full = done === list.length;
-          const now = item.key === step;
-          return (
-            <li key={item.key} className={`bp-step${now ? ' is-now' : ''}${full ? ' is-full' : ''}`}>
-              <button
-                type="button"
-                className="bp-step-btn"
-                aria-current={now ? 'step' : undefined}
-                onClick={() => goStep(item.key)}
-              >
-                <span className="bp-step-no" aria-hidden="true">
-                  {full ? <IconCheck /> : item.no}
-                </span>
-                <span className="bp-step-lb">{t(item.name)}</span>
-                <span className="bp-step-n">
-                  {done}/{list.length}
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
+      {/* ---------- 목록: 단계별 항목 (여행계획 목록처럼) ---------- */}
+      {!open ? (
+        <>
+          <ol className="bp-cards" aria-label={t('2세 계획 단계')}>
+            {BABY_STEPS.map((item) => {
+              const list = babyItemsOfStep(item.key);
+              const done = doneCount(list);
+              const full = done === list.length;
+              const pct = list.length ? Math.round((done / list.length) * 100) : 0;
+              const benefits = BABY_BENEFITS.filter((b) => item.stages.includes(b.stage)).length;
+              return (
+                <li key={item.key}>
+                  <button type="button" className="card bp-card" onClick={() => goStep(item.key)}>
+                    <span className={`bp-card-no${full ? ' is-full' : ''}`} aria-hidden="true">
+                      {full ? <IconCheck /> : item.no}
+                    </span>
+                    <span className="bp-card-main">
+                      <b>{t(item.name)}</b>
+                      <i>{t(item.line)}</i>
+                      <span className="bp-card-bar" role="presentation">
+                        <span style={{ width: `${pct}%` }} />
+                      </span>
+                      <em>
+                        {t('체크리스트')} {done}/{list.length}
+                        {benefits ? ` · ${t('받을 수 있는 지원금')} ${benefits}` : ''}
+                        {item.key === 'birth' ? ` · ${t('검진·접종 일정')} ${BABY_SCHEDULE.length}` : ''}
+                      </em>
+                    </span>
+                    <IconChevron className="bp-card-chev" />
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="bp-note">
+            금액과 일정은 2026년 12월 13일 기준 보건복지부·국민건강보험공단·질병관리청·고용노동부 안내를
+            정리한 것이에요. 지자체 지원금과 산후조리비는 지역·소득·출산 순위에 따라 달라지니 신청 전에
+            담당 기관에 확인하세요. 이 화면은 의료적 판단을 대신하지 않아요.
+          </p>
+        </>
+      ) : null}
 
-      <p className="bp-step-line">{stepDef.line}</p>
+      {/* ---------- 상세: 단계 안 탭 (여행 상세처럼) ---------- */}
+      {open ? (
+        <>
+          <button type="button" className="bp-back" onClick={goList}>
+            <span aria-hidden="true">←</span> {t('목록으로')}
+          </button>
+          <section className="card bp-detail-head" aria-label={t(stepDef.name)}>
+            <div>
+              <h2>{t(stepDef.name)}</h2>
+              <p>{t(stepDef.line)}</p>
+            </div>
+            <b>
+              {doneCount(stepItems)}/{stepItems.length}
+            </b>
+          </section>
+          <ol
+            className="bp-tabs"
+            role="tablist"
+            aria-label={t(stepDef.name)}
+            style={{ gridTemplateColumns: `repeat(${step === 'birth' ? 4 : 3}, minmax(0, 1fr))` }}
+          >
+            {(
+              [
+                { key: 'check' as const, label: '체크리스트' },
+                { key: 'benefit' as const, label: '받을 수 있는 지원금' },
+                { key: 'cost' as const, label: '비용' },
+                ...(step === 'birth' ? [{ key: 'schedule' as const, label: '검진·접종 일정' }] : []),
+              ]
+            ).map((item) => (
+              <li key={item.key} className={tab === item.key ? 'is-now' : undefined}>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === item.key}
+                  onClick={() => setTab(item.key)}
+                >
+                  {t(item.label)}
+                </button>
+              </li>
+            ))}
+          </ol>
+        </>
+      ) : null}
 
       {/* ---------- 2단계: 출산예정일 D-day ---------- */}
-      {step === 'preg' ? (
+      {open && tab === 'check' && step === 'preg' ? (
         <section className="card bp-due" aria-label={t('출산예정일')}>
           <div className="bp-due-head">
             <h2>{t('출산예정일')}</h2>
@@ -204,6 +302,7 @@ export default function BabyPlanView() {
       ) : null}
 
       {/* ---------- 체크리스트 ---------- */}
+      {open && tab === 'check' ? (
       <section className="card bp-list" aria-label={t('체크리스트')}>
         <div className="bp-list-head">
           <h2>
@@ -356,9 +455,76 @@ export default function BabyPlanView() {
           })
         )}
       </section>
+      ) : null}
+
+      {/* ---------- 비용 (재무결산식 요약 + 항목) ---------- */}
+      {open && tab === 'cost' ? (
+        <section className="card bp-sec" aria-label={t('비용')}>
+          <div className="bp-sec-head">
+            <h2>
+              {t('비용')} <em>{stepBenefits.length}</em>
+            </h2>
+            <p>{t('받을 수 있는 지원금을 일회성·월·조건부로 나눈 대표 금액이에요')}</p>
+          </div>
+          {(() => {
+            const rows = (['once', 'monthly', 'cond'] as const).map((kind) => {
+              const list = stepBenefits.filter((b) => (BABY_COST[b.id]?.kind ?? 'cond') === kind);
+              const sum = list.reduce((acc, b) => acc + (BABY_COST[b.id]?.won ?? 0), 0);
+              return { kind, list, sum };
+            });
+            const label = { once: '일회성 지원', monthly: '월 지원', cond: '조건부·무료' } as const;
+            return (
+              <>
+                <table className="bp-cost-table">
+                  <thead>
+                    <tr>
+                      <th>{t('구분')}</th>
+                      <th>{t('항목')}</th>
+                      <th>{t('합계')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((row) => (
+                      <tr key={row.kind}>
+                        <td>{t(label[row.kind])}</td>
+                        <td>{row.list.length}</td>
+                        <td>{row.kind === 'cond' ? '—' : `${row.kind === 'monthly' ? `${t('월')} ` : ''}${wonText(row.sum)}`}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {rows.map((row) =>
+                  row.list.length ? (
+                    <section className="bp-group" key={row.kind} aria-label={t(label[row.kind])}>
+                      <header className="bp-group-h">
+                        <h3>{t(label[row.kind])}</h3>
+                        <em>{row.kind === 'cond' ? row.list.length : wonText(row.sum)}</em>
+                      </header>
+                      <ul className="bp-cost-items">
+                        {row.list.map((b) => (
+                          <li key={b.id}>
+                            <span>
+                              <b>{b.title}</b>
+                              {b.when ? <i>{b.when}</i> : null}
+                            </span>
+                            <em>{b.amount}</em>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null,
+                )}
+                <p className="bp-cost-note">
+                  {t('합계는 첫째·대표 금액 기준이고, 조건부·무료 항목은 합계에서 뺐어요. 실제 금액은 소득·지역·출산 순위에 따라 달라져요.')}
+                </p>
+              </>
+            );
+          })()}
+        </section>
+      ) : null}
 
       {/* ---------- 지원금 ---------- */}
-      {stepBenefits.length > 0 ? (
+      {open && tab === 'benefit' && stepBenefits.length > 0 ? (
         <section className="card bp-sec" aria-label={t('받을 수 있는 지원금')}>
           <div className="bp-sec-head">
             <h2>
@@ -421,7 +587,7 @@ export default function BabyPlanView() {
       ) : null}
 
       {/* ---------- 3단계: 검진·접종 일정 ---------- */}
-      {step === 'birth' ? (
+      {open && tab === 'schedule' && step === 'birth' ? (
         <section className="card bp-sec" aria-label={t('검진·접종 일정')}>
           <div className="bp-sec-head">
             <h2>
@@ -461,6 +627,7 @@ export default function BabyPlanView() {
       ) : null}
 
       {/* ---------- 단계 이동 ---------- */}
+      {open ? (
       <div className="bp-nav">
         <button
           type="button"
@@ -479,12 +646,15 @@ export default function BabyPlanView() {
           {stepIndex === BABY_STEPS.length - 1 ? t('마지막 단계') : t('다음 · {name} →', { name: t(BABY_STEPS[stepIndex + 1].name) })}
         </button>
       </div>
+      ) : null}
 
+      {open ? (
       <p className="bp-note">
         금액과 일정은 2026년 12월 13일 기준 보건복지부·국민건강보험공단·질병관리청·고용노동부 안내를
         정리한 것이에요. 지자체 지원금과 산후조리비는 지역·소득·출산 순위에 따라 달라지니 신청 전에
         담당 기관에 확인하세요. 이 화면은 의료적 판단을 대신하지 않아요.
       </p>
-    </div>
+      ) : null}
+    </EdgeSwipeBack>
   );
 }
