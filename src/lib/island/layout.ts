@@ -1,0 +1,343 @@
+/**
+ * 봉봉 아일랜드 Phase 7 — 실제 섬 배치(`state.island` · `state.buildings` · `state.nodes`)에서
+ * 좌표·동선·부두 위치를 계산하는 순수 함수들.
+ *
+ * Phase 6 까지 손님 동선과 부두 위치는 `scene.ts` 의 고정 `PATH_TILES` · `LAYOUT` 상수였다.
+ * Phase 7 부터는 플레이어가 건물·길을 자유롭게 배치하고 섬을 넓히므로, 다음을 모두
+ * 지금 상태에서 다시 계산한다:
+ *  - 부두 끝(하선 자리) · 접안 자리 · 먼 바다 자리 — 부두 건물 위치에서
+ *  - 카페 입구 타일 · 창구 자리 · 대기줄 자리 — 카페 건물과 지금 지형·건물에서
+ *  - 손님 이동 경로 — 돌길(비용 ×1/1.6)을 우선하는 다익스트라 최단 경로 (건물·물·노드 막힘)
+ *  - 탭 히트테스트 — 아이소메트릭 기둥 높이를 고려한 건물·노드 판정
+ */
+import { iso, gridFromWorld, TILE_W, TILE_H } from './iso';
+import type {
+  Building,
+  IslandGrid,
+  ResourceNode,
+  Season,
+  TileTerrain,
+} from './types';
+
+export interface Pt {
+  x: number;
+  y: number;
+}
+
+export interface TileXY {
+  x: number;
+  y: number;
+}
+
+/** 대기줄 자리 수 — 수용 3명 × 2 상한 (GDD §10-G ③) */
+export const QUEUE_SPOTS = 6;
+/** 잔디·모래 1칸 이동 속도 (칸/게임분) — 잔디 1칸/게임 2분, 돌길 ×1.6 (GDD §10-G ③) */
+export const GRASS_TILES_PER_MINUTE = 0.5;
+export const PATH_TILES_PER_MINUTE = 0.8;
+/** 다익스트라 비용 — 돌길은 1/1.6 배로 싸게 */
+const PATH_COST = 1 / 1.6;
+const GROUND_COST = 1;
+
+const SEASON_ORDER: Season[] = ['spring', 'summer', 'autumn', 'winter'];
+/** 1년 = 4계절 × 28일 */
+export const DAYS_PER_SEASON = 28;
+export const DAYS_PER_YEAR = DAYS_PER_SEASON * SEASON_ORDER.length;
+
+/** 절대 게임 일차 — 나무·바위 재생 기준 (0부터) */
+export function absoluteDay(time: { season: Season; day: number; year: number }): number {
+  const idx = Math.max(0, SEASON_ORDER.indexOf(time.season));
+  return (time.year - 1) * DAYS_PER_YEAR + idx * DAYS_PER_SEASON + (time.day - 1);
+}
+
+/** 가장자리 한 줄 모래 · 모서리 물 · 안쪽 잔디 (buildIslandTiles 와 같은 규칙) */
+export function baseTerrainAt(x: number, y: number, width: number, height: number): TileTerrain {
+  const corner = (x === 0 || x === width - 1) && (y === 0 || y === height - 1);
+  if (corner) return 'water';
+  if (x === 0 || y === 0 || x === width - 1 || y === height - 1) return 'sand';
+  return 'grass';
+}
+
+export function inBounds(island: IslandGrid, x: number, y: number): boolean {
+  return x >= 0 && y >= 0 && x < island.width && y < island.height;
+}
+
+export function isLandAt(island: IslandGrid, x: number, y: number): boolean {
+  if (!inBounds(island, x, y)) return false;
+  return island.tiles[y][x] !== 'water';
+}
+
+export function isPathAt(island: IslandGrid, x: number, y: number): boolean {
+  return inBounds(island, x, y) && island.tiles[y][x] === 'path';
+}
+
+/** 건물이 이 타일을 차지하는가 */
+export function buildingAtTile(buildings: Building[], x: number, y: number): Building | undefined {
+  return buildings.find((b) => x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h);
+}
+
+export function nodeAtTile(nodes: ResourceNode[], x: number, y: number): ResourceNode | undefined {
+  return nodes.find((n) => n.x === x && n.y === y);
+}
+
+/** 걸어 다닐 수 있는 타일 — 물·섬 밖이 아니고, 막는 건물(길·부두 제외)이나 노드가 없다 */
+export function isWalkableTile(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  x: number,
+  y: number,
+): boolean {
+  if (!isLandAt(layout.island, x, y)) return false;
+  if (nodeAtTile(layout.nodes, x, y)) return false;
+  const b = buildingAtTile(layout.buildings, x, y);
+  if (!b) return true;
+  return b.kind === 'stone-path' || b.kind === 'dock';
+}
+
+/** 부두 위치 기준점 — 부두가 새 해안으로 옮겨지면 손님·배 좌표도 함께 따라간다 */
+export function dockAnchors(island: IslandGrid, buildings: Building[]): {
+  dock: Building | undefined;
+  dockEnd: Pt;
+  boatDock: Pt;
+  boatFar: Pt;
+  dockTile: TileXY;
+} {
+  const dock = buildings.find((b) => b.kind === 'dock');
+  const w = island.width;
+  const h = island.height;
+  const dx = dock ? dock.x : Math.floor(w / 2) - 1;
+  const dy = dock ? dock.y : h - 1;
+  const dw = dock ? dock.w : 2;
+  const dh = dock ? dock.h : 1;
+  // 하선 자리 — 부두의 바다 쪽 끝 타일 한가운데
+  const dockEnd = { x: dx + dw - 0.5, y: dy + dh - 0.5 };
+  const boatDock = { x: dx + dw / 2, y: dy + dh + 0.8 };
+  const boatFar = { x: boatDock.x + 12, y: boatDock.y + 5.5 };
+  const dockTile = { x: dx + dw - 1, y: dy + dh - 1 };
+  return { dock, dockEnd, boatDock, boatFar, dockTile };
+}
+
+/** 건물 그림 높이 (px) — 히트테스트·창문 불빛 기준 */
+export function shopHeight(kind: Building['kind']): number {
+  if (kind === 'takeout-cafe') return 34;
+  if (kind === 'sandwich' || kind === 'bakery' || kind === 'korean' || kind === 'pork') return 30;
+  return 0;
+}
+
+/** 가게 창구(앞벽 창문) 월드 좌표 — setGridSize 가 지금 섬 크기로 맞춰져 있어야 한다 */
+export function shopWindowWorld(b: Building): Pt {
+  const q = iso(b.x + b.w * 0.45, b.y + b.h);
+  return { x: q.x, y: q.y - shopHeight(b.kind) * 0.42 };
+}
+
+/** 가게 정면(+gy) 쪽에 붙은 걸어 다닐 수 있는 입구 타일 */
+export function findEntranceTile(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  shop: Building,
+): TileXY {
+  const centerX = shop.x + shop.w / 2;
+  const front: TileXY[] = [];
+  for (let i = 0; i < shop.w; i += 1) front.push({ x: shop.x + i, y: shop.y + shop.h });
+  front.sort((a, b) => Math.abs(a.x + 0.5 - centerX) - Math.abs(b.x + 0.5 - centerX));
+  for (const t of front) if (isWalkableTile(layout, t.x, t.y)) return t;
+
+  // 앞이 막혔으면 건물 둘레에서 가장 가까운 걸을 수 있는 타일
+  const ring: TileXY[] = [];
+  for (let x = shop.x; x < shop.x + shop.w; x += 1) ring.push({ x, y: shop.y - 1 });
+  for (let y = shop.y; y < shop.y + shop.h; y += 1) {
+    ring.push({ x: shop.x - 1, y });
+    ring.push({ x: shop.x + shop.w, y });
+  }
+  for (const t of ring) if (isWalkableTile(layout, t.x, t.y)) return t;
+  return { x: Math.floor(centerX), y: shop.y + shop.h };
+}
+
+/**
+ * 다익스트라 최단 경로 — from 이 있는 타일에서 goal 타일까지.
+ * 돌길 타일은 비용 1/1.6 으로 싸고 잔디·모래는 1 이다. 결과는 출발 타일 다음부터의
+ * 타일 한가운데 좌표 목록(goal 포함)이다. 이미 goal 타일 위면 빈 배열.
+ */
+export function findRoute(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  from: Pt,
+  goal: TileXY,
+): Pt[] {
+  const { width: W, height: H, tiles } = layout.island;
+  const sx = Math.min(W - 1, Math.max(0, Math.floor(from.x)));
+  const sy = Math.min(H - 1, Math.max(0, Math.floor(from.y)));
+  const gx = Math.min(W - 1, Math.max(0, goal.x));
+  const gy = Math.min(H - 1, Math.max(0, goal.y));
+  const gCenter: Pt = { x: gx + 0.5, y: gy + 0.5 };
+  if (sx === gx && sy === gy) return [];
+
+  const n = W * H;
+  const dist = new Float64Array(n);
+  dist.fill(Infinity);
+  const prev = new Int32Array(n);
+  prev.fill(-1);
+  const start = sy * W + sx;
+  const goalIdx = gy * W + gx;
+  dist[start] = 0;
+
+  // 작은 이진 힙 (비용, 인덱스)
+  const heapCost: number[] = [];
+  const heapIdx: number[] = [];
+  const push = (cost: number, idx: number) => {
+    let i = heapCost.length;
+    heapCost.push(cost);
+    heapIdx.push(idx);
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (heapCost[p] <= heapCost[i]) break;
+      [heapCost[p], heapCost[i]] = [heapCost[i], heapCost[p]];
+      [heapIdx[p], heapIdx[i]] = [heapIdx[i], heapIdx[p]];
+      i = p;
+    }
+  };
+  const pop = (): [number, number] => {
+    const cost = heapCost[0];
+    const idx = heapIdx[0];
+    const lastCost = heapCost.pop()!;
+    const lastIdx = heapIdx.pop()!;
+    if (heapCost.length > 0) {
+      heapCost[0] = lastCost;
+      heapIdx[0] = lastIdx;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heapCost.length && heapCost[l] < heapCost[m]) m = l;
+        if (r < heapCost.length && heapCost[r] < heapCost[m]) m = r;
+        if (m === i) break;
+        [heapCost[m], heapCost[i]] = [heapCost[i], heapCost[m]];
+        [heapIdx[m], heapIdx[i]] = [heapIdx[i], heapIdx[m]];
+        i = m;
+      }
+    }
+    return [cost, idx];
+  };
+  push(0, start);
+
+  const dirs: [number, number][] = [
+    [1, 0],
+    [-1, 0],
+    [0, 1],
+    [0, -1],
+  ];
+  let reached = false;
+  while (heapCost.length > 0) {
+    const [cost, idx] = pop();
+    if (cost > dist[idx]) continue;
+    if (idx === goalIdx) {
+      reached = true;
+      break;
+    }
+    const x = idx % W;
+    const y = (idx - x) / W;
+    for (const [dx, dy] of dirs) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const nIdx = ny * W + nx;
+      if (nIdx !== goalIdx && !isWalkableTile(layout, nx, ny)) continue;
+      // goal 타일은 걸을 수 있는 타일이어야 한다 (막힌 곳이면 못 감)
+      if (nIdx === goalIdx && !isWalkableTile(layout, nx, ny)) continue;
+      const step = tiles[ny][nx] === 'path' ? PATH_COST : GROUND_COST;
+      const next = cost + step;
+      if (next < dist[nIdx]) {
+        dist[nIdx] = next;
+        prev[nIdx] = idx;
+        push(next, nIdx);
+      }
+    }
+  }
+
+  if (!reached) {
+    // 길이 끊겼으면 목표 한가운데로 곧장 (막다른 경우의 안전 fallback)
+    return [gCenter];
+  }
+  const cells: number[] = [];
+  let cur = goalIdx;
+  while (cur !== -1 && cur !== start) {
+    cells.push(cur);
+    cur = prev[cur];
+  }
+  cells.reverse();
+  return cells.map((idx) => {
+    const x = idx % W;
+    const y = (idx - x) / W;
+    return { x: x + 0.5, y: y + 0.5 };
+  });
+}
+
+/** 카페 입구 · 창구 자리 · 대기줄 6자리 (지금 배치에서 계산) */
+export function queueLayout(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  cafe: Building,
+): { entrance: TileXY; windowSpot: Pt; slots: Pt[] } {
+  const entrance = findEntranceTile(layout, cafe);
+  const { dockTile } = dockAnchors(layout.island, layout.buildings);
+  const routeToDock = findRoute(layout, { x: entrance.x + 0.5, y: entrance.y + 0.5 }, dockTile);
+  const slots: Pt[] = [{ x: entrance.x + 0.5, y: entrance.y + 0.62 }];
+  for (const p of routeToDock) {
+    if (slots.length >= QUEUE_SPOTS) break;
+    slots.push(p);
+  }
+  while (slots.length < QUEUE_SPOTS) slots.push({ ...slots[slots.length - 1] });
+  return {
+    entrance,
+    windowSpot: { x: entrance.x + 0.5, y: entrance.y + 0.08 },
+    slots,
+  };
+}
+
+/** 타일 위의 이동 속도 (칸/게임분) — 돌길 ×1.6 */
+export function speedAtTile(island: IslandGrid, gx: number, gy: number): number {
+  const x = Math.floor(gx);
+  const y = Math.floor(gy);
+  return isPathAt(island, x, y) ? PATH_TILES_PER_MINUTE : GRASS_TILES_PER_MINUTE;
+}
+
+export interface HitResult {
+  type: 'building' | 'node';
+  id: string;
+}
+
+/**
+ * 월드 좌표 탭이 어느 건물·노드인지 — 건물 기둥 높이(0~44px)를 위로 훑어 판정한다.
+ * 탭 지점에서 가장 낮은 lift 에서 걸린 것을 고른다 (가까운 것 우선).
+ */
+export function hitTest(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  wx: number,
+  wy: number,
+  includeNodes = true,
+): HitResult | null {
+  const { width: W, height: H } = layout.island;
+  const maxLift = includeNodes ? 44 : 40;
+  for (let lift = 0; lift <= maxLift; lift += 4) {
+    const g = gridFromWorld(wx, wy + lift, W, H);
+    const tx = Math.floor(g.x);
+    const ty = Math.floor(g.y);
+    for (const b of layout.buildings) {
+      if (tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) {
+        return { type: 'building', id: b.id };
+      }
+    }
+    if (includeNodes) {
+      for (const n of layout.nodes) {
+        if (n.x === tx && n.y === ty) return { type: 'node', id: n.id };
+      }
+    }
+  }
+  return null;
+}
+
+/** 건물의 지금 지형 기준 반지름·타일 목록 (미리보기·선택 강조용) */
+export function footprintTiles(x: number, y: number, w: number, h: number): TileXY[] {
+  const out: TileXY[] = [];
+  for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) out.push({ x: x + i, y: y + j });
+  return out;
+}
+
+/** 화면 타일 한가운데의 다이아몬드 크기 (px) — 고스트·선택 강조에 쓴다 */
+export const TILE_DIAMOND = { hw: TILE_W / 2, hh: TILE_H / 2 };

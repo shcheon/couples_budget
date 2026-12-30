@@ -21,6 +21,15 @@
 import { SHOPS } from './dummy';
 import { findCafe } from './selectors';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
+import {
+  dockAnchors,
+  findRoute,
+  GRASS_TILES_PER_MINUTE,
+  PATH_TILES_PER_MINUTE,
+  queueLayout,
+  speedAtTile,
+  type Pt,
+} from './layout';
 import type {
   Building,
   GuestSimState,
@@ -52,8 +61,9 @@ export const OCCASIONAL_INTERVAL = 90;
 export const OCCASIONAL_LAST_MINUTE = 20 * 60;
 export const OCCASIONAL_MIN_GUESTS = 2;
 export const OCCASIONAL_MAX_GUESTS = 4;
-/** 이동 속도 — 잔디 1칸/게임 2분 · 돌길 ×1.6 → 0.8칸/게임분 (GDD §10-G ③) */
-export const WALK_TILES_PER_MINUTE = (1 / 2) * 1.6;
+/** 이동 속도 — 잔디 1칸/게임 2분(0.5칸/분) · 돌길 ×1.6(0.8칸/분) (GDD §10-G ③) */
+export const WALK_TILES_PER_MINUTE = PATH_TILES_PER_MINUTE;
+export { GRASS_TILES_PER_MINUTE, PATH_TILES_PER_MINUTE };
 /** 배 도착·출발 연출 길이 (게임 분) */
 export const BOAT_ARRIVE_MINUTES = 2;
 export const BOAT_LEAVE_MINUTES = 2;
@@ -91,60 +101,6 @@ export const REVIEW_LINES: Record<ReviewMood, string[]> = {
   ok: ['무난하게 한 잔 마시기 좋아요', '그럭저럭 괜찮은 카페예요', '잠깐 쉬어 가기 좋은 곳이에요'],
   bad: ['웨이팅이 너무 길어서 그냥 나옴…', '줄이 길어서 지쳤어요', '기다린 것에 비해 아쉬웠어요'],
 };
-
-interface Pt {
-  x: number;
-  y: number;
-}
-
-/** 부두 끝 — 배에서 손님이 내리는 자리 (격자 좌표) */
-export const DOCK_END: Pt = { x: 14.6, y: 7.85 };
-/** 돛단배가 접안하는 자리 · 멀리서 들어오는 자리 (격자 좌표 — render.ts 가 월드로 바꾼다) */
-export const BOAT_DOCK: Pt = { x: 16.9, y: 9.2 };
-export const BOAT_FAR: Pt = { x: 33, y: 11.5 };
-
-/**
- * 부두 → 돌길 → 카페 앞 (scene.ts 의 PATH_TILES [11,7]→[10,7]→[10,6]→[9,6]→[9,5]→[8,5]→[8,4] 를 따라간다)
- */
-const ENTRY_ROUTE: Pt[] = [
-  { x: 13.8, y: 7.75 },
-  { x: 12.2, y: 7.6 },
-  { x: 11.5, y: 7.5 },
-  { x: 10.5, y: 7.5 },
-  { x: 10.5, y: 6.5 },
-  { x: 9.5, y: 6.5 },
-  { x: 9.5, y: 5.5 },
-  { x: 8.5, y: 5.5 },
-  { x: 8.5, y: 4.5 },
-];
-
-/** 서비스 창 앞 자리 (격자 좌표) — 가게에 들고나는 자리에서 반응한다. 대기줄 0번(4.35)과 0.7칸 떨어져 서로 겹치지 않는다 */
-export const WINDOW_SPOT: Pt = { x: 6.5, y: 3.62 };
-
-/** 카페 앞 대기줄 자리 6개 (0 = 맨 앞) — 수용 3명 × 2 상한 */
-const QUEUE_SLOTS: Pt[] = [
-  { x: 6.5, y: 4.35 },
-  { x: 7.15, y: 4.6 },
-  { x: 7.8, y: 4.68 },
-  { x: 8.42, y: 4.95 },
-  { x: 8.5, y: 5.5 },
-  { x: 9.05, y: 5.85 },
-];
-
-/** 반응을 마친 손님이 부두로 돌아가는 길 */
-const EXIT_ROUTE: Pt[] = [
-  { x: 7.5, y: 4.5 },
-  { x: 8.5, y: 4.5 },
-  { x: 8.5, y: 5.5 },
-  { x: 9.5, y: 5.5 },
-  { x: 9.5, y: 6.5 },
-  { x: 10.5, y: 6.5 },
-  { x: 10.5, y: 7.5 },
-  { x: 11.5, y: 7.5 },
-  { x: 12.2, y: 7.6 },
-  { x: 13.8, y: 7.75 },
-  { x: 14.6, y: 7.85 },
-];
 
 /* ---------- 게임 규칙 계산 (순수 함수) ---------- */
 
@@ -281,25 +237,26 @@ function moveToward(
   return { x: gx + dx * k, y: gy + dy * k, moved: dist, arrived: false };
 }
 
-/** 경로(waypoint 배열)를 따라 남은 이동량을 소모한다 — 지점에 닿으면 다음 지점으로 이어 간다 */
-function advanceAlongRoute(guest: IslandGuest, route: Pt[], dist: number): { done: boolean } {
-  let remaining = dist;
-  while (remaining > 0) {
-    const target = route[guest.wp];
+/** 경로(waypoint 배열)를 따라 남은 이동량을 소모한다 — 지금 타일 속도(돌길 ×1.6)로 */
+function advanceAlongRoute(state: IslandState, guest: IslandGuest, route: Pt[], gameMinutes: number): { done: boolean } {
+  let budget = gameMinutes * speedAtTile(state.island, guest.gx, guest.gy);
+  let idx = 0;
+  while (budget > 1e-9) {
+    const target = route[idx];
     if (!target) return { done: true };
     guest.tx = target.x;
     guest.ty = target.y;
-    const res = moveToward(guest.gx, guest.gy, target.x, target.y, remaining);
+    const res = moveToward(guest.gx, guest.gy, target.x, target.y, budget);
     guest.gx = res.x;
     guest.gy = res.y;
     if (res.arrived) {
-      remaining -= res.moved;
-      guest.wp += 1;
+      budget -= res.moved;
+      idx += 1;
     } else {
-      remaining = 0;
+      budget = 0;
     }
   }
-  return { done: guest.wp >= route.length };
+  return { done: idx >= route.length };
 }
 
 /* ---------- 1게임분 진행 ---------- */
@@ -307,6 +264,12 @@ function advanceAlongRoute(guest: IslandGuest, route: Pt[], dist: number): { don
 function stepMinute(state: IslandState, minute: number): IslandState {
   const sim = state.sim;
   const cafe = findCafe(state);
+  // Phase 7 — 지금 실제 배치에서 부두·입구·대기줄·창구 자리를 계산한다
+  const dock = dockAnchors(state.island, state.buildings);
+  const q = cafe ? queueLayout(state, cafe) : null;
+  const queueSpots = q ? q.slots : [dock.dockEnd];
+  const windowSpot = q ? q.windowSpot : dock.dockEnd;
+  const entranceTile = q ? q.entrance : null;
 
   let seed = sim.seed;
   const rand = () => {
@@ -366,10 +329,10 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guests.push({
           id: nextId++,
           look: Math.floor(rand() * GUEST_LOOK_COUNT),
-          gx: DOCK_END.x,
-          gy: DOCK_END.y,
-          tx: ENTRY_ROUTE[0].x,
-          ty: ENTRY_ROUTE[0].y,
+          gx: dock.dockEnd.x,
+          gy: dock.dockEnd.y,
+          tx: dock.dockEnd.x,
+          ty: dock.dockEnd.y,
           phase: 'walk',
           timer: 0,
           wp: 0,
@@ -418,26 +381,33 @@ function stepMinute(state: IslandState, minute: number): IslandState {
 
   for (const guest of guests) {
     if (guest.phase === 'walk') {
-      const { done } = advanceAlongRoute(guest, ENTRY_ROUTE, WALK_TILES_PER_MINUTE);
-      if (done) {
-        const waiting = queueList();
-        if (waiting.length < queueMax) {
-          guest.phase = 'queue';
-          guest.slot = waiting.length;
-          const spot = QUEUE_SLOTS[Math.min(guest.slot, QUEUE_SLOTS.length - 1)];
-          guest.tx = spot.x;
-          guest.ty = spot.y;
-        } else {
-          // 대기줄 상한 초과 — 리뷰는 남기지 않고 돌아간다 (GDD §10-G ③)
-          guest.phase = 'leave';
-          guest.wp = 0;
+      // 실제 부두 → 지금 지형·건물 위에서 다시 찾은 최단 경로 → 카페 입구
+      if (!entranceTile) {
+        guest.phase = 'leave';
+        guest.wp = 0;
+      } else {
+        const route = findRoute(state, { x: guest.gx, y: guest.gy }, entranceTile);
+        const { done } = advanceAlongRoute(state, guest, route, 1);
+        if (done) {
+          const waiting = queueList();
+          if (waiting.length < queueMax) {
+            guest.phase = 'queue';
+            guest.slot = waiting.length;
+            const spot = queueSpots[Math.min(guest.slot, queueSpots.length - 1)];
+            guest.tx = spot.x;
+            guest.ty = spot.y;
+          } else {
+            // 대기줄 상한 초과 — 리뷰는 남기지 않고 돌아간다 (GDD §10-G ③)
+            guest.phase = 'leave';
+            guest.wp = 0;
+          }
         }
       }
     } else if (guest.phase === 'queue') {
-      const spot = QUEUE_SLOTS[Math.min(guest.slot ?? 0, QUEUE_SLOTS.length - 1)];
+      const spot = queueSpots[Math.min(guest.slot ?? 0, queueSpots.length - 1)];
       guest.tx = spot.x;
       guest.ty = spot.y;
-      const res = moveToward(guest.gx, guest.gy, spot.x, spot.y, WALK_TILES_PER_MINUTE);
+      const res = moveToward(guest.gx, guest.gy, spot.x, spot.y, 1 * speedAtTile(state.island, guest.gx, guest.gy));
       guest.gx = res.x;
       guest.gy = res.y;
     } else if (guest.phase === 'inside') {
@@ -483,21 +453,21 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           ...repLog,
         ].slice(0, MAX_REPUTATION_LOG);
 
-        const windowSpot = WINDOW_SPOT;
+        const windowPos = windowSpot;
         guest.phase = 'react';
         guest.timer = REACT_MINUTES;
         guest.mood = mood;
         guest.slot = undefined;
-        guest.gx = windowSpot.x;
-        guest.gy = windowSpot.y;
-        guest.tx = windowSpot.x;
-        guest.ty = windowSpot.y;
-        fx.push({ id: nextId++, kind: 'bubble', gx: windowSpot.x, gy: windowSpot.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
+        guest.gx = windowPos.x;
+        guest.gy = windowPos.y;
+        guest.tx = windowPos.x;
+        guest.ty = windowPos.y;
+        fx.push({ id: nextId++, kind: 'bubble', gx: windowPos.x, gy: windowPos.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
         fx.push({
           id: nextId++,
           kind: 'coin',
-          gx: windowSpot.x,
-          gy: windowSpot.y,
+          gx: windowPos.x,
+          gy: windowPos.y,
           text: `+${revenue}G`,
           born: minute,
           ttl: FX_COIN_TTL,
@@ -513,8 +483,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.wp = 0;
       }
     } else {
-      // leave — 부두 끝에 닿으면 사라진다
-      const { done } = advanceAlongRoute(guest, EXIT_ROUTE, WALK_TILES_PER_MINUTE);
+      // leave — 지금 배치의 부두 끝까지 돌아가 사라진다
+      const route = findRoute(state, { x: guest.gx, y: guest.gy }, dock.dockTile);
+      const { done } = advanceAlongRoute(state, guest, route, 1);
       if (done) goneGuestIds.add(guest.id);
     }
   }
@@ -524,13 +495,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   if (cafe) {
     const front = queueList()[0];
     if (front && insideCount() + reactCount() < slots) {
-      const spot = QUEUE_SLOTS[0];
+      const spot = queueSpots[0];
       if (Math.hypot(front.gx - spot.x, front.gy - spot.y) < 0.08) {
         front.phase = 'inside';
         front.timer = serviceMinutes;
         front.slot = undefined;
-        front.gx = WINDOW_SPOT.x;
-        front.gy = WINDOW_SPOT.y;
+        front.gx = windowSpot.x;
+        front.gy = windowSpot.y;
       }
     }
   }

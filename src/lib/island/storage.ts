@@ -14,6 +14,7 @@ import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import {
   buildIslandTiles,
+  createInitialNodes,
   createInitialSave,
   createInitialState,
   SCHEMA_VERSION,
@@ -37,6 +38,7 @@ import type {
   MissionReward,
   ReputationLogEntry,
   ReputationState,
+  ResourceNode,
   ResourcesState,
   ReviewEntry,
   ReviewMood,
@@ -92,8 +94,25 @@ const isMood = (value: unknown): value is ReviewMood =>
 const isTerrain = (value: unknown): value is TileTerrain =>
   value === 'grass' || value === 'sand' || value === 'path' || value === 'water';
 
+const BUILDING_KINDS: Building['kind'][] = [
+  'takeout-cafe',
+  'sandwich',
+  'bakery',
+  'korean',
+  'pork',
+  'tent',
+  'campfire',
+  'dock',
+  'stone-path',
+  'lamp',
+  'bench',
+  'tree',
+  'flowers',
+];
+const SHOP_KINDS = new Set<Building['kind']>(['takeout-cafe', 'sandwich', 'bakery', 'korean', 'pork']);
+
 const isBuildingKind = (value: unknown): value is Building['kind'] =>
-  value === 'takeout-cafe' || value === 'tent' || value === 'campfire' || value === 'dock';
+  typeof value === 'string' && (BUILDING_KINDS as string[]).includes(value);
 
 /* ------------------------------------------------------------------ */
 /* 상태 검증 (스키마 정규화)                                            */
@@ -173,11 +192,25 @@ function normalizeBuilding(value: unknown, index: number): Building | null {
     h: num(value.h, 1, { min: 1, max: 8, int: true }),
     level: num(value.level, 1, { min: 1, max: 5, int: true }),
   };
-  if (value.kind === 'takeout-cafe') {
+  if (SHOP_KINDS.has(value.kind)) {
     building.todaySales = num(value.todaySales, 0, { min: 0 });
     building.waiting = num(value.waiting, 0, { min: 0, int: true });
   }
   return building;
+}
+
+function normalizeNode(value: unknown, index: number): ResourceNode | null {
+  if (!isRec(value)) return null;
+  const kind = value.kind === 'tree' || value.kind === 'rock' ? value.kind : null;
+  if (!kind) return null;
+  return {
+    id: str(value.id, `node-${kind}-${index + 1}`),
+    kind,
+    x: num(value.x, 0, { min: 0, max: 63, int: true }),
+    y: num(value.y, 0, { min: 0, max: 63, int: true }),
+    variant: str(value.variant, kind === 'tree' ? 'round' : 'rock'),
+    readyOnDay: num(value.readyOnDay, 0, { min: 0, max: 100000, int: true }),
+  };
 }
 
 function normalizeStaff(value: unknown, index: number): StaffMember | null {
@@ -405,6 +438,9 @@ export function normalizeState(raw: unknown): IslandState | null {
   const buildings = Array.isArray(raw.buildings)
     ? raw.buildings.map(normalizeBuilding).filter((b): b is Building => b !== null)
     : init.buildings;
+  const nodes = Array.isArray(raw.nodes)
+    ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
+    : init.nodes;
   const staff = Array.isArray(raw.staff)
     ? raw.staff.map(normalizeStaff).filter((s): s is StaffMember => s !== null)
     : init.staff;
@@ -427,6 +463,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     resources,
     island,
     buildings,
+    nodes,
     staff,
     inventory,
     reputation,
@@ -445,6 +482,7 @@ export function normalizeState(raw: unknown): IslandState | null {
  * `from` → `from + 1` 로 상태를 바꾸는 함수들.
  *  - v2 (Phase 5): 시간대 자동 조명 · 수동 미리보기(settings.lightingOverride) · 시계 재생
  *  - v3 (Phase 6): 손님 시뮬레이션 상태(state.sim) — 지금 시각 기준으로 다음 배 시간표를 채운다
+ *  - v4 (Phase 7): 자재 채집 노드(state.nodes) · 돌길 타일을 1×1 stone-path 건물로 추가
  */
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
@@ -472,6 +510,46 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
           : DAY_START_MINUTE;
       next.sim = createInitialSim(minute);
     }
+    return next;
+  },
+  4: (state) => {
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    if (!Array.isArray(state.nodes)) next.nodes = createInitialNodes();
+    // 기존 저장의 돌길 타일(path) 은 건물 기록이 없었으므로 1×1 stone-path 건물을 채워 준다
+    const islandRec = isRec(state.island) ? state.island : null;
+    const buildings: Rec[] = Array.isArray(state.buildings)
+      ? (state.buildings as unknown[]).filter(isRec).map((b) => ({ ...b }))
+      : [];
+    if (islandRec && Array.isArray(islandRec.tiles)) {
+      const covered = new Set<string>();
+      for (const b of buildings) {
+        const bx = typeof b.x === 'number' ? b.x : 0;
+        const by = typeof b.y === 'number' ? b.y : 0;
+        const bw = typeof b.w === 'number' ? b.w : 1;
+        const bh = typeof b.h === 'number' ? b.h : 1;
+        for (let j = 0; j < bh; j += 1) for (let i = 0; i < bw; i += 1) covered.add(`${bx + i},${by + j}`);
+      }
+      const rows = islandRec.tiles as unknown[];
+      for (let y = 0; y < rows.length; y += 1) {
+        const row = rows[y];
+        if (!Array.isArray(row)) continue;
+        for (let x = 0; x < row.length; x += 1) {
+          if (row[x] !== 'path' || covered.has(`${x},${y}`)) continue;
+          buildings.push({
+            id: `bld-path-${x}-${y}`,
+            kind: 'stone-path',
+            name: '돌길',
+            x,
+            y,
+            w: 1,
+            h: 1,
+            level: 1,
+          });
+        }
+      }
+    }
+    next.buildings = buildings;
     return next;
   },
 };

@@ -21,6 +21,7 @@ import type {
   IslandSave,
   IslandState,
   Mission,
+  ResourceNode,
   ResourcesState,
   Season,
   SkillAxis,
@@ -29,8 +30,9 @@ import type {
   TimeState,
 } from './types';
 
-/** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다 (v3 = Phase 6 손님 시뮬레이션) */
-export const SCHEMA_VERSION = 3;
+/** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다
+ * (v3 = Phase 6 손님 시뮬레이션 · v4 = Phase 7 건설·배치·확장: nodes · 돌길 건물 · 새 BuildingKind) */
+export const SCHEMA_VERSION = 4;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -125,9 +127,9 @@ function buildStartGrid(): IslandGrid {
   return { level, width, height, tiles };
 }
 
-/** 시작 배치 (GDD §10-G ② — 좌상단 0,0 기준) */
+/** 시작 배치 (GDD §10-G ② — 좌상단 0,0 기준) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */
 function buildStartBuildings(): Building[] {
-  return [
+  const buildings: Building[] = [
     {
       id: CAFE_BUILDING_ID,
       kind: 'takeout-cafe',
@@ -144,6 +146,58 @@ function buildStartBuildings(): Building[] {
     { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 7, y: 6, w: 1, h: 1, level: 1 },
     { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 5, y: 11, w: 2, h: 1, level: 1 },
   ];
+  // 부두가 덮은 (5,11)·(6,11) 을 뺀 돌길 6칸 — 부두에서 카페 앞까지
+  for (const [x, y] of START_PATH) {
+    if (x >= 5 && x <= 6 && y === 11) continue;
+    buildings.push({
+      id: `bld-path-${x}-${y}`,
+      kind: 'stone-path',
+      name: '돌길',
+      x,
+      y,
+      w: 1,
+      h: 1,
+      level: 1,
+    });
+  }
+  return buildings;
+}
+
+/**
+ * Phase 7 — 시작 섬의 자재 채집 노드 (GDD §10-G ②: 나무 → 목재 3 · 바위 → 돌 3).
+ * 시작 건물·돌길과 겹치지 않는 잔디 타일에 둔다. 바위 5개(돌 +15)로 Lv.2 확장에 필요한
+ * 돌 20(시작 10 + 채집 10)을 하루 안에 모을 수 있다.
+ */
+export const START_NODE_POSITIONS: {
+  kind: ResourceNode['kind'];
+  x: number;
+  y: number;
+  variant: string;
+}[] = [
+  { kind: 'tree', x: 2, y: 1, variant: 'pine' },
+  { kind: 'tree', x: 8, y: 1, variant: 'round' },
+  { kind: 'tree', x: 1, y: 4, variant: 'palm' },
+  { kind: 'tree', x: 9, y: 4, variant: 'pine' },
+  { kind: 'tree', x: 10, y: 3, variant: 'pine' },
+  { kind: 'tree', x: 2, y: 8, variant: 'round' },
+  { kind: 'tree', x: 4, y: 9, variant: 'round' },
+  { kind: 'tree', x: 8, y: 8, variant: 'round' },
+  { kind: 'rock', x: 9, y: 2, variant: 'rock' },
+  { kind: 'rock', x: 3, y: 2, variant: 'rock' },
+  { kind: 'rock', x: 10, y: 6, variant: 'rock' },
+  { kind: 'rock', x: 1, y: 9, variant: 'rock' },
+  { kind: 'rock', x: 9, y: 9, variant: 'rock' },
+];
+
+export function createInitialNodes(): ResourceNode[] {
+  return START_NODE_POSITIONS.map((node, index) => ({
+    id: `node-${node.kind}-${index + 1}`,
+    kind: node.kind,
+    x: node.x,
+    y: node.y,
+    variant: node.variant,
+    readyOnDay: 0,
+  }));
 }
 
 function buildStartStaff(): StaffMember[] {
@@ -196,6 +250,7 @@ export function createInitialState(): IslandState {
     resources: { ...START_RESOURCES },
     island: buildStartGrid(),
     buildings: buildStartBuildings(),
+    nodes: createInitialNodes(),
     staff: buildStartStaff(),
     inventory: buildStartInventory(),
     reputation: { shops: { [CAFE_BUILDING_ID]: START_RESOURCES.reputation }, log: [] },
@@ -206,7 +261,7 @@ export function createInitialState(): IslandState {
   };
 }
 
-/** 새 게임 저장 레코드 — save_version 1 · schema_version 3 */
+/** 새 게임 저장 레코드 — save_version 1 · schema_version 4 */
 export function createInitialSave(now: Date = new Date()): IslandSave {
   return {
     save_version: INITIAL_SAVE_VERSION,

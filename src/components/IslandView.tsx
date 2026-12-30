@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import { IconEye, IconMenu } from './Icons';
-import IslandCanvas from './IslandCanvas';
+import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
 import {
   BuildSheet,
   ExpandSheet,
@@ -24,8 +24,28 @@ import {
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber, formatRating, totalMaterials } from '../lib/island/selectors';
+import {
+  checkPlacement,
+  checkRect,
+  expandIsland,
+  specFor,
+  tryBuyMaterial,
+  tryDemolishBuilding,
+  tryGather,
+  tryMoveBuilding,
+  tryPlaceBuilding,
+  type MaterialKey,
+  type PlacementError,
+} from '../lib/island/build';
+import { absoluteDay } from '../lib/island/layout';
+import { SHOPS } from '../lib/island/dummy';
 import { useIslandGame } from '../lib/island/useIslandGame';
-import type { GameSpeed, Lighting, LightingOverride } from '../lib/island/types';
+import type {
+  BuildingKind,
+  GameSpeed,
+  Lighting,
+  LightingOverride,
+} from '../lib/island/types';
 
 /**
  * 봉봉 아일랜드 — Phase 1 화면 뼈대 + Phase 2 섬 화면 + Phase 3 시트·팝업 + Phase 4 데이터구조·저장
@@ -55,6 +75,9 @@ const SPEEDS: GameSpeed[] = [1, 2, 4];
 /** Phase 3 — 열려 있는 바텀시트 (한 번에 하나) */
 type SheetKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | null;
 
+/** Phase 7 — 건설/이동 도구 */
+type ToolState = CanvasTool | null;
+
 /** 한 줄 토스트가 떠 있는 시간(ms) */
 const TOAST_MS = 2400;
 
@@ -71,6 +94,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const [ending, setEnding] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
+  // Phase 7 — 건설 모드 · 이동 · 편집 선택 · 건설 연출
+  const [tool, setTool] = useState<ToolState>(null);
+  const [editMode, setEditMode] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
+  const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
     setToast({ id: Date.now(), text });
@@ -98,6 +127,182 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   }, [ending, sheet, festival]);
 
   const closeSheet = useCallback(() => setSheet(null), []);
+
+  // Phase 7 — 건물 kind → 번역된 간판 이름 (가게 간판 그리기)
+  const labels = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const shop of SHOPS) out[shop.id] = t(shop.name);
+    return out;
+  }, [t]);
+
+  const placeErrorText = useCallback(
+    (reason: PlacementError) => {
+      if (reason === 'overlap') return t('겹치는 칸이 있어요');
+      if (reason === 'cost') return t('코인·자재가 부족해요');
+      if (reason === 'bounds' || reason === 'water') return t('물 위나 섬 밖에는 놓을 수 없어요');
+      return t('여기에는 놓을 수 없어요');
+    },
+    [t],
+  );
+
+  const protectedText = useCallback(
+    (kind: BuildingKind) =>
+      kind === 'takeout-cafe' ? t('기본 가게는 철거할 수 없어요') : t('부두는 옮기거나 철거할 수 없어요'),
+    [t],
+  );
+
+  // 건설 시트에서 건물·조경 고르기 → 건설 모드 (고스트 미리보기) 들어가기
+  const pickBuild = useCallback((kind: BuildingKind) => {
+    const spec = specFor(kind);
+    if (!spec) return;
+    setSheet(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setTool({ type: 'place', kind, w: spec.w, h: spec.h });
+  }, []);
+
+  const startEditMode = useCallback(() => {
+    setSheet(null);
+    setTool(null);
+    setSelectedId(null);
+    setEditMode(true);
+  }, []);
+
+  const cancelTool = useCallback(() => {
+    setTool(null);
+  }, []);
+
+  const exitEdit = useCallback(() => {
+    setEditMode(false);
+    setSelectedId(null);
+    setTool(null);
+  }, []);
+
+  const checkPlace = useCallback(
+    (x: number, y: number) => {
+      if (!tool) return false;
+      if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
+      const b = state.buildings.find((item) => item.id === tool.buildingId);
+      if (!b) return false;
+      return checkRect(state, x, y, b.w, b.h, b.id) === null;
+    },
+    [state, tool],
+  );
+
+  const handleTileTap = useCallback(
+    (x: number, y: number) => {
+      if (!tool) return;
+      if (tool.type === 'place') {
+        const res = tryPlaceBuilding(state, tool.kind as BuildingKind, x, y);
+        if (res.ok && res.building) {
+          const b = res.building;
+          update(() => res.state);
+          setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+          setTool(null);
+          setSelectedId(null);
+          showToast(t('배치 완료 · {name}', { name: t(specFor(b.kind)?.name ?? b.name) }));
+        } else if (res.reason) {
+          showToast(placeErrorText(res.reason));
+        }
+        return;
+      }
+      if (!tool.buildingId) return;
+      const res = tryMoveBuilding(state, tool.buildingId, x, y);
+      if (res.ok && res.building) {
+        const b = res.building;
+        update(() => res.state);
+        setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+        setTool(null);
+        setSelectedId(null);
+        showToast(t('이동 완료 · {name}', { name: t(b.name) }));
+      } else if (res.reason && res.reason !== 'same' && res.reason !== 'missing') {
+        showToast(res.reason === 'protected' ? protectedText('dock') : placeErrorText(res.reason));
+      }
+    },
+    [state, tool, update, showToast, t, placeErrorText, protectedText],
+  );
+
+  const handleBuildingTap = useCallback((id: string) => {
+    setTool(null);
+    setSelectedId(id);
+  }, []);
+
+  const handleBackgroundTap = useCallback(() => {
+    setSelectedId(null);
+  }, []);
+
+  const handleNodeTap = useCallback(
+    (nodeId: string) => {
+      const res = tryGather(state, nodeId);
+      if (res.ok && res.resource) {
+        update(() => res.state);
+        showToast(t('{name} +{n}', { name: t(res.resource === 'wood' ? '목재' : '돌'), n: res.amount ?? 3 }));
+      } else if (res.reason === 'depleted') {
+        showToast(t('아직 재생 중이에요 · {n}일 뒤에 다시 채집할 수 있어요', { n: res.daysLeft ?? 1 }));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
+
+  const startMove = useCallback(() => {
+    if (!selectedBuilding) return;
+    if (selectedBuilding.kind === 'dock') {
+      showToast(protectedText('dock'));
+      return;
+    }
+    setTool({ type: 'move', buildingId: selectedBuilding.id, kind: selectedBuilding.kind, w: selectedBuilding.w, h: selectedBuilding.h });
+  }, [selectedBuilding, showToast, protectedText]);
+
+  const handleDemolish = useCallback(() => {
+    if (!selectedBuilding) return;
+    const res = tryDemolishBuilding(state, selectedBuilding.id);
+    if (res.ok && res.building) {
+      const b = res.building;
+      update(() => res.state);
+      setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+      setSelectedId(null);
+      setTool(null);
+      showToast(t('철거 완료 · 환급 +{n}G', { n: res.refund?.coin ?? 0 }));
+    } else if (res.reason === 'protected') {
+      showToast(protectedText(selectedBuilding.kind));
+    }
+  }, [state, selectedBuilding, update, showToast, t, protectedText]);
+
+  const handleBuyMaterial = useCallback(
+    (material: MaterialKey) => {
+      const res = tryBuyMaterial(state, material);
+      if (res.ok) {
+        update(() => res.state);
+        showToast(t('{name} +1 · {cost}G', { name: t(material === 'steel' ? '강철' : '유리'), cost: res.price ?? 0 }));
+      } else {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleExpand = useCallback(() => {
+    const res = expandIsland(state);
+    if (res.ok && res.level) {
+      update(() => res.state);
+      setSheet(null);
+      setTool(null);
+      setSelectedId(null);
+      setEditMode(false);
+      showToast(t('섬을 Lv.{lv}로 넓혔어요 · {size}', { lv: res.level, size: res.size ?? '' }));
+    } else if (res.reason === 'max') {
+      showToast(t('이미 가장 큰 섬이에요'));
+    } else {
+      showToast(t('코인·자재가 부족해요'));
+    }
+  }, [state, update, showToast, t]);
+
+  const openCafeSheet = useCallback(() => {
+    setSelectedId(null);
+    setSheet('shop');
+  }, []);
 
   // 미리보기 시트에서 고른 팝업 열기 — 시트를 먼저 닫고 정산 시트·축제 배너·엔딩 성적표를 연다
   const pickPreview = useCallback((kind: PreviewKind) => {
@@ -236,7 +441,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           lighting={lighting}
           signLabel={t('테이크아웃 카페')}
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
-          onCafeTap={() => setSheet('shop')}
+          onCafeTap={openCafeSheet}
           minute={time.minute}
           speed={time.speed}
           paused={time.paused}
@@ -244,7 +449,68 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           simBoats={state.sim.boats}
           simFx={state.sim.fx}
           cafeBusy={cafeBusy}
+          island={state.island}
+          buildings={state.buildings}
+          nodes={state.nodes}
+          rasterDay={absoluteDay(time)}
+          labels={labels}
+          editMode={editMode}
+          tool={tool}
+          selectedId={selectedId}
+          buildFx={buildFx}
+          checkPlace={checkPlace}
+          onTileTap={handleTileTap}
+          onBuildingTap={handleBuildingTap}
+          onNodeTap={handleNodeTap}
+          onBackgroundTap={handleBackgroundTap}
         />
+
+        {/* Phase 7 — 건설/이동/편집 안내 배너 */}
+        {tool ? (
+          <div className="isl-tool-banner" role="status" data-tool={tool.type}>
+            <span>
+              {tool.type === 'place'
+                ? t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })
+                : t('이동 모드 · {item} · 놓을 자리를 탭하세요', {
+                    item: t(state.buildings.find((b) => b.id === tool.buildingId)?.name ?? ''),
+                  })}
+            </span>
+            <button type="button" className="isl-tool-cancel" onClick={cancelTool}>
+              {t('취소')}
+            </button>
+          </div>
+        ) : editMode ? (
+          <div className="isl-tool-banner is-edit" role="status">
+            <span>{t('편집 모드 · 옮기거나 철거할 건물·소품을 탭하세요')}</span>
+            <button type="button" className="isl-tool-cancel" onClick={exitEdit}>
+              {t('완료')}
+            </button>
+          </div>
+        ) : null}
+
+        {/* Phase 7 — 선택한 건물·소품의 이동·철거 막대 */}
+        {selectedBuilding && !tool ? (
+          <div className="isl-edit-bar" role="dialog" aria-label={t(selectedBuilding.name)}>
+            <b className="isl-edit-name">{t(selectedBuilding.name)}</b>
+            <div className="isl-edit-acts">
+              <button type="button" className="isl-edit-btn" onClick={startMove}>
+                {t('이동')}
+              </button>
+              <button type="button" className="isl-edit-btn is-danger" onClick={handleDemolish}>
+                {t('철거')}
+              </button>
+              <button type="button" className="isl-edit-btn is-ghost" onClick={() => setSelectedId(null)}>
+                {t('닫기')}
+              </button>
+            </div>
+            {selectedBuilding.kind === 'takeout-cafe' ? (
+              <small className="isl-edit-note">{t('기본 가게는 철거할 수 없어요')}</small>
+            ) : null}
+            {selectedBuilding.kind === 'dock' ? (
+              <small className="isl-edit-note">{t('부두는 옮기거나 철거할 수 없어요')}</small>
+            ) : null}
+          </div>
+        ) : null}
 
         {/* 시간대 자동 조명 + 낮/저녁 미리보기 — 캔버스 위 우측 플로팅 */}
         <div className="isl-light" role="group" aria-label={t('조명 전환')}>
@@ -284,16 +550,18 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         </span>
 
         {/* Phase 3 미리보기 — 하루 정산 · 축제 배너 · 엔딩 성적표 + 새 게임(초기화) */}
-        <button
-          type="button"
-          className="isl-preview-btn"
-          aria-label={t('미리보기')}
-          aria-haspopup="dialog"
-          onClick={() => setSheet('preview')}
-        >
-          <IconEye />
-          <span>{t('미리보기')}</span>
-        </button>
+        {!tool && !selectedBuilding && !editMode ? (
+          <button
+            type="button"
+            className="isl-preview-btn"
+            aria-label={t('미리보기')}
+            aria-haspopup="dialog"
+            onClick={() => setSheet('preview')}
+          >
+            <IconEye />
+            <span>{t('미리보기')}</span>
+          </button>
+        ) : null}
 
         {/* Phase 3 축제 배너 (미리보기로 띄운다) */}
         {festival ? <FestivalBanner onClose={() => setFestival(false)} /> : null}
@@ -328,10 +596,21 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       </nav>
 
       {/* 바텀시트 (한 번에 하나) — 실제 상태를 넘긴다 */}
-      {sheet === 'build' ? <BuildSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'build' ? (
+        <BuildSheet
+          state={state}
+          onClose={closeSheet}
+          onToast={showToast}
+          onPickBuild={pickBuild}
+          onBuyMaterial={handleBuyMaterial}
+          onEditMode={startEditMode}
+        />
+      ) : null}
       {sheet === 'staff' ? <StaffSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
       {sheet === 'marketing' ? <MarketingSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
-      {sheet === 'expand' ? <ExpandSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'expand' ? (
+        <ExpandSheet state={state} onClose={closeSheet} onToast={showToast} onExpand={handleExpand} />
+      ) : null}
       {sheet === 'shop' ? <ShopSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
       {sheet === 'settle' ? (
         <SettleSheet

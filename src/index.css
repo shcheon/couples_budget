@@ -14438,3 +14438,129 @@ html[data-theme='dark'] .isl-preview-item.is-reset .isl-preview-text b { color: 
   box-shadow: 0 10px 20px -12px rgba(240, 68, 82, 0.7);
 }
 .isl-btn.is-danger:active { filter: brightness(0.96); }
+
+/* ---------- Phase 7 — 건설 모드 배너 · 선택 편집 막대 · 조경/부두 상인 ---------- */
+.isl-tool-banner {
+  position: absolute;
+  top: 52px;
+  left: 10px;
+  right: 10px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 8px 8px 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid rgba(23, 37, 63, 0.14);
+  box-shadow: 0 8px 20px -12px rgba(10, 40, 70, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: #1f3a52;
+}
+.isl-tool-banner > span { min-width: 0; flex: 1 1 auto; line-height: 1.35; }
+.isl-tool-banner.is-edit { background: rgba(238, 246, 255, 0.95); }
+.isl-tool-cancel {
+  flex: none;
+  height: 34px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--terra);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.isl-tool-cancel:active { transform: scale(0.96); }
+
+.isl-edit-bar {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 12px;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid rgba(23, 37, 63, 0.14);
+  box-shadow: 0 10px 24px -14px rgba(10, 40, 70, 0.6);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.isl-edit-name { font-size: 13.5px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+.isl-edit-acts { display: flex; gap: 6px; }
+.isl-edit-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 40px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--terra);
+  color: #fff;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 800;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.isl-edit-btn.is-danger { background: #e15b4c; }
+.isl-edit-btn.is-ghost { background: var(--card); color: var(--ink-2); box-shadow: inset 0 0 0 1.2px var(--line-2); }
+.isl-edit-btn:active { transform: scale(0.97); }
+.isl-edit-note { font-size: 11px; font-weight: 700; color: #b4542c; line-height: 1.35; }
+
+.isl-land-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.isl-land-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 16px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.isl-edit-mode-btn {
+  width: 100%;
+  margin-bottom: 12px;
+}
+.isl-merchant-row { display: flex; gap: 8px; }
+.isl-merchant-item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 8px 8px 8px 10px;
+  border-radius: 14px;
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.isl-merchant-info { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.isl-merchant-info b { font-size: 12.5px; font-weight: 800; color: var(--ink); }
+.isl-merchant-info span { font-size: 11.5px; font-weight: 800; color: #a85a08; }
+.isl-merchant-info small { font-size: 10.5px; font-weight: 700; color: var(--ink-3); }
+.isl-mini-btn.is-buy { min-width: 46px; height: 34px; padding: 0 9px; }
+.isl-btn.is-soft { opacity: 0.72; }
+
+html[data-theme='dark'] .isl-tool-banner,
+html[data-theme='dark'] .isl-edit-bar { background: rgba(31, 34, 46, 0.94); border-color: rgba(255, 255, 255, 0.14); color: #e2e8f3; }
+html[data-theme='dark'] .isl-tool-banner.is-edit { background: rgba(31, 40, 58, 0.95); }
+html[data-theme='dark'] .isl-edit-btn.is-ghost { background: rgba(255, 255, 255, 0.06); color: #d4dceb; box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, 0.16); }
+html[data-theme='dark'] .isl-edit-note { color: #ffb08b; }

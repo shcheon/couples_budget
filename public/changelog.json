@@ -3,6 +3,19 @@
   "updated": "2026-12-31",
   "versions": [
     {
+      "version": "v2.1.18",
+      "date": "2026-12-31",
+      "title": "봉봉 아일랜드 Phase 7 건설·배치·확장",
+      "items": [
+        "[Feat] src/lib/island/{build,layout}.ts 신규 — 자유 배치·겹침 검사(물·경계·건물·노드)·비용 차감(applyResourceDelta), 이동 무료·철거 환급(코인 50%·자재 30% 소수점 버림, 테이크아웃 카페·부두는 안전 규칙으로 보호), 자재 채집(나무 → 목재 3 재생 1일 · 바위 → 돌 3 재생 2일, 절대 일차 기준)·부두 상인 고급 자재(강철 12G · 유리 15G), 섬 확장 Lv.1 12×12→Lv.2 16×16…Lv.7(사방 offset 확장 · 기존 건물·길·조경·노드 상대 좌표 유지로 섬 중앙 그대로 · 부두만 새 남쪽 해안 중앙 자동 이동 · 손님·연출 좌표 동반 이동), 실제 배치 기준 다익스트라 길찾기(돌길 ×1.6 · 잔디 ×1.0 · 물·건물·노드 막힘), 부두 앵커·카페 입구/대기줄 6자리/창구 자리 실시간 계산, 아이소메트릭 기둥 높이 히트테스트",
+        "[Feat] src/lib/island/{scene,render}.ts — 고정 PATH_TILES·LAYOUT 제거 → state.island.tiles·buildings·nodes 에서 실시간 씬 빌드(지형 체커·3단 절벽·물가 rim·돌길 타일 깃돌·가게 5종 공용 drawShop 팔레트·창문 불빛/김·가로등·벤치·나무·꽃·노드/그루터기·덤불), 건설 고스트 미리보기(초록=가능/빨강=불가 1×1·2×2 발자국), 선택 강조, 배치·이동 시 스케일 바운스 + 망치질·먼지 파편 파티클, 섬 크기 대응 카메라 bounds·defaultZoom(확장 시 자동 리핏), drawDock 동적 좌표",
+        "[Feat] src/components/{IslandCanvas,IslandView}.tsx — 건설 모드(시트에서 건물·조경 선택 → 고스트 → 탭 확정·실패 사유 토스트), 일반 탭(카페=가게 관리 시트 · 다른 건물·소품=이동·철거 막대 · 나무·바위=채집), 편집 모드(편집 배너·선택 강조·이동/철거·보호 안내), 이동 모드 고스트, buildFx 연출, canvas.dataset(grid·buildings·nodes·nodesReady·ghost·mode·fxRun) 노출",
+        "[Feat] src/components/IslandSheets.tsx — BuildSheet: 1막 가게 4종(샌드위치·베이커리·한식·삼겹살) 짓기 + 조경·길 5종(돌길·가로등·벤치·나무·꽃) 배치 + 이동·철거 모드 버튼 + 부두 상인 강철 12G/유리 15G 구매 / ExpandSheet: 확장하기 버튼 실제 실행·강철/유리 조건 체크·최대 레벨 안내",
+        "[Feat] src/lib/island/{types,initialState,storage,guests,world}.ts — BuildingKind 9종 확장(가게 5·시작 소품 3·조경 5)·ResourceNode 타입·state.nodes, schema_version 4 + v3→v4 마이그레이션(nodes 추가·돌길 path 타일을 1×1 stone-path 건물로 보충·v2→v3→v4 연쇄), 초기 배치에 돌길 6칸 건물과 채집 노드 13개(나무 8·바위 5), 손님 FSM 이 매 게임 분 실제 부두→돌길→카페 입구 경로를 다시 계산(건물 배치 변경 즉시 재탐색)·대기줄 자리도 라이브 경로에서 산출",
+        "[Feat] src/lib/i18n/{en,ja,zh}.ts 36키(건설·이동·편집 모드·조경/길·부두 상인·오류/토스트 문구), src/index.css 건설 배너·편집 막대·조경/상인 섹션 스타일, 버전 v2.1.18"
+      ]
+    },
+    {
       "version": "v2.1.17",
       "date": "2026-12-31",
       "title": "봉봉 아일랜드 Phase 6 손님 시뮬레이션",

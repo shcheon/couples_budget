@@ -32,8 +32,45 @@ export type IngredientGrade = 'basic' | 'local' | 'premium' | 'rare';
 /** 섬 타일 지형 */
 export type TileTerrain = 'grass' | 'sand' | 'path' | 'water';
 
-/** 시작 상태에 있는 건물·시설 종류 — 가게는 `SHOPS` 의 id 와 같다 */
-export type BuildingKind = 'takeout-cafe' | 'tent' | 'campfire' | 'dock';
+/**
+ * 배치된 건물·시설 종류 (Phase 7) — 가게는 `SHOPS` 의 id 와 같다.
+ *  - 1막 초반 가게: takeout-cafe(시작 기본) · sandwich · bakery · korean · pork
+ *  - 시작 소품: tent · campfire · dock
+ *  - 건설 모드 조경·길(1×1): stone-path · lamp · bench · tree · flowers
+ */
+export type BuildingKind =
+  | 'takeout-cafe'
+  | 'sandwich'
+  | 'bakery'
+  | 'korean'
+  | 'pork'
+  | 'tent'
+  | 'campfire'
+  | 'dock'
+  | 'stone-path'
+  | 'lamp'
+  | 'bench'
+  | 'tree'
+  | 'flowers';
+
+/** 가게 건물 종류 (손님이 이용하는 가게) */
+export type ShopBuildingKind = 'takeout-cafe' | 'sandwich' | 'bakery' | 'korean' | 'pork';
+
+/** Phase 7 — 자재 채집 노드 종류 (나무 → 목재 3 · 바위 → 돌 3, GDD §10-G ②) */
+export type ResourceNodeKind = 'tree' | 'rock';
+
+/** Phase 7 — 섬 위에서 톡 탭해 채집하는 나무·바위 노드 */
+export interface ResourceNode {
+  id: string;
+  kind: ResourceNodeKind;
+  /** 타일 좌상단 좌표 (1×1) */
+  x: number;
+  y: number;
+  /** 그림 종류 — tree: 'round' | 'pine' | 'palm' · rock: 'rock' */
+  variant: string;
+  /** 다시 채집할 수 있는 절대 게임 일차 (0 = 바로 채집 가능) */
+  readyOnDay: number;
+}
 
 /** 한줄 리뷰 반응 (GDD §6-2) */
 export type ReviewMood = 'love' | 'ok' | 'bad';
@@ -283,6 +320,8 @@ export interface IslandState {
   resources: ResourcesState;
   island: IslandGrid;
   buildings: Building[];
+  /** Phase 7 — 자재 채집 노드 (나무·바위) */
+  nodes: ResourceNode[];
   staff: StaffMember[];
   inventory: InventoryState;
   reputation: ReputationState;

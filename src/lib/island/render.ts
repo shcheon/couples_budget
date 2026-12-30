@@ -16,26 +16,55 @@
 import {
   TILE_W,
   TILE_H,
-  GRID,
   CLIFF,
   iso,
+  tileCenter,
+  setGridSize,
   mulberry32,
   TAU,
   clamp,
 } from './iso';
-import { buildScene, boxCorners, cafeWindowCenter, LAYOUT, type SceneData, type PropDef } from './scene';
+import {
+  buildScene,
+  boxCorners,
+  propWindowCenter,
+  type SceneData,
+  type PropDef,
+} from './scene';
 import { LIGHTING_BANDS } from './lighting';
-import { BOAT_DOCK, BOAT_FAR, WALK_TILES_PER_MINUTE } from './guests';
 import type {
+  Building,
   IslandBoat,
   IslandFx,
+  IslandGrid,
   IslandGuest,
   Lighting,
+  ResourceNode,
   ReviewMood,
 } from './types';
 
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
+
+export interface GhostPreview {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  kind: string;
+  valid: boolean;
+}
+
+export interface BuildFxState {
+  id: number;
+  buildingId: string;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  /** 0 → 1 (다 그리면 null 로 넘긴다) */
+  progress: number;
+}
 
 export interface IslandViewState {
   /** 애니메이션 시간(초). 움직임 줄이기 설정이면 0 고정 */
@@ -60,11 +89,36 @@ export interface IslandViewState {
   simFx: IslandFx[];
   /** 가게 안에 손님이 있는지 — 창문을 밝히고 김을 낸다 */
   cafeBusy: boolean;
+  /** Phase 7 — 실제 섬 상태로 그린다 */
+  island: IslandGrid;
+  buildings: Building[];
+  nodes: ResourceNode[];
+  /** 절대 게임 일차 — 노드 재생 그림 판정 */
+  rasterDay: number;
+  /** 건물 kind → 번역된 간판 이름 */
+  labels: Record<string, string>;
+  /** 건설·이동 고스트 미리보기 */
+  ghost: GhostPreview | null;
+  /** 편집 선택 강조 */
+  selectedId: string | null;
+  /** 건설·이동 연출 (바운스 + 망치질·먼지) */
+  buildFx: BuildFxState | null;
 }
 
 let SCENE: SceneData | null = null;
+let SCENE_KEY = '';
+
+function sceneKey(v: IslandViewState): string {
+  const tilesSig = v.island.tiles.map((row) => row.map((t) => t[0]).join('')).join('/');
+  const bSig = v.buildings
+    .map((b) => `${b.id}:${b.kind}:${b.x},${b.y},${b.w},${b.h}:${b.name}`)
+    .join('|');
+  const nSig = v.nodes.map((n) => `${n.id}:${n.x},${n.y}:${n.readyOnDay}`).join('|');
+  return `${v.island.width}x${v.island.height}:${v.rasterDay}:${tilesSig}:${bSig}:${nSig}`;
+}
+
 export function getScene(): SceneData {
-  if (!SCENE) SCENE = buildScene();
+  if (!SCENE) SCENE = buildScene({ level: 1, width: 12, height: 12, tiles: [] } as unknown as IslandGrid, [], []);
   return SCENE;
 }
 
@@ -135,7 +189,13 @@ function rrPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, 
 /* ---------- 렌더 진입점 ---------- */
 
 export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  const S = getScene();
+  setGridSize(v.island.width, v.island.height);
+  const key = sceneKey(v);
+  if (!SCENE || key !== SCENE_KEY) {
+    SCENE = buildScene(v.island, v.buildings, v.nodes, v.rasterDay);
+    SCENE_KEY = key;
+  }
+  const S = SCENE;
   const { width: w, height: h, dpr } = v;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
@@ -148,13 +208,15 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   ctx.scale(v.zoom, v.zoom);
   ctx.translate(-v.camX, -v.camY);
 
-  // 물속 그림자 → 물가 거품 → 섬 바닥 → 오브젝트(앞뒤 정렬)
+  // 물속 그림자 → 물가 거품 → 섬 바닥 → 선택 강조 → 오브젝트(앞뒤 정렬) → 고스트
   ctx.fillStyle = 'rgba(5, 52, 82, 0.30)';
   ctx.fill(S.shadowPath);
 
   drawShore(ctx, S, v);
   drawIslandBase(ctx, S);
+  drawSelection(ctx, v);
   drawProps(ctx, S, v);
+  drawGhost(ctx, v);
 
   ctx.restore();
 
@@ -163,6 +225,102 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   // Phase 6 — 반응 말풍선 · 코인 팝업은 조명 위에 또렷하게 그린다
   if (v.simFx.length > 0) drawSimFx(ctx, v);
+
+  // Phase 7 — 건설 망치질·먼지 파편
+  if (v.buildFx) drawBuildFx(ctx, v);
+}
+
+/* ---------- Phase 7 — 선택 강조 · 고스트 미리보기 · 건설 연출 ---------- */
+
+function drawTileOutline(ctx: CanvasRenderingContext2D, tx: number, ty: number, fill: string, stroke: string, lineWidth = 1.6) {
+  const c = tileCenter(tx, ty);
+  const hw = TILE_W / 2 - 1.6;
+  const hh = TILE_H / 2 - 1.1;
+  ctx.beginPath();
+  ctx.moveTo(c.x, c.y - hh);
+  ctx.lineTo(c.x + hw, c.y);
+  ctx.lineTo(c.x, c.y + hh);
+  ctx.lineTo(c.x - hw, c.y);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}
+
+function drawSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  if (!v.selectedId) return;
+  const b = v.buildings.find((item) => item.id === v.selectedId);
+  if (!b) return;
+  for (let j = 0; j < b.h; j += 1) {
+    for (let i = 0; i < b.w; i += 1) {
+      drawTileOutline(ctx, b.x + i, b.y + j, 'rgba(255, 214, 84, 0.26)', 'rgba(255, 252, 220, 0.95)', 1.8);
+    }
+  }
+}
+
+function drawGhost(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  const g = v.ghost;
+  if (!g) return;
+  const fill = g.valid ? 'rgba(52, 199, 123, 0.46)' : 'rgba(239, 68, 68, 0.46)';
+  const stroke = g.valid ? 'rgba(232, 255, 242, 0.96)' : 'rgba(255, 228, 228, 0.96)';
+  for (let j = 0; j < g.h; j += 1) {
+    for (let i = 0; i < g.w; i += 1) drawTileOutline(ctx, g.x + i, g.y + j, fill, stroke, 1.7);
+  }
+}
+
+function drawBuildFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  const f = v.buildFx;
+  if (!f) return;
+  const k = clamp(f.progress, 0, 1);
+  const center = iso(f.x + f.w / 2, f.y + f.h / 2);
+  ctx.save();
+  ctx.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+  ctx.translate(v.width / 2, v.height / 2 + v.height * 0.02);
+  ctx.scale(v.zoom, v.zoom);
+  ctx.translate(-v.camX, -v.camY);
+
+  // 먼지·나무 파편
+  const rng = mulberry32((Math.imul(f.id, 2654435761) >>> 0) || 1);
+  for (let i = 0; i < 11; i += 1) {
+    const ang = (i / 11) * TAU + rng() * 0.55;
+    const dist = 7 + k * 28 + rng() * 6;
+    const px = center.x + Math.cos(ang) * dist;
+    const py = center.y - 3 - Math.sin(ang) * dist * 0.55 - k * 9;
+    const r = (2.8 + rng() * 2.2) * (1 - k * 0.55);
+    ctx.globalAlpha = Math.max(0, 1 - k) * 0.88;
+    ctx.fillStyle = i % 3 === 0 ? '#f4e5bb' : i % 3 === 1 ? '#d9c7a0' : '#ffd98a';
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, TAU);
+    ctx.fill();
+  }
+
+  // 망치질 — 위에서 톡톡 내려치는 망치
+  ctx.globalAlpha = Math.max(0, 1 - k * 0.85);
+  const swing = Math.sin(k * Math.PI * 3) * 0.5 * (1 - k * 0.35);
+  ctx.save();
+  ctx.translate(center.x + 12, center.y - 26 - Math.sin(k * Math.PI) * 6);
+  ctx.rotate(-0.55 + swing);
+  ctx.fillStyle = '#8f5e33';
+  rrPath(ctx, -2, -14, 4, 17, 1.5);
+  ctx.fill();
+  ctx.fillStyle = '#6c757d';
+  rrPath(ctx, -7.5, -21, 15, 7.5, 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  rrPath(ctx, -6.4, -20, 12.8, 2.2, 1);
+  ctx.fill();
+  ctx.restore();
+
+  // 퍼지는 고리
+  ctx.globalAlpha = Math.max(0, 1 - k) * 0.9;
+  ctx.strokeStyle = 'rgba(255, 245, 210, 0.9)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(center.x, center.y, 8 + k * 28, (8 + k * 28) * 0.55, 0, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /* ---------- 바다 ---------- */
@@ -403,7 +561,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   // 손님 — inside(가게 안) 는 건물 뒤로 들어간 것이라 그리지 않는다
   for (const g of v.simGuests) {
     if (g.phase === 'inside') continue;
-    const pos = guestVisualPos(g, v.extraMinutes);
+    const pos = guestVisualPos(g, v.extraMinutes, S);
     const w = iso(pos.x, pos.y);
     if (!inView(w.x, w.y, 60)) continue;
     const walking =
@@ -417,7 +575,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       kind: 'char',
       x: w.x,
       y: w.y,
-      depth: (w.y + (GRID / 2) * TILE_H) / HH + 0.02,
+      depth: w.y / HH + S.depthOffset + 0.02,
       seed: 200 + g.id,
       variant: `guest${g.look}`,
       walk: walking,
@@ -427,14 +585,14 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 
   // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리)
   for (const boat of v.simBoats) {
-    const pos = boatVisualPos(boat, v.extraMinutes);
+    const pos = boatVisualPos(boat, v.extraMinutes, S);
     const w = iso(pos.x, pos.y);
     if (!inView(w.x, w.y, 120)) continue;
     list.push({
       kind: 'boat',
       x: w.x,
       y: w.y,
-      depth: (w.y + (GRID / 2) * TILE_H) / HH,
+      depth: w.y / HH + S.depthOffset,
       seed: 1,
       variant: 'sim',
     });
@@ -443,9 +601,22 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   list.sort((a, b) => a.depth - b.depth);
 
   for (const p of list) {
+    // Phase 7 — 방금 놓은 건물만 살짝 튀는 스케일 바운스
+    let bounce = 1;
+    const fx = v.buildFx;
+    if (fx && p.buildingId === fx.buildingId && fx.progress >= 0 && fx.progress < 1) {
+      bounce = 1 + 0.17 * Math.sin(fx.progress * Math.PI);
+    }
+    if (bounce !== 1) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(bounce, bounce);
+      ctx.translate(-p.x, -p.y);
+    }
     switch (p.kind) {
+      case 'shop':
       case 'cafe':
-        drawCafe(ctx, p, v);
+        drawShop(ctx, p, v);
         break;
       case 'tent':
         drawTent(ctx, p);
@@ -495,22 +666,53 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       case 'char':
         drawChar(ctx, p, t);
         break;
+      case 'stump':
+        drawStump(ctx, p);
+        break;
       default:
         break;
     }
+    if (bounce !== 1) ctx.restore();
   }
+}
+
+/** Phase 7 — 채집한 나무 그루터기 */
+function drawStump(ctx: CanvasRenderingContext2D, p: PropDef) {
+  const s = p.scale ?? 1;
+  const x = p.x;
+  const y = p.y;
+  groundShadow(ctx, x, y + 1.5, 10 * s, 4.5 * s, 0.18);
+  ctx.fillStyle = '#8a5a36';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 3 * s, 8 * s, 4.2 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.fillRect(x - 8 * s, y - 3 * s, 16 * s, 4 * s);
+  ctx.fillStyle = '#d6a56d';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 4 * s, 7 * s, 3.4 * s, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(140, 90, 46, 0.65)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(x, y - 4 * s, 4 * s, 1.9 * s, 0, 0, TAU);
+  ctx.stroke();
 }
 
 /* ---------- Phase 6 — 손님·배 위치 (소수 분 보간) ---------- */
 
 /** 손님이 지금 게임 분에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 (걷는 중이면 목적지 쪽으로 미리 당긴다) */
-function guestVisualPos(guest: IslandGuest, extraMinutes: number): { x: number; y: number } {
+function guestVisualPos(guest: IslandGuest, extraMinutes: number, S: SceneData): { x: number; y: number } {
   const moving = guest.phase === 'walk' || guest.phase === 'leave' || guest.phase === 'queue';
   if (!moving || extraMinutes <= 0) return { x: guest.gx, y: guest.gy };
   const dx = guest.tx - guest.gx;
   const dy = guest.ty - guest.gy;
   const d = Math.hypot(dx, dy);
-  const step = Math.min(d, extraMinutes * WALK_TILES_PER_MINUTE);
+  const tileX = Math.floor(guest.gx);
+  const tileY = Math.floor(guest.gy);
+  const onPath =
+    tileY >= 0 && tileY < S.gridH && tileX >= 0 && tileX < S.gridW && S.tiles[tileY][tileX] === 'path';
+  const speed = onPath ? 0.8 : 0.5;
+  const step = Math.min(d, extraMinutes * speed);
   if (d < 1e-6) return { x: guest.gx, y: guest.gy };
   return { x: guest.gx + (dx / d) * step, y: guest.gy + (dy / d) * step };
 }
@@ -518,24 +720,59 @@ function guestVisualPos(guest: IslandGuest, extraMinutes: number): { x: number; 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** 배가 지금 단계에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 */
-function boatVisualPos(boat: IslandBoat, extraMinutes: number): { x: number; y: number } {
+function boatVisualPos(boat: IslandBoat, extraMinutes: number, S: SceneData): { x: number; y: number } {
   const duration = Math.max(1, boat.duration);
   const progress = Math.min(1, Math.max(0, 1 - boat.timer / duration + extraMinutes / duration));
-  if (boat.phase === 'docked') return { x: BOAT_DOCK.x, y: BOAT_DOCK.y };
+  if (boat.phase === 'docked') return { x: S.boatDock.x, y: S.boatDock.y };
   if (boat.phase === 'arrive') {
     const k = 1 - Math.pow(1 - progress, 2.2); // 부드럽게 감속하며 접안
-    return { x: lerp(BOAT_FAR.x, BOAT_DOCK.x, k), y: lerp(BOAT_FAR.y, BOAT_DOCK.y, k) };
+    return { x: lerp(S.boatFar.x, S.boatDock.x, k), y: lerp(S.boatFar.y, S.boatDock.y, k) };
   }
   const k = Math.pow(progress, 1.8); // 천천히 출발해 멀어진다
-  return { x: lerp(BOAT_DOCK.x, BOAT_FAR.x, k), y: lerp(BOAT_DOCK.y, BOAT_FAR.y, k) };
+  return { x: lerp(S.boatDock.x, S.boatFar.x, k), y: lerp(S.boatDock.y, S.boatFar.y, k) };
 }
 
-/* ---------- 카페 ---------- */
+/* ---------- 가게 (5종 공용 — 카페·샌드위치·베이커리·한식·삼겹살) ---------- */
 
-function drawCafe(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState) {
-  const fw = p.fw ?? 3;
-  const fd = p.fd ?? 2.2;
-  const h = p.h ?? 34;
+interface ShopLook {
+  wall: string;
+  wallShade: string;
+  trim: string;
+  roof: string;
+  roofEdge: string;
+  awnA: string;
+  awnB: string;
+  sign: string;
+}
+
+const SHOP_LOOKS: Record<string, ShopLook> = {
+  'takeout-cafe': {
+    wall: '#d19b62', wallShade: '#b27b46', trim: '#8f5c30', roof: '#d9a66b', roofEdge: '#96632f',
+    awnA: '#f07c36', awnB: '#fff3dd', sign: '#5c3415',
+  },
+  sandwich: {
+    wall: '#e6cb95', wallShade: '#cfae72', trim: '#8f6a3a', roof: '#c9a26b', roofEdge: '#9b7644',
+    awnA: '#2f9e96', awnB: '#fff9ec', sign: '#3b4a24',
+  },
+  bakery: {
+    wall: '#f2d3b3', wallShade: '#d9b48c', trim: '#8f5c3c', roof: '#c98f62', roofEdge: '#9a6741',
+    awnA: '#ef7fa5', awnB: '#fff5f0', sign: '#5a2f3d',
+  },
+  korean: {
+    wall: '#e0bc8c', wallShade: '#c39c68', trim: '#7a5430', roof: '#8c6a4a', roofEdge: '#6a4c32',
+    awnA: '#4e9a55', awnB: '#fff8e8', sign: '#2f3f20',
+  },
+  pork: {
+    wall: '#cf9271', wallShade: '#ad7254', trim: '#7c4a30', roof: '#7d4d38', roofEdge: '#5c3626',
+    awnA: '#d94b4b', awnB: '#fff4e0', sign: '#4a1f1f',
+  },
+};
+
+function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState) {
+  const fw = p.fw ?? 2;
+  const fd = p.fd ?? 2;
+  const h = p.h ?? 30;
+  const look = SHOP_LOOKS[p.variant ?? 'takeout-cafe'] ?? SHOP_LOOKS['takeout-cafe'];
   const c = boxCorners(p.x, p.y, fw, fd);
 
   // 땅 그림자
@@ -548,109 +785,89 @@ function drawCafe(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   ctx.closePath();
   ctx.fill();
 
-  /* 오른쪽(+gx) 벽면: u = 0..fd (+gy 방향), v = 위로 */
+  /* 오른쪽(+gx) 벽면 */
   ctx.save();
   ctx.transform(-HW, HH, 0, -1, c.right.x, c.right.y);
-  ctx.fillStyle = '#b27b46';
+  ctx.fillStyle = look.wallShade;
   ctx.fillRect(0, 0, fd, h);
-  ctx.fillStyle = 'rgba(110, 68, 34, 0.26)';
+  ctx.fillStyle = 'rgba(60, 34, 14, 0.22)';
   for (let u = 0.36; u < fd; u += 0.36) ctx.fillRect(u, 0, 0.03, h);
-  ctx.fillStyle = '#8f5e33';
+  ctx.fillStyle = look.trim;
   ctx.fillRect(0, 0, fd, 4.5);
-  ctx.fillStyle = '#8a5a30';
+  ctx.fillStyle = '#6e4428';
   ctx.fillRect(0, h - 2.2, fd, 2.2);
-  // 메뉴 포스터
+  const posterW = Math.min(1.1, fd * 0.5);
   ctx.fillStyle = '#fff7e6';
-  ctx.fillRect(0.32, 9, 1.56, 17.5);
-  ctx.fillStyle = '#c28c52';
-  ctx.fillRect(0.32, 26.5, 1.56, 0.9);
-  const menuColors = ['#f4a261', '#e76f51', '#e9c46a', '#8ab17d', '#6d9dc5', '#d98ba0'];
-  for (let k = 0; k < 6; k += 1) {
-    const col = k % 2;
-    const row = Math.floor(k / 2);
-    const u0 = 0.45 + col * 0.7;
-    const v0 = 10.4 + row * 5.3;
-    ctx.fillStyle = menuColors[k];
-    ctx.fillRect(u0, v0 + 1.1, 0.44, 3.0);
-    ctx.fillStyle = 'rgba(92, 60, 30, 0.5)';
-    ctx.fillRect(u0, v0, 0.44, 0.75);
-  }
+  ctx.fillRect(0.26, 9, posterW, 12);
+  ctx.fillStyle = look.awnA;
+  ctx.fillRect(0.26, 9, posterW, 3.2);
   ctx.restore();
 
-  /* 앞(+gy) 벽면: u = 0..fw (+gx 방향), v = 위로 — 창·판매대·차양 */
+  /* 앞(+gy) 벽면 — 창·판매대·차양 */
   ctx.save();
   ctx.transform(HW, HH, 0, -1, c.left.x, c.left.y);
-  ctx.fillStyle = '#d19b62';
+  ctx.fillStyle = look.wall;
   ctx.fillRect(0, 0, fw, h);
-  ctx.fillStyle = 'rgba(120, 74, 38, 0.2)';
+  ctx.fillStyle = 'rgba(120, 74, 38, 0.18)';
   for (let u = 0.5; u < fw; u += 0.5) ctx.fillRect(u, 0, 0.03, h);
   // 판매대 아래 벽
-  ctx.fillStyle = '#8f5c30';
-  ctx.fillRect(0, 0, fw, 6.2);
-  ctx.fillStyle = '#b47c48';
-  ctx.fillRect(0, 6.2, fw, 1.3);
-  // 서비스 창 — 손님이 안에 있으면 창문이 한층 더 밝아진다 (Phase 6)
+  ctx.fillStyle = look.trim;
+  ctx.fillRect(0, 0, fw, 5.6);
+  ctx.fillStyle = look.wallShade;
+  ctx.fillRect(0, 5.6, fw, 1.2);
+  // 서비스 창 — 가게 안에 손님이 있으면 밝아진다
+  const winU = Math.max(0.1, fw * 0.14);
+  const winW = Math.max(0.5, fw - winU * 2);
+  const winV = 8.2;
+  const winH = Math.max(10, h * 0.48);
   ctx.fillStyle = '#5f3a1c';
-  ctx.fillRect(0.3, 7.5, 2.4, 17.4);
-  ctx.fillStyle = v.cafeBusy ? '#fff8d8' : '#ffe7ab';
-  ctx.fillRect(0.4, 8.5, 2.2, 15.4);
-  // 선반·병·머그
+  ctx.fillRect(winU - 0.08, winV - 0.8, winW + 0.16, winH + 1.6);
+  const busy = p.variant === 'takeout-cafe' && v.cafeBusy;
+  ctx.fillStyle = busy ? '#fff8d8' : '#ffe7ab';
+  ctx.fillRect(winU, winV, winW, winH);
+  // 선반·진열
   ctx.fillStyle = 'rgba(150, 95, 45, 0.42)';
-  ctx.fillRect(0.4, 14.4, 2.2, 0.5);
-  const jars: [number, number, number, string][] = [
-    [0.86, 17.0, 0.105, '#d9853f'],
-    [1.18, 17.3, 0.085, '#e7a24e'],
-    [1.94, 17.0, 0.1, '#c07a3e'],
-    [2.24, 17.2, 0.095, '#8f5a30'],
-  ];
-  for (const [ju, jv, jr, jc] of jars) {
-    ctx.fillStyle = jc;
+  ctx.fillRect(winU, winV + winH * 0.55, winW, 0.5);
+  const shelfCount = Math.max(2, Math.round(winW * 2));
+  for (let k = 0; k < shelfCount; k += 1) {
+    const ju = winU + winW * ((k + 0.5) / shelfCount);
+    const jr = Math.min(0.13, winW / (shelfCount * 3));
+    ctx.fillStyle = k % 2 === 0 ? look.awnA : look.trim;
     ctx.beginPath();
-    ctx.ellipse(ju, jv, jr, 3.1, 0, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.34)';
-    ctx.beginPath();
-    ctx.ellipse(ju - jr * 0.3, jv + 1.0, jr * 0.32, 1.1, 0, 0, TAU);
+    ctx.ellipse(ju, winV + winH * 0.78, jr, 2.4, 0, 0, TAU);
     ctx.fill();
   }
-  // 커피 머신
-  ctx.fillStyle = '#6c4a2c';
-  ctx.fillRect(1.42, 8.6, 0.34, 5.2);
-  ctx.fillStyle = '#c99a63';
-  ctx.fillRect(1.46, 12.2, 0.26, 0.7);
-  // 머그컵
-  ctx.fillStyle = '#fff4dc';
-  ctx.fillRect(0.68, 7.5, 0.2, 1.2);
-  ctx.fillRect(2.18, 7.5, 0.2, 1.2);
-  // 차양 (주황·크림 줄무늬)
-  const awY = 24.6;
-  const awH = 8.4;
-  for (let k = 0; k < 8; k += 1) {
-    const u0 = 0.12 + k * 0.345;
-    ctx.fillStyle = k % 2 === 0 ? '#f07c36' : '#fff3dd';
-    ctx.fillRect(u0, awY, 0.345, awH);
+  // 차양
+  const awY = h * 0.72;
+  const awH = Math.min(7.6, h * 0.24);
+  const stripes = Math.max(4, Math.round(fw / 0.34));
+  const sw = fw / stripes;
+  for (let k = 0; k < stripes; k += 1) {
+    const u0 = k * sw;
+    ctx.fillStyle = k % 2 === 0 ? look.awnA : look.awnB;
+    ctx.fillRect(u0, awY, sw, awH);
     ctx.beginPath();
-    ctx.ellipse(u0 + 0.1725, awY, 0.1725, 2.1, 0, 0, TAU);
+    ctx.ellipse(u0 + sw / 2, awY, sw / 2, 2.0, 0, 0, TAU);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(80, 44, 16, 0.22)';
-  ctx.fillRect(0.12, awY - 1.4, 2.76, 1.4);
-  ctx.fillStyle = '#8a5a30';
+  ctx.fillStyle = 'rgba(60, 34, 14, 0.2)';
+  ctx.fillRect(0, awY - 1.2, fw, 1.2);
+  ctx.fillStyle = look.trim;
   ctx.fillRect(0, h - 1.6, fw, 1.6);
   ctx.restore();
 
-  // Phase 6 — 가게 안에 손님이 있으면 차양 위로 따뜻한 김이 모락모락
-  if (v.cafeBusy) {
+  // 손님이 있으면 김이 모락모락
+  if (busy) {
     const t = v.time;
-    const win = cafeWindowCenter();
+    const win = propWindowCenter(p);
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 250, 235, 0.85)';
     ctx.lineWidth = 2.2;
     ctx.lineCap = 'round';
     for (let i = 0; i < 3; i += 1) {
       const phase = (t * 0.55 + i * 0.37) % 1;
-      const sx = win.x - 10 + i * 9;
-      const sy = win.y - 24 - phase * 16;
+      const sx = win.x - 8 + i * 8;
+      const sy = win.y - 28 - phase * 16;
       ctx.globalAlpha = (1 - phase) * 0.7;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -660,43 +877,46 @@ function drawCafe(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
     ctx.restore();
   }
 
-  /* 지붕 윗면 — 벽 높이 h 만큼 위로 */
+  /* 지붕 윗면 */
   ctx.save();
   ctx.transform(HW, HH, -HW, HH, c.top.x, c.top.y - h);
-  ctx.fillStyle = '#d9a66b';
+  ctx.fillStyle = look.roof;
   ctx.fillRect(0, 0, fw, fd);
-  ctx.fillStyle = 'rgba(120, 74, 38, 0.24)';
+  ctx.fillStyle = 'rgba(120, 74, 38, 0.22)';
   for (let vv = 0.34; vv < fd; vv += 0.34) ctx.fillRect(0, vv, fw, 0.035);
-  ctx.fillStyle = '#96632f';
+  ctx.fillStyle = look.roofEdge;
   ctx.fillRect(0, 0, fw, 0.09);
   ctx.fillRect(0, fd - 0.09, fw, 0.09);
   ctx.fillRect(0, 0, 0.07, fd);
   ctx.fillRect(fw - 0.07, 0, 0.07, fd);
   ctx.restore();
 
-  /* 지붕 간판 — 앞면과 나란한 평면, +gx 축으로 기울어 앉는다 (x·y 모두 px 단위) */
-  const gx0 = p.gx0 ?? 5;
-  const gy0 = p.gy0 ?? 1;
-  const base = iso(gx0 + 0.12, gy0 + fd - 0.12);
-  const signTop = { x: base.x, y: base.y - (h + 30) };
-  const signW = 55;
+  /* 지붕 간판 */
+  const gx0 = p.gx0 ?? 0;
+  const gy0 = p.gy0 ?? 0;
+  const leftBase = iso(gx0 + 0.04, gy0 + fd - 0.04);
+  const faceW = fw * HW;
+  const signW = Math.max(46, faceW - 2);
+  const over = Math.max(0, signW - faceW) / 2;
+  const signTop = { x: leftBase.x - over, y: leftBase.y - (h + 29) - over * (HH / HW) };
+  const signH = 25;
+  const label = v.labels?.[p.variant ?? ''] ?? p.label ?? p.variant ?? '';
   ctx.save();
-  ctx.transform(1, HH / HW, 0, 1, signTop.x, signTop.y); // local x: +gx 방향 px, local y: 아래로 px
-  ctx.fillStyle = '#84512c';
-  ctx.fillRect(signW * 0.1, 24, 2.8, 10);
-  ctx.fillRect(signW * 0.85, 24, 2.8, 10);
-  ctx.fillStyle = '#8f5c34';
-  ctx.fillRect(0, 0, signW, 26.5);
-  ctx.fillStyle = '#fff6e2';
-  ctx.fillRect(2.4, 2.5, signW - 4.8, 21);
-  ctx.fillStyle = '#5c3415';
+  ctx.transform(1, HH / HW, 0, 1, signTop.x, signTop.y);
+  ctx.fillStyle = look.trim;
+  ctx.fillRect(signW * 0.12, signH - 1, 2.6, 9);
+  ctx.fillRect(signW * 0.85, signH - 1, 2.6, 9);
+  ctx.fillRect(0, 0, signW, signH);
+  ctx.fillStyle = '#fff8e9';
+  ctx.fillRect(2.4, 2.4, signW - 4.8, signH - 4.8);
+  ctx.fillStyle = look.awnA;
+  ctx.fillRect(2.4, signH - 4.2, signW - 4.8, 1.8);
+  ctx.fillStyle = look.sign;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 10px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
-  ctx.fillText(v.signLabel, signW / 2, 10.4, signW - 9);
-  ctx.fillStyle = '#b0763f';
-  ctx.font = '700 6.5px "Apple SD Gothic Neo", system-ui, sans-serif';
-  ctx.fillText('Lv.1', signW / 2, 19.8, signW - 20);
+  const fs = Math.max(7.5, Math.min(10, signW / 5.2));
+  ctx.font = `800 ${fs}px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`;
+  ctx.fillText(label, signW / 2, signH / 2 - 1.6, signW - 8);
   ctx.restore();
 }
 
@@ -866,10 +1086,10 @@ function drawCampfire(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 /* ---------- 나무 부두 ---------- */
 
 function drawDock(ctx: CanvasRenderingContext2D, p: PropDef) {
-  const len = p.fw ?? 3.75;
-  const wid = p.fd ?? 1.4;
-  const gx0 = LAYOUT.dock.gx0;
-  const gy0 = LAYOUT.dock.gy0;
+  const len = p.fw ?? 2;
+  const wid = p.fd ?? 1;
+  const gx0 = p.gx0 ?? 0;
+  const gy0 = p.gy0 ?? 0;
   const c = boxCorners(p.x, p.y, len, wid);
   const deckTop = 3; // 물 위로 살짝 뜬 상판 (월드 y 기준)
 
