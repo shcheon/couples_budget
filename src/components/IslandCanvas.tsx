@@ -1,11 +1,13 @@
 import { useEffect, useRef } from 'react';
 import { renderIsland, type GhostPreview } from '../lib/island/render';
-import { TILE_W, TILE_H, clamp, gridFromWorld, setGridSize } from '../lib/island/iso';
+import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
+  hitTrash,
   shopWindowWorld,
   type Pt,
 } from '../lib/island/layout';
+import { isShopKind } from '../lib/island/shopOps';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import type {
   Building,
@@ -16,6 +18,7 @@ import type {
   IslandGuest,
   Lighting,
   ResourceNode,
+  TrashItem,
 } from '../lib/island/types';
 
 /**
@@ -60,7 +63,8 @@ interface IslandCanvasProps {
   lighting: Lighting;
   signLabel: string;
   ariaLabel: string;
-  onCafeTap?: () => void;
+  /** Phase 8 — 가게(5종) 탭 → 그 가게 관리 시트 */
+  onShopTap?: (id: string) => void;
   minute: number;
   speed: GameSpeed;
   paused: boolean;
@@ -84,6 +88,11 @@ interface IslandCanvasProps {
   onBuildingTap: (id: string) => void;
   onNodeTap: (id: string) => void;
   onBackgroundTap: () => void;
+  // Phase 8 — 쓰레기 · 품절
+  trash: TrashItem[];
+  soldOutIds: string[];
+  soldOutLabel: string;
+  onTrashTap: (id: string) => void;
 }
 
 const TAP_SLOP = 8;
@@ -299,6 +308,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         ghost: L.tool ? S.ghost : null,
         selectedId: L.selectedId,
         buildFx,
+        trash: L.trash,
+        soldOutIds: L.soldOutIds,
+        soldOutLabel: L.soldOutLabel,
       });
       S.frames += 1;
 
@@ -357,6 +369,18 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.busy = L.cafeBusy ? '1' : '0';
       canvas.dataset.paused = S.paused ? '1' : '0';
       canvas.dataset.fxRun = buildFx ? '1' : '0';
+      // Phase 8 — 쓰레기 개수 · 품절 가게 id · 첫 쓰레기 화면 좌표
+      canvas.dataset.trash = String(L.trash.length);
+      canvas.dataset.soldOut = L.soldOutIds.join(',');
+      if (L.trash.length > 0) {
+        const item = L.trash[0];
+        const w = isoPoint(item.x + 0.5, item.y + 0.5);
+        canvas.dataset.trashX = (S.w / 2 + (w.x - S.cam.x) * S.cam.zoom).toFixed(1);
+        canvas.dataset.trashY = (centerY(S.h) + (w.y - 5 - S.cam.y) * S.cam.zoom).toFixed(1);
+      } else {
+        delete canvas.dataset.trashX;
+        delete canvas.dataset.trashY;
+      }
     };
     paintRef.current = paint;
 
@@ -446,8 +470,13 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           } else {
             const rect = canvas.getBoundingClientRect();
             const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
-            const hit = hitTest({ island: L.island, buildings: L.buildings, nodes: L.nodes }, w.x, w.y, !L.editMode);
-            canvas.style.cursor = hit ? 'pointer' : '';
+            const trashHit = hitTrash(L.trash, w.x, w.y);
+            if (trashHit) {
+              canvas.style.cursor = 'pointer';
+            } else {
+              const hit = hitTest({ island: L.island, buildings: L.buildings, nodes: L.nodes }, w.x, w.y, !L.editMode);
+              canvas.style.cursor = hit ? 'pointer' : '';
+            }
           }
         }
         return;
@@ -516,22 +545,27 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         } else {
           const rect = canvas.getBoundingClientRect();
           const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
-          const hit = hitTest(
-            { island: L.island, buildings: L.buildings, nodes: L.nodes },
-            w.x,
-            w.y,
-            !L.editMode,
-          );
-          if (hit) {
-            if (hit.type === 'node') {
-              L.onNodeTap(hit.id);
-            } else {
-              const building = L.buildings.find((b) => b.id === hit.id);
-              if (building && !L.editMode && building.kind === 'takeout-cafe') L.onCafeTap?.();
-              else L.onBuildingTap(hit.id);
-            }
+          const trashHit = hitTrash(L.trash, w.x, w.y);
+          if (trashHit) {
+            L.onTrashTap(trashHit);
           } else {
-            L.onBackgroundTap();
+            const hit = hitTest(
+              { island: L.island, buildings: L.buildings, nodes: L.nodes },
+              w.x,
+              w.y,
+              !L.editMode,
+            );
+            if (hit) {
+              if (hit.type === 'node') {
+                L.onNodeTap(hit.id);
+              } else {
+                const building = L.buildings.find((b) => b.id === hit.id);
+                if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
+                else L.onBuildingTap(hit.id);
+              }
+            } else {
+              L.onBackgroundTap();
+            }
           }
         }
       }
@@ -642,7 +676,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
   // props 변경 (섬 상태·선택·도구) 시 즉시 한 장 다시 그리게 (reduce 모드가 아니어도 다음 프레임에 반영됨)
   useEffect(() => {
     if (stateRef.current && stateRef.current.reduce) paintRef.current();
-  }, [tool, islandW, islandH, buildFxProp]);
+  }, [tool, islandW, islandH, buildFxProp, props.trash, props.soldOutIds]);
 
   return <canvas ref={canvasRef} className="isl-map" role="img" aria-label={props.ariaLabel} />;
 }

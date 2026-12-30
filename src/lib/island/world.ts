@@ -9,6 +9,7 @@
  */
 import { advanceClock, DAY_END_MINUTE, isDayEnd, startNextDay } from './clock';
 import { advanceGuests, resetGuestDay } from './guests';
+import { rollDayChange } from './shopOps';
 import type { IslandState } from './types';
 
 /** 게임 분 `gameMinutes` 만큼 시계와 손님을 함께 진행한다 */
@@ -21,7 +22,10 @@ export function advanceWorld(state: IslandState, gameMinutes: number): IslandSta
   return advanceGuests(next, from, to);
 }
 
-/** 다음 날 시작 — 날짜·시계(06:00)를 넘기고 오늘 손님·방문객·배 시간표도 리셋한다 */
+/**
+ * 다음 날 시작 — 날짜·시계(06:00)를 넘기고 오늘 손님·방문객·배 시간표를 리셋한다.
+ * Phase 8 — 새 날의 식자재 시세 갱신 · 프리미엄/특산 신선도 -1(0 이면 폐기) · 평판 재계산을 함께 한다.
+ */
 export function startNextDayWorld(state: IslandState): IslandState {
-  return resetGuestDay(startNextDay(state));
+  return rollDayChange(resetGuestDay(startNextDay(state)));
 }

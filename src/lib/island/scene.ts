@@ -47,7 +47,8 @@ export type PropKind =
   | 'fence'
   | 'bench'
   | 'char'
-  | 'stump';
+  | 'stump'
+  | 'trash';
 
 export interface PropDef {
   kind: PropKind;

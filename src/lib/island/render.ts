@@ -41,6 +41,7 @@ import type {
   Lighting,
   ResourceNode,
   ReviewMood,
+  TrashItem,
 } from './types';
 
 const HW = TILE_W / 2;
@@ -103,6 +104,12 @@ export interface IslandViewState {
   selectedId: string | null;
   /** 건설·이동 연출 (바운스 + 망치질·먼지) */
   buildFx: BuildFxState | null;
+  /** Phase 8 — 섬 위 쓰레기 (탭해서 청소) */
+  trash: TrashItem[];
+  /** Phase 8 — 품절 상태인 가게 건물 id — 가게 위 품절 팻말 */
+  soldOutIds: string[];
+  /** Phase 8 — 품절 팻말 문구 (i18n) */
+  soldOutLabel: string;
 }
 
 let SCENE: SceneData | null = null;
@@ -598,6 +605,20 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     });
   }
 
+  // Phase 8 — 섬 위 쓰레기 (길 옆 타일 위에 작게)
+  for (const item of v.trash) {
+    const c = tileCenter(item.x, item.y);
+    if (!inView(c.x, c.y, 40)) continue;
+    list.push({
+      kind: 'trash',
+      x: c.x,
+      y: c.y + 3,
+      depth: c.y / HH + S.depthOffset + 0.03,
+      seed: item.variant + 1,
+      variant: `trash${item.variant % 3}`,
+    });
+  }
+
   list.sort((a, b) => a.depth - b.depth);
 
   for (const p of list) {
@@ -669,11 +690,86 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       case 'stump':
         drawStump(ctx, p);
         break;
+      case 'trash':
+        drawTrash(ctx, p);
+        break;
       default:
         break;
     }
     if (bounce !== 1) ctx.restore();
   }
+}
+
+/** Phase 8 — 섬 위 쓰레기 (구겨진 종이봉지 · 쓰러진 컵 · 봉투) — 탭해서 청소 */
+function drawTrash(ctx: CanvasRenderingContext2D, p: PropDef) {
+  const x = p.x;
+  const y = p.y;
+  const variant = p.variant ?? 'trash0';
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(1.5, 1.5);
+  ctx.translate(-x, -y);
+  groundShadow(ctx, x, y + 1.5, 9, 4, 0.2);
+  if (variant === 'trash1') {
+    // 쓰러진 컵
+    ctx.save();
+    ctx.translate(x, y - 5);
+    ctx.rotate(-0.35);
+    ctx.fillStyle = '#fff7ea';
+    rrPath(ctx, -6, -6, 12, 12, 2.5);
+    ctx.fill();
+    ctx.strokeStyle = '#c9a87b';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.fillStyle = '#e0703a';
+    ctx.fillRect(-6, -1.4, 12, 2.8);
+    ctx.restore();
+    ctx.restore();
+    return;
+  }
+  if (variant === 'trash2') {
+    // 비닐봉투
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.92)';
+    ctx.beginPath();
+    ctx.moveTo(x - 7, y - 2);
+    ctx.quadraticCurveTo(x - 8, y - 12, x - 2, y - 12);
+    ctx.quadraticCurveTo(x + 1, y - 15, x + 4, y - 11);
+    ctx.quadraticCurveTo(x + 9, y - 8, x + 7, y - 1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(160, 170, 185, 0.75)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    ctx.fillStyle = '#5fa8e0';
+    ctx.beginPath();
+    ctx.arc(x, y - 6.4, 2.2, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+  // 구긴 종이뭉치 (기본)
+  ctx.fillStyle = '#fffaf0';
+  ctx.beginPath();
+  ctx.moveTo(x - 7, y - 3);
+  ctx.lineTo(x - 5, y - 11);
+  ctx.lineTo(x + 1, y - 13);
+  ctx.lineTo(x + 6, y - 10);
+  ctx.lineTo(x + 7, y - 3);
+  ctx.lineTo(x + 2, y - 1);
+  ctx.lineTo(x - 3, y - 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#c7b9a2';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(160, 140, 110, 0.55)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(x - 3.4, y - 7);
+  ctx.lineTo(x + 1.2, y - 9);
+  ctx.lineTo(x + 3.6, y - 5);
+  ctx.stroke();
+  ctx.restore();
 }
 
 /** Phase 7 — 채집한 나무 그루터기 */
@@ -917,6 +1013,42 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   const fs = Math.max(7.5, Math.min(10, signW / 5.2));
   ctx.font = `800 ${fs}px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`;
   ctx.fillText(label, signW / 2, signH / 2 - 1.6, signW - 8);
+  ctx.restore();
+
+  // Phase 8 — 품절 팻말 (가게 앞 작은 판)
+  if (p.buildingId && v.soldOutIds.includes(p.buildingId)) {
+    drawSoldOutSign(ctx, p, v.soldOutLabel);
+  }
+}
+
+/** Phase 8 — 가게 앞에 세우는 작은 품절 팻말 (흰 판 · 붉은 테두리 · '품절') */
+function drawSoldOutSign(ctx: CanvasRenderingContext2D, p: PropDef, label: string) {
+  const fw = p.fw ?? 1;
+  const fd = p.fd ?? 2;
+  const h = p.h ?? 30;
+  const c = boxCorners(p.x, p.y, fw, fd);
+  const px = c.left.x + 12;
+  const py = c.left.y - h * 0.3;
+  ctx.save();
+  // 기둥
+  ctx.strokeStyle = '#6b4423';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px - 5, c.left.y - 2);
+  ctx.lineTo(px - 5, py - 7);
+  ctx.stroke();
+  // 판
+  ctx.fillStyle = '#fff6f4';
+  rrPath(ctx, px - 22, py - 22, 46, 19, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#d94848';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = '#d13a3a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 10px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+  ctx.fillText(label, px + 1, py - 12, 40);
   ctx.restore();
 }
 

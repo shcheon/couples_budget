@@ -12,6 +12,7 @@
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
+import { createInitialMarket, createInitialRecovery } from './shopOps';
 import {
   buildIslandTiles,
   createInitialNodes,
@@ -21,6 +22,7 @@ import {
 } from './initialState';
 import type {
   Building,
+  FreshState,
   GameSettings,
   GuestPhase,
   GuestSimState,
@@ -34,12 +36,17 @@ import type {
   IslandState,
   Lighting,
   LightingOverride,
+  MarketState,
   Mission,
   MissionReward,
+  OpsLogEntry,
+  RecoveryAction,
+  RecoveryState,
   ReputationLogEntry,
   ReputationState,
   ResourceNode,
   ResourcesState,
+  ReviewCause,
   ReviewEntry,
   ReviewMood,
   Season,
@@ -48,6 +55,7 @@ import type {
   StockLot,
   TileTerrain,
   TimeState,
+  TrashItem,
 } from './types';
 
 /** 저장 키 — localStorage 에 IslandSave JSON 한 벌을 둔다 */
@@ -90,6 +98,17 @@ const isGrade = (value: unknown): value is IngredientGrade =>
 
 const isMood = (value: unknown): value is ReviewMood =>
   value === 'love' || value === 'ok' || value === 'bad';
+
+const isCause = (value: unknown): value is ReviewCause =>
+  value === 'queue' ||
+  value === 'soldout' ||
+  value === 'trash' ||
+  value === 'ingredient' ||
+  value === 'skill' ||
+  value === 'other';
+
+const isFreshState = (value: unknown): value is FreshState =>
+  value === 'none' || value === 'best' || value === 'degraded' || value === 'expired';
 
 const isTerrain = (value: unknown): value is TileTerrain =>
   value === 'grass' || value === 'sand' || value === 'path' || value === 'water';
@@ -295,6 +314,7 @@ function normalizeReview(value: unknown, index: number): ReviewEntry | null {
       year: num(at.year, 1, { min: 1, max: 9999, int: true }),
       minute: num(at.minute, 360, { min: 0, max: 1439, int: true }),
     },
+    ...(isCause(value.cause) ? { cause: value.cause } : {}),
   };
 }
 
@@ -356,6 +376,8 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
   };
   if (value.phase === 'react' && isMood(value.mood)) guest.mood = value.mood;
   if (value.phase === 'queue') guest.slot = num(value.slot, 0, { min: 0, max: 5, int: true });
+  if (value.phase === 'inside' && isGrade(value.grade)) guest.grade = value.grade;
+  if (value.phase === 'inside' && isFreshState(value.fresh)) guest.fresh = value.fresh;
   return guest;
 }
 
@@ -420,6 +442,78 @@ function normalizeSim(raw: unknown, minute: number): GuestSimState {
     nextOccasionalMinute,
     nextId: num(raw.nextId, 1, { min: 1, int: true }),
     seed: num(raw.seed, fallback.seed, { min: 0, max: 0xffffffff, int: true }),
+    exitedGuests: num(raw.exitedGuests, 0, { min: 0, int: true }),
+  };
+}
+
+/* ---------- Phase 8 — 가게 운영 상태 검증 ---------- */
+
+function normalizeTrash(value: unknown, index: number): TrashItem | null {
+  if (!isRec(value)) return null;
+  return {
+    id: str(value.id, `trash-${index + 1}`),
+    x: num(value.x, 0, { min: 0, max: 63, int: true }),
+    y: num(value.y, 0, { min: 0, max: 63, int: true }),
+    variant: num(value.variant, 0, { min: 0, max: 2, int: true }),
+    bornDay: num(value.bornDay, 0, { min: 0, max: 1000000, int: true }),
+  };
+}
+
+function normalizeMarket(raw: unknown, init: MarketState): MarketState {
+  if (!isRec(raw) || !isRec(raw.prices) || !isRec(raw.prev)) return init;
+  const prices = {} as Record<IngredientGrade, number>;
+  const prev = {} as Record<IngredientGrade, number>;
+  for (const grade of ['basic', 'local', 'premium', 'rare'] as const) {
+    const p = num(raw.prices[grade], NaN, { min: 0.5, max: 2 });
+    const q = num(raw.prev[grade], NaN, { min: 0.5, max: 2 });
+    if (!Number.isFinite(p) || !Number.isFinite(q)) return init;
+    prices[grade] = p;
+    prev[grade] = q;
+  }
+  return { dayIndex: num(raw.dayIndex, init.dayIndex, { min: -100000, max: 100000, int: true }), prices, prev };
+}
+
+function normalizeRecoveryAction(raw: unknown): RecoveryAction {
+  const r = isRec(raw) ? raw : {};
+  return {
+    activeOnDay:
+      typeof r.activeOnDay === 'number' && Number.isFinite(r.activeOnDay) ? Math.round(r.activeOnDay) : null,
+    cooldownUntilDay: num(r.cooldownUntilDay, 0, { min: -100000, max: 100000, int: true }),
+    shopId: typeof r.shopId === 'string' ? r.shopId : null,
+    floorShop:
+      typeof r.floorShop === 'number' && Number.isFinite(r.floorShop)
+        ? Math.min(5, Math.max(1, r.floorShop))
+        : null,
+    floorIsland:
+      typeof r.floorIsland === 'number' && Number.isFinite(r.floorIsland)
+        ? Math.min(5, Math.max(1, r.floorIsland))
+        : null,
+  };
+}
+
+function normalizeRecovery(raw: unknown, init: RecoveryState): RecoveryState {
+  if (!isRec(raw)) return init;
+  return {
+    apology: normalizeRecoveryAction(raw.apology),
+    remodeling: normalizeRecoveryAction(raw.remodeling),
+  };
+}
+
+function normalizeOpsLogEntry(value: unknown, index: number): OpsLogEntry | null {
+  if (!isRec(value) || value.kind !== 'freshDiscard' || !isGrade(value.grade)) return null;
+  const at = isRec(value.at) ? value.at : {};
+  return {
+    id: str(value.id, `op-${index + 1}`),
+    kind: 'freshDiscard',
+    at: {
+      season: isSeason(at.season) ? at.season : 'spring',
+      day: num(at.day, 1, { min: 1, max: 28, int: true }),
+      year: num(at.year, 1, { min: 1, max: 9999, int: true }),
+      minute: num(at.minute, 360, { min: 0, max: 1439, int: true }),
+    },
+    shopId: str(value.shopId, ''),
+    grade: value.grade,
+    qty: num(value.qty, 0, { min: 0, int: true }),
   };
 }
 
@@ -454,6 +548,14 @@ export function normalizeState(raw: unknown): IslandState | null {
     : init.missions;
   const settings = normalizeSettings(raw.settings, init.settings);
   const sim = normalizeSim(raw.sim, time.minute);
+  const trash = Array.isArray(raw.trash)
+    ? raw.trash.map(normalizeTrash).filter((t): t is TrashItem => t !== null).slice(0, 48)
+    : init.trash;
+  const market = normalizeMarket(raw.market, createInitialMarket(time));
+  const recovery = normalizeRecovery(raw.recovery, init.recovery);
+  const opsLog = Array.isArray(raw.opsLog)
+    ? raw.opsLog.map(normalizeOpsLogEntry).filter((e): e is OpsLogEntry => e !== null).slice(0, 20)
+    : init.opsLog;
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, settings.lightingOverride);
@@ -471,6 +573,10 @@ export function normalizeState(raw: unknown): IslandState | null {
     missions,
     settings,
     sim,
+    trash,
+    market,
+    recovery,
+    opsLog,
   };
 }
 
@@ -483,6 +589,7 @@ export function normalizeState(raw: unknown): IslandState | null {
  *  - v2 (Phase 5): 시간대 자동 조명 · 수동 미리보기(settings.lightingOverride) · 시계 재생
  *  - v3 (Phase 6): 손님 시뮬레이션 상태(state.sim) — 지금 시각 기준으로 다음 배 시간표를 채운다
  *  - v4 (Phase 7): 자재 채집 노드(state.nodes) · 돌길 타일을 1×1 stone-path 건물로 추가
+ *  - v5 (Phase 8): 가게 운영 — trash · market(오늘 시세) · recovery · opsLog · sim.exitedGuests 추가
  */
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
@@ -550,6 +657,25 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
       }
     }
     next.buildings = buildings;
+    return next;
+  },
+  5: (state) => {
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    if (!Array.isArray(next.trash)) next.trash = [];
+    if (!isRec(next.market)) {
+      const time: Rec = isRec(state.time) ? state.time : {};
+      next.market = createInitialMarket({
+        season: isSeason(time.season) ? time.season : 'spring',
+        day: typeof time.day === 'number' && Number.isFinite(time.day) ? Math.max(1, Math.min(28, Math.round(time.day))) : 1,
+        year: typeof time.year === 'number' && Number.isFinite(time.year) ? Math.max(1, Math.round(time.year)) : 1,
+      });
+    }
+    if (!isRec(next.recovery)) next.recovery = createInitialRecovery();
+    if (!Array.isArray(next.opsLog)) next.opsLog = [];
+    if (isRec(next.sim) && typeof next.sim.exitedGuests !== 'number') {
+      next.sim = { ...next.sim, exitedGuests: 0 };
+    }
     return next;
   },
 };

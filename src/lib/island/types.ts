@@ -75,6 +75,15 @@ export interface ResourceNode {
 /** 한줄 리뷰 반응 (GDD §6-2) */
 export type ReviewMood = 'love' | 'ok' | 'bad';
 
+/**
+ * Phase 8 — 악평 원인 분석 (GDD §6-3) — 악평 리뷰가 왜 나빴는지 큰 감점 요소로 분류한다.
+ *  queue 대기줄 · soldout 품절 · trash 쓰레기 · ingredient 식자재 · skill 직원 스킬 · other 기타
+ */
+export type ReviewCause = 'queue' | 'soldout' | 'trash' | 'ingredient' | 'skill' | 'other';
+
+/** Phase 8 — 신선도 상태 (프리미엄 · 특산만): 최상 / 하락(6일차) / 폐기(7일차) / 유통기한 없음 */
+export type FreshState = 'none' | 'best' | 'degraded' | 'expired';
+
 /** 시간 상태 — 하루 범위 06:00 → 02:00, 현실 10초 = 게임 10분 (GDD §2) */
 export interface TimeState {
   season: Season;
@@ -194,6 +203,61 @@ export interface ReviewEntry {
   /** i18n 키 (한국어 원문) */
   text: string;
   at: { season: Season; day: number; year: number; minute: number };
+  /** Phase 8 — 악평 원인 (bad 리뷰만) */
+  cause?: ReviewCause;
+}
+
+/** Phase 8 — 섬 위에 쌓인 쓰레기 (GDD §8-9 · §10-G ④) */
+export interface TrashItem {
+  id: string;
+  /** 타일 좌표 */
+  x: number;
+  y: number;
+  /** 그림 종류 0~2 */
+  variant: number;
+  /** 생긴 절대 게임 일차 */
+  bornDay: number;
+}
+
+/** Phase 8 — 매일 바뀌는 식자재 시세 (GDD §8-3 · §10-G ④): 기준가에 곱하는 배율 0.8~1.3 */
+export interface MarketState {
+  /** 이 시세가 속한 절대 게임 일차 */
+  dayIndex: number;
+  /** 오늘 등급별 시세 배율 */
+  prices: Record<IngredientGrade, number>;
+  /** 어제 등급별 시세 배율 — 상세 팝의 ↑↓ 화살표 기준 */
+  prev: Record<IngredientGrade, number>;
+}
+
+/** Phase 8 — 사과 할인 / 리모델링 데이 회복 액션 (GDD §10-G ①) */
+export interface RecoveryAction {
+  /** 효과가 적용되는 절대 게임 일차 — null 이면 없음 */
+  activeOnDay: number | null;
+  /** 다시 쓸 수 있는 절대 게임 일차 (쿨다운 끝) */
+  cooldownUntilDay: number;
+  /** 리모델링 데이를 산 가게 id */
+  shopId: string | null;
+  /** 리모델링 데이 — 그날 가게 평판 하한 */
+  floorShop: number | null;
+  /** 리모델링 데이 — 그날 섬 전체 평판 하한 */
+  floorIsland: number | null;
+}
+
+export type RecoveryKey = 'apology' | 'remodeling';
+
+export interface RecoveryState {
+  apology: RecoveryAction;
+  remodeling: RecoveryAction;
+}
+
+/** Phase 8 — 신선도 폐기 같은 운영 알림 로그 (최신이 앞) */
+export interface OpsLogEntry {
+  id: string;
+  kind: 'freshDiscard';
+  at: { season: Season; day: number; year: number; minute: number };
+  shopId: string;
+  grade: IngredientGrade;
+  qty: number;
 }
 
 export interface MissionReward {
@@ -263,6 +327,10 @@ export interface IslandGuest {
   wp: number;
   /** 손님이 섬에 내린 게임 분 */
   born: number;
+  /** Phase 8 — 입장할 때 소모한 식자재 등급 (inside 일 때) */
+  grade?: IngredientGrade;
+  /** Phase 8 — 소모한 식자재의 신선도 상태 (inside 일 때) */
+  fresh?: FreshState;
 }
 
 /** Phase 6 — 부두에 들어오고 나가는 돛단배 한 척 */
@@ -312,6 +380,8 @@ export interface GuestSimState {
   nextId: number;
   /** 결정적 난수 씨앗 (같은 저장은 같은 손님 흐름) */
   seed: number;
+  /** Phase 8 — 섬을 떠난 누적 손님 수 (10명당 쓰레기 1개 발생) */
+  exitedGuests: number;
 }
 
 /** 게임 상태 전체 — `localStorage` 저장 레코드의 `state` */
@@ -330,6 +400,14 @@ export interface IslandState {
   settings: GameSettings;
   /** Phase 6 — 손님 · 배 · 연출 · 방문객 수 */
   sim: GuestSimState;
+  /** Phase 8 — 섬 위 쓰레기 (GDD §8-9) */
+  trash: TrashItem[];
+  /** Phase 8 — 오늘의 식자재 시세 (GDD §8-3) */
+  market: MarketState;
+  /** Phase 8 — 사과 할인 / 리모델링 데이 (GDD §10-G ①) */
+  recovery: RecoveryState;
+  /** Phase 8 — 운영 알림 로그 (신선도 폐기 등, 최신이 앞) */
+  opsLog: OpsLogEntry[];
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

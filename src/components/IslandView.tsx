@@ -38,13 +38,27 @@ import {
   type PlacementError,
 } from '../lib/island/build';
 import { absoluteDay } from '../lib/island/layout';
-import { SHOPS } from '../lib/island/dummy';
+import { SHOPS, SKILLS } from '../lib/island/dummy';
+import {
+  buyIngredient,
+  buyRecovery,
+  cleanTrash,
+  gradeName,
+  hireStaff,
+  skillUpStaff,
+  soldOutShopIds,
+  TRASH_CLEAN_COIN,
+  TRASH_CLEAN_WARMTH,
+} from '../lib/island/shopOps';
 import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
   BuildingKind,
   GameSpeed,
+  IngredientGrade,
   Lighting,
   LightingOverride,
+  RecoveryKey,
+  SkillAxis,
 } from '../lib/island/types';
 
 /**
@@ -99,6 +113,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const [editMode, setEditMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
+  const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -299,10 +314,91 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     }
   }, [state, update, showToast, t]);
 
-  const openCafeSheet = useCallback(() => {
+  const openShopSheet = useCallback((id: string) => {
     setSelectedId(null);
+    setShopId(id);
     setSheet('shop');
   }, []);
+
+  /* ---------- Phase 8 — 가게 운영 핸들러 (직원 · 스킬 · 식자재 · 회복 액션 · 쓰레기) ---------- */
+
+  const handleHire = useCallback(
+    (targetShopId: string) => {
+      const res = hireStaff(state, targetShopId);
+      if (res.ok) {
+        update(() => res.state);
+        showToast(t('직원 고용 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
+      } else if (res.reason === 'max') {
+        showToast(t('직원 가득 참'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleSkillUp = useCallback(
+    (staffId: string, axis: SkillAxis) => {
+      const res = skillUpStaff(state, staffId, axis);
+      if (res.ok) {
+        update(() => res.state);
+        showToast(t('스킬업 완료 · {skill} Lv.{lv}', { skill: t(SKILLS[axis].name), lv: res.level ?? 1 }));
+      } else if (res.reason === 'max') {
+        showToast(t('최고'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleBuyIngredient = useCallback(
+    (targetShopId: string, grade: IngredientGrade) => {
+      const res = buyIngredient(state, targetShopId, grade);
+      if (res.ok) {
+        update(() => res.state);
+        showToast(t('{grade} +1칸 · {cost}G', { grade: t(gradeName(grade)), cost: formatNumber(res.price ?? 0) }));
+      } else if (res.reason === 'capacity') {
+        showToast(t('재고가 가득 찼어요'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleRecovery = useCallback(
+    (key: RecoveryKey) => {
+      const res = buyRecovery(state, key, shopId);
+      if (res.ok) {
+        update(() => res.state);
+        showToast(
+          key === 'apology'
+            ? t('사과 할인 시작 · 오늘 만족 +15%p · 단가 -20%')
+            : t('리모델링 데이 시작 · 오늘 만족 +25%p · 평판 하한 +0.2'),
+        );
+      } else if (res.reason === 'active') {
+        showToast(t('이미 오늘 적용 중이에요'));
+      } else if (res.reason === 'cooldown') {
+        const left = Math.max(1, state.recovery[key].cooldownUntilDay - absoluteDay(state.time));
+        showToast(t('아직 쿨다운 중이에요 · {n}일 남음', { n: left }));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, shopId, update, showToast, t],
+  );
+
+  const handleTrashTap = useCallback(
+    (trashId: string) => {
+      const res = cleanTrash(state, trashId);
+      if (res.ok) {
+        update(() => res.state);
+        showToast(t('쓰레기 청소 · +{coin}G · 온기 +{warmth}', { coin: TRASH_CLEAN_COIN, warmth: TRASH_CLEAN_WARMTH }));
+      }
+    },
+    [state, update, showToast, t],
+  );
 
   // 미리보기 시트에서 고른 팝업 열기 — 시트를 먼저 닫고 정산 시트·축제 배너·엔딩 성적표를 연다
   const pickPreview = useCallback((kind: PreviewKind) => {
@@ -347,10 +443,29 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   }, [time.minute, time.year, time.season, time.day]);
 
   // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터·오늘 손님 리셋 · 시계 재개
+  // Phase 8 — 하루가 바뀌면 식자재 시세 갱신 · 프리미엄/특산 신선도 -1(0 이면 폐기) · 평판 재계산
   const handleNextDay = useCallback(() => {
-    update((current) => startNextDayWorld(current));
+    const next = startNextDayWorld(state);
+    update(() => next);
     setSheet(null);
-  }, [update]);
+    const discarded = next.opsLog.find(
+      (entry) =>
+        entry.kind === 'freshDiscard' &&
+        entry.at.year === next.time.year &&
+        entry.at.season === next.time.season &&
+        entry.at.day === next.time.day,
+    );
+    if (discarded) {
+      showToast(
+        t('{grade} 식자재 {qty}칸이 신선도 만료로 폐기됐어요', {
+          grade: t(gradeName(discarded.grade)),
+          qty: discarded.qty,
+        }),
+      );
+    } else {
+      showToast(t('새 날 시작 · 식자재 시세가 바뀌었어요'));
+    }
+  }, [state, update, showToast, t]);
 
   // 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다
   const handleReset = useCallback(() => {
@@ -441,7 +556,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           lighting={lighting}
           signLabel={t('테이크아웃 카페')}
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
-          onCafeTap={openCafeSheet}
+          onShopTap={openShopSheet}
           minute={time.minute}
           speed={time.speed}
           paused={time.paused}
@@ -452,6 +567,10 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           island={state.island}
           buildings={state.buildings}
           nodes={state.nodes}
+          trash={state.trash}
+          soldOutIds={soldOutShopIds(state)}
+          soldOutLabel={t('품절')}
+          onTrashTap={handleTrashTap}
           rasterDay={absoluteDay(time)}
           labels={labels}
           editMode={editMode}
@@ -606,12 +725,25 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           onEditMode={startEditMode}
         />
       ) : null}
-      {sheet === 'staff' ? <StaffSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'staff' ? (
+        <StaffSheet state={state} onClose={closeSheet} onToast={showToast} onHire={handleHire} onSkillUp={handleSkillUp} />
+      ) : null}
       {sheet === 'marketing' ? <MarketingSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
       {sheet === 'expand' ? (
         <ExpandSheet state={state} onClose={closeSheet} onToast={showToast} onExpand={handleExpand} />
       ) : null}
-      {sheet === 'shop' ? <ShopSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'shop' ? (
+        <ShopSheet
+          state={state}
+          onClose={closeSheet}
+          onToast={showToast}
+          shopId={shopId}
+          onHire={handleHire}
+          onSkillUp={handleSkillUp}
+          onBuyIngredient={handleBuyIngredient}
+          onRecovery={handleRecovery}
+        />
+      ) : null}
       {sheet === 'settle' ? (
         <SettleSheet
           state={state}

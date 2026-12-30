@@ -10,13 +10,14 @@
  *  - 손님 이동 경로 — 돌길(비용 ×1/1.6)을 우선하는 다익스트라 최단 경로 (건물·물·노드 막힘)
  *  - 탭 히트테스트 — 아이소메트릭 기둥 높이를 고려한 건물·노드 판정
  */
-import { iso, gridFromWorld, TILE_W, TILE_H } from './iso';
+import { iso, gridFromWorld, TILE_W, TILE_H, tileCenter } from './iso';
 import type {
   Building,
   IslandGrid,
   ResourceNode,
   Season,
   TileTerrain,
+  TrashItem,
 } from './types';
 
 export interface Pt {
@@ -337,6 +338,24 @@ export function footprintTiles(x: number, y: number, w: number, h: number): Tile
   const out: TileXY[] = [];
   for (let j = 0; j < h; j += 1) for (let i = 0; i < w; i += 1) out.push({ x: x + i, y: y + j });
   return out;
+}
+
+/**
+ * Phase 8 — 월드 좌표 탭이 어느 쓰레기인지. 쓰레기는 타일 한가운데 살짝 위(ground)에 보이므로
+ * 탭 지점을 0~16px 위로 올려 가며 가장 가까운 쓰레기(월드 거리 22px 이내)를 찾는다.
+ */
+export function hitTrash(trash: TrashItem[], wx: number, wy: number): string | null {
+  let best: string | null = null;
+  let bestDist = 22;
+  for (const item of trash) {
+    const c = tileCenter(item.x, item.y);
+    const d = Math.hypot(wx - c.x, wy + 8 - c.y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = item.id;
+    }
+  }
+  return best;
 }
 
 /** 화면 타일 한가운데의 다이아몬드 크기 (px) — 고스트·선택 강조에 쓴다 */

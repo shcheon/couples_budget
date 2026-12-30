@@ -14091,6 +14091,108 @@ html[data-theme='dark'] .isl-mkt-card.tone-teal .isl-mkt-ico { background: rgba(
 }
 .isl-review.is-bad { background: var(--red-soft); color: var(--ink); }
 .isl-review-face { flex: none; font-size: 14px; line-height: 1.35; }
+.isl-review-cause { font-size: 11px; font-weight: 800; color: var(--red); white-space: nowrap; }
+
+/* ---------- Phase 8 — 가게 운영 (직원 · 식자재 시세/신선도 · 악평 원인 · 회복 액션) ---------- */
+.isl-shop-block .isl-staff-shop { margin-top: 8px; }
+.isl-soldout-note {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #b02a2a;
+  background: var(--red-soft);
+}
+html[data-theme='dark'] .isl-soldout-note { color: #ffb1b1; }
+.isl-full-note { margin-top: 10px; }
+
+.isl-fresh-list { margin-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+.isl-fresh-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-2);
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.isl-fresh-row em { font-style: normal; font-weight: 800; color: var(--ink); }
+.isl-fresh-row b { font-weight: 800; color: var(--shared-ink); }
+.isl-fresh-row small { margin-left: auto; font-size: 10.5px; font-weight: 700; color: var(--ink-3); }
+.isl-fresh-row.is-degraded { background: var(--warn-soft); color: var(--ai-ink); }
+.isl-fresh-row.is-degraded b { color: var(--ai-ink); }
+.isl-discard-note {
+  margin: 6px 2px 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+.isl-market-label { font-size: 11.5px; font-weight: 800; color: var(--ink-3); }
+.isl-trend { display: inline-block; margin-left: 2px; font-size: 9px; line-height: 1; }
+.isl-trend.is-up { color: #e04242; }
+.isl-trend.is-down { color: #2b9a63; }
+.isl-trend.is-same { color: var(--ink-3); }
+.isl-grade-have { font-size: 10px; font-weight: 700; color: var(--ink-3); line-height: 1; }
+
+.isl-cause-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.isl-cause-list li { display: flex; align-items: center; gap: 8px; font-size: 11.5px; font-weight: 700; color: var(--ink-2); }
+.isl-cause-label { flex: none; width: 78px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-cause-bar {
+  flex: 1 1 auto;
+  min-width: 30px;
+  height: 8px;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--line-2);
+}
+.isl-cause-bar i { display: block; height: 100%; border-radius: 4px; background: var(--red); }
+.isl-cause-list b { flex: none; min-width: 34px; text-align: right; font-weight: 800; color: var(--ink); }
+
+.isl-recovery-grid { margin-top: 8px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.isl-recovery-btn {
+  min-width: 0;
+  min-height: 74px;
+  padding: 9px 8px;
+  border: 0;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+  font-family: inherit;
+  color: var(--ink);
+  background: var(--terra-soft);
+  box-shadow: inset 0 0 0 1px rgba(49, 130, 246, 0.3);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease;
+}
+.isl-recovery-btn:active { transform: scale(0.97); }
+.isl-recovery-btn b { font-size: 12.5px; font-weight: 800; letter-spacing: -0.02em; }
+.isl-recovery-btn span { font-size: 10px; font-weight: 700; line-height: 1.35; color: var(--ink-2); }
+.isl-recovery-btn em {
+  margin-top: auto;
+  font-style: normal;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--terra-ink);
+}
+.isl-recovery-btn.is-active { background: var(--shared-bg); box-shadow: inset 0 0 0 1.2px rgba(52, 199, 123, 0.5); }
+.isl-recovery-btn.is-active em { color: var(--shared-ink); }
+.isl-recovery-btn.is-cool { background: var(--paper-2); box-shadow: inset 0 0 0 1px var(--line-2); opacity: 0.82; }
+.isl-recovery-btn.is-cool em { color: var(--ink-3); }
 
 /* ---------- ⑥ 하루 정산 시트 ---------- */
 .isl-receipt {

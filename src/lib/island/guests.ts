@@ -1,5 +1,6 @@
 /**
  * 봉봉 아일랜드 Phase 6 — 손님 시뮬레이션 (GDD §5 · §6 · §10-F ① · §10-G ③④ · 부록 A).
+ * Phase 8 — 가게 운영: 직원 스킬 · 식자재 등급/신선도 소모 · 품절 헛걸음 · 악평 원인 · 쓰레기.
  *
  * 게임 분 1분 단위로 진행하는 순수 함수 모음이다. 배속(1x/2x/4x)·일시정지는 게임 시계가
  * 정하므로 여기서는 "이번에 흐른 게임 분" 만큼만 진행하면 배속·일시정지가 그대로 따라온다.
@@ -7,20 +8,36 @@
  *  - 정기 선박(돛단배): 10:00 · 14:00 · 18:00 → 3명씩 하선 (GDD §10-G ③)
  *  - 수시 선박: 09:00~20:00 사이 90게임분마다 2~4명 (정기 선박과 같은 분이면 겹치지 않게 건너뛴다)
  *  - 동선: 부두 → 돌길(1칸/게임 2분 · 돌길 ×1.6 = 0.8칸/게임분) → 카페 앞 대기줄 → 입장(가게 안)
- *    → 처리시간 4게임분(1x 4초) → 반응 말풍선(😍/😐/😤) → 부두로 돌아가 사라짐
- *  - 대기줄 상한 = 가게 수용 인원 × 2 (Lv.1 3명 → 6명), 넘친 손님은 리뷰 없이 돌아간다
- *  - 만족 판정: 시설 기본 만족 확률 Lv.1 45% + 대기줄 4명부터 -4%p/명(최대 -24%p) → 5%~98% 클램핑
- *    → 만족 시 대만족 60% · 보통 30% · 별로 10% / 실패 시 보통 70% · 별로 30% (GDD §10-G ④)
- *  - 매출: 기본 단가 25G × 시설 레벨 보정 × 식자재 등급 배율(Phase 8 전이라 ×1.0) + 대만족 서비스 팁
- *  - 코인 적립은 `applyResourceDelta` 를 거치고, 가게 todaySales · 오늘/누적 방문객 · 리뷰 ·
- *    최근 25개 리뷰 슬라이딩 평균 평판(GDD §6-5)을 함께 갱신한다
+ *    → 처리시간(기본 4게임분 · 레벨 -5% · 속도 스킬 -3%/Lv) → 반응 말풍선(😍/😐/😤) → 부두로 돌아가 사라짐
+ *  - 입장할 때 식자재 1칸 소모(최상 등급 우선 · 같은 등급이면 먼저 상하는 묶음부터) — 재고가 없으면
+ *    품절: 들어가지 못하고 헛걸음 😤 악평 1점(매출 없음, GDD §8-4)
+ *  - 만족 확률(Phase 8): 시설 기본 + 직원 조리/서비스 스킬 + 식자재 등급·신선도 보정
+ *    − 대기줄 4명부터 -4%p/명(최대 -24%p) − 쓰레기 방치 감점 + 사과 할인/리모델링 데이 → 5%~98% 클램프
+ *  - 매출 = 기본 단가 × 시설 레벨 보정 × 식자재 등급 배율 × (사과 할인 ? 0.8 : 1) + 대만족 서비스 팁
+ *  - 평판은 최근 25개 리뷰 슬라이딩 평균 (가게별 · 섬 전체) — 리모델링 데이 당일은 평판 하한 +0.2
+ *  - 악평에는 원인(cause: queue · soldout · trash · ingredient · skill · other)을 남긴다 (GDD §6-3)
+ *  - 손님 10명이 떠날 때마다 섬 길 옆에 쓰레기 1개가 생긴다 (GDD §10-G ④)
  *
- * Phase 7+ (건설·배치), Phase 8 (직원 스킬 보정 · 식자재 등급/신선도/품절), Phase 9 (마케팅 ·
- * 날씨 · 축제 · 특수 손님), Phase 10 (19종 · 군도) 은 여기에 없다.
+ * Phase 9+ (마케팅 · 날씨 · 축제 · 특별 손님), Phase 10 (19종 · 군도) 은 여기에 없다.
  */
 import { SHOPS } from './dummy';
 import { findCafe } from './selectors';
-import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
+import { applyResourceDelta } from './resources';
+import {
+  addTrashItem,
+  classifyBadCause,
+  consumeStockOneFromLots,
+  freshStateOf,
+  recentAverageRating,
+  rollMood,
+  saleBreakdown,
+  satisfactionBreakdown,
+  serviceMinutesFor,
+  shopDef,
+  TRASH_PER_EXITS,
+  type SaleBreakdown,
+  type SatisfactionBreakdown,
+} from './shopOps';
 import {
   dockAnchors,
   findRoute,
@@ -28,15 +45,19 @@ import {
   PATH_TILES_PER_MINUTE,
   queueLayout,
   speedAtTile,
+  absoluteDay,
   type Pt,
 } from './layout';
 import type {
-  Building,
+  FreshState,
   GuestSimState,
+  IngredientGrade,
+  InventoryState,
   IslandBoat,
   IslandFx,
   IslandGuest,
   IslandState,
+  ReviewCause,
   ReviewEntry,
   ReviewMood,
 } from './types';
@@ -72,7 +93,7 @@ export const REACT_MINUTES = 2;
 /** 연출이 떠 있는 시간 (게임 분) */
 export const FX_BUBBLE_TTL = 2.5;
 export const FX_COIN_TTL = 2;
-/** 대만족(😍) 서비스 팁 비율 — Phase 6 기본값. 서비스/센스 스킬(+2%/Lv) · 미식가 보너스는 Phase 8·10 */
+/** 대만족(😍) 서비스 팁 기본 비율 — 서비스 스킬(+2%/Lv · 주력 ×1.5)이 shopOps.tipRateFor 에서 더한다 */
 export const TIP_RATE = 0.2;
 /** 평판은 최근 25개 리뷰 슬라이딩 평균 (GDD §6-5 · §10-F ⑥) */
 export const REPUTATION_WINDOW = 25;
@@ -81,11 +102,6 @@ export const MAX_REVIEWS = 50;
 export const MAX_REPUTATION_LOG = 50;
 /** 손님 그림 종류 (render.ts 의 guest0..guest5) */
 export const GUEST_LOOK_COUNT = 6;
-
-/** 시설 레벨 보정 단가 배율 — Lv.1 ×1.0 · Lv.2 ×1.1 · Lv.3 ×1.22 · Lv.4 ×1.36 · Lv.5 ×1.52 (GDD §10-G ⑤) */
-const LEVEL_PRICE_MULT = [1.0, 1.1, 1.22, 1.36, 1.52];
-/** 시설 기본 만족 확률 — Lv.1 45% · Lv.2 58% · Lv.3 70% · Lv.4 82% · Lv.5 92% (GDD §10-G ④) */
-const LEVEL_SATISFACTION = [0.45, 0.58, 0.7, 0.82, 0.92];
 
 /** 반응별 평점 — 😍 5 · 😐 3 · 😤 1 */
 export const MOOD_RATING: Record<ReviewMood, number> = { love: 5, ok: 3, bad: 1 };
@@ -102,72 +118,54 @@ export const REVIEW_LINES: Record<ReviewMood, string[]> = {
   bad: ['웨이팅이 너무 길어서 그냥 나옴…', '줄이 길어서 지쳤어요', '기다린 것에 비해 아쉬웠어요'],
 };
 
+/** Phase 8 — 품절 헛걸음 악평 1점 문구 (GDD §8-4 · §6-2) */
+export const SOLD_OUT_REVIEW_TEXT = '왔더니 재료 소진이라 헛걸음했어요…';
+
+/** Phase 8 — 등급 좋은 식자재로 대만족하면 나오는 리뷰 (GDD §8-1) */
+export const GRADE_LOVE_LINES: Partial<Record<IngredientGrade, string[]>> = {
+  local: ['재료가 신선해서 입에서 녹아요!'],
+  premium: ['프리미엄 재료라 맛이 확실히 달라요!'],
+  rare: ['이런 특산 재료는 처음이에요! 인생 카페!'],
+};
+
+/** Phase 8 — 악평 원인별 문구 (GDD §6-2 · §6-3) */
+export const CAUSE_BAD_LINES: Record<ReviewCause, string[]> = {
+  queue: REVIEW_LINES.bad,
+  soldout: [SOLD_OUT_REVIEW_TEXT],
+  trash: ['가게 주변이 지저분해서 별로였어요'],
+  ingredient: ['재료 맛이 평범해서 아쉬웠어요'],
+  skill: ['직원 응대가 느리고 서툴렀어요'],
+  other: ['다시 오기는 글쎄요…'],
+};
+
 /* ---------- 게임 규칙 계산 (순수 함수) ---------- */
 
-const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
-
-/** 가게 수용 인원 — Lv.1 3명 · 레벨당 +1명 */
-export function shopCapacity(building: Building): number {
-  return CAFE_BASE_CAPACITY + Math.max(0, building.level - 1);
+/** 가게 수용 인원 — Lv.1 기본(카페 3명) · 레벨당 +1명 */
+export function shopCapacity(building: { kind: IslandState['buildings'][number]['kind']; level: number }): number {
+  const base = shopDef(building.kind)?.capacity ?? CAFE_BASE_CAPACITY;
+  return base + Math.max(0, building.level - 1);
 }
 
 /** 동시에 처리할 수 있는 슬롯 — 소속 직원 수(인원당 처리 슬롯 +1, GDD §10-G ④), 수용 인원을 넘지 않는다 */
-export function processingSlots(state: IslandState, building: Building): number {
+export function processingSlots(state: IslandState, building: IslandState['buildings'][number]): number {
   const staff = state.staff.filter((member) => member.shopId === building.id).length;
   return Math.max(1, Math.min(shopCapacity(building), staff));
 }
 
-/** 손님 한 명 처리시간 (게임 분) — 4게임분(1x 4초) · 레벨당 -5% (GDD §10-G ⑤). 속도 스킬 보정은 Phase 8 */
-export function serviceMinutesFor(building: Building): number {
-  const minutes = CAFE_SERVICE_MINUTES * Math.pow(0.95, Math.max(0, building.level - 1));
-  return Math.max(1, Math.round(minutes));
-}
-
-/** 시설 기본 만족 확률 (GDD §10-G ④) */
-export function facilitySatisfactionChance(level: number): number {
-  const index = Math.min(LEVEL_SATISFACTION.length - 1, Math.max(0, Math.round(level) - 1));
-  return LEVEL_SATISFACTION[index];
-}
-
-/**
- * 최종 만족 확률 (Phase 6 범위) — 시설 기본 만족 확률 + 대기줄 보정 → 5%~98% 클램핑.
- * 직원 스킬 · 식자재 등급 · 온기·조명 · 청결도 보정은 Phase 8·9 로 남긴다.
- */
-export function satisfactionChance(level: number, queueLength: number): number {
-  let chance = facilitySatisfactionChance(level);
-  if (queueLength >= 4) chance -= 0.04 * Math.min(6, queueLength - 3); // 4명부터 -4%p/명 (최대 -24%p)
-  return clamp(chance, 0.05, 0.98);
-}
-
-/**
- * 만족 판정 — 주사위 하나(0~1)로 반응을 가른다.
- * 만족(확률 chance) 안에서 대만족 60% · 보통 30% · 별로 10%, 만족 실패면 보통 70% · 별로 30% (GDD §10-G ④).
- */
-export function rollMood(roll: number, chance: number): ReviewMood {
-  const love = chance * 0.6;
-  const ok = chance * 0.3 + (1 - chance) * 0.7;
-  if (roll < love) return 'love';
-  if (roll < love + ok) return 'ok';
-  return 'bad';
-}
-
-/**
- * 한 명 매출 (G) = 기본 단가 × (시설 레벨 보정 × 식자재 등급 배율) + 서비스 팁 (GDD §10-F ①).
- * Phase 6 에는 식자재 등급·신선도 로직(Phase 8)이 없어 배율은 기본값 ×1.0 이다.
- */
-export function saleRevenue(level: number, mood: ReviewMood): number {
-  const index = Math.min(LEVEL_PRICE_MULT.length - 1, Math.max(0, Math.round(level) - 1));
-  const base = Math.round(CAFE_BASE_PRICE * LEVEL_PRICE_MULT[index] * 1.0);
-  const tip = mood === 'love' ? Math.round(base * TIP_RATE) : 0;
-  return base + tip;
-}
-
-/** 최근 25개 리뷰 슬라이딩 평균 (GDD §6-5) — 리뷰가 없으면 지금 평판을 그대로 둔다 */
-export function recentAverage(reviews: ReviewEntry[], shopId: string | null, fallback: number): number {
-  const list = reviews.filter((review) => shopId === null || review.shopId === shopId).slice(0, REPUTATION_WINDOW);
-  if (list.length === 0) return fallback;
-  const sum = list.reduce((acc, review) => acc + review.rating, 0);
-  return Math.round(clamp(sum / list.length, REPUTATION_MIN, REPUTATION_MAX) * 100) / 100;
+/** 리뷰 문구 고르기 — 등급 좋은 식자재의 대만족 / 악평 원인별 문구를 우선한다 */
+export function pickReviewText(mood: ReviewMood, grade: IngredientGrade, cause: ReviewCause | undefined, rand: () => number): string {
+  if (mood === 'love') {
+    const gradeLines = GRADE_LOVE_LINES[grade];
+    if (gradeLines && gradeLines.length > 0) return gradeLines[Math.floor(rand() * gradeLines.length)];
+    const lines = REVIEW_LINES.love;
+    return lines[Math.floor(rand() * lines.length)];
+  }
+  if (mood === 'bad' && cause) {
+    const lines = CAUSE_BAD_LINES[cause];
+    if (lines && lines.length > 0) return lines[Math.floor(rand() * lines.length)];
+  }
+  const lines = REVIEW_LINES[mood];
+  return lines[Math.floor(rand() * lines.length)];
 }
 
 /* ---------- 초기 상태 ---------- */
@@ -197,10 +195,11 @@ export function createInitialSim(minute: number = 6 * 60): GuestSimState {
     nextOccasionalMinute,
     nextId: 1,
     seed: 20261231,
+    exitedGuests: 0,
   };
 }
 
-/** 다음 날 시작 — 오늘 손님·배·연출과 일일 방문객·배 시간표를 리셋한다 (누적 방문객은 유지) */
+/** 다음 날 시작 — 오늘 손님·배·연출과 일일 방문객·배 시간표를 리셋한다 (누적 방문객·떠난 손님 수는 유지) */
 export function resetGuestDay(state: IslandState): IslandState {
   const sim = state.sim;
   return {
@@ -285,6 +284,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let nextOccasionalMinute = sim.nextOccasionalMinute;
   let todayGuests = sim.todayGuests;
   let totalGuests = sim.totalGuests;
+  let exitedGuests = sim.exitedGuests;
 
   /* ① 배 도착 —— 정기(10:00 · 14:00 · 18:00 · 3명) + 수시(90게임분마다 2~4명) */
   const spawnBoat = (kind: IslandBoat['kind'], size: number) => {
@@ -359,7 +359,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   const capacity = cafe ? shopCapacity(cafe) : 0;
   const slots = cafe ? processingSlots(state, cafe) : 0;
   const queueMax = capacity * QUEUE_MAX_MULTIPLIER;
-  const serviceMinutes = cafe ? serviceMinutesFor(cafe) : CAFE_SERVICE_MINUTES;
+  const serviceMinutes = cafe ? serviceMinutesFor(state, cafe) : CAFE_SERVICE_MINUTES;
 
   const queueList = () =>
     guests.filter((guest) => guest.phase === 'queue').sort((a, b) => (a.slot ?? 0) - (b.slot ?? 0));
@@ -378,6 +378,53 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let coinEarned = 0;
   const salesByShop: Record<string, number> = {};
   const goneGuestIds = new Set<number>();
+  let inventory: InventoryState = state.inventory;
+  let inventoryChanged = false;
+  let trash = state.trash;
+
+  const today = absoluteDay(state.time);
+  const remodeling = state.recovery.remodeling;
+  const remodelingActive = remodeling.activeOnDay === today;
+
+  /** 리뷰 한 건 기록 — 최근 25개 슬라이딩 평균 평판 갱신 (+ 리모델링 데이 평판 하한) */
+  const recordReview = (shopId: string, mood: ReviewMood, rating: number, text: string, cause: ReviewCause | undefined) => {
+    const clockMinute = Math.min(1439, minute % 1440);
+    const date = { season: state.time.season, day: state.time.day, year: state.time.year, minute: clockMinute };
+    const review: ReviewEntry = {
+      id: `rev-${nextId++}`,
+      shopId,
+      mood,
+      rating,
+      text,
+      at: date,
+      ...(cause ? { cause } : {}),
+    };
+    reviews = [review, ...reviews].slice(0, MAX_REVIEWS);
+    const prevShop = shopRatings[shopId] ?? state.resources.reputation;
+    let newShop = recentAverageRating(reviews, shopId, prevShop);
+    let newIsland = recentAverageRating(reviews, null, islandRep);
+    if (remodelingActive) {
+      if (remodeling.shopId === shopId && remodeling.floorShop !== null) newShop = Math.max(newShop, remodeling.floorShop);
+      if (remodeling.floorIsland !== null) newIsland = Math.max(newIsland, remodeling.floorIsland);
+      newShop = Math.min(5, Math.round(newShop * 100) / 100);
+      newIsland = Math.min(5, Math.round(newIsland * 100) / 100);
+    }
+    shopRatings = { ...shopRatings, [shopId]: newShop };
+    islandRep = newIsland;
+    repLog = [
+      {
+        season: date.season,
+        day: date.day,
+        year: date.year,
+        minute: date.minute,
+        island: newIsland,
+        shopId,
+        delta: Math.round((newShop - prevShop) * 100) / 100,
+        reason: text,
+      },
+      ...repLog,
+    ].slice(0, MAX_REPUTATION_LOG);
+  };
 
   for (const guest of guests) {
     if (guest.phase === 'walk') {
@@ -413,68 +460,48 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     } else if (guest.phase === 'inside') {
       guest.timer -= 1;
       if (guest.timer <= 0 && cafe) {
-        /* ④ 이용 완료 — 만족 판정 · 매출 · 리뷰 · 반응 */
-        const chance = satisfactionChance(cafe.level, queueList().length);
-        const mood = rollMood(rand(), chance);
-        const revenue = saleRevenue(cafe.level, mood);
-        coinEarned += revenue;
-        salesByShop[cafe.id] = (salesByShop[cafe.id] ?? 0) + revenue;
+        /* ④ 이용 완료 — 만족 판정(Phase 8 보정 합산) · 등급별 매출 · 리뷰 · 반응 */
+        const grade: IngredientGrade = guest.grade ?? 'basic';
+        const fresh: FreshState = guest.fresh ?? freshStateOf(grade, null);
+        const breakdown: SatisfactionBreakdown = satisfactionBreakdown(state, cafe, {
+          queueLength: queueList().length,
+          grade,
+          fresh,
+        });
+        const mood = rollMood(rand(), breakdown.chance);
+        const sale: SaleBreakdown = saleBreakdown(state, cafe, { mood, grade, fresh });
+        coinEarned += sale.total;
+        salesByShop[cafe.id] = (salesByShop[cafe.id] ?? 0) + sale.total;
 
-        const lines = REVIEW_LINES[mood];
-        const text = lines[Math.floor(rand() * lines.length)];
-        const clockMinute = Math.min(1439, minute % 1440);
-        const date = { season: state.time.season, day: state.time.day, year: state.time.year, minute: clockMinute };
-        const review: ReviewEntry = {
-          id: `rev-${nextId++}`,
-          shopId: cafe.id,
-          mood,
-          rating: MOOD_RATING[mood],
-          text,
-          at: date,
-        };
-        reviews = [review, ...reviews].slice(0, MAX_REVIEWS);
+        const cause: ReviewCause | undefined = mood === 'bad' ? classifyBadCause(breakdown) : undefined;
+        const text = pickReviewText(mood, grade, cause, rand);
+        recordReview(cafe.id, mood, MOOD_RATING[mood], text, cause);
 
-        const prevShop = shopRatings[cafe.id] ?? state.resources.reputation;
-        const newShop = recentAverage(reviews, cafe.id, prevShop);
-        const newIsland = recentAverage(reviews, null, islandRep);
-        shopRatings = { ...shopRatings, [cafe.id]: newShop };
-        islandRep = newIsland;
-        repLog = [
-          {
-            season: date.season,
-            day: date.day,
-            year: date.year,
-            minute: date.minute,
-            island: newIsland,
-            shopId: cafe.id,
-            delta: Math.round((newShop - prevShop) * 100) / 100,
-            reason: text,
-          },
-          ...repLog,
-        ].slice(0, MAX_REPUTATION_LOG);
-
-        const windowPos = windowSpot;
         guest.phase = 'react';
         guest.timer = REACT_MINUTES;
         guest.mood = mood;
         guest.slot = undefined;
-        guest.gx = windowPos.x;
-        guest.gy = windowPos.y;
-        guest.tx = windowPos.x;
-        guest.ty = windowPos.y;
-        fx.push({ id: nextId++, kind: 'bubble', gx: windowPos.x, gy: windowPos.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
+        guest.grade = undefined;
+        guest.fresh = undefined;
+        guest.gx = windowSpot.x;
+        guest.gy = windowSpot.y;
+        guest.tx = windowSpot.x;
+        guest.ty = windowSpot.y;
+        fx.push({ id: nextId++, kind: 'bubble', gx: windowSpot.x, gy: windowSpot.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
         fx.push({
           id: nextId++,
           kind: 'coin',
-          gx: windowPos.x,
-          gy: windowPos.y,
-          text: `+${revenue}G`,
+          gx: windowSpot.x,
+          gy: windowSpot.y,
+          text: `+${sale.total}G`,
           born: minute,
           ttl: FX_COIN_TTL,
         });
       } else if (guest.timer <= 0) {
         guest.phase = 'react';
         guest.timer = REACT_MINUTES;
+        guest.grade = undefined;
+        guest.fresh = undefined;
       }
     } else if (guest.phase === 'react') {
       guest.timer -= 1;
@@ -489,7 +516,14 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (done) goneGuestIds.add(guest.id);
     }
   }
-  if (goneGuestIds.size > 0) guests = guests.filter((guest) => !goneGuestIds.has(guest.id));
+  if (goneGuestIds.size > 0) {
+    guests = guests.filter((guest) => !goneGuestIds.has(guest.id));
+    exitedGuests += goneGuestIds.size;
+    // Phase 8 — 손님 10명이 떠날 때마다 쓰레기 1개 (GDD §10-G ④)
+    const before = Math.floor(sim.exitedGuests / TRASH_PER_EXITS);
+    const after = Math.floor(exitedGuests / TRASH_PER_EXITS);
+    for (let k = 0; k < after - before; k += 1) trash = addTrashItem(state, trash);
+  }
 
   /* ⑤ 대기줄 맨 앞 손님 입장 — 처리 슬롯(직원 수)이 비고 창구 앞에 reacting 손님이 없을 때 */
   if (cafe) {
@@ -497,11 +531,33 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     if (front && insideCount() + reactCount() < slots) {
       const spot = queueSpots[0];
       if (Math.hypot(front.gx - spot.x, front.gy - spot.y) < 0.08) {
-        front.phase = 'inside';
-        front.timer = serviceMinutes;
-        front.slot = undefined;
-        front.gx = windowSpot.x;
-        front.gy = windowSpot.y;
+        // Phase 8 — 입장할 때 식자재 1칸 소모 · 재고가 없으면 품절 헛걸음
+        const lots = inventory.shops[cafe.id]?.lots ?? [];
+        const taken = consumeStockOneFromLots(lots);
+        if (taken.soldOut) {
+          recordReview(cafe.id, 'bad', 1, SOLD_OUT_REVIEW_TEXT, 'soldout');
+          front.phase = 'react';
+          front.timer = REACT_MINUTES;
+          front.mood = 'bad';
+          front.slot = undefined;
+          front.gx = windowSpot.x;
+          front.gy = windowSpot.y;
+          front.tx = windowSpot.x;
+          front.ty = windowSpot.y;
+          fx.push({ id: nextId++, kind: 'bubble', gx: windowSpot.x, gy: windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
+        } else {
+          inventory = { shops: { ...inventory.shops, [cafe.id]: { lots: taken.lots } } };
+          inventoryChanged = true;
+          front.phase = 'inside';
+          front.timer = serviceMinutes;
+          front.slot = undefined;
+          front.gx = windowSpot.x;
+          front.gy = windowSpot.y;
+          front.tx = windowSpot.x;
+          front.ty = windowSpot.y;
+          front.grade = taken.grade;
+          front.fresh = taken.fresh;
+        }
       }
     }
   }
@@ -531,12 +587,17 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     todayGuests === sim.todayGuests &&
     nextRegularIndex === sim.nextRegularIndex &&
     nextOccasionalMinute === sim.nextOccasionalMinute &&
-    nextId === sim.nextId;
+    nextId === sim.nextId &&
+    exitedGuests === sim.exitedGuests &&
+    !inventoryChanged &&
+    trash === state.trash;
   if (quiet) return state;
 
   let next: IslandState = {
     ...state,
     buildings,
+    inventory,
+    trash,
     reviews,
     reputation: { shops: shopRatings, log: repLog },
     sim: {
@@ -549,6 +610,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       nextOccasionalMinute,
       nextId,
       seed,
+      exitedGuests,
     },
   };
   if (coinEarned > 0 || islandRep !== state.resources.reputation) {

@@ -13,6 +13,7 @@
  * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts · guests.ts 에 따로 둔다.
  */
 import { createInitialSim } from './guests';
+import { createInitialMarket, createInitialRecovery } from './shopOps';
 import type {
   Building,
   GameSettings,
@@ -31,8 +32,9 @@ import type {
 } from './types';
 
 /** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다
- * (v3 = Phase 6 손님 시뮬레이션 · v4 = Phase 7 건설·배치·확장: nodes · 돌길 건물 · 새 BuildingKind) */
-export const SCHEMA_VERSION = 4;
+ * (v3 = Phase 6 손님 시뮬레이션 · v4 = Phase 7 건설·배치·확장: nodes · 돌길 건물 · 새 BuildingKind
+ *  · v5 = Phase 8 가게 운영: trash · market · recovery · opsLog · 리뷰 cause · sim.exitedGuests) */
+export const SCHEMA_VERSION = 5;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -258,10 +260,14 @@ export function createInitialState(): IslandState {
     missions: buildStartMissions(),
     settings: { ...START_SETTINGS, sound: { ...START_SETTINGS.sound } },
     sim: createInitialSim(START_TIME.minute),
+    trash: [],
+    market: createInitialMarket(START_TIME),
+    recovery: createInitialRecovery(),
+    opsLog: [],
   };
 }
 
-/** 새 게임 저장 레코드 — save_version 1 · schema_version 4 */
+/** 새 게임 저장 레코드 — save_version 1 · schema_version 5 */
 export function createInitialSave(now: Date = new Date()): IslandSave {
   return {
     save_version: INITIAL_SAVE_VERSION,

@@ -11,13 +11,12 @@ import {
   SKILLS,
   skillUpCost,
   type DummyShop,
-  type IslandSkill,
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import { LANDSCAPE_SPECS, MATERIAL_PRICES, type MaterialKey } from '../lib/island/build';
+import { processingSlots } from '../lib/island/guests';
 import {
   CAFE_RULES,
-  findCafe,
   formatNumber as fmt,
   formatRating,
   shopRating,
@@ -25,7 +24,32 @@ import {
   stockSummary,
   totalTodaySales,
 } from '../lib/island/selectors';
-import type { BuildingKind, IslandState, ReviewMood } from '../lib/island/types';
+import {
+  freshLotsSummary,
+  gradeEmoji,
+  gradeName,
+  hireCostFor,
+  isShopKind,
+  marketPriceFor,
+  marketTrendFor,
+  RECOVERY_SPEC,
+  recoveryStatus,
+  rootCauseSummary,
+  shopEmoji,
+  shopMainSkills,
+  STAFF_MAX,
+  stockByGrade,
+} from '../lib/island/shopOps';
+import type {
+  Building,
+  BuildingKind,
+  IngredientGrade,
+  IslandState,
+  RecoveryKey,
+  ReviewCause,
+  ReviewMood,
+  SkillAxis,
+} from '../lib/island/types';
 
 /**
  * 봉봉 아일랜드 Phase 4 — 시트·팝업 화면 (GDD §13-2).
@@ -51,7 +75,26 @@ interface SheetProps {
   onToast: (text: string) => void;
 }
 
-const SKILL_ORDER: IslandSkill[] = ['cook', 'speed', 'service'];
+const SKILL_ORDER: SkillAxis[] = ['cook', 'speed', 'service'];
+
+/** 악평 원인 이름 (GDD §6-3) — i18n 키 */
+const CAUSE_LABEL: Record<ReviewCause, string> = {
+  queue: '대기줄 탓',
+  soldout: '품절 탓',
+  trash: '쓰레기 탓',
+  ingredient: '식자재 탓',
+  skill: '직원 스킬 부족',
+  other: '기타',
+};
+
+/** 스킬업 효과 설명 키 */
+const SKILL_EFFECT: Record<SkillAxis, string> = {
+  cook: '조리 +1.2%p/Lv · 주력 ×1.5',
+  speed: '처리시간 -3%/Lv · 주력 ×1.5',
+  service: '서비스 +0.8%p · 팁 +2%/Lv',
+};
+
+const SHOP_ORDER: string[] = SHOPS.map((shop) => shop.id);
 
 /* ---------- 공용 껍데기 — 기존 .sheet-wrap · .sheet · DragSheet 그대로 ---------- */
 
@@ -125,14 +168,17 @@ function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
 
 const MOOD_FACE: Record<ReviewMood, string> = { love: '😍', ok: '😐', bad: '😤' };
 
-function ReviewList({ items }: { items: { mood: ReviewMood; text: string }[] }) {
+function ReviewList({ items }: { items: { mood: ReviewMood; text: string; cause?: ReviewCause }[] }) {
   const { t } = useI18n();
   return (
     <ul className="isl-reviews">
       {items.map((review, index) => (
         <li key={index} className={`isl-review is-${review.mood}`}>
           <span className="isl-review-face" aria-hidden="true">{MOOD_FACE[review.mood]}</span>
-          <span className="isl-review-text">{t(review.text)}</span>
+          <span className="isl-review-text">
+            {t(review.text)}
+            {review.cause ? <small className="isl-review-cause"> · {t(CAUSE_LABEL[review.cause])}</small> : null}
+          </span>
         </li>
       ))}
     </ul>
@@ -309,16 +355,111 @@ export function BuildSheet({
 }
 
 /* ==========================================================================
-   ② 직원 시트 — 카페 소속 직원 · 스킬 3축 (state.staff · state.reputation)
+   ② 직원 시트 — 가게별 소속 직원 · 스킬 3축 · 실제 고용/스킬업 (Phase 8)
    ========================================================================== */
 
-export function StaffSheet({ state, onClose, onToast }: SheetProps) {
+interface StaffActions {
+  onHire: (shopId: string) => void;
+  onSkillUp: (staffId: string, axis: SkillAxis) => void;
+}
+
+/** 가게 한 곳의 직원 카드 — 직원 시트와 가게 관리 시트가 함께 쓴다 */
+function StaffBlock({ state, building, onHire, onSkillUp }: { state: IslandState; building: Building } & StaffActions) {
   const { t } = useI18n();
-  const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
-  const cafe = findCafe(state);
-  const staff = cafe ? staffForShop(state, cafe.id) : [];
-  const rating = cafe ? shopRating(state, cafe.id) : state.resources.reputation;
-  const hireCost = staff.length < CAFE_RULES.hireCosts.length ? CAFE_RULES.hireCosts[staff.length] : null;
+  const staff = staffForShop(state, building.id);
+  const rating = shopRating(state, building.id);
+  const mainSkills = shopMainSkills(building.kind);
+  const hireCost = hireCostFor(staff.length);
+  const slots = processingSlots(state, building);
+
+  return (
+    <section className="isl-card isl-staff-shop" aria-label={t(building.name)} data-shop={building.id}>
+      <header className="isl-staff-head">
+        <span className="isl-shop-emoji" aria-hidden="true">{shopEmoji(building.kind)}</span>
+        <div className="isl-staff-title">
+          <b>{t(building.name)}</b>
+          <span>{t('처리 슬롯 {n} · 직원 {cur}/{max}', { n: slots, cur: staff.length, max: STAFF_MAX })}</span>
+        </div>
+        <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
+          ★ {formatRating(rating)}
+        </span>
+      </header>
+
+      {staff.length === 0 ? (
+        <p className="isl-note">
+          <span aria-hidden="true">🧑‍🍳</span>
+          {t('아직 직원이 없어요 · 고용해서 가게를 열어요')}
+        </p>
+      ) : null}
+
+      {staff.map((member) => (
+        <div key={member.id} className="isl-staff-row">
+          <span className="isl-staff-face" aria-hidden="true">🧑‍🍳</span>
+          <div className="isl-staff-skills">
+            {SKILL_ORDER.map((key) => {
+              const lv = member.skills[key];
+              const cost = skillUpCost(lv);
+              const maxed = lv >= 10;
+              return (
+                <div key={key} className="isl-skill-row">
+                  <span className="isl-skill-ico" aria-hidden="true">{SKILLS[key].emoji}</span>
+                  <span className="isl-skill-name">
+                    {t(SKILLS[key].name)}
+                    {mainSkills.includes(key) ? <em className="isl-main-tag">{t('주력')}</em> : null}
+                  </span>
+                  <span className="isl-skill-bar" aria-hidden="true">
+                    {Array.from({ length: 10 }, (_, index) => (
+                      <i key={index} className={index < lv ? 'is-on' : undefined} />
+                    ))}
+                  </span>
+                  <b className="isl-skill-lv">Lv.{lv}</b>
+                  {maxed ? (
+                    <span className="isl-skill-max">{t('최고')}</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="isl-skill-up"
+                      data-staff={member.id}
+                      data-skill={key}
+                      onClick={() => onSkillUp(member.id, key)}
+                      aria-label={t('{skill} 스킬업 {cost}G', { skill: t(SKILLS[key].name), cost: fmt(cost) })}
+                      title={t(SKILL_EFFECT[key])}
+                    >
+                      ↑ {fmt(cost)}G
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+
+      {hireCost !== null ? (
+        <button
+          type="button"
+          className="isl-btn is-ghost isl-hire-btn"
+          data-hire={building.id}
+          onClick={() => onHire(building.id)}
+        >
+          {t('직원 고용 · {cost}G', { cost: fmt(hireCost) })}
+        </button>
+      ) : (
+        <p className="isl-note isl-full-note">
+          <span aria-hidden="true">✅</span>
+          {t('직원 가득 참')}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export function StaffSheet({ state, onClose, onToast, onHire, onSkillUp }: SheetProps & StaffActions) {
+  const { t } = useI18n();
+  void onToast;
+  const shops = state.buildings
+    .filter((b) => isShopKind(b.kind))
+    .sort((a, b) => SHOP_ORDER.indexOf(a.kind) - SHOP_ORDER.indexOf(b.kind));
 
   return (
     <IslandSheet
@@ -328,66 +469,9 @@ export function StaffSheet({ state, onClose, onToast }: SheetProps) {
       className="isl-staff"
       onClose={onClose}
     >
-      {cafe ? (
-        <section className="isl-card isl-staff-shop" aria-label={t(cafe.name)}>
-          <header className="isl-staff-head">
-            <span className="isl-shop-emoji" aria-hidden="true">🥤</span>
-            <div className="isl-staff-title">
-              <b>{t(cafe.name)}</b>
-              <span>{t('직원 {n}/{max}', { n: staff.length, max: CAFE_RULES.staffMax })}</span>
-            </div>
-            <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
-              ★ {formatRating(rating)}
-            </span>
-          </header>
-
-          {staff.map((member) => (
-            <div key={member.id} className="isl-staff-row">
-              <span className="isl-staff-face" aria-hidden="true">🧑‍🍳</span>
-              <div className="isl-staff-skills">
-                {SKILL_ORDER.map((key) => {
-                  const lv = member.skills[key];
-                  const cost = skillUpCost(lv);
-                  const maxed = lv >= 10;
-                  return (
-                    <div key={key} className="isl-skill-row">
-                      <span className="isl-skill-ico" aria-hidden="true">{SKILLS[key].emoji}</span>
-                      <span className="isl-skill-name">
-                        {t(SKILLS[key].name)}
-                        {CAFE_RULES.mainSkill === key ? <em className="isl-main-tag">{t('주력')}</em> : null}
-                      </span>
-                      <span className="isl-skill-bar" aria-hidden="true">
-                        {Array.from({ length: 10 }, (_, index) => (
-                          <i key={index} className={index < lv ? 'is-on' : undefined} />
-                        ))}
-                      </span>
-                      <b className="isl-skill-lv">Lv.{lv}</b>
-                      {maxed ? (
-                        <span className="isl-skill-max">{t('최고')}</span>
-                      ) : (
-                        <button
-                          type="button"
-                          className="isl-skill-up"
-                          onClick={toast}
-                          aria-label={t('{skill} 스킬업 {cost}G', { skill: t(SKILLS[key].name), cost: fmt(cost) })}
-                        >
-                          ↑ {fmt(cost)}G
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-
-          {hireCost !== null ? (
-            <button type="button" className="isl-btn is-ghost isl-hire-btn" onClick={toast}>
-              {t('직원 고용 · {cost}G', { cost: fmt(hireCost) })}
-            </button>
-          ) : null}
-        </section>
-      ) : null}
+      {shops.map((building) => (
+        <StaffBlock key={building.id} state={state} building={building} onHire={onHire} onSkillUp={onSkillUp} />
+      ))}
 
       <p className="isl-note">
         <span aria-hidden="true">🏪</span>
@@ -563,24 +647,41 @@ export function ExpandSheet({
    ⑤ 가게 관리 시트 — 테이크아웃 카페 탭 시 열림 (실제 상태: 카페·직원·재고·리뷰)
    ========================================================================== */
 
-export function ShopSheet({ state, onClose, onToast }: SheetProps) {
+export function ShopSheet({
+  state,
+  onClose,
+  onToast,
+  shopId,
+  onHire,
+  onSkillUp,
+  onBuyIngredient,
+  onRecovery,
+}: SheetProps &
+  StaffActions & {
+    shopId: string;
+    onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
+    onRecovery: (key: RecoveryKey) => void;
+  }) {
   const { t } = useI18n();
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
-  const cafe = findCafe(state);
-  if (!cafe) return null;
+  const building = state.buildings.find((b) => b.id === shopId);
+  if (!building || !isShopKind(building.kind)) return null;
 
-  const staff = staffForShop(state, cafe.id);
-  const lead = staff[0];
-  const rating = shopRating(state, cafe.id);
-  const stock = stockSummary(state, cafe);
+  const rating = shopRating(state, building.id);
+  const stock = stockSummary(state, building);
   const restStock = Math.max(0, stock.capacity - stock.total);
-  const reviews = state.reviews.filter((review) => review.shopId === cafe.id).slice(0, 12);
+  const soldOut = stock.total === 0;
+  const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 12);
+  const byGrade = stockByGrade(state, building.id);
+  const freshLots = freshLotsSummary(state, building.id);
+  const causes = rootCauseSummary(state, building.id);
+  const discards = state.opsLog.filter((entry) => entry.kind === 'freshDiscard' && entry.shopId === building.id).slice(0, 2);
 
   return (
     <IslandSheet
       id="islShopTitle"
-      title={`${t(cafe.name)} Lv.${cafe.level}`}
+      title={`${t(building.name)} Lv.${building.level}`}
       className="isl-shop"
       onClose={onClose}
       headRight={
@@ -593,37 +694,28 @@ export function ShopSheet({ state, onClose, onToast }: SheetProps) {
       <div className="isl-shop-stats">
         <div className="isl-stat">
           <span>{t('대기')}</span>
-          <b>{t('{n}명', { n: cafe.waiting ?? 0 })}</b>
+          <b>{t('{n}명', { n: building.waiting ?? 0 })}</b>
         </div>
         <div className="isl-stat">
           <span>{t('오늘 매출')}</span>
-          <b>{fmt(cafe.todaySales ?? 0)}G</b>
+          <b>{fmt(building.todaySales ?? 0)}G</b>
         </div>
       </div>
 
-      {/* 직원 스킬 3축 + 고용 */}
+      {soldOut ? (
+        <p className="isl-soldout-note" role="status" data-soldout="1">
+          <span aria-hidden="true">🚫</span>
+          {t('품절 · 식자재를 채워 주세요')}
+        </p>
+      ) : null}
+
+      {/* 직원 스킬 3축 + 고용/스킬업 (Phase 8 실제 동작) */}
       <section className="isl-shop-block">
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('직원 스킬')}</h4>
-          <button type="button" className="isl-chip-btn" onClick={toast}>{t('고용 +')}</button>
-        </div>
-        <div className="isl-skill-pills">
-          {SKILL_ORDER.map((key) => (
-            <button
-              key={key}
-              type="button"
-              className={CAFE_RULES.mainSkill === key ? 'isl-skill-pill is-main' : 'isl-skill-pill'}
-              onClick={toast}
-            >
-              <span aria-hidden="true">{SKILLS[key].emoji}</span>
-              <span>{t(SKILLS[key].name)}</span>
-              <b>Lv.{lead ? lead.skills[key] : 1}</b>
-            </button>
-          ))}
-        </div>
+        <h4 className="isl-sec-title">{t('직원 스킬')}</h4>
+        <StaffBlock state={state} building={building} onHire={onHire} onSkillUp={onSkillUp} />
       </section>
 
-      {/* 재고 게이지 — 등급별 색 */}
+      {/* 재고 게이지 — 등급별 색 + 신선도 */}
       <section className="isl-shop-block">
         <div className="isl-block-head">
           <h4 className="isl-sec-title">{t('재고')}</h4>
@@ -651,39 +743,128 @@ export function ShopSheet({ state, onClose, onToast }: SheetProps) {
             </li>
           ))}
         </ul>
+
+        {/* Phase 8 — 신선도: 프리미엄·특산만 (5일 최상 → 6일 하락 → 7일 폐기) */}
+        <div className="isl-fresh-list" data-fresh-count={freshLots.length}>
+          {freshLots.length === 0 ? (
+            <span className="isl-fresh-label">
+              {t('신선도')} <b>{t('없음')}</b>
+            </span>
+          ) : (
+            freshLots.map((lot) => (
+              <span key={lot.grade} className={`isl-fresh-row is-${lot.state}`} data-fresh-grade={lot.grade} data-fresh-days={lot.freshDaysLeft}>
+                <em>{gradeEmoji(lot.grade)} {t(gradeName(lot.grade))}</em>
+                <b>{`D-${lot.freshDaysLeft}`}</b>
+                <span>{lot.state === 'degraded' ? `⚠ ${t('신선도 하락 · 보정 절반')}` : t('신선도 최상')}</span>
+                <small>{t('{n}칸', { n: lot.qty })}</small>
+              </span>
+            ))
+          )}
+        </div>
+        {discards.map((entry) => (
+          <p key={entry.id} className="isl-discard-note">
+            <span aria-hidden="true">♻️</span>
+            {t('{grade} 식자재 {qty}칸이 신선도 만료로 폐기됐어요', { grade: t(gradeName(entry.grade)), qty: entry.qty })}
+          </p>
+        ))}
+        <div className="isl-fresh">
+          <span className="isl-chip is-off">{t('자동 발주 · Lv.3 해금')}</span>
+        </div>
       </section>
 
-      {/* 식자재 등급별 구매 */}
+      {/* 식자재 등급별 구매 — 오늘의 시세(0.8~1.3배) + 어제 대분 화살표 */}
       <section className="isl-shop-block">
-        <h4 className="isl-sec-title">{t('식자재 구매')}</h4>
-        <div className="isl-grade-grid">
-          {GRADES.map((grade) => (
-            <button
-              key={grade.id}
-              type="button"
-              className={`isl-grade is-${grade.id}`}
-              onClick={toast}
-              aria-label={`${t(grade.name)} ${t('1칸 구매')} ${grade.price}G`}
-            >
-              <span className="isl-grade-emoji" aria-hidden="true">{grade.emoji}</span>
-              <span className="isl-grade-name">{t(grade.name)}</span>
-              <b className="isl-grade-price">{grade.price}G</b>
-            </button>
-          ))}
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('식자재 구매')}</h4>
+          <span className="isl-market-label">{t('오늘의 시세')}</span>
         </div>
-        <div className="isl-fresh">
-          <span className="isl-fresh-label">
-            {t('신선도')}{' '}
-            <b>{stock.freshDaysLeft === null ? t('없음') : `D-${stock.freshDaysLeft}`}</b>
-          </span>
-          {stock.freshDaysLeft !== null ? (
-            <span className="isl-fresh-bar" aria-hidden="true">
-              {Array.from({ length: CAFE_RULES.freshnessSpan }, (_, index) => (
-                <i key={index} className={index < stock.freshDaysLeft! ? 'is-on' : undefined} />
-              ))}
-            </span>
-          ) : null}
-          <span className="isl-chip is-off">{t('자동 발주 · Lv.3 해금')}</span>
+        <div className="isl-grade-grid">
+          {GRADES.map((grade) => {
+            const price = marketPriceFor(state, grade.id);
+            const trend = marketTrendFor(state, grade.id);
+            const trendLabel =
+              trend === 'up' ? t('어제보다 비싸요') : trend === 'down' ? t('어제보다 싸요') : t('어제와 같아요');
+            return (
+              <button
+                key={grade.id}
+                type="button"
+                className={`isl-grade is-${grade.id}`}
+                data-grade={grade.id}
+                data-price={price}
+                data-trend={trend}
+                onClick={() => onBuyIngredient(building.id, grade.id)}
+                aria-label={`${t(grade.name)} ${t('1칸 구매')} ${price}G · ${trendLabel}`}
+                title={trendLabel}
+              >
+                <span className="isl-grade-emoji" aria-hidden="true">{grade.emoji}</span>
+                <span className="isl-grade-name">{t(grade.name)}</span>
+                <b className="isl-grade-price">
+                  {price}G
+                  <small className={`isl-trend is-${trend}`} aria-hidden="true">
+                    {trend === 'up' ? '▲' : trend === 'down' ? '▼' : '–'}
+                  </small>
+                </b>
+                <small className="isl-grade-have">{t('{n}칸', { n: byGrade[grade.id] })}</small>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Phase 8 — 최근 악평 원인 분석 (GDD §6-3) */}
+      <section className="isl-shop-block isl-rootcause">
+        <h4 className="isl-sec-title">{t('최근 악평 원인')}</h4>
+        {causes.length === 0 ? (
+          <p className="isl-note">
+            <span aria-hidden="true">💬</span>
+            {t('최근 악평이 없어요')}
+          </p>
+        ) : (
+          <ul className="isl-cause-list">
+            {causes.map((cause) => (
+              <li key={cause.cause} data-cause={cause.cause}>
+                <span className="isl-cause-label">{t(CAUSE_LABEL[cause.cause])}</span>
+                <span className="isl-cause-bar" aria-hidden="true">
+                  <i style={{ width: `${Math.max(4, cause.pct)}%` }} />
+                </span>
+                <b>{cause.pct}%</b>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      {/* Phase 8 — 사과 할인 / 리모델링 데이 회복 액션 (GDD §10-G ①) */}
+      <section className="isl-shop-block isl-recovery">
+        <h4 className="isl-sec-title">{t('회복 액션')}</h4>
+        <div className="isl-recovery-grid">
+          {(['apology', 'remodeling'] as const).map((key) => {
+            const status = recoveryStatus(state, key);
+            const spec = RECOVERY_SPEC[key];
+            const label = key === 'apology' ? '사과 할인' : '리모델링 데이';
+            const desc =
+              key === 'apology' ? '+15%p 만족 · 단가 -20% · 1일' : '+25%p 만족 · 평판 하한 +0.2 · 1일';
+            const stateText = status.active
+              ? t('오늘 적용 중')
+              : status.cooldownLeft > 0
+                ? t('쿨다운 {n}일', { n: status.cooldownLeft })
+                : `${fmt(spec.cost)}G`;
+            const cls = `isl-recovery-btn is-${key}${status.active ? ' is-active' : ''}${!status.canBuy && !status.active ? ' is-cool' : ''}`;
+            return (
+              <button
+                key={key}
+                type="button"
+                className={cls}
+                data-recovery={key}
+                aria-disabled={!status.canBuy}
+                onClick={() => onRecovery(key)}
+              >
+                <b>{t(label)}</b>
+                <span>{t(desc)}</span>
+                <em>{stateText}</em>
+              </button>
+            );
+          })}
         </div>
       </section>
 
