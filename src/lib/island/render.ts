@@ -3,7 +3,8 @@
  *
  * 그림 에셋 없이 코드로만 그린다: 잔잔한 바다·물결 거품·12×12 섬(잔디 체커·모래 해변·
  * 3단 흙 절벽)·고정 배치 오브젝트(카페·텐트·모닥불·부두·돛단배·돌길·나무·꽃)·
- * 작은 캐릭터들. 낮/저녁 조명은 `mix`(0=낮, 1=저녁) 로 부드럽게 섞는다.
+ * 작은 캐릭터들. Phase 5 부터 시간대별 조명(아침·낮·저녁·심야·새벽)을 가중치
+ * (`lightingWeights`) 로 부드럽게 섞어 그린다 — 저녁 노을, 별밤(별·달), 새벽 은하수.
  * 시간·자원·손님 로직은 없다 — 보여 주기만 하는 화면이다.
  */
 import {
@@ -17,6 +18,8 @@ import {
   clamp,
 } from './iso';
 import { buildScene, boxCorners, LAYOUT, type SceneData, type PropDef } from './scene';
+import { LIGHTING_BANDS } from './lighting';
+import type { Lighting } from './types';
 
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
@@ -24,8 +27,8 @@ const HH = TILE_H / 2;
 export interface IslandViewState {
   /** 애니메이션 시간(초). 움직임 줄이기 설정이면 0 고정 */
   time: number;
-  /** 0 = 낮, 1 = 저녁 */
-  mix: number;
+  /** 시간대별 조명 가중치 (아침·낮·저녁·심야·새벽 — 합이 1) */
+  lightingWeights: Record<Lighting, number>;
   camX: number;
   camY: number;
   zoom: number;
@@ -1560,68 +1563,219 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.restore();
 }
 
-/* ---------- 조명: 저녁 노을 + 따뜻한 글로우 ---------- */
+/* ---------- 조명: 시간대별 오버레이 + 따뜻한 글로우 ---------- */
 
-function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
-  const { width: w, height: h, mix } = v;
-  const t = v.time;
+interface BandLook {
+  /** multiply 합성 오버레이 — 위·중간·아래 색과 세기 */
+  tint: { top: string; mid: string; bottom: string; alpha: number } | null;
+  /** screen 합성 하늘 기운 */
+  glow: { top: string; mid: string; alpha: number } | null;
+  /** 전체 어스름 덧칠 */
+  dusk: { color: string; alpha: number } | null;
+  /** 비네트 */
+  vignette: { color: string; alpha: number } | null;
+  /** 불빛(카페 창문·모닥불·등롱·등대) 세기 0..1 */
+  lights: number;
+  /** 별 (0..1) */
+  stars: number;
+  /** 은하수 (0..1) */
+  galaxy: number;
+}
 
-  if (mix > 0.001) {
-    // 저녁 노을 — 곱하기 합성으로 섬과 바다에 따뜻한 주황~보랏빛을 입힌다
-    ctx.save();
-    ctx.globalCompositeOperation = 'multiply';
-    const g = ctx.createLinearGradient(w * 0.15, 0, w * 0.4, h);
-    g.addColorStop(0, `rgba(255, 158, 112, ${0.94 * mix})`);
-    g.addColorStop(0.46, `rgba(222, 140, 150, ${0.94 * mix})`);
-    g.addColorStop(1, `rgba(108, 116, 198, ${0.94 * mix})`);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-    // 저녁 하늘 빛이 물 위로 번지는 노을 기운 (스크린 합성)
-    ctx.save();
-    ctx.globalCompositeOperation = 'screen';
-    const hg = ctx.createLinearGradient(0, 0, 0, h * 0.6);
-    hg.addColorStop(0, `rgba(255, 140, 86, ${0.36 * mix})`);
-    hg.addColorStop(0.45, `rgba(214, 112, 128, ${0.18 * mix})`);
-    hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = hg;
-    ctx.fillRect(0, 0, w, h * 0.6);
-    ctx.restore();
-    // 해 질 녘 어스름
-    ctx.save();
-    ctx.fillStyle = `rgba(24, 26, 78, ${0.15 * mix})`;
-    ctx.fillRect(0, 0, w, h);
-    ctx.restore();
-  }
+/**
+ * 시간대별 조명 룩 — Phase 5 구간(GDD §2-1).
+ *  아침 복숭아빛 · 낮 맑음 · 저녁 노을+점등 · 심야 별밤 · 새벽 은하수
+ */
+const BAND_LOOKS: Record<Lighting, BandLook> = {
+  morning: {
+    tint: { top: '255, 190, 150', mid: '255, 214, 186', bottom: '170, 192, 226', alpha: 0.5 },
+    glow: { top: '255, 168, 108', mid: '255, 200, 150', alpha: 0.22 },
+    dusk: { color: '40, 36, 80', alpha: 0.05 },
+    vignette: { color: '60, 46, 70', alpha: 0.16 },
+    lights: 0.18,
+    stars: 0,
+    galaxy: 0,
+  },
+  day: { tint: null, glow: null, dusk: null, vignette: null, lights: 0, stars: 0, galaxy: 0 },
+  evening: {
+    tint: { top: '255, 158, 112', mid: '222, 140, 150', bottom: '108, 116, 198', alpha: 0.94 },
+    glow: { top: '255, 140, 86', mid: '214, 112, 128', alpha: 0.36 },
+    dusk: { color: '24, 26, 78', alpha: 0.15 },
+    vignette: { color: '18, 22, 66', alpha: 0.34 },
+    lights: 1,
+    stars: 0.1,
+    galaxy: 0,
+  },
+  night: {
+    tint: { top: '88, 112, 186', mid: '58, 78, 148', bottom: '32, 46, 108', alpha: 0.9 },
+    glow: { top: '120, 160, 255', mid: '90, 120, 220', alpha: 0.1 },
+    dusk: { color: '10, 16, 52', alpha: 0.42 },
+    vignette: { color: '8, 12, 44', alpha: 0.5 },
+    lights: 1,
+    stars: 1,
+    galaxy: 0.25,
+  },
+  dawn: {
+    tint: { top: '84, 74, 168', mid: '74, 88, 178', bottom: '40, 56, 140', alpha: 0.94 },
+    glow: { top: '150, 140, 255', mid: '110, 120, 230', alpha: 0.14 },
+    dusk: { color: '12, 14, 60', alpha: 0.46 },
+    vignette: { color: '8, 10, 50', alpha: 0.48 },
+    lights: 0.85,
+    stars: 0.9,
+    galaxy: 1,
+  },
+};
 
-  // 따뜻한 방사형 글로우 (더하기 합성)
+/** 밤하늘 별 — 시드 고정 (같은 밤은 늘 같은 별) */
+const STARS = (() => {
+  const r = mulberry32(7777);
+  return Array.from({ length: 46 }, () => ({
+    u: r(),
+    v: r(),
+    phase: r() * TAU,
+    size: 0.6 + r() * 1.2,
+    bright: 0.35 + r() * 0.55,
+  }));
+})();
+
+/** 별밤·새벽 — 별(반짝임)·달·은하수 띠 (screen 합성) */
+function drawNightSky(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, stars: number, galaxy: number) {
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  const oy = h / 2 + h * 0.02;
-  for (const L of S.lights) {
-    const fl = L.flicker ? 0.88 + 0.12 * Math.sin(t * 9.2) * Math.sin(t * 5.1 + 0.7) : 1;
-    const base = L.dayAlpha ?? 0;
-    const a = base + (L.alpha - base) * mix;
-    if (a <= 0.004) continue;
-    const sx = w / 2 + (L.x - v.camX) * v.zoom;
-    const sy = oy + (L.y - v.camY) * v.zoom;
-    const r = L.r * v.zoom * fl;
-    const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
-    grad.addColorStop(0, `rgba(${L.color}, ${a})`);
-    grad.addColorStop(0.35, `rgba(${L.color}, ${a * 0.46})`);
-    grad.addColorStop(1, `rgba(${L.color}, 0)`);
-    ctx.fillStyle = grad;
+  ctx.globalCompositeOperation = 'screen';
+  if (galaxy > 0.002) {
+    const g = ctx.createLinearGradient(0, 0, w, h * 0.7);
+    g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    g.addColorStop(0.35, `rgba(176, 156, 255, ${0.16 * galaxy})`);
+    g.addColorStop(0.55, `rgba(140, 170, 255, ${0.22 * galaxy})`);
+    g.addColorStop(0.75, `rgba(176, 156, 255, ${0.12 * galaxy})`);
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, TAU);
+    ctx.moveTo(0, h * 0.05);
+    ctx.lineTo(w, h * 0.35);
+    ctx.lineTo(w, h * 0.62);
+    ctx.lineTo(0, h * 0.28);
+    ctx.closePath();
+    ctx.fill();
+  }
+  if (stars > 0.002) {
+    for (const s of STARS) {
+      const tw = 0.72 + 0.28 * Math.sin(t * 2.2 + s.phase);
+      const a = s.bright * stars * tw;
+      if (a <= 0.01) continue;
+      ctx.fillStyle = `rgba(232, 238, 255, ${a})`;
+      ctx.beginPath();
+      ctx.arc(s.u * w, s.v * h * 0.58, s.size, 0, TAU);
+      ctx.fill();
+    }
+    // 달 — 왼쪽 위 둥근 달과 은은한 달빛
+    const mx = w * 0.16;
+    const my = h * 0.12;
+    const mg = ctx.createRadialGradient(mx, my, 0, mx, my, 46);
+    mg.addColorStop(0, `rgba(225, 232, 255, ${0.3 * stars})`);
+    mg.addColorStop(0.4, `rgba(190, 205, 255, ${0.12 * stars})`);
+    mg.addColorStop(1, 'rgba(190, 205, 255, 0)');
+    ctx.fillStyle = mg;
+    ctx.beginPath();
+    ctx.arc(mx, my, 46, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = `rgba(244, 240, 214, ${0.85 * stars})`;
+    ctx.beginPath();
+    ctx.arc(mx, my, 9, 0, TAU);
     ctx.fill();
   }
   ctx.restore();
+}
 
-  // 저녁 은은한 비네트
-  if (mix > 0.001) {
+function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
+  const { width: w, height: h, lightingWeights: W } = v;
+  const t = v.time;
+
+  // 시간대 오버레이 — 가중치가 있는 시간대만 그린다 (전환 중에는 둘이 섞인다)
+  for (const band of LIGHTING_BANDS) {
+    const wt = W[band] ?? 0;
+    if (wt <= 0.001) continue;
+    const look = BAND_LOOKS[band];
+
+    if (look.tint) {
+      // 곱하기 합성 — 섬과 바다에 그 시간대의 빛을 입힌다
+      const k = wt * look.tint.alpha;
+      ctx.save();
+      ctx.globalCompositeOperation = 'multiply';
+      const g = ctx.createLinearGradient(w * 0.15, 0, w * 0.4, h);
+      g.addColorStop(0, `rgba(${look.tint.top}, ${k})`);
+      g.addColorStop(0.46, `rgba(${look.tint.mid}, ${k})`);
+      g.addColorStop(1, `rgba(${look.tint.bottom}, ${k})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    if (look.glow) {
+      // 하늘 빛이 물 위로 번지는 기운 (스크린 합성)
+      const k = wt * look.glow.alpha;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const hg = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+      hg.addColorStop(0, `rgba(${look.glow.top}, ${k})`);
+      hg.addColorStop(0.45, `rgba(${look.glow.mid}, ${k * 0.5})`);
+      hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(0, 0, w, h * 0.6);
+      ctx.restore();
+    }
+
+    if (look.dusk) {
+      // 어스름 덧칠
+      ctx.save();
+      ctx.fillStyle = `rgba(${look.dusk.color}, ${wt * look.dusk.alpha})`;
+      ctx.fillRect(0, 0, w, h);
+      ctx.restore();
+    }
+
+    const stars = wt * look.stars;
+    const galaxy = wt * look.galaxy;
+    if (stars > 0.002 || galaxy > 0.002) drawNightSky(ctx, w, h, t, stars, galaxy);
+  }
+
+  // 불빛 세기 — 시간대 가중치 × 그 시간대의 점등 정도
+  let lightsPower = 0;
+  for (const band of LIGHTING_BANDS) lightsPower += (W[band] ?? 0) * BAND_LOOKS[band].lights;
+
+  // 따뜻한 방사형 글로우 (더하기 합성)
+  if (lightsPower > 0.001) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const oy = h / 2 + h * 0.02;
+    for (const L of S.lights) {
+      const fl = L.flicker ? 0.88 + 0.12 * Math.sin(t * 9.2) * Math.sin(t * 5.1 + 0.7) : 1;
+      const base = L.dayAlpha ?? 0;
+      const a = base + (L.alpha - base) * lightsPower;
+      if (a <= 0.004) continue;
+      const sx = w / 2 + (L.x - v.camX) * v.zoom;
+      const sy = oy + (L.y - v.camY) * v.zoom;
+      const r = L.r * v.zoom * fl;
+      const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
+      grad.addColorStop(0, `rgba(${L.color}, ${a})`);
+      grad.addColorStop(0.35, `rgba(${L.color}, ${a * 0.46})`);
+      grad.addColorStop(1, `rgba(${L.color}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 비네트 — 시간대마다 다른 색·세기
+  for (const band of LIGHTING_BANDS) {
+    const wt = W[band] ?? 0;
+    if (wt <= 0.001) continue;
+    const vig = BAND_LOOKS[band].vignette;
+    if (!vig) continue;
     const vg = ctx.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.38, w / 2, h * 0.5, Math.max(w, h) * 0.72);
-    vg.addColorStop(0, 'rgba(18, 22, 66, 0)');
-    vg.addColorStop(1, `rgba(18, 22, 66, ${0.34 * mix})`);
+    vg.addColorStop(0, `rgba(${vig.color}, 0)`);
+    vg.addColorStop(1, `rgba(${vig.color}, ${wt * vig.alpha})`);
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
   }

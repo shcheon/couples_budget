@@ -7,9 +7,9 @@
  *  - 기본 소품: 텐트 · 모닥불 · 나무 부두 · 돌길(부두 → 카페)
  *  - 식자재: 기본 등급 30칸
  *  - 자원: 코인 `500G` · 목재 20 · 돌 10 · 온기 10
- *  - 시간: 봄 1일 · 06:00 (일시정지 — 시계가 흐르는 건 Phase 5)
+ *  - 시간: 봄 1일 · 06:00 → 재생 중(시계가 흐른다, Phase 5) · 1x · 아침 조명
  *
- * 여기서 만든 상태는 화면 표시용일 뿐이고, 시간·매출·자원 증감 계산은 없다.
+ * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts 에 따로 둔다.
  */
 import type {
   Building,
@@ -28,7 +28,7 @@ import type {
 } from './types';
 
 /** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다 */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -66,19 +66,19 @@ export const START_RESOURCES: ResourcesState = {
   reputation: 3.0,
 };
 
-/** 시작 시간 — 봄 1일 06:00, 일시정지, 낮 */
+/** 시작 시간 — 봄 1일 06:00, 재생 중, 1x, 아침 조명 */
 export const START_TIME: TimeState = {
   season: 'spring',
   day: 1,
   year: 1,
   minute: 6 * 60,
   speed: 1,
-  paused: true,
-  lighting: 'day',
+  paused: false,
+  lighting: 'morning',
 };
 
 export const START_SETTINGS: GameSettings = {
-  lighting: 'day',
+  lightingOverride: null,
   reducedMotion: false,
   sound: { bgm: true, sfx: true, bgmVolume: 70, sfxVolume: 80 },
 };
@@ -203,7 +203,7 @@ export function createInitialState(): IslandState {
   };
 }
 
-/** 새 게임 저장 레코드 — save_version 1 · schema_version 1 */
+/** 새 게임 저장 레코드 — save_version 1 · schema_version 2 */
 export function createInitialSave(now: Date = new Date()): IslandSave {
   return {
     save_version: INITIAL_SAVE_VERSION,

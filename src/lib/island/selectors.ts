@@ -8,7 +8,6 @@
  */
 import type {
   Building,
-  GameSettings,
   IngredientGrade,
   IslandState,
   ResourcesState,
@@ -89,7 +88,7 @@ export function formatNumber(value: number): string {
   return Math.round(value).toLocaleString('ko-KR');
 }
 
-/** 자정 기준 분 → `HH:MM` (10분 단위 표시는 Phase 5) */
+/** 자정 기준 분 → `HH:MM` — 화면 표시는 `clock.ts` 의 `displayMinute` 로 10분 단위 내림 */
 export function formatClock(minute: number): string {
   const safe = ((Math.round(minute) % 1440) + 1440) % 1440;
   const hours = Math.floor(safe / 60);
@@ -102,12 +101,7 @@ export function formatRating(rating: number): string {
   return rating.toFixed(1);
 }
 
-/** 조명을 바꾼 새 상태 — time.lighting 과 settings.lighting 을 함께 맞춘다 */
-export function withLighting(state: IslandState, lighting: GameSettings['lighting']): IslandState {
-  if (state.time.lighting === lighting && state.settings.lighting === lighting) return state;
-  return {
-    ...state,
-    time: { ...state.time, lighting },
-    settings: { ...state.settings, lighting },
-  };
+/** 가게 오늘 매출 합계 (G) — 아직 매출 로직(Phase 6)이 없으면 0 */
+export function totalTodaySales(state: IslandState): number {
+  return state.buildings.reduce((sum, building) => sum + (building.todaySales ?? 0), 0);
 }

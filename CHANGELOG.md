@@ -6,6 +6,16 @@
 
 ---
 
+## v2.1.16 (2026-12-31) — 봉봉 아일랜드 Phase 5 시간·자원 로직
+
+- [Feat] src/lib/island/{clock,lighting}.ts — 게임 시계: 현실 10초 = 게임 10분(1x 현실 1초 = 게임 1분), 하루 06:00(360) → 02:00(1560) 1,200게임분(1x 현실 20분), 10분 단위 표시(displayMinute), 배속 1x/2x/4x(withSpeed), 재생/일시정지(withPaused), 02:00 자동 정지, startNextDay(다음 날 06:00 · todaySales/waiting 0 리셋 · 계절 28일 순환 nextSeasonDay — 겨울 28일 → 다음 해 봄 1일 year+1), 시간대 조명 bandForMinute(아침 06:00~08:50 · 낮 09:00~16:50 · 저녁 17:00~19:50 · 심야 20:00~23:50 · 새벽 00:00~02:00) · lightingOverride(낮/저녁 미리보기)
+- [Feat] src/lib/island/resources.ts — applyResourceDelta(state, delta) 순수 함수: 코인·목재·돌·강철·유리·온기 0 하한 클램프(파산 없음), 평판 ★1.0~5.0 클램프, 원래 상태 불변, 바뀔 값이 없으면 같은 참조 반환
+- [Feat] useIslandGame · IslandView · IslandCanvas — requestAnimationFrame 게임 시계 루프(경과 × 배속, 프레임 상한 1000ms), 상단 바 재생/일시정지 · 1x/2x/4x 버튼 실동작(aria-pressed, time.speed · time.paused 저장·복원), visibilitychange hidden · pagehide · 화면 전환 언마운트 시 자동 일시정지 + 멈춘 시점 즉시 저장, 02:00 도달 시 하루 정산 자동 열림(하루 한 번 · 닫아도 ▶ 누르면 다시 열림)
+- [Feat] render.ts · IslandCanvas — 시간대별 5밴드 조명 가중치 크로스페이드(복숭아빛 아침 · 맑은 낮 · 노을 저녁+점등 · 별밤 심야 별·달 · 은하수 새벽), 시간대별 불빛 세기·비네트, canvas.dataset.lighting 다섯 밴드
+- [Feat] IslandSheets(SettleSheet) — 하루 정산 시트를 더미 8,420G에서 실제 상태로 교체: '{season} {day}일 정산', 매출은 buildings.todaySales 합(Phase 5 매출 로직 없음 → 0G), 광고비 0G, 순이익 0G, 리뷰 하이라이트 state.reviews, 02:00 정산의 [다음 날 시작] → startNextDay, 미리보기로 열면 안내 + 닫기. dummy.ts REVIEWS·SETTLE 제거
+- [Feat] storage · initialState · types — schema_version 2 + v1→v2 마이그레이션(v1 settings.lighting → lightingOverride null 자동 조명 · paused false 재생), Lighting 5밴드 타입 · settings.lightingOverride · 초기 상태 paused false·morning · minute 범위 360~1560
+- [Feat] src/lib/i18n/{en,ja,zh}.ts 9키(아침·심야·새벽·재생·일시정지·배속 {speed}x·시간대 자동 조명·{season} {day}일 정산·미리보기 안내), src/index.css 재생/배속/자동 조명 버튼 스타일, 버전 v2.1.16
+
 ## v2.1.15 (2026-12-31) — 봉봉 아일랜드 Phase 4 데이터구조·저장
 
 - [Feat] src/lib/island/{types,initialState}.ts — 봉봉 아일랜드 게임 상태 타입(시간·자원·섬 타일·건물·직원 스킬 3축·식자재 4등급/신선도 슬롯·평판·리뷰 로그·7일 가이드 미션·설정, save_version·schema_version·updated_at)과 GDD §3-2 초기 상태 팩토리: Lv.1 12×12 타일(모서리 물·모래 해변·잔디·부두→카페 돌길 8칸), 테이크아웃 카페 Lv.1 (5,3) 1×2 · 텐트 (3,5) 2×2 · 모닥불 (7,6) · 나무 부두 (5,11) 2×1, 카페 소속 직원 1명(스킬 Lv.1), 기본 식자재 30칸, 코인 500G·목재 20·돌 10·온기 10·평판 3.0, 봄 1일 06:00 일시정지·낮

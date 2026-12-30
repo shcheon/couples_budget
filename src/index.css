@@ -13266,7 +13266,8 @@ html[data-theme='dark'] .isl {
   letter-spacing: -0.02em;
 }
 .isl-day { color: var(--ink); }
-.isl-clock { color: var(--terra-ink); }
+.isl-clock { color: var(--terra-ink); font-variant-numeric: tabular-nums; }
+.isl-clock.is-paused { color: var(--ink-3); }
 .isl-speed {
   margin-left: auto;
   flex: none;
@@ -13274,27 +13275,42 @@ html[data-theme='dark'] .isl {
   align-items: center;
   gap: 3px;
 }
+/* Phase 5 — 재생/일시정지 버튼 (실제 동작) */
 .isl-play {
-  width: 20px;
-  height: 20px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
   display: grid;
   place-items: center;
   color: var(--terra-ink);
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
-.isl-play svg { width: 11px; height: 11px; display: block; }
+.isl-play:active { transform: scale(0.92); background: var(--terra-soft); }
+.isl-play.is-paused { background: var(--terra-soft); box-shadow: inset 0 0 0 1.2px var(--terra); }
+.isl-play svg { width: 12px; height: 12px; display: block; }
+/* Phase 5 — 배속 버튼 (1x / 2x / 4x) */
 .isl-speed-pill {
-  min-width: 28px;
-  height: 26px;
-  padding: 0 5px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
+  border: 0;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   font-size: 11.5px;
   font-weight: 800;
+  font-family: inherit;
   color: var(--ink-3);
   background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
+.isl-speed-pill:active { transform: scale(0.94); }
 .isl-speed-pill.is-on {
   color: var(--terra-ink);
   background: var(--terra-soft);
@@ -13397,11 +13413,14 @@ html[data-theme='dark'] .isl {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 .isl-light-btn.is-on { background: #fff1c9; color: #a85a08; box-shadow: inset 0 0 0 1.2px rgba(232, 150, 40, 0.65); }
+.isl-light-btn.is-auto { min-width: 50px; }
+.isl-light-btn.is-auto.is-on { background: #eef7e4; color: #35681a; box-shadow: inset 0 0 0 1.2px rgba(110, 164, 60, 0.6); }
 .isl-light-btn:last-child.is-on { background: #2c3a63; color: #ffe2a6; box-shadow: inset 0 0 0 1.2px rgba(255, 210, 140, 0.55); }
 .isl-light-ico { width: 14px; height: 14px; flex: none; display: block; }
 html[data-theme='dark'] .isl-light { background: rgba(31, 34, 46, 0.88); border-color: rgba(255, 255, 255, 0.14); }
 html[data-theme='dark'] .isl-light-btn { color: #c6ccdb; }
 html[data-theme='dark'] .isl-light-btn.is-on { background: #4a3a1c; color: #ffd58a; }
+html[data-theme='dark'] .isl-light-btn.is-auto.is-on { background: #21361f; color: #b7e39a; box-shadow: inset 0 0 0 1.2px rgba(120, 180, 80, 0.55); }
 html[data-theme='dark'] .isl-light-btn:last-child.is-on { background: #26325a; color: #ffe2a6; }
 
 /* 섬 크기 배지 */

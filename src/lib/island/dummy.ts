@@ -5,7 +5,8 @@
  * 식자재 4등급)은 게임 상태가 아니라 GDD 확정값이라 여기에 그대로 둔다.
  * Phase 4 부터 지금 섬의 값(코인·날짜·카페·직원·재고 등)은 `src/lib/island/initialState.ts` 가
  * 만드는 실제 `IslandState` 에서 읽는다 — 예전의 `ISLAND_STATE` · `CAFE` 더미 값은 지웠다.
- * 미리보기(하루 정산·축제 배너·엔딩 성적표)는 아직 앞날 화면의 견본이라 더미 값을 남긴다.
+ * Phase 5 부터 하루 정산도 실제 그날 데이터(`state.reviews` · 가게 오늘 매출)를 읽으므로
+ * `REVIEWS` · `SETTLE` 더미는 지웠다. 축제 배너·엔딩 성적표는 아직 앞날 화면의 견본이라 남긴다.
  */
 
 export type IslandSkill = 'cook' | 'speed' | 'service';
@@ -215,28 +216,6 @@ export const EXPANSION: DummyExpansion[] = [
   { lv: 6, name: '휴양 아일랜드', size: '38×38', tiles: 1444, coin: 80000, steel: 500, glass: 300, opens: '해변 리조트 · 전망대 · 박물관 · 야경 전망 포인트' },
   { lv: 7, name: '대규모 군도', size: '48×48+', tiles: 2304, coin: 200000, steel: 1200, glass: 800, opens: '본섬 + 다리 건너 부속 섬 2~3개 · 크루즈 항구' },
 ];
-
-export interface DummyReview {
-  mood: 'love' | 'ok' | 'bad';
-  text: string;
-}
-
-/** 한줄 리뷰 더미 (GDD §6-2) */
-export const REVIEWS: DummyReview[] = [
-  { mood: 'love', text: '노을 보면서 마시는 라떼 미쳤어요!' },
-  { mood: 'love', text: '직원분이 너무 친절하고 빨라요!' },
-  { mood: 'bad', text: '왔더니 재료 소진이라 헛걸음했어요…' },
-  { mood: 'love', text: '재료가 진짜 신선해서 입에서 녹아요!' },
-];
-
-/** 하루 정산 더미 (GDD §13-2 ③) */
-export const SETTLE = {
-  title: '봄 12일 정산',
-  sub: '02:00 · 취침 전 하루 정산',
-  revenue: '8,420',
-  adSpend: '1,500',
-  net: '6,920',
-} as const;
 
 /** 계절 축제 배너 더미 (GDD §10-C) — 봄 21~22일 벚꽃야시장, 오늘은 봄 12일이라 D-9 */
 export const FESTIVAL = {

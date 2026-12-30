@@ -7,14 +7,13 @@ import {
   CHANNELS,
   EXPANSION,
   GRADES,
-  REVIEWS,
-  SETTLE,
   SHOPS,
   SKILLS,
   skillUpCost,
   type DummyShop,
   type IslandSkill,
 } from '../lib/island/dummy';
+import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import {
   CAFE_RULES,
   findCafe,
@@ -23,6 +22,7 @@ import {
   shopRating,
   staffForShop,
   stockSummary,
+  totalTodaySales,
 } from '../lib/island/selectors';
 import type { IslandState, ReviewMood } from '../lib/island/types';
 
@@ -624,48 +624,79 @@ export function ShopSheet({ state, onClose, onToast }: SheetProps) {
 }
 
 /* ==========================================================================
-   ⑥ 하루 정산 시트 — 02:00 취침 전 정산 영수증 (미리보기 견본)
+   ⑥ 하루 정산 시트 — 02:00 취침 전 정산 영수증 (Phase 5: 실제 상태를 읽는다)
    ========================================================================== */
 
-export function SettleSheet({ onClose, onToast }: Pick<SheetProps, 'onClose' | 'onToast'>) {
+interface SettleSheetProps {
+  state: IslandState;
+  /** 02:00 에 닿아 멈춘 진짜 정산인지 — 아니면 미리보기 */
+  isDayEnd: boolean;
+  onClose: () => void;
+  /** 다음 날 시작 — 날짜를 넘기고 06:00 으로 되돌린다 */
+  onNextDay: () => void;
+}
+
+/**
+ * 하루 정산 — 더미 8,420G 대신 지금 상태의 실제 그날 데이터를 보여 준다.
+ * Phase 5 에는 아직 매출·광고 로직(Phase 6·9)이 없어 매출 0G · 광고비 0G · 순이익 0G 이고,
+ * 리뷰 하이라이트도 실제 `state.reviews` 에서 읽는다 (없으면 '아직 리뷰가 없어요').
+ * 02:00 에 자동으로 뜨면 [다음 날 시작] 이 나오고, 미리보기로 연 것이면 안내 문구만 보여 준다.
+ */
+export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheetProps) {
   const { t } = useI18n();
+  const { time } = state;
+  const seasonName = t(SEASON_LABEL_KEYS[time.season]);
+  const title = t('{season} {day}일 정산', { season: seasonName, day: time.day });
+  const revenue = totalTodaySales(state);
+  const adSpend = 0;
+  const net = revenue - adSpend;
+  const highlights = state.reviews.slice(0, 3);
 
   return (
     <IslandSheet
       id="islSettleTitle"
-      title={t(SETTLE.title)}
-      sub={t(SETTLE.sub)}
+      title={title}
+      sub={t('02:00 · 취침 전 하루 정산')}
       className="isl-settle"
       onClose={onClose}
     >
       <dl className="isl-receipt">
         <div>
           <dt>{t('매출')}</dt>
-          <dd>{SETTLE.revenue}G</dd>
+          <dd>{fmt(revenue)}G</dd>
         </div>
         <div>
           <dt>{t('광고비')}</dt>
-          <dd className="is-minus">-{SETTLE.adSpend}G</dd>
+          <dd className="is-minus">-{fmt(adSpend)}G</dd>
         </div>
         <div className="is-total">
           <dt>{t('순이익')}</dt>
-          <dd>{SETTLE.net}G</dd>
+          <dd>{fmt(net)}G</dd>
         </div>
       </dl>
 
       <h4 className="isl-sec-title">{t('리뷰 하이라이트')}</h4>
-      <ReviewList items={REVIEWS.slice(0, 3)} />
+      {highlights.length > 0 ? (
+        <ReviewList items={highlights} />
+      ) : (
+        <p className="isl-note">
+          <span aria-hidden="true">💬</span>
+          {t('아직 리뷰가 없어요')}
+        </p>
+      )}
 
-      <button
-        type="button"
-        className="isl-btn is-primary isl-block-btn"
-        onClick={() => {
-          onClose();
-          onToast(t('다음 단계에서 실제로 동작해요'));
-        }}
-      >
-        {t('다음 날 시작')}
-      </button>
+      {isDayEnd ? (
+        <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onNextDay}>
+          {t('다음 날 시작')}
+        </button>
+      ) : (
+        <>
+          <p className="isl-note isl-settle-note">{t('미리보기 · 02:00이 되면 실제 정산이 열려요')}</p>
+          <button type="button" className="isl-btn is-ghost isl-block-btn" onClick={onClose}>
+            {t('닫기')}
+          </button>
+        </>
+      )}
     </IslandSheet>
   );
 }

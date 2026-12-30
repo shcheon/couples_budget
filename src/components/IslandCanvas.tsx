@@ -2,22 +2,33 @@ import { useEffect, useRef } from 'react';
 import { renderIsland } from '../lib/island/render';
 import { TILE_W, GRID, clamp } from '../lib/island/iso';
 import { cafeWindowCenter, hitCafeWorld } from '../lib/island/scene';
+import { LIGHTING_BANDS } from '../lib/island/lighting';
+import type { Lighting } from '../lib/island/types';
 
 /**
  * 봉봉 아일랜드 Phase 2 — 섬 캔버스 (+ Phase 3: 테이크아웃 카페 짧은 탭 → 가게 관리 시트).
  *
  * Canvas 2D 로 12×12 아이소메트릭 섬을 그리고, 드래그 이동 · 핀치 줌(PC: 마우스 드래그·휠) 카메라를
- * 붙인다. 조명(낮/저녁)은 부모(IslandView)의 토글 상태를 받아 부드럽게 섞는다.
+ * 붙인다. 시간대별 조명(아침·낮·저녁·심야·새벽)은 부모(IslandView)가 시각에서 정한 값을 받아
+ * 다섯 시간대 가중치를 부드럽게 섞어 그린다 (Phase 5).
  * 짧은 탭(움직임 8px 미만 · 500ms 미만 · 한 손가락)이 카페 건물 위면 onCafeTap 을 부른다 —
  * 드래그·핀치·휠 줌은 그대로 카메라 조작에만 쓴다.
  * requestAnimationFrame 루프는 언마운트 때 반드시 취소하고, `prefers-reduced-motion` 이면
  * 연속 애니메이션 없이 화면 변화(드래그·줌·조명)가 있을 때만 다시 그린다.
  */
 
-export type IslandLighting = 'day' | 'evening';
+type LightingWeights = Record<Lighting, number>;
+
+/** 다섯 시간대 가중치 — 지금 조명만 1, 나머지 0 */
+function singleBand(band: Lighting): LightingWeights {
+  const weights = {} as LightingWeights;
+  for (const b of LIGHTING_BANDS) weights[b] = b === band ? 1 : 0;
+  return weights;
+}
 
 interface IslandCanvasProps {
-  lighting: IslandLighting;
+  /** 시간대 조명 — IslandView 가 시각(time.lighting)에서 정해 넘긴다 */
+  lighting: Lighting;
   /** 지붕 간판 글자 (i18n) */
   signLabel: string;
   /** 캔버스 설명 (스크린리더용) */
@@ -59,11 +70,12 @@ interface State {
   w: number;
   h: number;
   dpr: number;
-  lighting: IslandLighting;
+  lighting: Lighting;
+  /** 부드럽게 섞는 시간대별 가중치 (합 1) */
+  weights: LightingWeights;
   signLabel: string;
   reduce: boolean;
   time: number;
-  mix: number;
   frames: number;
   lastMeta: string;
 }
@@ -82,7 +94,7 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
     S.lighting = lighting;
     S.signLabel = signLabel;
     if (S.reduce) {
-      S.mix = lighting === 'evening' ? 1 : 0;
+      S.weights = singleBand(lighting);
       paintRef.current();
     }
   }, [lighting, signLabel]);
@@ -101,10 +113,10 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
       h: 0,
       dpr: 1,
       lighting,
+      weights: singleBand(lighting),
       signLabel,
       reduce,
       time: 0,
-      mix: lighting === 'evening' ? 1 : 0,
       frames: 0,
       lastMeta: '',
     };
@@ -133,7 +145,7 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
       if (S.w <= 0 || S.h <= 0) return;
       renderIsland(ctx, {
         time: S.time,
-        mix: S.mix,
+        lightingWeights: S.weights,
         camX: S.cam.x,
         camY: S.cam.y,
         zoom: S.cam.zoom,
@@ -143,13 +155,22 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
         signLabel: S.signLabel,
       });
       S.frames += 1;
-      const meta = `${S.cam.zoom.toFixed(3)}|${S.cam.x.toFixed(1)}|${S.cam.y.toFixed(1)}|${S.mix > 0.5 ? 'evening' : 'day'}`;
+      // 지금 가장 크게 섞여 있는 시간대 (전환이 끝나면 보통 목표 시간대)
+      let dominant: Lighting = S.lighting;
+      let dominantW = -1;
+      for (const b of LIGHTING_BANDS) {
+        if (S.weights[b] > dominantW) {
+          dominantW = S.weights[b];
+          dominant = b;
+        }
+      }
+      const meta = `${S.cam.zoom.toFixed(3)}|${S.cam.x.toFixed(1)}|${S.cam.y.toFixed(1)}|${dominant}`;
       if (meta !== S.lastMeta) {
         S.lastMeta = meta;
         canvas.dataset.zoom = S.cam.zoom.toFixed(3);
         canvas.dataset.camX = S.cam.x.toFixed(1);
         canvas.dataset.camY = S.cam.y.toFixed(1);
-        canvas.dataset.lighting = S.mix > 0.5 ? 'evening' : 'day';
+        canvas.dataset.lighting = dominant;
         // Phase 3 — 카페 창구 중심이 지금 화면 어디에 있는지 (CSS px, 캔버스 기준)
         // 탭 판정·검증 스크립트가 같은 좌표를 쓴다.
         const cafe = cafeWindowCenter();
@@ -367,10 +388,24 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
-      const target = S.lighting === 'evening' ? 1 : 0;
-      if (S.mix !== target) {
-        S.mix += (target - S.mix) * Math.min(1, dt * 6.5);
-        if (Math.abs(target - S.mix) < 0.003) S.mix = target;
+      // 시간대 가중치를 목표 조명 쪽으로 부드럽게 맞춘다 (전환 약 1초)
+      const ease = Math.min(1, dt * 5.2);
+      let settled = true;
+      for (const b of LIGHTING_BANDS) {
+        const target = b === S.lighting ? 1 : 0;
+        const diff = target - S.weights[b];
+        if (Math.abs(diff) > 0.003) {
+          S.weights[b] += diff * ease;
+          settled = false;
+        } else {
+          S.weights[b] = target;
+        }
+      }
+      // 합이 1 이 되도록 정규화 (미세 오차 보정)
+      if (!settled) {
+        let sum = 0;
+        for (const b of LIGHTING_BANDS) sum += S.weights[b];
+        if (sum > 0.001) for (const b of LIGHTING_BANDS) S.weights[b] /= sum;
       }
       S.time = (now - start) / 1000;
       paint();

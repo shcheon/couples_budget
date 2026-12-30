@@ -14,21 +14,35 @@ import {
 } from './IslandSheets';
 import { EndingScreen, FestivalBanner, IslandToast } from './IslandOverlays';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
-import { formatClock, formatNumber, formatRating, totalMaterials, withLighting } from '../lib/island/selectors';
+import { BAND_LABEL_KEYS } from '../lib/island/lighting';
+import {
+  displayMinute,
+  isDayEnd,
+  startNextDay,
+  withLightingOverride,
+  withPaused,
+  withSpeed,
+} from '../lib/island/clock';
+import { formatClock, formatNumber, formatRating, totalMaterials } from '../lib/island/selectors';
 import { useIslandGame } from '../lib/island/useIslandGame';
-import type { GameSpeed, Lighting } from '../lib/island/types';
+import type { GameSpeed, Lighting, LightingOverride } from '../lib/island/types';
 
 /**
  * 봉봉 아일랜드 — Phase 1 화면 뼈대 + Phase 2 섬 화면 + Phase 3 시트·팝업 + Phase 4 데이터구조·저장
- * (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
+ * + Phase 5 시간·자원 로직 (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
  *
  * Phase 4 — 상단 바(날짜·시계·배속), 자원 바(코인·자재·온기·평판), 섬 크기 배지, 카페·건설·직원·
- * 마케팅·확장 시트가 이제 `useIslandGame()` 의 실제 `IslandState` 에서 값을 읽는다.
- * 낮/저녁 조명 토글은 `state.time.lighting` · `settings.lighting` 을 바꿔 localStorage 에 저장되고,
- * 새로고침해도 그대로 남는다. 상태는 바뀌면 바로 저장되고(연달아 바뀌면 디바운스로 합침) 10초마다
- * 자동 저장, 화면을 숨기거나 벗어날 때 남은 저장을 흘려보낸다. 미리보기 시트의 '새 게임(초기화)' 는
- * 확인 팝업을 거쳐 저장을 지우고 초기 상태(GDD §3-2)로 되돌린다.
- * 시계가 흐르거나 자원이 오르내리는 계산, 구매·고용·건설은 Phase 5 이후다.
+ * 마케팅·확장 시트가 `useIslandGame()` 의 실제 `IslandState` 에서 값을 읽는다.
+ *
+ * Phase 5 — 게임 시계가 흐른다: 현실 10초 = 게임 10분(1x 현실 1초 = 게임 1분), 하루 06:00 → 02:00,
+ * 표시는 10분 단위. 상단 바의 재생/일시정지 · 1x/2x/4x 배속이 실제로 동작하고 `time.paused` ·
+ * `time.speed` 로 저장된다. 앱/메뉴를 벗어나면 자동 일시정지하고 멈춘 시점을 저장한다.
+ * 조명은 시각에서 자동으로 정해진다(아침 06:00~08:50 · 낮 09:00~16:50 · 저녁 17:00~19:50 ·
+ * 심야 20:00~23:50 · 새벽 00:00~02:00). 우측 위 조명 토글의 첫 버튼은 지금 시간대를 보여 주는
+ * 자동 조명이고, 낮/저녁 버튼은 미리보기 오버라이드다 (settings.lightingOverride).
+ * 02:00 에 닿으면 시계가 멈추고 실제 그날 데이터로 하루 정산 시트가 열린다 — `다음 날 시작` 은
+ * 날짜를 넘기고 06:00 으로 되돌린 뒤 시계를 다시 재생한다.
+ * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
 interface IslandViewProps {
@@ -51,6 +65,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const { time, resources, island } = state;
   // Phase 3 — 시트·팝업 상태 (화면 상태만)
   const [sheet, setSheet] = useState<SheetKind>(null);
+  /** 02:00 하루 정산을 자동으로 한 번만 열기 위한 기억 (같은 날 중복 열림 방지) */
+  const settledKeyRef = useRef<string | null>(null);
   const [festival, setFestival] = useState(false);
   const [ending, setEnding] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
@@ -91,13 +107,45 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     else setEnding(true);
   }, []);
 
-  // 낮/저녁 조명 — 실제 상태(time.lighting · settings.lighting)를 바꿔 저장한다
-  const changeLighting = useCallback(
-    (next: Lighting) => {
-      update((current) => withLighting(current, next));
+  // Phase 5 — 재생/일시정지. 02:00 에서는 정산 시트를 다시 연다 (그 전에는 시계가 흐르지 않는다)
+  const togglePlay = useCallback(() => {
+    if (isDayEnd(time.minute)) {
+      setSheet('settle');
+      return;
+    }
+    update((current) => withPaused(current, !current.time.paused));
+  }, [update, time.minute]);
+
+  // Phase 5 — 배속 1x / 2x / 4x (time.speed 로 저장)
+  const changeSpeed = useCallback(
+    (speed: GameSpeed) => {
+      update((current) => withSpeed(current, speed));
     },
     [update],
   );
+
+  // 조명 — 자동(시간대) 또는 낮/저녁 미리보기 오버라이드 (settings.lightingOverride 저장)
+  const changeLighting = useCallback(
+    (next: LightingOverride | null) => {
+      update((current) => withLightingOverride(current, next));
+    },
+    [update],
+  );
+
+  // 02:00 에 닿으면 시계가 멈추고 하루 정산 시트가 자동으로 열린다 (하루에 한 번)
+  useEffect(() => {
+    if (!isDayEnd(time.minute)) return;
+    const key = `${time.year}-${time.season}-${time.day}`;
+    if (settledKeyRef.current === key) return;
+    settledKeyRef.current = key;
+    setSheet('settle');
+  }, [time.minute, time.year, time.season, time.day]);
+
+  // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터 리셋 · 시계 재개
+  const handleNextDay = useCallback(() => {
+    update((current) => startNextDay(current));
+    setSheet(null);
+  }, [update]);
 
   // 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다
   const handleReset = useCallback(() => {
@@ -107,9 +155,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   }, [reset, showToast, t]);
 
   const lighting = time.lighting;
+  const lightingOverride = state.settings.lightingOverride;
   const seasonName = t(SEASON_LABEL_KEYS[time.season]);
   const dateLabel = t('{season} {day}일', { season: seasonName, day: time.day });
-  const clockLabel = formatClock(time.minute);
+  // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
+  const clockLabel = formatClock(displayMinute(time.minute));
   const islandSize = `${island.width}×${island.height}`;
   const materialTotal = totalMaterials(resources);
   const materialBreakdown = `${t('목재')} ${resources.wood} · ${t('돌')} ${resources.stone} · ${t('강철')} ${resources.steel} · ${t('유리')} ${resources.glass}`;
@@ -130,19 +180,30 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
         <div className="isl-when">
           <span className="isl-day">{dateLabel}</span>
-          <span className="isl-clock">{clockLabel}</span>
+          <span className={time.paused ? 'isl-clock is-paused' : 'isl-clock'}>{clockLabel}</span>
         </div>
 
         <div className="isl-speed" role="group" aria-label={t('배속')}>
-          <span className="isl-play" aria-hidden="true">
-            <svg viewBox="0 0 12 12" focusable="false">
-              <path d="M3.2 2.2v7.6L9.8 6 3.2 2.2Z" fill="currentColor" />
-            </svg>
-          </span>
+          <button
+            type="button"
+            className={time.paused ? 'isl-play is-paused' : 'isl-play'}
+            aria-label={time.paused ? t('재생') : t('일시정지')}
+            aria-pressed={!time.paused}
+            onClick={togglePlay}
+          >
+            {time.paused ? <PlayIcon /> : <PauseIcon />}
+          </button>
           {SPEEDS.map((speed) => (
-            <span key={speed} className={time.speed === speed ? 'isl-speed-pill is-on' : 'isl-speed-pill'}>
+            <button
+              key={speed}
+              type="button"
+              className={time.speed === speed ? 'isl-speed-pill is-on' : 'isl-speed-pill'}
+              aria-pressed={time.speed === speed}
+              aria-label={t('배속 {speed}x', { speed })}
+              onClick={() => changeSpeed(speed)}
+            >
               {speed}x
-            </span>
+            </button>
           ))}
         </div>
       </header>
@@ -176,12 +237,22 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           onCafeTap={() => setSheet('shop')}
         />
 
-        {/* 낮 / 저녁 조명 토글 — 캔버스 위 우측 플로팅 (state.time.lighting 저장) */}
+        {/* 시간대 자동 조명 + 낮/저녁 미리보기 — 캔버스 위 우측 플로팅 */}
         <div className="isl-light" role="group" aria-label={t('조명 전환')}>
           <button
             type="button"
-            className={lighting === 'day' ? 'isl-light-btn is-on' : 'isl-light-btn'}
-            aria-pressed={lighting === 'day'}
+            className={lightingOverride === null ? 'isl-light-btn is-auto is-on' : 'isl-light-btn is-auto'}
+            aria-pressed={lightingOverride === null}
+            aria-label={`${t('시간대 자동 조명')} · ${t(BAND_LABEL_KEYS[lighting])}`}
+            onClick={() => changeLighting(null)}
+          >
+            <BandIcon band={lighting} />
+            <span>{t(BAND_LABEL_KEYS[lighting])}</span>
+          </button>
+          <button
+            type="button"
+            className={lightingOverride === 'day' ? 'isl-light-btn is-on' : 'isl-light-btn'}
+            aria-pressed={lightingOverride === 'day'}
             onClick={() => changeLighting('day')}
           >
             <SunIcon />
@@ -189,8 +260,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </button>
           <button
             type="button"
-            className={lighting === 'evening' ? 'isl-light-btn is-on' : 'isl-light-btn'}
-            aria-pressed={lighting === 'evening'}
+            className={lightingOverride === 'evening' ? 'isl-light-btn is-on' : 'isl-light-btn'}
+            aria-pressed={lightingOverride === 'evening'}
             onClick={() => changeLighting('evening')}
           >
             <MoonIcon />
@@ -253,7 +324,14 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       {sheet === 'marketing' ? <MarketingSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
       {sheet === 'expand' ? <ExpandSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
       {sheet === 'shop' ? <ShopSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
-      {sheet === 'settle' ? <SettleSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'settle' ? (
+        <SettleSheet
+          state={state}
+          isDayEnd={isDayEnd(time.minute)}
+          onClose={closeSheet}
+          onNextDay={handleNextDay}
+        />
+      ) : null}
       {sheet === 'preview' ? (
         <PreviewSheet onClose={closeSheet} onPick={pickPreview} onReset={handleReset} />
       ) : null}
@@ -262,6 +340,52 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       {ending ? <EndingScreen onClose={() => setEnding(false)} onToast={showToast} /> : null}
       {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
     </section>
+  );
+}
+
+/* ---------- 재생 / 일시정지 아이콘 (12×12) ---------- */
+
+function PlayIcon() {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <path d="M3.2 2.2v7.6L9.8 6 3.2 2.2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function PauseIcon() {
+  return (
+    <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <rect x="2.6" y="2.2" width="2.6" height="7.6" rx="0.7" fill="currentColor" />
+      <rect x="6.8" y="2.2" width="2.6" height="7.6" rx="0.7" fill="currentColor" />
+    </svg>
+  );
+}
+
+/* ---------- 시간대 조명 아이콘 ---------- */
+
+function BandIcon({ band }: { band: Lighting }) {
+  if (band === 'evening') return <SunsetIcon />;
+  if (band === 'night') return <MoonIcon />;
+  if (band === 'dawn') return <DawnIcon />;
+  return <SunIcon />;
+}
+
+function SunsetIcon() {
+  return (
+    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <path d="M3.4 10.4a4.6 4.6 0 0 1 9.2 0" fill="currentColor" fillOpacity=".22" />
+      <path d="M1.8 12.6h12.4M5.2 3.4l-.8-1.5M10.8 3.4l.8-1.5M8 2.2V1" />
+    </svg>
+  );
+}
+
+function DawnIcon() {
+  return (
+    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M8 2.2l1.1 2.2 2.4.35-1.75 1.7.4 2.4L8 7.7l-2.15 1.15.4-2.4-1.75-1.7 2.4-.35L8 2.2Z" fill="currentColor" fillOpacity=".22" />
+      <path d="M2.4 12.4h11.2M4.4 14.2h7.2" />
+    </svg>
   );
 }
 

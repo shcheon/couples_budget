@@ -9,6 +9,8 @@
  *   10초 자동 저장 · `visibilitychange` · `pagehide` 때 남은 저장을 흘려보낸다.
  * - Supabase 백업은 Phase 11 — 여기에는 없다.
  */
+import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
+import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import {
   buildIslandTiles,
   createInitialSave,
@@ -24,6 +26,7 @@ import type {
   IslandSave,
   IslandState,
   Lighting,
+  LightingOverride,
   Mission,
   MissionReward,
   ReputationLogEntry,
@@ -72,7 +75,7 @@ const str = (value: unknown, fallback: string): string =>
 const isSeason = (value: unknown): value is Season =>
   value === 'spring' || value === 'summer' || value === 'autumn' || value === 'winter';
 
-const isLighting = (value: unknown): value is Lighting => value === 'day' || value === 'evening';
+const isLighting = (value: unknown): value is Lighting => isLightingBand(value);
 
 const isGrade = (value: unknown): value is IngredientGrade =>
   value === 'basic' || value === 'local' || value === 'premium' || value === 'rare';
@@ -97,7 +100,8 @@ function normalizeTime(raw: unknown, init: TimeState): TimeState {
     season: isSeason(r.season) ? r.season : init.season,
     day: num(r.day, init.day, { min: 1, max: 28, int: true }),
     year: num(r.year, init.year, { min: 1, max: 9999, int: true }),
-    minute: num(r.minute, init.minute, { min: 0, max: 1439, int: true }),
+    // 06:00(360) 에서 02:00(1560, 24:00 넘김) 사이 — 하루 범위 밖은 06:00 으로 돌린다
+    minute: num(r.minute, init.minute, { min: DAY_START_MINUTE, max: DAY_END_MINUTE, int: true }),
     speed,
     paused: bool(r.paused, init.paused),
     lighting: isLighting(r.lighting) ? r.lighting : init.lighting,
@@ -276,11 +280,12 @@ function normalizeMission(value: unknown, index: number): Mission | null {
   };
 }
 
-function normalizeSettings(raw: unknown, init: GameSettings, timeLighting: Lighting): GameSettings {
+function normalizeSettings(raw: unknown, init: GameSettings): GameSettings {
   const r = isRec(raw) ? raw : {};
   const soundRaw = isRec(r.sound) ? r.sound : {};
+  const override: LightingOverride | null = isLightingOverride(r.lightingOverride) ? r.lightingOverride : null;
   return {
-    lighting: isLighting(r.lighting) ? r.lighting : timeLighting,
+    lightingOverride: override,
     reducedMotion: bool(r.reducedMotion, init.reducedMotion),
     sound: {
       bgm: bool(soundRaw.bgm, init.sound.bgm),
@@ -317,10 +322,10 @@ export function normalizeState(raw: unknown): IslandState | null {
   const missions = Array.isArray(raw.missions)
     ? raw.missions.map(normalizeMission).filter((m): m is Mission => m !== null)
     : init.missions;
-  const settings = normalizeSettings(raw.settings, init.settings, time.lighting);
+  const settings = normalizeSettings(raw.settings, init.settings);
 
-  // 조명은 time.lighting 과 settings.lighting 을 늘 같게 맞춘다
-  time.lighting = settings.lighting;
+  // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
+  time.lighting = effectiveLighting(time.minute, settings.lightingOverride);
 
   return {
     time,
@@ -341,10 +346,25 @@ export function normalizeState(raw: unknown): IslandState | null {
 /* ------------------------------------------------------------------ */
 
 /**
- * `from` → `from + 1` 로 상태를 바꾸는 함수들. 지금은 v1 뿐이라 비어 있다.
- * 상태 모양이 바뀌어 SCHEMA_VERSION 을 올릴 때 새 단계를 여기에 더한다.
+ * `from` → `from + 1` 로 상태를 바꾸는 함수들.
+ *  - v2 (Phase 5): 시간대 자동 조명 · 수동 미리보기(settings.lightingOverride) · 시계 재생
  */
-const MIGRATIONS: Record<number, (state: unknown) => unknown> = {};
+const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
+  2: (state) => {
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    const settings: Rec = isRec(state.settings) ? { ...state.settings } : {};
+    //  v1 의 settings.lighting('day' | 'evening') 은 버리고 자동 시간대 조명(null)으로 시작한다
+    delete settings.lighting;
+    settings.lightingOverride = null;
+    next.settings = settings;
+    const time: Rec = isRec(state.time) ? { ...state.time } : {};
+    //  v1 저장은 늘 일시정지 상태였다 — Phase 5 부터 시계가 흐른다
+    time.paused = false;
+    next.time = time;
+    return next;
+  },
+};
 
 function migrateState(state: unknown, fromVersion: number): unknown | null {
   let current = state;

@@ -11,8 +11,14 @@
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter';
 
-/** 지금 화면에 보이는 조명 — 낮 / 저녁 */
-export type Lighting = 'day' | 'evening';
+/**
+ * 시간대별 조명 — 아침 · 낮 · 저녁(노을) · 심야 · 새벽 (GDD §2-1 · Phase 5)
+ * 06:00~08:50 아침 · 09:00~16:50 낮 · 17:00~19:50 저녁 · 20:00~23:50 심야 · 00:00~02:00 새벽
+ */
+export type Lighting = 'morning' | 'day' | 'evening' | 'night' | 'dawn';
+
+/** 수동 미리보기 조명 — 낮 / 저녁 (자동 시간대 조명 위에 덮어쓴다). null 이면 자동 */
+export type LightingOverride = 'day' | 'evening';
 
 /** 배속 — 1x / 2x / 4x (GDD §2) */
 export type GameSpeed = 1 | 2 | 4;
@@ -43,7 +49,7 @@ export interface TimeState {
   speed: GameSpeed;
   /** 앱/메뉴를 닫으면 시간이 멈춘다 (GDD §2) */
   paused: boolean;
-  /** 지금 보이는 조명 — `settings.lighting` 과 늘 같게 맞춘다 */
+  /** 지금 보이는 조명 — 자동이면 시간대에서, 미리보기 중이면 `settings.lightingOverride` 에서 나온다 */
   lighting: Lighting;
 }
 
@@ -184,8 +190,8 @@ export interface SoundSettings {
 }
 
 export interface GameSettings {
-  /** 저장된 조명 — `time.lighting` 과 늘 같게 맞춘다 */
-  lighting: Lighting;
+  /** 수동 미리보기 조명 — null 이면 시간대 자동 조명 (Phase 5) */
+  lightingOverride: LightingOverride | null;
   reducedMotion: boolean;
   sound: SoundSettings;
 }

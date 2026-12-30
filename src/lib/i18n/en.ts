@@ -828,4 +828,13 @@ export const en: Record<string, string> = {
   "5일차 · 평판 ★3.5 달성": "Day 5 · Reach ★3.5 rating",
   "6일차 · 로컬 식자재 10칸 구매": "Day 6 · Buy 10 local ingredients",
   "7일차 · 섬 Lv.2 확장": "Day 7 · Expand the island to Lv.2",
+  "아침": "Morning",
+  "심야": "Night",
+  "새벽": "Dawn",
+  "재생": "Play",
+  "일시정지": "Pause",
+  "배속 {speed}x": "Speed {speed}x",
+  "시간대 자동 조명": "Auto time-of-day lighting",
+  "{season} {day}일 정산": "{season} · Day {day} settlement",
+  "미리보기 · 02:00이 되면 실제 정산이 열려요": "Preview · the real settlement opens at 02:00",
 };
