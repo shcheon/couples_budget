@@ -6,9 +6,9 @@
 
 ## 현재 상태
 
-- **현재 Phase**: Phase 3 — 시트·팝업 화면 · 🚀 배포됨 (실기기 확인 전)
-- **다음 작업**: Phase 4 — 데이터구조·저장 (사용자 실기기 확인 뒤 착수)
-- **마지막 갱신**: 2026-12-30, Phase 3 시트·팝업 화면 구현·배포 확인
+- **현재 Phase**: Phase 4 — 데이터구조·저장 · 🚀 배포됨 (실기기 확인 전)
+- **다음 작업**: Phase 5 — 시간·자원 로직 (사용자 실기기 확인 뒤 착수)
+- **마지막 갱신**: 2026-12-31, Phase 4 데이터구조·저장 구현·배포 확인
 
 ## 상태 표기 규칙
 
@@ -28,7 +28,7 @@
 | 1 | 화면 뼈대 | 🚀 배포됨 | 피클(백그라운드 작업) | 2026-12-30 | `46f9383` · `v2.1.12` | 타입체크·프로덕션 빌드 통과, Playwright 390×844 라이트/다크/사이드패널 37개 검사(하단 버튼 56px·가로 넘침 0·콘솔 오류 0), GitHub Actions run `52767669304` 배포 성공, 라이브 `https://shcheon.github.io/couples_budget/` HTTP 200 및 배포본 Playwright 재확인 | 실제 iPhone Safari 실기기 확인 (스크린샷 `downloads/bongbong-island-phase1/`) |
 | 2 | 섬 화면 | 🚀 배포됨 | 피클(백그라운드 작업) | 2026-12-30 | `b2cc36b` · `v2.1.13` | 타입체크·프로덕션 빌드 통과, Playwright 390×844 55개 검사 통과(캔버스 390×695·상단 48/자원 36/하단 65·버튼 56px·가로 넘침 0·드래그/휠 줌/핀치/낮↔저녁 전환/리듀스드 모션/다크/en·ja·zh/콘솔 오류 0·헤드리스 60fps), GitHub Actions run `52774167725` 배포 성공, 라이브 `https://shcheon.github.io/couples_budget/` HTTP 200·`changelog.json` v2.1.13·배포본 Playwright 재확인 | 실제 iPhone Safari 실기기 확인(핀치 줌·터치 드래그 감도·프레임, 스크린샷 `downloads/bongbong-island-phase2/`) |
 | 3 | 시트·팝업 화면 | 🚀 배포됨 | 피클(백그라운드 작업) | 2026-12-30 | `7142214` · `v2.1.14` | 타입체크·프로덕션 빌드 통과, Playwright 390×844 69개 검사 + 터치 7개 검사 통과(하단 버튼 4종 → 건설·직원·마케팅·확장 시트, 쇼트 탭으로 테이크아웃 카페 → 가게 관리 시트·드래그는 카메라 이동만, 미리보기 → 하루 정산·축제 배너·엔딩 성적표, 쓸어 닫기/바깥 탭/×/Esc, 1줄 토스트·2.4초 자동 닫힘, 라이트/다크, en·ja·zh, 가로 넘침 0·콘솔 오류 0), GitHub Actions run `52778445724` 배포 성공, 라이브 `https://shcheon.github.io/couples_budget/` HTTP 200·`changelog.json` v2.1.14·배포본 Playwright 재확인 | 실제 iPhone Safari 실기기 확인(카페 탭 감지·시트 쓸어 닫기 터치감·노치/홈 인디케이터 safe-area, 스크린샷 `downloads/bongbong-island-phase3/`) |
-| 4 | 데이터구조·저장 | ⬜ 대기 |  |  |  | 새로고침 후 상태 유지 |  |
+| 4 | 데이터구조·저장 | 🚀 배포됨 | 피클(백그라운드 작업) | 2026-12-31 | `e3e5f83` · `v2.1.15` | 타입체크·프로덕션 빌드 통과, Playwright 390×844 57개 검사 통과(초기 상태 봄 1일·06:00·500G·자재 30(목20·돌10)·온기 10·평판 3.0·12×12·카페 Lv.1·직원 1/3·재고 30/30칸, 시트가 실제 상태 읽음, 낮→저녁 저장·새로고침 유지·연속 토글 디바운스+pagehide flush, localStorage 값 변조(코인 777·봄 3일 09:30·카페 Lv.2) 새로고침 반영, 손상 JSON·미래 스키마·타입 오류 → 초기 상태 안전 복구·콘솔 오류 0, 새 게임(초기화) 확인 팝업 취소/초기화 → 500G·봄 1일·낮, 하단 버튼 56px·가로 넘침 0, en·ja·zh), GitHub Actions run `52782937404` 배포 성공, 라이브 `https://shcheon.github.io/couples_budget/` HTTP 200·`changelog.json` v2.1.15·배포본 Playwright 9개 재확인 | 실제 iPhone Safari 실기기 확인(새로고침 후 상태 유지·조명 토글·초기화 팝업 터치, 스크린샷 `downloads/bongbong-island-phase4/`) |
 | 5 | 시간·자원 로직 | ⬜ 대기 |  |  |  | 시계·배속·일시정지·정산 |  |
 | 6 | 손님 시뮬레이션 | ⬜ 대기 |  |  |  | 배 도착·대기줄·매출 |  |
 | 7 | 건설·배치·확장 | ⬜ 대기 |  |  |  | 건물 짓기·길 깔기·섬 확장 |  |
@@ -49,6 +49,12 @@
 - 미검증:
 - 다음 작업:
 ```
+
+### 2026-12-31 · Phase 4 데이터구조·저장 · 🚀 배포됨
+- 한 일: `src/lib/island/types.ts` · `initialState.ts` · `storage.ts` · `useIslandGame.ts` · `selectors.ts` 신규, `IslandView.tsx` · `IslandSheets.tsx` · `dummy.ts` · `src/index.css` · i18n 수정 — 게임 상태 타입(시간 day/season/year/minute/speed/paused/lighting · 자원 coin/wood/stone/steel/glass/warmth/reputation · 섬 level/width/height/tiles · 건물 · 직원 가게별 소속·스킬 3축 · 식자재 4등급·신선도 슬롯 · 평판·리뷰 로그 · 7일 가이드 미션 · 설정 lighting/reducedMotion/sound + 저장 레코드 `save_version`·`schema_version`·`updated_at`)과 GDD §3-2 초기 상태 팩토리: Lv.1 12×12 타일(모서리 물·모래 해변·잔디·부두→카페 돌길 8칸), 테이크아웃 카페 Lv.1 (5,3) 1×2 · 텐트 (3,5) 2×2 · 모닥불 (7,6) · 나무 부두 (5,11) 2×1(GDD §10-G ②), 카페 소속 직원 1명(스킬 Lv.1), 기본 식자재 30칸(기본 등급은 유통기한 없음 → 신선도 '없음'), 코인 500G·목재 20·돌 10·온기 10·평판 3.0, 봄 1일 06:00·일시정지·낮. localStorage `rb_bongbong_island_save` 에 상태 변경 즉시 저장(350ms 디바운스로 연속 변경 합침) + 10초 자동 저장 + `visibilitychange`/`pagehide`/언마운트 flush, `schema_version` 마이그레이션 자리·`save_version` 검증·상태 정규화, 손상 JSON·미래 스키마·타입 오류는 원본을 `rb_bongbong_island_save_corrupt` 에 남기고 초기 상태로 안전 복구(콘솔 오류 없음). 화면 더미 숫자 교체: 상단 바(봄 1일·06:00·1x), 자원 바(500G·자재 30·온기 10·평판 3.0), 12×12 배지, 카페·건설·직원·마케팅·확장 시트가 `IslandState` 에서 읽음(카페 Lv.1·★3.0·대기 0명·오늘 매출 0G·직원 스킬 Lv.1 3축·고용 800G·재고 30/30칸·기본 30·신선도 없음·리뷰 빈 상태, 확장 조건 ✓/✕ 실제 보유량 비교, 건설 '영업 중'·2막/3막 잠금 노트·마케팅 보유 코인 500G). 낮/저녁 토글은 `time.lighting`·`settings.lighting` 을 바꿔 저장되고 새로고침 후에도 유지. 미리보기 시트에 '새 게임(초기화)' 항목 + 확인 팝업(취소/초기화) → 확인 시 localStorage 초기화 후 초기 상태 복원·토스트 '새 게임을 시작했어요'. `dummy.ts` 에서 `ISLAND_STATE`·`CAFE` 더미 값 제거(GDD 정적 목록과 미리보기 견본만 유지). i18n en·ja·zh 24키 추가, 버전 `v2.1.15`, 체인지로그(3파일) 갱신. Phase 5+ 로직(시계 흐름·손님·매출·구매/고용/건설 차감·Supabase) 없음.
+- 확인한 것: `npm run typecheck`·`npm run build` 통과. Playwright 390×844 57개 검사 통과(위 현황표의 항목 — 초기 상태·시트·조명 저장/새로고침 유지·연속 토글 디바운스+pagehide flush·localStorage 변조 반영(코인 777·봄 3일 09:30·카페 Lv.2 → 재고 30/45칸)·손상 JSON/미래 스키마/타입 오류/부분 상태 복구·초기화 확인 팝업 취소/확인·하단 버튼 56px·가로 넘침 0·en/ja/zh·콘솔 오류 0). GitHub Actions `52782937404`(Build·Deploy success) 후 라이브 HTTP 200·`changelog.json` v2.1.15, 배포본 Playwright 9개 재확인(사이드 패널 v2.1.15·초기 상태·조명 새로고침 유지·초기화·손상 복구·오류 0). 스크린샷 `downloads/bongbong-island-phase4/`(state·reset·after-reset·shop·expand·evening·live + `verify-report.json`, `verify-live-report.json`).
+- 미검증: 실제 iPhone Safari 실기기 확인(조명 토글·새로고침 후 상태 유지, 초기화 팝업 터치감, 노치/홈 인디케이터 safe-area), 로그인 계정으로 island 진입(게스트 모드로만 검증).
+- 다음 작업: 사용자 실기기 확인 후 Phase 5 — 시간·자원 로직.
 
 ### 2026-12-30 · Phase 3 시트·팝업 화면 · 🚀 배포됨
 - 한 일: `src/components/IslandSheets.tsx` · `src/components/IslandOverlays.tsx` · `src/lib/island/dummy.ts` 신규, `IslandCanvas.tsx` · `src/lib/island/scene.ts` · `IslandView.tsx` · `src/index.css` 확장 — 기존 `DragSheet`(`swipeDownAnywhere`)를 그대로 쓴 바텀시트 6종(건설·직원·마케팅·확장·가게 관리·하루 정산)과 미리보기 시트. 건설은 `1막/2막/3막` 탭 + GDD §8-12 19종 가게·시설 비용(코인·목재·돌·강철·유리)·단가·처리시간·수용·주력 스킬 더미(지금 Lv.1 이라 2막 Lv.3·3막 Lv.5 잠금 표시, 시작 카페는 `영업 중`), 직원은 가게별 직원 1/3 · 스킬 3축(조리·속도·서비스) 10칸 게이지 · `80×n^1.6` 스킬업 비용(Lv.2 242G · 속도 Lv.3→4 735G) · 고용 800G, 마케팅은 전단지 300G·SNS 1,500G·인플루언서 5,000G·크루즈 제휴 25,000G 4채널 카드, 확장은 Lv.1 12×12 → Lv.2 16×16(500G·목재 30·돌 20) 조건 체크·새로 열리는 풍경·7단계 확장 로드맵(§3·§10-D, Lv.7 자재는 강철 1,200·유리 800). 가게 관리 시트는 `hitCafeWorld` 아이소메트릭 기둥 히트테스트 + 짧은 탭 판정(8px 미만·500ms 미만·한 손가락)으로 테이크아웃 카페를 탭해야 열림 — 드래그·핀치·휠 줌은 그대로 카메라 조작만 하고, 대기 2명·오늘 매출 1,240G · 직원 스킬 3축+고용 + · 재고 18/30칸 등급 4색 게이지 · 식자재 등급 구매(기본 8G·로컬 14G·프리미엄 28G·특산 55G) · 신선도 D-4 · 자동 발주 Lv.3 해금 칩 · 레벨업 320G · 리뷰 보기 더미 4건. 미리보기 버튼(캔버스 왼쪽 아래) → 하루 정산 시트(매출 8,420G·광고비 -1,500G·순이익 6,920G·리뷰 하이라이트 3건·다음 날 시작), 축제 배너(🌸 벚꽃야시장 · 21~22일 개최 · 재고 준비! · D-9 · 닫기), 엔딩 성적표 전체 화면(Lv.7 · ★4.8 · 누적 5,214명 · 목표 3개 · 뉴게임+ 시작). 액션 단추는 모두 `다음 단계에서 실제로 동작해요` 1줄 토스트(2.4초 자동 닫힘, 자원 바 아래 캔버스 상단)만 띄우고 실제 구매·고용·레벨업·코인 차감·저장·타이머 로직은 없다. i18n en·ja·zh 139키 추가, 버전 `v2.1.14`, 체인지로그(3파일) 갱신. Phase 4+ 기능(저장·시간·자원·손님·건설 로직·Supabase) 없음.
