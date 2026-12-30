@@ -55,6 +55,10 @@ export interface PropDef {
   /** 상자형의 앞쪽 아래 모서리 격자 좌표 (있으면 x·y 대신 사용) */
   gx0?: number;
   gy0?: number;
+  /** Phase 6 — 걸어가는 손님: 다리·몸을 흔들며 걷는다 */
+  walk?: boolean;
+  /** Phase 6 — 보는 방향 (1 = 오른쪽, -1 = 왼쪽) */
+  face?: 1 | -1;
 }
 
 /** 저녁에 따뜻하게 빛나는 자리 (world) */
@@ -485,11 +489,9 @@ export function buildScene(): SceneData {
   props.push(propAt('bench', 1.55, 6.95, { scale: 1.0, seed: 81 }));
   props.push(propAt('bench', 3.85, 7.05, { scale: 1.0, seed: 82 }));
 
-  // 작은 캐릭터들 (손님 로직 없음 — 서 있거나 살짝 움직일 뿐)
+  // 작은 캐릭터들 — 바리스타(카페 창구 옆)와 텐트 앞 주민. Phase 6 부터 실제 손님은 시뮬레이션
+  // (`state.sim.guests`)이 그리므로, 손님 자리 더미 3명과 돌길 왕복 더미 1명은 뺐다.
   props.push(propAt('char', 5.45, 4.0, { variant: 'barista', seed: 91 }));
-  props.push(propAt('char', 6.3, 4.5, { variant: 'straw', seed: 92 }));
-  props.push(propAt('char', 7.05, 4.25, { variant: 'pink', seed: 93 }));
-  props.push(propAt('char', 7.9, 4.6, { variant: 'cap', seed: 94 }));
   props.push(propAt('char', 3.45, 7.85, { variant: 'scarf', seed: 95 }));
 
   // 7) 저녁 불빛 자리

@@ -479,7 +479,7 @@ export function ShopSheet({ state, onClose, onToast }: SheetProps) {
   const rating = shopRating(state, cafe.id);
   const stock = stockSummary(state, cafe);
   const restStock = Math.max(0, stock.capacity - stock.total);
-  const reviews = state.reviews.filter((review) => review.shopId === cafe.id);
+  const reviews = state.reviews.filter((review) => review.shopId === cafe.id).slice(0, 12);
 
   return (
     <IslandSheet
@@ -637,9 +637,9 @@ interface SettleSheetProps {
 }
 
 /**
- * 하루 정산 — 더미 8,420G 대신 지금 상태의 실제 그날 데이터를 보여 준다.
- * Phase 5 에는 아직 매출·광고 로직(Phase 6·9)이 없어 매출 0G · 광고비 0G · 순이익 0G 이고,
- * 리뷰 하이라이트도 실제 `state.reviews` 에서 읽는다 (없으면 '아직 리뷰가 없어요').
+ * 하루 정산 — 지금 상태의 실제 그날 데이터를 보여 준다 (Phase 5: 매출·리뷰 연결, Phase 6: 방문객·손님 매출).
+ * 매출은 가게 todaySales 합(Phase 6 손님 시뮬레이션이 쌓은 값), 방문객은 오늘 하선한 손님 수(state.sim.todayGuests),
+ * 리뷰 하이라이트는 state.reviews 최신 3건이다. 광고비는 Phase 9(마케팅) 전이라 0G.
  * 02:00 에 자동으로 뜨면 [다음 날 시작] 이 나오고, 미리보기로 연 것이면 안내 문구만 보여 준다.
  */
 export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheetProps) {
@@ -651,6 +651,7 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
   const adSpend = 0;
   const net = revenue - adSpend;
   const highlights = state.reviews.slice(0, 3);
+  const guests = state.sim.todayGuests;
 
   return (
     <IslandSheet
@@ -664,6 +665,10 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
         <div>
           <dt>{t('매출')}</dt>
           <dd>{fmt(revenue)}G</dd>
+        </div>
+        <div>
+          <dt>{t('방문객')}</dt>
+          <dd>{t('{n}명', { n: guests })}</dd>
         </div>
         <div>
           <dt>{t('광고비')}</dt>

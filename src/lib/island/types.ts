@@ -196,6 +196,87 @@ export interface GameSettings {
   sound: SoundSettings;
 }
 
+/**
+ * Phase 6 — 손님 상태 머신 (GDD §5-2 · 부록 A 관광객 일반).
+ *  walk(부두→돌길→대기줄 입구) → queue(대기줄) → inside(가게 안 이용) →
+ *  react(반응 말풍선) → leave(부두로 돌아가 사라짐)
+ * 대기줄이 상한(수용의 2배)을 넘어선 손님은 리뷰 없이 leave 로 빠진다.
+ */
+export type GuestPhase = 'walk' | 'queue' | 'inside' | 'react' | 'leave';
+
+/** 손님 한 명 — 위치는 격자 좌표(연속값), 이동은 게임 분 단위 */
+export interface IslandGuest {
+  id: number;
+  /** 그림 종류 (0~5) */
+  look: number;
+  /** 지금 위치 (격자 좌표) */
+  gx: number;
+  gy: number;
+  /** 지금 향하는 목적지 (격자 좌표) */
+  tx: number;
+  ty: number;
+  phase: GuestPhase;
+  /** 남은 단계 시간 (게임 분) — inside · react 에서 쓴다 */
+  timer: number;
+  /** 반응 (react 일 때) */
+  mood?: ReviewMood;
+  /** 대기줄 자리 (0 = 맨 앞) — queue 일 때 */
+  slot?: number;
+  /** 지금 걸어가는 경로의 다음 지점 번호 (walk · leave) */
+  wp: number;
+  /** 손님이 섬에 내린 게임 분 */
+  born: number;
+}
+
+/** Phase 6 — 부두에 들어오고 나가는 돛단배 한 척 */
+export interface IslandBoat {
+  id: number;
+  kind: 'regular' | 'occasional';
+  /** 아직 배에서 내리지 않은 손님 수 */
+  remaining: number;
+  /** 배에 타고 있던 손님 수 (정원) */
+  total: number;
+  phase: 'arrive' | 'docked' | 'leave';
+  /** 남은 게임 분 */
+  timer: number;
+  /** 지금 단계의 전체 길이 (게임 분) — 시각 진행도(timer / duration) */
+  duration: number;
+}
+
+/** Phase 6 — 손님 주변 연출 (반응 말풍선 · 코인 팝업) */
+export interface IslandFx {
+  id: number;
+  kind: 'bubble' | 'coin';
+  /** 떠오르는 자리 (격자 좌표) */
+  gx: number;
+  gy: number;
+  /** bubble 이면 'love' | 'ok' | 'bad' (ReviewMood), coin 이면 '+25G' 같은 글자 */
+  text: string;
+  /** 생긴 게임 분 */
+  born: number;
+  /** 떠 있는 시간 (게임 분) */
+  ttl: number;
+}
+
+/** Phase 6 — 손님 시뮬레이션 상태 (하루 리셋되는 값 + 누적값) */
+export interface GuestSimState {
+  guests: IslandGuest[];
+  boats: IslandBoat[];
+  fx: IslandFx[];
+  /** 오늘 하선한 방문객 수 (02:00 정산 · 다음 날 리셋) */
+  todayGuests: number;
+  /** 누적 방문객 수 (엔딩 조건 5,000명 등) */
+  totalGuests: number;
+  /** 다음 정기 선박 번호 (0..2 → 10:00 · 14:00 · 18:00) */
+  nextRegularIndex: number;
+  /** 다음 수시 선박 시각 (게임 분, 오늘 기준) — 없으면 null */
+  nextOccasionalMinute: number | null;
+  /** 다음 손님 · 배 · 연출 id */
+  nextId: number;
+  /** 결정적 난수 씨앗 (같은 저장은 같은 손님 흐름) */
+  seed: number;
+}
+
 /** 게임 상태 전체 — `localStorage` 저장 레코드의 `state` */
 export interface IslandState {
   time: TimeState;
@@ -208,6 +289,8 @@ export interface IslandState {
   reviews: ReviewEntry[];
   missions: Mission[];
   settings: GameSettings;
+  /** Phase 6 — 손님 · 배 · 연출 · 방문객 수 */
+  sim: GuestSimState;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

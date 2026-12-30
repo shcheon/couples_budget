@@ -18,11 +18,11 @@ import { BAND_LABEL_KEYS } from '../lib/island/lighting';
 import {
   displayMinute,
   isDayEnd,
-  startNextDay,
   withLightingOverride,
   withPaused,
   withSpeed,
 } from '../lib/island/clock';
+import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber, formatRating, totalMaterials } from '../lib/island/selectors';
 import { useIslandGame } from '../lib/island/useIslandGame';
 import type { GameSpeed, Lighting, LightingOverride } from '../lib/island/types';
@@ -141,9 +141,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     setSheet('settle');
   }, [time.minute, time.year, time.season, time.day]);
 
-  // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터 리셋 · 시계 재개
+  // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터·오늘 손님 리셋 · 시계 재개
   const handleNextDay = useCallback(() => {
-    update((current) => startNextDay(current));
+    update((current) => startNextDayWorld(current));
     setSheet(null);
   }, [update]);
 
@@ -156,6 +156,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const lighting = time.lighting;
   const lightingOverride = state.settings.lightingOverride;
+  // Phase 6 — 가게 안에 손님이 있으면 창문을 밝히고 김을 낸다
+  const cafeBusy = state.sim.guests.some((guest) => guest.phase === 'inside');
   const seasonName = t(SEASON_LABEL_KEYS[time.season]);
   const dateLabel = t('{season} {day}일', { season: seasonName, day: time.day });
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
@@ -235,6 +237,13 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           signLabel={t('테이크아웃 카페')}
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
           onCafeTap={() => setSheet('shop')}
+          minute={time.minute}
+          speed={time.speed}
+          paused={time.paused}
+          simGuests={state.sim.guests}
+          simBoats={state.sim.boats}
+          simFx={state.sim.fx}
+          cafeBusy={cafeBusy}
         />
 
         {/* 시간대 자동 조명 + 낮/저녁 미리보기 — 캔버스 위 우측 플로팅 */}

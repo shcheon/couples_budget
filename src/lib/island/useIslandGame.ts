@@ -17,10 +17,15 @@
  *  - 02:00 에 닿으면 `advanceClock` 이 시계를 멈추고(`paused = true`) 하루 정산이 열린다
  *  - 앱·메뉴를 벗어나면(화면 숨김 · pagehide · 화면 전환으로 언마운트) 자동 일시정지하고
  *    멈춘 시점을 바로 저장한다 — 보고 있지 않을 때 시간이 흘러 손해 보는 일 없음 (GDD §2)
+ *
+ * Phase 6 — 손님 시뮬레이션:
+ *  - 1게임분마다 `advanceWorld` 로 시계와 손님(배 · 대기줄 · 매출 · 리뷰)을 함께 진행한다
+ *    (배속 1x/2x/4x 는 게임 분으로 흐르고, 일시정지면 아무것도 움직이지 않는다)
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { advanceClock, gameMinutesForRealMs } from './clock';
+import { gameMinutesForRealMs } from './clock';
 import { createInitialSave, makeNextSave, SCHEMA_VERSION } from './initialState';
+import { advanceWorld } from './world';
 import {
   AUTOSAVE_INTERVAL_MS,
   clearIslandSave,
@@ -126,7 +131,7 @@ export function useIslandGame(): IslandGame {
       if (accum < 1) return;
       const whole = Math.floor(accum);
       accum -= whole;
-      const nextState = advanceClock(cur.state, whole);
+      const nextState = advanceWorld(cur.state, whole);
       if (nextState === cur.state) return;
       const next = makeNextSave(cur, nextState);
       latestRef.current = next;

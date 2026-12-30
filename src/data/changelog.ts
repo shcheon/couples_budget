@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.17",
+  "date": "2026-12-31",
+  "title": "봉봉 아일랜드 Phase 6 손님 시뮬레이션",
+  "items": [
+    "[Feat] src/lib/island/{guests,world}.ts — 손님 시뮬레이션 로직 신규: 정기 돛단배(10:00·14:00·18:00 · 3명) + 수시 선박(09:00~20:00 사이 90게임분마다 2~4명, 정기와 같은 분이면 건너뜀), 배 상태 arrive(2분)→docked(손님 수+1분, 한 명씩 하선)→leave(2분), 손님 FSM walk(부두→돌길 0.8칸/게임분=잔디 1칸/2분×1.6)→queue(카페 앞 대기줄 6자리, 수용 3명×2 상한 초과 시 리뷰 없이 퇴장)→inside(처리 4게임분=1x 4초, 직원 1명 슬롯)→react(반응 2게임분)→leave(부두로 돌아가 사라짐), 만족 확률 = 시설 기본 Lv.1 45%(Lv.5 92%) + 대기줄 4명부터 -4%p/명(최대 -24%p) → 5%~98% 클램핑 → 대만족 60%/보통 30%/별로 10%(실패 시 보통 70%/별로 30%), 매출 = 기본 단가 25G × 시설 레벨 보정 × 식자재 등급 배율(Phase 8 전 ×1.0) + 대만족 팁 20%(5G), applyResourceDelta 코인 적립 · todaySales · todayGuests · totalGuests 누적, 최근 25개 리뷰 슬라이딩 평균 평판 · 평판 로그, advanceWorld(시계+손님 1게임분씩 진행 — 배속 1x/2x/4x·일시정지 그대로)·startNextDayWorld(다음 날 06:00 · 오늘 손님/방문객/배 시간표 리셋 · 누적 방문객 유지)",
+    "[Feat] src/lib/island/{types,initialState,storage}.ts — GuestSimState(guests·boats·fx·todayGuests·totalGuests·nextRegularIndex·nextOccasionalMinute·nextId·seed) · GuestPhase · IslandGuest · IslandBoat · IslandFx 타입 추가, schema_version 3 + v2→v3 마이그레이션(지금 시각 기준 다음 배 시간표로 sim 생성 — 지난 배를 몰아 부르지 않음), 손님·배·연출 상태 정규화(최대 48·6·32개), useIslandGame 이 매 게임 분 advanceWorld 호출",
+    "[Feat] src/lib/island/render.ts · src/components/IslandCanvas.tsx — Canvas 2D 손님·배·연출: 손님 그림 6종(guest0~guest5) 걷기 다리 애니메이션·좌우 방향, 도착/출발 돛단배(멀리서 접안 → 잠시 머묾 → 출발, 접안 중 고정 배 소품 숨김), 반응 말풍선(하트 눈/점 눈/> < 눈 벡터 얼굴) + 코인 팝업(+25G/+30G 떠오르며 사라짐), 가게 안에 손님이 있으면 창문이 밝아지고 차양 위 김, 화면 밖 컬링, 캔버스 rAF 가 게임 분 안의 소수 분(extraMinutes)을 따로 쌓아 1게임분 갱신 사이를 보간 — 일시정지면 멈추고 배속이면 빨라짐, canvas.dataset(guests·queued·inside·reacting·boats·fx·minute·busy·paused)",
+    "[Feat] src/components/IslandView.tsx · IslandSheets.tsx · scene.ts — IslandView 가 state.sim 을 캔버스에 넘기고 다음 날 startNextDayWorld 호출, 손님 자리 더미 캐릭터 3명과 돌길 왕복 더미 1명 제거(바리스타·텐트 주민만 유지), SettleSheet 영수증에 '방문객 N명' 행 추가(실제 todayGuests), ShopSheet 최근 리뷰 12건 표시",
+    "[Feat] src/lib/i18n/{en,ja,zh}.ts 10키(방문객 · 리뷰 문구 9종), 버전 v2.1.17"
+  ]
+},
+{
   "version": "v2.1.16",
   "date": "2026-12-31",
   "title": "봉봉 아일랜드 Phase 5 시간·자원 로직",

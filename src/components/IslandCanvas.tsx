@@ -3,18 +3,22 @@ import { renderIsland } from '../lib/island/render';
 import { TILE_W, GRID, clamp } from '../lib/island/iso';
 import { cafeWindowCenter, hitCafeWorld } from '../lib/island/scene';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
-import type { Lighting } from '../lib/island/types';
+import type { GameSpeed, IslandBoat, IslandFx, IslandGuest, Lighting } from '../lib/island/types';
 
 /**
- * 봉봉 아일랜드 Phase 2 — 섬 캔버스 (+ Phase 3: 테이크아웃 카페 짧은 탭 → 가게 관리 시트).
+ * 봉봉 아일랜드 Phase 2 — 섬 캔버스 (+ Phase 3: 테이크아웃 카페 짧은 탭 → 가게 관리 시트
+ * + Phase 5: 시간대별 조명 크로스페이드 + Phase 6: 손님·배·반응 연출).
  *
  * Canvas 2D 로 12×12 아이소메트릭 섬을 그리고, 드래그 이동 · 핀치 줌(PC: 마우스 드래그·휠) 카메라를
  * 붙인다. 시간대별 조명(아침·낮·저녁·심야·새벽)은 부모(IslandView)가 시각에서 정한 값을 받아
  * 다섯 시간대 가중치를 부드럽게 섞어 그린다 (Phase 5).
  * 짧은 탭(움직임 8px 미만 · 500ms 미만 · 한 손가락)이 카페 건물 위면 onCafeTap 을 부른다 —
  * 드래그·핀치·휠 줌은 그대로 카메라 조작에만 쓴다.
- * requestAnimationFrame 루프는 언마운트 때 반드시 취소하고, `prefers-reduced-motion` 이면
- * 연속 애니메이션 없이 화면 변화(드래그·줌·조명)가 있을 때만 다시 그린다.
+ *
+ * Phase 6 — React 상태는 1게임분마다(1x 현실 1초)만 갱신되므로, 캔버스는 자기 rAF 루프에서
+ * 그 분 안의 소수 게임 분(`S.extra`)을 따로 쌓아 손님·배·코인 팝업을 미리 당겨 그려 부드럽게
+ * 움직이게 한다. 일시정지면 `extra` 가 멈추고, 배속(1x/2x/4x)이면 그만큼 빨리 흐른다.
+ * `prefers-reduced-motion` 이면 보간 없이 화면 변화(상태·드래그·줌·조명)가 있을 때만 다시 그린다.
  */
 
 type LightingWeights = Record<Lighting, number>;
@@ -35,6 +39,16 @@ interface IslandCanvasProps {
   ariaLabel: string;
   /** Phase 3 — 테이크아웃 카페를 짧게 탭했을 때 (가게 관리 시트 열기) */
   onCafeTap?: () => void;
+  /** Phase 6 — 지금 게임 분(정수) · 배속 · 일시정지 */
+  minute: number;
+  speed: GameSpeed;
+  paused: boolean;
+  /** Phase 6 — 손님 · 배 · 연출 (state.sim) */
+  simGuests: IslandGuest[];
+  simBoats: IslandBoat[];
+  simFx: IslandFx[];
+  /** 가게 안에 손님이 있는지 */
+  cafeBusy: boolean;
 }
 
 /** 짧은 탭으로 보는 기준 — 이보다 많이 움직이면 드래그 */
@@ -78,9 +92,30 @@ interface State {
   time: number;
   frames: number;
   lastMeta: string;
+  /** Phase 6 — 지금 게임 분과 그 안에서 흘러간 소수 분(보간용) */
+  minute: number;
+  extra: number;
+  speed: GameSpeed;
+  paused: boolean;
+  guests: IslandGuest[];
+  boats: IslandBoat[];
+  fx: IslandFx[];
+  cafeBusy: boolean;
 }
 
-export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap }: IslandCanvasProps) {
+export default function IslandCanvas({
+  lighting,
+  signLabel,
+  ariaLabel,
+  onCafeTap,
+  minute,
+  speed,
+  paused,
+  simGuests,
+  simBoats,
+  simFx,
+  cafeBusy,
+}: IslandCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<State | null>(null);
   const paintRef = useRef<() => void>(() => undefined);
@@ -98,6 +133,24 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
       paintRef.current();
     }
   }, [lighting, signLabel]);
+
+  // Phase 6 — 손님·배·연출·시각 변경을 루프를 다시 만들지 않고 상태에 반영
+  useEffect(() => {
+    const S = stateRef.current;
+    if (!S) return;
+    if (minute !== S.minute) {
+      S.minute = minute;
+      S.extra = 0;
+    }
+    S.speed = speed;
+    S.paused = paused;
+    if (paused) S.extra = 0;
+    S.guests = simGuests;
+    S.boats = simBoats;
+    S.fx = simFx;
+    S.cafeBusy = cafeBusy;
+    if (S.reduce) paintRef.current();
+  }, [minute, speed, paused, simGuests, simBoats, simFx, cafeBusy]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -119,6 +172,14 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
       time: 0,
       frames: 0,
       lastMeta: '',
+      minute,
+      extra: 0,
+      speed,
+      paused,
+      guests: simGuests,
+      boats: simBoats,
+      fx: simFx,
+      cafeBusy,
     };
     stateRef.current = S;
 
@@ -153,6 +214,12 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
         height: S.h,
         dpr: S.dpr,
         signLabel: S.signLabel,
+        minute: S.minute,
+        extraMinutes: S.extra,
+        simGuests: S.guests,
+        simBoats: S.boats,
+        simFx: S.fx,
+        cafeBusy: S.cafeBusy,
       });
       S.frames += 1;
       // 지금 가장 크게 섞여 있는 시간대 (전환이 끝나면 보통 목표 시간대)
@@ -178,6 +245,16 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
         canvas.dataset.cafeY = (centerY(S.h) + (cafe.y - S.cam.y) * S.cam.zoom).toFixed(1);
       }
       canvas.dataset.frames = String(S.frames);
+      // Phase 6 — 검증·디버그용: 지금 그려진 손님·배·연출 수와 게임 분
+      canvas.dataset.guests = String(S.guests.length);
+      canvas.dataset.queued = String(S.guests.filter((g) => g.phase === 'queue').length);
+      canvas.dataset.inside = String(S.guests.filter((g) => g.phase === 'inside').length);
+      canvas.dataset.reacting = String(S.guests.filter((g) => g.phase === 'react').length);
+      canvas.dataset.boats = String(S.boats.length);
+      canvas.dataset.fx = String(S.fx.length);
+      canvas.dataset.minute = String(S.minute);
+      canvas.dataset.busy = S.cafeBusy ? '1' : '0';
+      canvas.dataset.paused = S.paused ? '1' : '0';
     };
     paintRef.current = paint;
 
@@ -383,11 +460,15 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
     /* ---------- 애니메이션 루프 ---------- */
     let raf = 0;
     let last = performance.now();
-    const start = last;
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
       last = now;
+      // Phase 6 — 일시정지면 애니메이션·보간이 멈추고, 배속이면 그만큼 빨리 흐른다
+      if (!S.paused) {
+        S.time += dt * S.speed;
+        S.extra = Math.min(0.95, S.extra + dt * S.speed);
+      }
       // 시간대 가중치를 목표 조명 쪽으로 부드럽게 맞춘다 (전환 약 1초)
       const ease = Math.min(1, dt * 5.2);
       let settled = true;
@@ -407,7 +488,6 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap
         for (const b of LIGHTING_BANDS) sum += S.weights[b];
         if (sum > 0.001) for (const b of LIGHTING_BANDS) S.weights[b] /= sum;
       }
-      S.time = (now - start) / 1000;
       paint();
     };
     if (!reduce) {

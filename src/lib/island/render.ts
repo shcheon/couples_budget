@@ -1,11 +1,17 @@
 /**
- * 봉봉 아일랜드 — Phase 2 Canvas 2D 아이소메트릭 렌더러 (GDD §13-1).
+ * 봉봉 아일랜드 — Phase 2 Canvas 2D 아이소메트릭 렌더러 (GDD §13-1) + Phase 5 조명 + Phase 6 손님.
  *
  * 그림 에셋 없이 코드로만 그린다: 잔잔한 바다·물결 거품·12×12 섬(잔디 체커·모래 해변·
  * 3단 흙 절벽)·고정 배치 오브젝트(카페·텐트·모닥불·부두·돛단배·돌길·나무·꽃)·
  * 작은 캐릭터들. Phase 5 부터 시간대별 조명(아침·낮·저녁·심야·새벽)을 가중치
  * (`lightingWeights`) 로 부드럽게 섞어 그린다 — 저녁 노을, 별밤(별·달), 새벽 은하수.
- * 시간·자원·손님 로직은 없다 — 보여 주기만 하는 화면이다.
+ *
+ * Phase 6 — 손님 시뮬레이션 연출:
+ *  - 손님(`simGuests`)을 부두→돌길→카페 대기줄→반응 위치에 그린다. 캔버스가 만든 소수 분
+ *    (`extraMinutes`) 만큼 이동을 미리 당겨 그려 1초에 한 번 갱신돼도 부드럽게 걷는다
+ *  - 도착/출발 돛단배(`simBoats`)는 부두 멀리에서 들어와 접안하고 돌아 나간다
+ *  - 반응 말풍선(😍/😐/😤 — 벡터 얼굴)과 코인 팝업(`+25G`)은 조명 오버레이 위에 떠오른다
+ *  - 화면 밖에 있는 손님·배·팝업은 그리지 않는다 (뷰포트 컬링)
  */
 import {
   TILE_W,
@@ -17,9 +23,16 @@ import {
   TAU,
   clamp,
 } from './iso';
-import { buildScene, boxCorners, LAYOUT, type SceneData, type PropDef } from './scene';
+import { buildScene, boxCorners, cafeWindowCenter, LAYOUT, type SceneData, type PropDef } from './scene';
 import { LIGHTING_BANDS } from './lighting';
-import type { Lighting } from './types';
+import { BOAT_DOCK, BOAT_FAR, WALK_TILES_PER_MINUTE } from './guests';
+import type {
+  IslandBoat,
+  IslandFx,
+  IslandGuest,
+  Lighting,
+  ReviewMood,
+} from './types';
 
 const HW = TILE_W / 2;
 const HH = TILE_H / 2;
@@ -38,6 +51,15 @@ export interface IslandViewState {
   dpr: number;
   /** 간판 글자 (i18n) */
   signLabel: string;
+  /** Phase 6 — 지금 게임 분(정수)과 그 안에서 흘러간 소수 게임 분 (캔버스가 보간) */
+  minute: number;
+  extraMinutes: number;
+  /** Phase 6 — 손님 · 배 · 연출 (state.sim) */
+  simGuests: IslandGuest[];
+  simBoats: IslandBoat[];
+  simFx: IslandFx[];
+  /** 가게 안에 손님이 있는지 — 창문을 밝히고 김을 낸다 */
+  cafeBusy: boolean;
 }
 
 let SCENE: SceneData | null = null;
@@ -136,8 +158,11 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   ctx.restore();
 
-  // 조명: 저녁 노을 오버레이 + 따뜻한 글로우
+  // 조명: 시간대 오버레이 + 따뜻한 글로우
   drawLighting(ctx, S, v);
+
+  // Phase 6 — 반응 말풍선 · 코인 팝업은 조명 위에 또렷하게 그린다
+  if (v.simFx.length > 0) drawSimFx(ctx, v);
 }
 
 /* ---------- 바다 ---------- */
@@ -366,11 +391,54 @@ function drawFlowerCluster(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
   const t = v.time;
-  const list: PropDef[] = S.props.slice();
+  // Phase 6 — 배가 접안 중이면 고정 배 소품은 숨긴다 (같은 자리에 두 척이 겹치지 않게)
+  const list: PropDef[] = v.simBoats.length > 0 ? S.props.filter((p) => p.kind !== 'boat') : S.props.slice();
 
-  // 걷는 캐릭터 — 돌길을 천천히 오간다 (손님 로직 아님, 그냥 살랑거림)
-  const wk = walkerAt(S, t);
-  list.push({ kind: 'char', x: wk.x, y: wk.y, depth: wk.depth, seed: 99, variant: wk.variant, scale: wk.facing });
+  // 화면 밖 컬링 — 손님·배·연출이 많아져도 보이는 것만 그린다
+  const halfW = v.width / 2 / v.zoom;
+  const halfH = v.height / 2 / v.zoom;
+  const inView = (x: number, y: number, margin = 70) =>
+    Math.abs(x - v.camX) <= halfW + margin && Math.abs(y - v.camY) <= halfH + margin;
+
+  // 손님 — inside(가게 안) 는 건물 뒤로 들어간 것이라 그리지 않는다
+  for (const g of v.simGuests) {
+    if (g.phase === 'inside') continue;
+    const pos = guestVisualPos(g, v.extraMinutes);
+    const w = iso(pos.x, pos.y);
+    if (!inView(w.x, w.y, 60)) continue;
+    const walking =
+      g.phase === 'walk' ||
+      g.phase === 'leave' ||
+      (g.phase === 'queue' && Math.hypot(g.tx - pos.x, g.ty - pos.y) > 0.06);
+    // 화면 x 는 (gx - gy) 에 비례한다 — 향하는 쪽으로 고개를 돌린다
+    const dir = g.tx - pos.x - (g.ty - pos.y);
+    const face: 1 | -1 = Math.abs(dir) > 0.05 ? (dir > 0 ? 1 : -1) : 1;
+    list.push({
+      kind: 'char',
+      x: w.x,
+      y: w.y,
+      depth: (w.y + (GRID / 2) * TILE_H) / HH + 0.02,
+      seed: 200 + g.id,
+      variant: `guest${g.look}`,
+      walk: walking,
+      face,
+    });
+  }
+
+  // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리)
+  for (const boat of v.simBoats) {
+    const pos = boatVisualPos(boat, v.extraMinutes);
+    const w = iso(pos.x, pos.y);
+    if (!inView(w.x, w.y, 120)) continue;
+    list.push({
+      kind: 'boat',
+      x: w.x,
+      y: w.y,
+      depth: (w.y + (GRID / 2) * TILE_H) / HH,
+      seed: 1,
+      variant: 'sim',
+    });
+  }
 
   list.sort((a, b) => a.depth - b.depth);
 
@@ -433,34 +501,33 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   }
 }
 
-/* ---------- 걷는 캐릭터 위치 ---------- */
+/* ---------- Phase 6 — 손님·배 위치 (소수 분 보간) ---------- */
 
-function walkerAt(S: SceneData, t: number) {
-  const pts = S.walkPath;
-  const segs: number[] = [];
-  let total = 0;
-  for (let i = 1; i < pts.length; i += 1) {
-    const d = Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y);
-    segs.push(d);
-    total += d;
+/** 손님이 지금 게임 분에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 (걷는 중이면 목적지 쪽으로 미리 당긴다) */
+function guestVisualPos(guest: IslandGuest, extraMinutes: number): { x: number; y: number } {
+  const moving = guest.phase === 'walk' || guest.phase === 'leave' || guest.phase === 'queue';
+  if (!moving || extraMinutes <= 0) return { x: guest.gx, y: guest.gy };
+  const dx = guest.tx - guest.gx;
+  const dy = guest.ty - guest.gy;
+  const d = Math.hypot(dx, dy);
+  const step = Math.min(d, extraMinutes * WALK_TILES_PER_MINUTE);
+  if (d < 1e-6) return { x: guest.gx, y: guest.gy };
+  return { x: guest.gx + (dx / d) * step, y: guest.gy + (dy / d) * step };
+}
+
+const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/** 배가 지금 단계에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 */
+function boatVisualPos(boat: IslandBoat, extraMinutes: number): { x: number; y: number } {
+  const duration = Math.max(1, boat.duration);
+  const progress = Math.min(1, Math.max(0, 1 - boat.timer / duration + extraMinutes / duration));
+  if (boat.phase === 'docked') return { x: BOAT_DOCK.x, y: BOAT_DOCK.y };
+  if (boat.phase === 'arrive') {
+    const k = 1 - Math.pow(1 - progress, 2.2); // 부드럽게 감속하며 접안
+    return { x: lerp(BOAT_FAR.x, BOAT_DOCK.x, k), y: lerp(BOAT_FAR.y, BOAT_DOCK.y, k) };
   }
-  const period = 24;
-  const u = (t % period) / period;
-  const tri = (1 - Math.cos(u * TAU)) / 2; // 0 → 1 → 0 (끝에서 잠깐 멈춤)
-  let dist = tri * total;
-  let i = 0;
-  while (i < segs.length - 1 && dist > segs[i]) {
-    dist -= segs[i];
-    i += 1;
-  }
-  const a = pts[i];
-  const b = pts[i + 1];
-  const k = segs[i] > 0 ? dist / segs[i] : 0;
-  const x = a.x + (b.x - a.x) * k;
-  const y = a.y + (b.y - a.y) * k;
-  const depth = (y + (GRID / 2) * TILE_H) / HH + 0.02;
-  const moving = Math.sin(u * TAU) > 0.06;
-  return { x, y, depth, facing: u < 0.5 ? 1 : -1, variant: moving ? 'walker' : 'walkerIdle' };
+  const k = Math.pow(progress, 1.8); // 천천히 출발해 멀어진다
+  return { x: lerp(BOAT_DOCK.x, BOAT_FAR.x, k), y: lerp(BOAT_DOCK.y, BOAT_FAR.y, k) };
 }
 
 /* ---------- 카페 ---------- */
@@ -522,10 +589,10 @@ function drawCafe(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   ctx.fillRect(0, 0, fw, 6.2);
   ctx.fillStyle = '#b47c48';
   ctx.fillRect(0, 6.2, fw, 1.3);
-  // 서비스 창
+  // 서비스 창 — 손님이 안에 있으면 창문이 한층 더 밝아진다 (Phase 6)
   ctx.fillStyle = '#5f3a1c';
   ctx.fillRect(0.3, 7.5, 2.4, 17.4);
-  ctx.fillStyle = '#ffe7ab';
+  ctx.fillStyle = v.cafeBusy ? '#fff8d8' : '#ffe7ab';
   ctx.fillRect(0.4, 8.5, 2.2, 15.4);
   // 선반·병·머그
   ctx.fillStyle = 'rgba(150, 95, 45, 0.42)';
@@ -571,6 +638,27 @@ function drawCafe(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   ctx.fillStyle = '#8a5a30';
   ctx.fillRect(0, h - 1.6, fw, 1.6);
   ctx.restore();
+
+  // Phase 6 — 가게 안에 손님이 있으면 차양 위로 따뜻한 김이 모락모락
+  if (v.cafeBusy) {
+    const t = v.time;
+    const win = cafeWindowCenter();
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 250, 235, 0.85)';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 3; i += 1) {
+      const phase = (t * 0.55 + i * 0.37) % 1;
+      const sx = win.x - 10 + i * 9;
+      const sy = win.y - 24 - phase * 16;
+      ctx.globalAlpha = (1 - phase) * 0.7;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(sx + 3 * Math.sin(t * 2 + i), sy - 4, sx, sy - 8);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
 
   /* 지붕 윗면 — 벽 높이 h 만큼 위로 */
   ctx.save();
@@ -1444,15 +1532,19 @@ const LOOKS: Record<string, CharLook> = {
   pink: { skin: '#ffe0c2', hair: '#ff8fb4', shirt: '#ffd6e2', pants: '#8f6bb0', hairLong: true },
   cap: { skin: '#ffd9b6', hair: '#33261d', shirt: '#6fa8dc', pants: '#3f5d7a', hat: 'cap' },
   scarf: { skin: '#ffd9b6', hair: '#4a3524', shirt: '#8fc67a', pants: '#6b5a44', scarf: '#e2694f' },
-  walker: { skin: '#ffd9b6', hair: '#3b2b20', shirt: '#e9805c', pants: '#54657a', hat: 'straw' },
-  walkerIdle: { skin: '#ffd9b6', hair: '#3b2b20', shirt: '#e9805c', pants: '#54657a', hat: 'straw' },
+  // Phase 6 — 손님 6종 (다섯 색 옷 + 모자·긴머리·스카프로 구별)
+  guest0: { skin: '#ffd9b6', hair: '#3b2b20', shirt: '#6fa8dc', pants: '#3f5d7a', hat: 'straw' },
+  guest1: { skin: '#ffe0c2', hair: '#4a3524', shirt: '#f6c34c', pants: '#54657a', hairLong: true },
+  guest2: { skin: '#ffd9b6', hair: '#33261d', shirt: '#ff9fb8', pants: '#7a5a8f', hat: 'cap' },
+  guest3: { skin: '#f7c9a3', hair: '#5a3a22', shirt: '#8fc67a', pants: '#6b5a44', scarf: '#e2694f' },
+  guest4: { skin: '#ffd9b6', hair: '#2f2a26', shirt: '#b58be8', pants: '#4f5d7a' },
+  guest5: { skin: '#ffe0c2', hair: '#7a4b2a', shirt: '#f28b5c', pants: '#5a4636', hat: 'cap' },
 };
 
 function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const look = LOOKS[p.variant ?? 'straw'] ?? LOOKS.straw;
-  const walking = p.variant === 'walker';
-  // 걷는 캐릭터는 진행 방향(scale), 바리스타는 쟁반이 왼쪽으로 보이게
-  const facing = p.kind === 'char' && p.seed === 99 ? (p.scale ?? 1) : p.variant === 'barista' ? -1 : 1;
+  const walking = p.walk === true;
+  const facing = p.face ?? (p.variant === 'barista' ? -1 : 1);
   const x = p.x;
   const y = p.y;
   const bob = walking
@@ -1779,4 +1871,157 @@ function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandView
     ctx.fillStyle = vg;
     ctx.fillRect(0, 0, w, h);
   }
+}
+
+/* ---------- Phase 6 — 반응 말풍선 · 코인 팝업 ---------- */
+
+const REACTION_LOOK: Record<ReviewMood, { bubble: string; border: string; face: string; ink: string }> = {
+  love: { bubble: '#fff0f5', border: '#ff6f9c', face: '#ffd0de', ink: '#e63e77' },
+  ok: { bubble: '#f4f7fa', border: '#93a7ba', face: '#e3ebf2', ink: '#5a6f83' },
+  bad: { bubble: '#fff2ec', border: '#e2663c', face: '#ffdccb', ink: '#c7481f' },
+};
+
+/** 반응 말풍선 — 😍 하트 눈 · 😐 점 눈 · 😤 > < 눈 (이모지 폰트 없이도 또렷하게 벡터로 그린다) */
+function drawReactionBubble(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  mood: ReviewMood,
+  scale: number,
+  alpha: number,
+) {
+  const look = REACTION_LOOK[mood];
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+
+  // 꼬리
+  ctx.fillStyle = look.border;
+  ctx.beginPath();
+  ctx.moveTo(-4.5, 8);
+  ctx.lineTo(0, 15.5);
+  ctx.lineTo(5.5, 8);
+  ctx.closePath();
+  ctx.fill();
+
+  // 말풍선 몸통
+  rrPath(ctx, -15, -14, 30, 24, 10);
+  ctx.fillStyle = look.border;
+  ctx.fill();
+  rrPath(ctx, -13, -12, 26, 20, 8);
+  ctx.fillStyle = look.bubble;
+  ctx.fill();
+
+  // 얼굴
+  ctx.fillStyle = look.face;
+  ctx.beginPath();
+  ctx.arc(0, -2, 9, 0, TAU);
+  ctx.fill();
+
+  ctx.fillStyle = look.ink;
+  ctx.strokeStyle = look.ink;
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+
+  if (mood === 'love') {
+    const heart = (hx: number, hy: number) => {
+      ctx.beginPath();
+      ctx.moveTo(hx, hy + 2.6);
+      ctx.bezierCurveTo(hx - 3.4, hy - 0.4, hx - 1.8, hy - 2.8, hx, hy - 1.0);
+      ctx.bezierCurveTo(hx + 1.8, hy - 2.8, hx + 3.4, hy - 0.4, hx, hy + 2.6);
+      ctx.closePath();
+      ctx.fill();
+    };
+    heart(-4.2, -3.2);
+    heart(4.2, -3.2);
+    ctx.beginPath();
+    ctx.arc(0, 1.2, 3.6, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  } else if (mood === 'ok') {
+    ctx.beginPath();
+    ctx.arc(-3.6, -3.4, 1.2, 0, TAU);
+    ctx.arc(3.6, -3.4, 1.2, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-3.2, 2.6);
+    ctx.lineTo(3.2, 2.6);
+    ctx.stroke();
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(-5.4, -5.5);
+    ctx.lineTo(-2.6, -3.4);
+    ctx.lineTo(-5.4, -1.3);
+    ctx.moveTo(5.4, -5.5);
+    ctx.lineTo(2.6, -3.4);
+    ctx.lineTo(5.4, -1.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 5.2, 3.6, 1.15 * Math.PI, 1.85 * Math.PI);
+    ctx.stroke();
+    // 짜증 김
+    ctx.fillStyle = '#ffd0b8';
+    ctx.beginPath();
+    ctx.arc(11.5, -10.5, 2.2, 0, TAU);
+    ctx.arc(14.6, -14.5, 1.6, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** 코인 팝업 — `+25G` 가 위로 떠오르며 사라진다 */
+function drawCoinPopup(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  text: string,
+  k: number,
+  alpha: number,
+) {
+  const rise = k * 18;
+  const scale = k < 0.18 ? 0.7 + 0.5 * (k / 0.18) : 1.05 - 0.05 * Math.min(1, (k - 0.18) / 0.2);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x + 28, y - rise);
+  ctx.scale(scale, scale);
+  ctx.font = '800 12px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 3.6;
+  ctx.strokeStyle = 'rgba(255, 252, 235, 0.95)';
+  ctx.strokeText(text, 0, 0);
+  ctx.fillStyle = '#f08a12';
+  ctx.fillText(text, 0, 0);
+  ctx.restore();
+}
+
+/** 반응 말풍선 · 코인 팝업 — 조명 오버레이 위에 또렷하게 그린다 */
+function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  const { width: w, height: h, dpr } = v;
+  const halfW = w / 2 / v.zoom;
+  const halfH = h / 2 / v.zoom;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.translate(w / 2, h / 2 + h * 0.02);
+  ctx.scale(v.zoom, v.zoom);
+  ctx.translate(-v.camX, -v.camY);
+  for (const fx of v.simFx) {
+    const age = v.minute + v.extraMinutes - fx.born;
+    if (age < 0 || age >= fx.ttl) continue;
+    const p = iso(fx.gx, fx.gy);
+    if (Math.abs(p.x - v.camX) > halfW + 60 || Math.abs(p.y - v.camY) > halfH + 80) continue;
+    const k = age / fx.ttl;
+    if (fx.kind === 'bubble') {
+      const mood: ReviewMood = fx.text === 'love' ? 'love' : fx.text === 'bad' ? 'bad' : 'ok';
+      const pop = Math.min(1, age * 7);
+      const scale = 0.55 + 0.45 * (1 - Math.pow(1 - pop, 3));
+      const alpha = k > 0.78 ? Math.max(0, (1 - k) / 0.22) : 1;
+      drawReactionBubble(ctx, p.x, p.y - 40 - k * 4, mood, scale, alpha);
+    } else {
+      const alpha = k > 0.62 ? Math.max(0, (1 - k) / 0.38) : 1;
+      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha);
+    }
+  }
+  ctx.restore();
 }

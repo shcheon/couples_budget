@@ -10,6 +10,7 @@
  * - Supabase 백업은 Phase 11 — 여기에는 없다.
  */
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
+import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import {
   buildIslandTiles,
@@ -20,9 +21,14 @@ import {
 import type {
   Building,
   GameSettings,
+  GuestPhase,
+  GuestSimState,
   IngredientGrade,
   InventoryState,
+  IslandBoat,
+  IslandFx,
   IslandGrid,
+  IslandGuest,
   IslandSave,
   IslandState,
   Lighting,
@@ -296,6 +302,94 @@ function normalizeSettings(raw: unknown, init: GameSettings): GameSettings {
   };
 }
 
+/* ---------- Phase 6 — 손님 시뮬레이션 상태 검증 ---------- */
+
+const isGuestPhase = (value: unknown): value is GuestPhase =>
+  value === 'walk' || value === 'queue' || value === 'inside' || value === 'react' || value === 'leave';
+
+function normalizeGuest(value: unknown, index: number): IslandGuest | null {
+  if (!isRec(value) || !isGuestPhase(value.phase)) return null;
+  const guest: IslandGuest = {
+    id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
+    look: num(value.look, 0, { min: 0, max: 5, int: true }),
+    gx: num(value.gx, 14.6, { min: -8, max: 64 }),
+    gy: num(value.gy, 7.85, { min: -8, max: 64 }),
+    tx: num(value.tx, 14.6, { min: -8, max: 64 }),
+    ty: num(value.ty, 7.85, { min: -8, max: 64 }),
+    phase: value.phase,
+    timer: num(value.timer, 0, { min: 0, max: 600 }),
+    wp: num(value.wp, 0, { min: 0, max: 64, int: true }),
+    born: num(value.born, DAY_START_MINUTE, { min: 0, max: DAY_END_MINUTE, int: true }),
+  };
+  if (value.phase === 'react' && isMood(value.mood)) guest.mood = value.mood;
+  if (value.phase === 'queue') guest.slot = num(value.slot, 0, { min: 0, max: 5, int: true });
+  return guest;
+}
+
+function normalizeBoat(value: unknown, index: number): IslandBoat | null {
+  if (!isRec(value)) return null;
+  const phase = value.phase === 'arrive' || value.phase === 'docked' || value.phase === 'leave' ? value.phase : null;
+  if (!phase) return null;
+  const total = num(value.total, 3, { min: 1, max: 8, int: true });
+  const duration = num(value.duration, 2, { min: 1, max: 60, int: true });
+  return {
+    id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
+    kind: value.kind === 'occasional' ? 'occasional' : 'regular',
+    remaining: num(value.remaining, 0, { min: 0, max: total, int: true }),
+    total,
+    phase,
+    timer: num(value.timer, duration, { min: 0, max: 60, int: true }),
+    duration,
+  };
+}
+
+function normalizeFx(value: unknown, index: number): IslandFx | null {
+  if (!isRec(value)) return null;
+  const kind = value.kind === 'bubble' || value.kind === 'coin' ? value.kind : null;
+  if (!kind) return null;
+  return {
+    id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
+    kind,
+    gx: num(value.gx, 6.5, { min: -8, max: 64 }),
+    gy: num(value.gy, 3.62, { min: -8, max: 64 }),
+    text: str(value.text, ''),
+    born: num(value.born, DAY_START_MINUTE, { min: 0, max: DAY_END_MINUTE, int: true }),
+    ttl: num(value.ttl, 2, { min: 0.5, max: 10 }),
+  };
+}
+
+function normalizeSim(raw: unknown, minute: number): GuestSimState {
+  const fallback = createInitialSim(minute);
+  if (!isRec(raw)) return fallback;
+  const guests = Array.isArray(raw.guests)
+    ? raw.guests.map(normalizeGuest).filter((g): g is IslandGuest => g !== null).slice(0, 48)
+    : [];
+  const boats = Array.isArray(raw.boats)
+    ? raw.boats.map(normalizeBoat).filter((b): b is IslandBoat => b !== null).slice(0, 6)
+    : [];
+  const fx = Array.isArray(raw.fx)
+    ? raw.fx.map(normalizeFx).filter((f): f is IslandFx => f !== null).slice(0, 32)
+    : [];
+  const occasional = raw.nextOccasionalMinute;
+  const nextOccasionalMinute =
+    occasional === null
+      ? null
+      : typeof occasional === 'number' && Number.isFinite(occasional)
+        ? Math.min(DAY_END_MINUTE, Math.max(0, Math.round(occasional)))
+        : fallback.nextOccasionalMinute;
+  return {
+    guests,
+    boats,
+    fx,
+    todayGuests: num(raw.todayGuests, 0, { min: 0, int: true }),
+    totalGuests: num(raw.totalGuests, 0, { min: 0, int: true }),
+    nextRegularIndex: num(raw.nextRegularIndex, fallback.nextRegularIndex, { min: 0, max: 3, int: true }),
+    nextOccasionalMinute,
+    nextId: num(raw.nextId, 1, { min: 1, int: true }),
+    seed: num(raw.seed, fallback.seed, { min: 0, max: 0xffffffff, int: true }),
+  };
+}
+
 /**
  * 상태 하나를 검사해 빠진 칸을 기본값으로 메운다.
  * 상태 자체가 객체가 아니면 null (읽지 못한 저장으로 본다).
@@ -323,6 +417,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     ? raw.missions.map(normalizeMission).filter((m): m is Mission => m !== null)
     : init.missions;
   const settings = normalizeSettings(raw.settings, init.settings);
+  const sim = normalizeSim(raw.sim, time.minute);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, settings.lightingOverride);
@@ -338,6 +433,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     reviews,
     missions,
     settings,
+    sim,
   };
 }
 
@@ -348,6 +444,7 @@ export function normalizeState(raw: unknown): IslandState | null {
 /**
  * `from` → `from + 1` 로 상태를 바꾸는 함수들.
  *  - v2 (Phase 5): 시간대 자동 조명 · 수동 미리보기(settings.lightingOverride) · 시계 재생
+ *  - v3 (Phase 6): 손님 시뮬레이션 상태(state.sim) — 지금 시각 기준으로 다음 배 시간표를 채운다
  */
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
@@ -362,6 +459,19 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     //  v1 저장은 늘 일시정지 상태였다 — Phase 5 부터 시계가 흐른다
     time.paused = false;
     next.time = time;
+    return next;
+  },
+  3: (state) => {
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    if (!isRec(state.sim)) {
+      const time: Rec = isRec(state.time) ? state.time : {};
+      const minute =
+        typeof time.minute === 'number' && Number.isFinite(time.minute)
+          ? Math.min(DAY_END_MINUTE, Math.max(DAY_START_MINUTE, time.minute))
+          : DAY_START_MINUTE;
+      next.sim = createInitialSim(minute);
+    }
     return next;
   },
 };

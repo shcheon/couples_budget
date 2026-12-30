@@ -8,9 +8,11 @@
  *  - 식자재: 기본 등급 30칸
  *  - 자원: 코인 `500G` · 목재 20 · 돌 10 · 온기 10
  *  - 시간: 봄 1일 · 06:00 → 재생 중(시계가 흐른다, Phase 5) · 1x · 아침 조명
+ *  - 손님 시뮬레이션(Phase 6): 손님·배 없음 · 오늘/누적 방문객 0 · 첫 정기 10:00 · 첫 수시 09:00
  *
- * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts 에 따로 둔다.
+ * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts · guests.ts 에 따로 둔다.
  */
+import { createInitialSim } from './guests';
 import type {
   Building,
   GameSettings,
@@ -27,8 +29,8 @@ import type {
   TimeState,
 } from './types';
 
-/** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다 */
-export const SCHEMA_VERSION = 2;
+/** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다 (v3 = Phase 6 손님 시뮬레이션) */
+export const SCHEMA_VERSION = 3;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -200,10 +202,11 @@ export function createInitialState(): IslandState {
     reviews: [],
     missions: buildStartMissions(),
     settings: { ...START_SETTINGS, sound: { ...START_SETTINGS.sound } },
+    sim: createInitialSim(START_TIME.minute),
   };
 }
 
-/** 새 게임 저장 레코드 — save_version 1 · schema_version 2 */
+/** 새 게임 저장 레코드 — save_version 1 · schema_version 3 */
 export function createInitialSave(now: Date = new Date()): IslandSave {
   return {
     save_version: INITIAL_SAVE_VERSION,
