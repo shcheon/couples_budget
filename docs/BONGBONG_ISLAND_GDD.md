@@ -6,6 +6,8 @@
 > **문서 경로** `docs/BONGBONG_ISLAND_GDD.md`
 >
 > 이 문서는 아직 구현 전 **기획서**입니다. 앱 소스(`src/`, `public/`, 버전 등)와 피클 미니앱(`mini-apps/couple-budget/`)은 이 문서로 인해 바뀌지 않습니다.
+>
+> **구현 계획** `docs/BONGBONG_ISLAND_PHASES.md` (Phase 1~12, 화면 먼저) · **현황** `docs/BONGBONG_ISLAND_STATUS.md`
 
 
 ## 목업 디자인
