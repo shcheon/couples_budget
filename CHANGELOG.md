@@ -6,6 +6,12 @@
 
 ---
 
+## v2.1.12 (2026-12-30) — 봉봉 아일랜드 Phase 1 화면 뼈대
+
+- [Feat] IslandView — 봉봉 아일랜드 화면 뼈대: 상단 바(☰·날짜 '봄 12일'·시계 14:30·재생/배속 1x/2x/4x 더미) 48px, 자원 바(코인 12,480·자재 320·온기 86·평판 4.8 더미) 36px, 섬 캔버스 플레이스홀더, 하단 액션 바(건설·직원·마케팅·확장 버튼 높이 56px·바 64px, Phase 1 무동작) — 라이트/다크 테마 토큰 대응, 390px 기준 가로 넘침 0
+- [Feat] SidePanel · Icons · App · types — 사이드 메뉴에 '봉봉 아일랜드' 독립 메뉴 추가(IconIsland, dr-nav-ico.is-island), AppView 'island'·lazyWithRetry(loadIslandView)·readView 세션 복원·idle 프리로드, island 화면에서 리치봉봉 머리·배너 숨기고 .app.is-island 전체 높이 레이아웃
+- [Feat] src/lib/i18n/{en,ja,zh}.ts — 봉봉 아일랜드 화면 레이블 16키 번역 추가
+
 ## v2.1.11 (2026-12-28) — 2세 계획 목록·상세 분리
 
 - 2세 계획을 여행계획처럼 단계 목록 → 상세 탭(체크리스트·지원금·비용·검진·접종)으로 나눔, 비용은 재무결산식 요약표·항목별 금액

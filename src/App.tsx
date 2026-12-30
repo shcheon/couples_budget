@@ -11,6 +11,7 @@ const loadSharedView = () => import('./components/SharedView');
 const loadTravelPlanView = () => import('./components/TravelPlanView');
 const loadRecurringView = () => import('./components/RecurringView');
 const loadCookbookView = () => import('./components/CookbookView');
+const loadIslandView = () => import('./components/IslandView');
 const BabyPlanView = lazyWithRetry(loadBabyPlanView);
 const ScheduleView = lazyWithRetry(loadScheduleView);
 const SettingsView = lazyWithRetry(loadSettingsView);
@@ -18,6 +19,7 @@ const SharedView = lazyWithRetry(loadSharedView);
 const TravelPlanView = lazyWithRetry(loadTravelPlanView);
 const RecurringView = lazyWithRetry(loadRecurringView);
 const CookbookView = lazyWithRetry(loadCookbookView);
+const IslandView = lazyWithRetry(loadIslandView);
 import InfoDialog from './components/InfoDialog';
 import { CategoryIcon, IconBaby, IconCalendar, IconCookbook, IconEye, IconEyeOff, IconGear, IconPlus, IconBanknote } from './components/Icons';
 import ConsentGate from './components/ConsentGate';
@@ -251,7 +253,7 @@ function writeCalendarCache(ledgerId: string, list: CalendarEvent[]): void {
 
 function readView(): AppView {
   const saved = readSession(K_VIEW, '');
-  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' || saved === 'cookbook' ? saved : 'budget';
+  return saved === 'calendar' || saved === 'settings' || saved === 'baby' || saved === 'trip' || saved === 'recurring' || saved === 'cookbook' || saved === 'island' ? saved : 'budget';
 }
 
 /** 주소의 ?share=<token> — 있으면 로그인 없이 보기 전용 화면으로 간다. */
@@ -1680,6 +1682,7 @@ export default function App() {
       void loadBabyPlanView().catch(() => undefined);
       void loadRecurringView().catch(() => undefined);
       void loadCookbookView().catch(() => undefined);
+      void loadIslandView().catch(() => undefined);
     };
     if (typeof window.requestIdleCallback === 'function') {
       const id = window.requestIdleCallback(preload, { timeout: 2000 });
@@ -1747,6 +1750,7 @@ export default function App() {
   else if (view === 'trip') title = t('여행계획');
   else if (view === 'recurring') title = t('재무결산');
   else if (view === 'cookbook') title = t('요리일지');
+  else if (view === 'island') title = t('봉봉 아일랜드');
 
   let subtitle = t('함께 쓰는 경비 기록');
   if (view === 'calendar') subtitle = t('{name} · 가족 일정', { name: currentLedger?.name ?? '리치봉봉' });
@@ -1757,6 +1761,8 @@ export default function App() {
   else if (view === 'trip') subtitle = '';
   else if (view === 'recurring') subtitle = '';
   else if (view === 'cookbook') subtitle = '';
+  // 봉봉 아일랜드는 자체 상단 바를 쓰므로 앱 머리 부제를 두지 않는다
+  else if (view === 'island') subtitle = '';
   else if (memberNames) subtitle = t('{names} 함께 쓰는 경비 기록', { names: memberNames });
   /** 부제 없이 단추만 두는 줄 — 가계부 화면과 여행계획이 같은 모양을 쓴다 */
   const bareSubRow = view === 'budget' || view === 'calendar' || !subtitle;
@@ -1780,7 +1786,7 @@ export default function App() {
 
   return (
     <>
-      <div className="app">
+      <div className={view === 'island' ? 'app is-island' : 'app'}>
         <header className={view === 'trip' ? 'top is-trip' : 'top'}>
           <div className="brand">
             <button
@@ -2013,7 +2019,9 @@ export default function App() {
         ) : null}
 
         <div className="view-fade" key={`${view}-${currentLedgerId}-${onlineTick}`}>
-          {view === 'trip' ? (
+          {view === 'island' ? (
+            <LazyView><IslandView onOpenMenu={() => setSideOpen(true)} /></LazyView>
+          ) : view === 'trip' ? (
             <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={handleTripDetailOpenChange} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (
             <LazyView><BabyPlanView /></LazyView>

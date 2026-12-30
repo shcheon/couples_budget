@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconCookbook, IconGear, IconPlus, IconBanknote, IconWallet } from './Icons';
+import { CategoryIcon, IconBaby, IconCalendar, IconChevron, IconClose, IconCookbook, IconGear, IconIsland, IconPlus, IconBanknote, IconWallet } from './Icons';
 import PiggyBank from './PiggyBank';
 import { APP_VERSION } from '../lib/version';
 import { useI18n } from '../lib/i18n';
@@ -36,7 +36,7 @@ function readBabyMenu(): boolean {
 /**
  * 왼쪽에서 미끄러지는 서랍 — 두 묶음으로 나눈다.
  * ① 가계부: '가계부' 제목 아래 가계부 고르기 · 새 가계부 (번호 배지 없음)
- * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 🍼 2세 계획 준비 · ✈️ 여행계획 · 재무결산 · 요리일지 · 📅 일정관리 · ⚙️ 설정을
+ * ② 화면 이동: 상위 제목·번호 없이 구분선 아래 🍼 2세 계획 준비 · ✈️ 여행계획 · 재무결산 · 요리일지 · 📅 일정관리 · 🏝️ 봉봉 아일랜드 · ⚙️ 설정을
  *    설정 메뉴와 같은 모양으로 이어 붙인다. 계정·알림·로그아웃은 설정 화면 안에만 있다.
  */
 export default function SidePanel({
@@ -338,6 +338,21 @@ export default function SidePanel({
           >
             <span>
               <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-cal" aria-hidden="true"><IconCalendar /></span>{t('일정관리')}</b>
+            </span>
+            <span className="chev" aria-hidden="true">
+              <IconChevron />
+            </span>
+          </button>
+
+          {/* 🏝️ 봉봉 아일랜드 — 리치봉봉 안의 독립 게임 메뉴 (Phase 1: 화면 뼈대) */}
+          <button
+            className={view === 'island' ? 'dr-quick is-on' : 'dr-quick'}
+            type="button"
+            aria-current={view === 'island' ? 'page' : undefined}
+            onClick={() => goView('island')}
+          >
+            <span>
+              <b className="dr-quick-title"><span className="tp-sec-ico dr-nav-ico is-island" aria-hidden="true"><IconIsland /></span>{t('봉봉 아일랜드')}</b>
             </span>
             <span className="chev" aria-hidden="true">
               <IconChevron />

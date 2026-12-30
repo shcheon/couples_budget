@@ -231,6 +231,20 @@ export function IconCookbook({ className }: IconProps) {
   );
 }
 
+export function IconIsland({ className }: IconProps) {
+  return (
+    <Svg className={className}>
+      <path d="M12.2 17.6c.3-2.6.9-4.6 2-6.4" />
+      <path d="M14.2 11.2c-1.6-1.7-3.4-2.2-5.5-1.7 1.4.3 2.6.9 3.5 1.9" />
+      <path d="M14.2 11.2c.3-2.1 1.5-3.5 3.6-4.3-.7 1.3-1.2 2.5-1.4 3.9" />
+      <path d="M14.2 11.2c1.4-1.3 3.1-1.6 5-.8-1.2.6-2.2 1.3-3 2.2" />
+      <path d="M14.2 11.2c-1-1.5-1.2-3-.7-4.7 1 .9 1.7 1.9 2 3.1" />
+      <path d="M3.5 17.8c1.3 1.8 3.7 2.8 8.5 2.8s7.2-1 8.5-2.8c-2.4-.9-5.4-1.3-8.5-1.3s-6.1.4-8.5 1.3Z" fill="currentColor" fillOpacity=".14" />
+      <path d="M3.5 17.8c2.4-.9 5.4-1.3 8.5-1.3s6.1.4 8.5 1.3" />
+    </Svg>
+  );
+}
+
 export function IconGear({ className }: IconProps) {
   return (
     <Svg className={className}>

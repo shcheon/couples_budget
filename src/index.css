@@ -13171,3 +13171,254 @@ html[lang='zh-Hans'] .rc-month-row .m-value i {
   font-size: 0.55em;
   letter-spacing: -0.04em;
 }
+
+/* ==========================================================================
+   봉봉 아일랜드 Phase 1 — 화면 뼈대 (v2.1.12 · GDD §13-2 390px 와이어프레임)
+   상단 바 48px · 자원 바 36px · 섬 캔버스 자리 · 하단 액션 바(버튼 56px · 바 64px)
+   ========================================================================== */
+
+/* 사이드 메뉴 아이콘 — 섬·야자 계열 청록 */
+.dr-nav-ico.is-island { color: #0f9b8e; background: rgba(15, 155, 142, 0.13); }
+html[data-theme='dark'] .dr-nav-ico.is-island { color: #5fd9cc; background: rgba(95, 217, 204, 0.16); }
+
+/* 아일랜드 화면은 리치봉봉 머리 대신 자체 상단 바를 쓰고, 화면 높이를 꽉 채운다 */
+.app.is-island {
+  padding: 0;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
+.app.is-island::after { display: none; }
+.app.is-island .top,
+.app.is-island .offline-banner,
+.app.is-island .guest-banner { display: none; }
+.app.is-island .view-fade {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.isl {
+  --isl-sea-a: #dcf3ff;
+  --isl-sea-b: #a9e0f4;
+  --isl-sea-c: #77c9e6;
+  --isl-ph-bg: rgba(255, 255, 255, 0.88);
+  --isl-ph-line: rgba(27, 100, 218, 0.32);
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--paper);
+  color: var(--ink);
+}
+html[data-theme='dark'] .isl {
+  --isl-sea-a: #0d1c2b;
+  --isl-sea-b: #10324a;
+  --isl-sea-c: #0c2639;
+  --isl-ph-bg: rgba(31, 32, 39, 0.84);
+  --isl-ph-line: rgba(141, 189, 255, 0.4);
+}
+
+/* ① 상단 바 48px — ☰ · 날짜 · 시계 · 재생/배속 */
+.isl-top {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: calc(48px + env(safe-area-inset-top));
+  padding: calc(env(safe-area-inset-top) + 6px) 10px 6px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.isl-menu {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--line);
+  background: var(--paper-2);
+  color: var(--ink);
+  cursor: pointer;
+}
+.isl-menu:active { transform: scale(0.94); color: var(--terra-ink); }
+.isl-menu svg { width: 19px; height: 19px; display: block; }
+.isl-when {
+  min-width: 0;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  white-space: nowrap;
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.isl-day { color: var(--ink); }
+.isl-clock { color: var(--terra-ink); }
+.isl-speed {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.isl-play {
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  color: var(--terra-ink);
+}
+.isl-play svg { width: 11px; height: 11px; display: block; }
+.isl-speed-pill {
+  min-width: 28px;
+  height: 26px;
+  padding: 0 5px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ink-3);
+  background: transparent;
+}
+.isl-speed-pill.is-on {
+  color: var(--terra-ink);
+  background: var(--terra-soft);
+  box-shadow: inset 0 0 0 1.2px var(--terra);
+}
+
+/* ② 자원 바 36px — 코인 · 자재 · 온기 · 평판 */
+.isl-res {
+  flex: none;
+  height: 36px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+.isl-res-item {
+  min-width: 0;
+  height: 28px;
+  padding: 0 3px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  border: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+.isl-res-item b {
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.isl-ico { width: 15px; height: 15px; flex: none; display: block; }
+
+/* ③ 섬 캔버스 자리 — Phase 2에서 아이소메트릭 섬이 그려지는 영역 */
+.isl-canvas {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background:
+    radial-gradient(120% 55% at 50% 0%, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0) 62%),
+    linear-gradient(180deg, var(--isl-sea-a) 0%, var(--isl-sea-b) 48%, var(--isl-sea-c) 100%);
+}
+html[data-theme='dark'] .isl-canvas {
+  background: linear-gradient(180deg, var(--isl-sea-a) 0%, var(--isl-sea-b) 48%, var(--isl-sea-c) 100%);
+}
+.isl-placeholder {
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 18px 22px;
+  border-radius: 20px;
+  border: 1.5px dashed var(--isl-ph-line);
+  background: var(--isl-ph-bg);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+.isl-ph-title { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; color: var(--ink); }
+.isl-ph-sub { font-size: 12.5px; font-weight: 600; line-height: 1.5; color: var(--ink-3); }
+
+/* ④ 하단 액션 바 64px — 버튼 높이 56px 이상 */
+.isl-actions {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 4px 10px calc(4px + env(safe-area-inset-bottom));
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -8px 24px -18px rgba(23, 37, 63, 0.45);
+}
+.isl-action {
+  min-width: 0;
+  height: 56px;
+  min-height: 56px;
+  padding: 3px 2px;
+  border-radius: 15px;
+  border: 1px solid var(--line-2);
+  background: var(--paper-2);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+.isl-action:active { transform: scale(0.97); background: var(--paper); }
+.isl-act-ico {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+}
+.isl-act-ico svg { width: 17px; height: 17px; display: block; }
+.isl-act-ico.is-build { color: #1b64da; background: rgba(49, 130, 246, 0.14); }
+.isl-act-ico.is-staff { color: #0b8a5b; background: rgba(15, 169, 104, 0.14); }
+.isl-act-ico.is-marketing { color: #d92b6d; background: rgba(255, 77, 141, 0.14); }
+.isl-act-ico.is-expand { color: #c2610a; background: rgba(245, 166, 35, 0.18); }
+html[data-theme='dark'] .isl-act-ico.is-build { color: #8dbdff; background: rgba(69, 147, 252, 0.2); }
+html[data-theme='dark'] .isl-act-ico.is-staff { color: #7fe0ac; background: rgba(52, 199, 123, 0.18); }
+html[data-theme='dark'] .isl-act-ico.is-marketing { color: #ff8fb8; background: rgba(255, 77, 141, 0.18); }
+html[data-theme='dark'] .isl-act-ico.is-expand { color: #ffc861; background: rgba(245, 166, 35, 0.18); }
+.isl-act-label {
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
