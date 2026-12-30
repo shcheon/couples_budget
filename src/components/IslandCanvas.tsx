@@ -1,12 +1,15 @@
 import { useEffect, useRef } from 'react';
 import { renderIsland } from '../lib/island/render';
 import { TILE_W, GRID, clamp } from '../lib/island/iso';
+import { cafeWindowCenter, hitCafeWorld } from '../lib/island/scene';
 
 /**
- * 봉봉 아일랜드 Phase 2 — 섬 캔버스.
+ * 봉봉 아일랜드 Phase 2 — 섬 캔버스 (+ Phase 3: 테이크아웃 카페 짧은 탭 → 가게 관리 시트).
  *
  * Canvas 2D 로 12×12 아이소메트릭 섬을 그리고, 드래그 이동 · 핀치 줌(PC: 마우스 드래그·휠) 카메라를
  * 붙인다. 조명(낮/저녁)은 부모(IslandView)의 토글 상태를 받아 부드럽게 섞는다.
+ * 짧은 탭(움직임 8px 미만 · 500ms 미만 · 한 손가락)이 카페 건물 위면 onCafeTap 을 부른다 —
+ * 드래그·핀치·휠 줌은 그대로 카메라 조작에만 쓴다.
  * requestAnimationFrame 루프는 언마운트 때 반드시 취소하고, `prefers-reduced-motion` 이면
  * 연속 애니메이션 없이 화면 변화(드래그·줌·조명)가 있을 때만 다시 그린다.
  */
@@ -19,7 +22,14 @@ interface IslandCanvasProps {
   signLabel: string;
   /** 캔버스 설명 (스크린리더용) */
   ariaLabel: string;
+  /** Phase 3 — 테이크아웃 카페를 짧게 탭했을 때 (가게 관리 시트 열기) */
+  onCafeTap?: () => void;
 }
+
+/** 짧은 탭으로 보는 기준 — 이보다 많이 움직이면 드래그 */
+const TAP_SLOP = 8;
+/** 이보다 오래 누르고 있으면 탭으로 보지 않는다 (ms) */
+const TAP_MS = 500;
 
 /** 카메라가 돌아다닐 수 있는 월드 범위 (섬 + 부두/배 주변 바다까지) */
 const WORLD = { minX: -330, maxX: 330, minY: -235, maxY: 255 };
@@ -58,10 +68,12 @@ interface State {
   lastMeta: string;
 }
 
-export default function IslandCanvas({ lighting, signLabel, ariaLabel }: IslandCanvasProps) {
+export default function IslandCanvas({ lighting, signLabel, ariaLabel, onCafeTap }: IslandCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const stateRef = useRef<State | null>(null);
   const paintRef = useRef<() => void>(() => undefined);
+  const onCafeTapRef = useRef<(() => void) | undefined>(onCafeTap);
+  onCafeTapRef.current = onCafeTap;
 
   // lighting / signLabel 변경 시 루프를 다시 만들지 않고 상태만 갱신
   useEffect(() => {
@@ -138,6 +150,11 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel }: IslandC
         canvas.dataset.camX = S.cam.x.toFixed(1);
         canvas.dataset.camY = S.cam.y.toFixed(1);
         canvas.dataset.lighting = S.mix > 0.5 ? 'evening' : 'day';
+        // Phase 3 — 카페 창구 중심이 지금 화면 어디에 있는지 (CSS px, 캔버스 기준)
+        // 탭 판정·검증 스크립트가 같은 좌표를 쓴다.
+        const cafe = cafeWindowCenter();
+        canvas.dataset.cafeX = (S.w / 2 + (cafe.x - S.cam.x) * S.cam.zoom).toFixed(1);
+        canvas.dataset.cafeY = (centerY(S.h) + (cafe.y - S.cam.y) * S.cam.zoom).toFixed(1);
       }
       canvas.dataset.frames = String(S.frames);
     };
@@ -173,6 +190,14 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel }: IslandC
     let drag: { id: number; x: number; y: number } | null = null;
     let pinch: { dist: number; midX: number; midY: number; zoom: number; camX: number; camY: number } | null = null;
     const dragMoved = { moved: false };
+    /** 짧은 탭인지 가리는 기준점 — 한 손가락으로 눌러 거의 안 움직이고 빨리 떼면 카페 탭 */
+    let tap: { id: number; x: number; y: number; t: number; moved: boolean; multi: boolean } | null = null;
+
+    /** 화면(CSS px) → 월드 좌표 */
+    const toWorld = (px: number, py: number) => ({
+      x: S.cam.x + (px - S.w / 2) / S.cam.zoom,
+      y: S.cam.y + (py - centerY(S.h)) / S.cam.zoom,
+    });
 
     const zoomAt = (px: number, py: number, nextZoom: number) => {
       const z0 = S.cam.zoom;
@@ -201,6 +226,7 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel }: IslandC
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
         dragMoved.moved = false;
         pinch = null;
+        tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, multi: false };
         canvas.classList.add('is-dragging');
       } else if (pointers.size === 2) {
         const [a, b] = Array.from(pointers.values());
@@ -213,13 +239,25 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel }: IslandC
           camY: S.cam.y,
         };
         drag = null;
+        if (tap) tap.multi = true;
       }
       e.preventDefault();
     };
 
     const onMove = (e: PointerEvent) => {
-      if (!pointers.has(e.pointerId)) return;
+      if (!pointers.has(e.pointerId)) {
+        // 손을 떼고 머리만 올렸을 때 — 카페 위면 손가락 모양으로 바꿔 준다 (PC)
+        if (e.pointerType === 'mouse') {
+          const rect = canvas.getBoundingClientRect();
+          const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+          canvas.style.cursor = hitCafeWorld(w.x, w.y) ? 'pointer' : '';
+        }
+        return;
+      }
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (tap && tap.id === e.pointerId && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > TAP_SLOP) {
+        tap.moved = true;
+      }
 
       if (pointers.size >= 2 && pinch) {
         const [a, b] = Array.from(pointers.values());
@@ -256,16 +294,34 @@ export default function IslandCanvas({ lighting, signLabel, ariaLabel }: IslandC
     };
 
     const endPointer = (e: PointerEvent) => {
+      const wasTap = tap;
       pointers.delete(e.pointerId);
       try {
         canvas.releasePointerCapture(e.pointerId);
       } catch {
         /* 이미 풀렸으면 무시 */
       }
+      if (pointers.size === 0) {
+        // 짧은 탭 — 거의 안 움직였고 빨리 뗐을 때만 카페 탭으로 본다
+        if (
+          e.type === 'pointerup' &&
+          wasTap &&
+          wasTap.id === e.pointerId &&
+          !wasTap.moved &&
+          !wasTap.multi &&
+          performance.now() - wasTap.t < TAP_MS
+        ) {
+          const rect = canvas.getBoundingClientRect();
+          const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+          if (hitCafeWorld(w.x, w.y)) onCafeTapRef.current?.();
+        }
+        tap = null;
+      }
       if (pointers.size === 1) {
         const [id, p] = Array.from(pointers.entries())[0];
         drag = { id, x: p.x, y: p.y };
         pinch = null;
+        tap = null;
       } else if (pointers.size === 0) {
         drag = null;
         pinch = null;

@@ -549,6 +549,39 @@ export function boxCorners(x: number, y: number, fw: number, fd: number) {
   return { bt, right, left, top };
 }
 
+/**
+ * Phase 3 — 짧은 탭이 테이크아웃 카페 건물 위였는지 (world 좌표).
+ *
+ * 카페는 밑면 다이아몬드를 높이 h 만큼 올린 기둥 모양이다. 탭 지점에서 위로
+ * lift(0..h) 만큼 올라간 높이의 밑면 격자 좌표(gx, gy)가 카페 밑면(±패딩) 안에
+ * 들어가는 lift 가 하나라도 있으면 카페를 누른 것으로 본다.
+ */
+export function hitCafeWorld(wx: number, wy: number, pad = 0.35): boolean {
+  const { gx0, gy0, fw, fd } = LAYOUT.cafe;
+  const h = LAYOUT.cafe.h ?? 34;
+  const bt = iso(gx0 + fw, gy0 + fd);
+  const HW = TILE_W / 2;
+  const HH = TILE_H / 2;
+  const dx = wx - bt.x;
+  const dy = wy - bt.y;
+  // lift 0 에서의 밑면 모서리 기준 격자 좌표 (bt = (gx0+fw, gy0+fd))
+  const dgx0 = (dx / HW + dy / HH) / 2;
+  const dgy0 = (dy / HH - dx / HW) / 2;
+  // 위로 lift px 올라간 점은 같은 격자 좌표의 땅 기준 y + lift 이다.
+  // dgx, dgy 는 lift 마다 s = 1/(2*HH) 씩 늘어난다.
+  const s = 1 / (2 * HH);
+  const lo = (a: number, b: number) => Math.min(a, b);
+  const hi = (a: number, b: number) => Math.max(a, b);
+  // 원하는 dgx 범위 [-fw - pad, pad], dgy 범위 [-fd - pad, pad] → lift 구간
+  const xLo = lo((-fw - pad - dgx0) / s, (pad - dgx0) / s);
+  const xHi = hi((-fw - pad - dgx0) / s, (pad - dgx0) / s);
+  const yLo = lo((-fd - pad - dgy0) / s, (pad - dgy0) / s);
+  const yHi = hi((-fd - pad - dgy0) / s, (pad - dgy0) / s);
+  const from = Math.max(0, xLo, yLo);
+  const to = Math.min(h, xHi, yHi);
+  return from <= to;
+}
+
 /** 모서리 평면의 바깥쪽 수직 법선 (e 의 오른쪽) */
 function normOut(e: { x: number; y: number }, p: { x: number; y: number }): { x: number; y: number } {
   let nx = e.y;

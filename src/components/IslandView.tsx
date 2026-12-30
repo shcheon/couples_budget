@@ -1,14 +1,28 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import { IconMenu } from './Icons';
+import { IconEye, IconMenu } from './Icons';
 import IslandCanvas, { type IslandLighting } from './IslandCanvas';
+import {
+  BuildSheet,
+  ExpandSheet,
+  MarketingSheet,
+  PreviewSheet,
+  SettleSheet,
+  ShopSheet,
+  StaffSheet,
+  type PreviewKind,
+} from './IslandSheets';
+import { EndingScreen, FestivalBanner, IslandToast } from './IslandOverlays';
 
 /**
- * 봉봉 아일랜드 — Phase 1 화면 뼈대 + Phase 2 섬 화면 (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
+ * 봉봉 아일랜드 — Phase 1 화면 뼈대 + Phase 2 섬 화면 + Phase 3 시트·팝업 화면
+ * (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
  *
- * 상단 바·자원 바의 날짜·시계·배속·자원 숫자는 여전히 더미 표시이고, 하단 버튼도 아직 동작이 없다.
+ * 상단 바·자원 바의 날짜·시계·배속·자원 숫자는 여전히 더미 표시다.
  * 가운데 캔버스에 12×12 시작 섬을 그리고(Phase 2), 드래그·핀치 줌 카메라와 낮/저녁 조명 토글을 붙인다.
- * 시트(Phase 3), 저장(Phase 4), 시간·자원·손님·건설 로직은 아직 붙이지 않는다.
+ * Phase 3 — 하단 버튼(건설·직원·마케팅·확장)으로 바텀시트를 열고, 캔버스의 테이크아웃 카페를
+ * 짧게 탭하면 가게 관리 시트가 열린다. 하루 정산·축제 배너·엔딩 성적표는 왼쪽 아래 '미리보기' 로 열어 본다.
+ * 모든 수치·목록은 더미이고, 액션 단추는 한 줄 토스트만 띄운다. 저장(Phase 4), 시간·자원·손님·건설 로직은 없다.
  */
 
 interface IslandViewProps {
@@ -28,13 +42,60 @@ const DUMMY = {
 
 const SPEEDS = ['1x', '2x', '4x'] as const;
 
+/** Phase 3 — 열려 있는 바텀시트 (한 번에 하나) */
+type SheetKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | null;
+
+/** 한 줄 토스트가 떠 있는 시간(ms) */
+const TOAST_MS = 2400;
+
 export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const { t } = useI18n();
   // Phase 2 — 낮/저녁 조명 두 가지 상태 (저장 없음, 화면 상태만)
   const [lighting, setLighting] = useState<IslandLighting>('day');
+  // Phase 3 — 시트·팝업 상태 (모두 화면 상태만, 저장 없음)
+  const [sheet, setSheet] = useState<SheetKind>(null);
+  const [festival, setFestival] = useState(false);
+  const [ending, setEnding] = useState(false);
+  const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
+  const toastTimer = useRef<number | null>(null);
+
+  const showToast = useCallback((text: string) => {
+    setToast({ id: Date.now(), text });
+    if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
+  }, []);
+
+  useEffect(
+    () => () => {
+      if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
+    },
+    [],
+  );
+
+  // 바깥 탭·×·쓸어 닫기 말고 Esc 로도 닫는다 (엔딩 → 시트 → 축제 배너 순)
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (ending) setEnding(false);
+      else if (sheet) setSheet(null);
+      else if (festival) setFestival(false);
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, [ending, sheet, festival]);
+
+  const closeSheet = useCallback(() => setSheet(null), []);
+
+  // 미리보기 시트에서 고른 팝업 열기 — 시트를 먼저 닫고 정산 시트·축제 배너·엔딩 성적표를 연다
+  const pickPreview = useCallback((kind: PreviewKind) => {
+    setSheet(null);
+    if (kind === 'settle') setSheet('settle');
+    else if (kind === 'festival') setFestival(true);
+    else setEnding(true);
+  }, []);
 
   return (
-    <section className="isl" aria-label={t('봉봉 아일랜드')}>
+    <section className={ending ? 'isl is-ending' : 'isl'} aria-label={t('봉봉 아일랜드')}>
       {/* ① 상단 바 48px — ☰ · 날짜 · 시계 · 재생/배속 (더미) */}
       <header className="isl-top">
         <button
@@ -86,12 +147,13 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         </span>
       </div>
 
-      {/* ③ 섬 캔버스 — 12×12 아이소메트릭 섬 (드래그 이동 · 핀치/휠 줌) */}
+      {/* ③ 섬 캔버스 — 12×12 아이소메트릭 섬 (드래그 이동 · 핀치/휠 줌 · 카페 짧은 탭 → 가게 관리) */}
       <div className="isl-canvas">
         <IslandCanvas
           lighting={lighting}
           signLabel={t('테이크아웃 카페')}
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
+          onCafeTap={() => setSheet('shop')}
         />
 
         {/* 낮 / 저녁 조명 토글 — 캔버스 위 우측 플로팅 */}
@@ -120,35 +182,65 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         <span className="isl-size" aria-label={`${t('섬 크기')} 12×12`}>
           12×12
         </span>
+
+        {/* Phase 3 미리보기 — 하루 정산 · 축제 배너 · 엔딩 성적표를 먼저 열어 보는 작은 버튼 */}
+        <button
+          type="button"
+          className="isl-preview-btn"
+          aria-label={t('미리보기')}
+          aria-haspopup="dialog"
+          onClick={() => setSheet('preview')}
+        >
+          <IconEye />
+          <span>{t('미리보기')}</span>
+        </button>
+
+        {/* Phase 3 축제 배너 (미리보기로 띄운다) */}
+        {festival ? <FestivalBanner onClose={() => setFestival(false)} /> : null}
       </div>
 
-      {/* ④ 하단 액션 바 64px — 건설 · 직원 · 마케팅 · 확장 (Phase 1: 눌러도 동작 없음) */}
+      {/* ④ 하단 액션 바 64px — 건설 · 직원 · 마케팅 · 확장 → 바텀시트 (Phase 3) */}
       <nav className="isl-actions" aria-label={t('봉봉 아일랜드 메뉴')}>
-        <button className="isl-action" type="button">
+        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('build')}>
           <span className="isl-act-ico is-build" aria-hidden="true">
             <BuildIcon />
           </span>
           <span className="isl-act-label">{t('건설')}</span>
         </button>
-        <button className="isl-action" type="button">
+        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('staff')}>
           <span className="isl-act-ico is-staff" aria-hidden="true">
             <StaffIcon />
           </span>
           <span className="isl-act-label">{t('직원')}</span>
         </button>
-        <button className="isl-action" type="button">
+        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('marketing')}>
           <span className="isl-act-ico is-marketing" aria-hidden="true">
             <MarketingIcon />
           </span>
           <span className="isl-act-label">{t('마케팅')}</span>
         </button>
-        <button className="isl-action" type="button">
+        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('expand')}>
           <span className="isl-act-ico is-expand" aria-hidden="true">
             <ExpandIcon />
           </span>
           <span className="isl-act-label">{t('확장')}</span>
         </button>
       </nav>
+
+      {/* Phase 3 — 바텀시트 (한 번에 하나) */}
+      {sheet === 'build' ? <BuildSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'staff' ? <StaffSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'marketing' ? <MarketingSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'expand' ? <ExpandSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'shop' ? <ShopSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'settle' ? <SettleSheet onClose={closeSheet} onToast={showToast} /> : null}
+      {sheet === 'preview' ? <PreviewSheet onClose={closeSheet} onPick={pickPreview} /> : null}
+
+      {/* Phase 3 — 엔딩 성적표 (전체 화면) · 한 줄 토스트 */}
+      {ending ? (
+        <EndingScreen onClose={() => setEnding(false)} onToast={showToast} />
+      ) : null}
+      {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
     </section>
   );
 }
