@@ -1,9 +1,11 @@
 /**
- * 봉봉 아일랜드 Phase 3 — 시트·팝업 화면용 더미 데이터 (GDD §8-12 · §10-D · §10-G · §13-2).
+ * 봉봉 아일랜드 — 정적 목록·확정 수치 (GDD §8-12 · §10-D · §10-G · §13-2).
  *
- * 화면 자리를 채우는 **가짜 값**만 둔다. 실제 구매·고용·레벨업·저장·시간 계산은
- * Phase 4 이후에 붙인다. 이름·비용·수치는 GDD 확정 수치표(§10-G · §8-12)를 그대로 옮겼고,
- * 문자열은 i18n 키(한국어 원문)로 두어 화면에서 `t()` 로 번역한다.
+ * Phase 3 에서 시트·팝업 화면을 먼저 그릴 때 쓴 목록(가게 19종·마케팅 4채널·확장 7단계·
+ * 식자재 4등급)은 게임 상태가 아니라 GDD 확정값이라 여기에 그대로 둔다.
+ * Phase 4 부터 지금 섬의 값(코인·날짜·카페·직원·재고 등)은 `src/lib/island/initialState.ts` 가
+ * 만드는 실제 `IslandState` 에서 읽는다 — 예전의 `ISLAND_STATE` · `CAFE` 더미 값은 지웠다.
+ * 미리보기(하루 정산·축제 배너·엔딩 성적표)는 아직 앞날 화면의 견본이라 더미 값을 남긴다.
  */
 
 export type IslandSkill = 'cook' | 'speed' | 'service';
@@ -131,38 +133,6 @@ export const SHOPS: DummyShop[] = [
     coin: 22000, wood: 50, steel: 50, glass: 20, price: 260, sec: 25, capacity: 14, capacityKey: '{n}명', skill: ['speed', 'service'],
   },
 ];
-
-/** 지금 섬 상태 (더미) — Lv.1 12×12 · 봄 12일 */
-export const ISLAND_STATE = {
-  level: 1,
-  day: 12,
-  coin: '12,480',
-  material: '320',
-  rating: '4.8',
-} as const;
-
-/** 테이크아웃 카페 가게 관리 시트 더미 값 */
-export const CAFE = {
-  name: '테이크아웃 카페',
-  level: 1,
-  rating: '4.6',
-  waiting: 2,
-  todaySales: '1,240',
-  stockCap: 30,
-  stockTotal: 18,
-  /** 재고 등급별 칸 수 (기본 · 로컬 · 프리미엄 · 특산) — 합 18 */
-  stockByGrade: [10, 5, 2, 1] as const,
-  freshnessDaysLeft: 4,
-  freshnessSpan: 7,
-  mainSkill: 'speed' as IslandSkill,
-  staff: { cook: 1, speed: 3, service: 1 } as Record<IslandSkill, number>,
-  staffCount: 1,
-  staffMax: 3,
-  /** 다음 레벨업 비용 (Lv.2 = 건설비 400G × 0.8) */
-  levelUpCost: 320,
-  /** 다음 직원 고용비 (2번째 = 800G) */
-  hireCost: 800,
-} as const;
 
 /**
  * 스킬업 비용 — 다음 레벨 n 기준 `80 × n^1.6 G` 반올림 (GDD §10-G).

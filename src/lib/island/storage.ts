@@ -1,0 +1,564 @@
+/**
+ * 봉봉 아일랜드 Phase 4 — localStorage 저장 · 불러오기 · 스키마 검증 (GDD §11 · §10-G ⑦).
+ *
+ * - 로컬이 원본이다. `localStorage` 키 하나(`rb_bongbong_island_save`)에 `IslandSave` JSON 을 둔다.
+ * - 읽을 때 `schema_version` · `save_version` · 상태 모양을 검사하고, 빠지거나 망가진 칸은
+ *   기본값으로 메운다. JSON 자체가 깨졌거나 스키마를 읽을 수 없으면 원본을 따로 남기고
+ *   초기 상태로 안전하게 복구한다 (콘솔 오류 없이).
+ * - 저장은 상태가 바뀌면 바로 쓰고, 짧은 시간에 연달아 바뀌면 디바운스로 한 번에 합친다.
+ *   10초 자동 저장 · `visibilitychange` · `pagehide` 때 남은 저장을 흘려보낸다.
+ * - Supabase 백업은 Phase 11 — 여기에는 없다.
+ */
+import {
+  buildIslandTiles,
+  createInitialSave,
+  createInitialState,
+  SCHEMA_VERSION,
+} from './initialState';
+import type {
+  Building,
+  GameSettings,
+  IngredientGrade,
+  InventoryState,
+  IslandGrid,
+  IslandSave,
+  IslandState,
+  Lighting,
+  Mission,
+  MissionReward,
+  ReputationLogEntry,
+  ReputationState,
+  ResourcesState,
+  ReviewEntry,
+  ReviewMood,
+  Season,
+  SkillAxis,
+  StaffMember,
+  StockLot,
+  TileTerrain,
+  TimeState,
+} from './types';
+
+/** 저장 키 — localStorage 에 IslandSave JSON 한 벌을 둔다 */
+export const ISLAND_SAVE_KEY = 'rb_bongbong_island_save';
+/** 읽지 못한 원본을 따로 남겨 두는 키 (진단·복원 안내용) */
+export const ISLAND_CORRUPT_KEY = 'rb_bongbong_island_save_corrupt';
+
+/** 자동 저장 주기 — 10초마다 (GDD §10-G ⑦) */
+export const AUTOSAVE_INTERVAL_MS = 10_000;
+/** 디바운스 간격 — 연달아 바뀌는 상태를 합쳐 저장한다 */
+export const SAVE_DEBOUNCE_MS = 350;
+
+type Rec = Record<string, unknown>;
+
+const isRec = (value: unknown): value is Rec =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+function num(value: unknown, fallback: number, opts: { min?: number; max?: number; int?: boolean } = {}): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  let n = value;
+  if (opts.int) n = Math.round(n);
+  if (opts.min !== undefined) n = Math.max(opts.min, n);
+  if (opts.max !== undefined) n = Math.min(opts.max, n);
+  return n;
+}
+
+const bool = (value: unknown, fallback: boolean): boolean =>
+  typeof value === 'boolean' ? value : fallback;
+
+const str = (value: unknown, fallback: string): string =>
+  typeof value === 'string' ? value : fallback;
+
+const isSeason = (value: unknown): value is Season =>
+  value === 'spring' || value === 'summer' || value === 'autumn' || value === 'winter';
+
+const isLighting = (value: unknown): value is Lighting => value === 'day' || value === 'evening';
+
+const isGrade = (value: unknown): value is IngredientGrade =>
+  value === 'basic' || value === 'local' || value === 'premium' || value === 'rare';
+
+const isMood = (value: unknown): value is ReviewMood =>
+  value === 'love' || value === 'ok' || value === 'bad';
+
+const isTerrain = (value: unknown): value is TileTerrain =>
+  value === 'grass' || value === 'sand' || value === 'path' || value === 'water';
+
+const isBuildingKind = (value: unknown): value is Building['kind'] =>
+  value === 'takeout-cafe' || value === 'tent' || value === 'campfire' || value === 'dock';
+
+/* ------------------------------------------------------------------ */
+/* 상태 검증 (스키마 정규화)                                            */
+/* ------------------------------------------------------------------ */
+
+function normalizeTime(raw: unknown, init: TimeState): TimeState {
+  const r = isRec(raw) ? raw : {};
+  const speed = r.speed === 1 || r.speed === 2 || r.speed === 4 ? r.speed : init.speed;
+  return {
+    season: isSeason(r.season) ? r.season : init.season,
+    day: num(r.day, init.day, { min: 1, max: 28, int: true }),
+    year: num(r.year, init.year, { min: 1, max: 9999, int: true }),
+    minute: num(r.minute, init.minute, { min: 0, max: 1439, int: true }),
+    speed,
+    paused: bool(r.paused, init.paused),
+    lighting: isLighting(r.lighting) ? r.lighting : init.lighting,
+  };
+}
+
+function normalizeResources(raw: unknown, init: ResourcesState): ResourcesState {
+  const r = isRec(raw) ? raw : {};
+  return {
+    coin: num(r.coin, init.coin, { min: 0 }),
+    wood: num(r.wood, init.wood, { min: 0 }),
+    stone: num(r.stone, init.stone, { min: 0 }),
+    steel: num(r.steel, init.steel, { min: 0 }),
+    glass: num(r.glass, init.glass, { min: 0 }),
+    warmth: num(r.warmth, init.warmth, { min: 0 }),
+    reputation: num(r.reputation, init.reputation, { min: 1, max: 5 }),
+  };
+}
+
+function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
+  const r = isRec(raw) ? raw : {};
+  const level = num(r.level, init.level, { min: 1, max: 7, int: true });
+  const width = num(r.width, init.width, { min: 4, max: 64, int: true });
+  const height = num(r.height, init.height, { min: 4, max: 64, int: true });
+
+  let tiles: TileTerrain[][] | null = null;
+  if (Array.isArray(r.tiles) && r.tiles.length === height) {
+    const rows: TileTerrain[][] = [];
+    let ok = true;
+    for (const row of r.tiles) {
+      if (!Array.isArray(row) || row.length !== width) {
+        ok = false;
+        break;
+      }
+      const cells: TileTerrain[] = [];
+      for (const cell of row) {
+        if (!isTerrain(cell)) {
+          ok = false;
+          break;
+        }
+        cells.push(cell);
+      }
+      if (!ok) break;
+      rows.push(cells);
+    }
+    if (ok) tiles = rows;
+  }
+  if (!tiles) {
+    tiles = width === init.width && height === init.height ? init.tiles : buildIslandTiles(width, height);
+  }
+  return { level, width, height, tiles };
+}
+
+function normalizeBuilding(value: unknown, index: number): Building | null {
+  if (!isRec(value) || !isBuildingKind(value.kind)) return null;
+  const building: Building = {
+    id: str(value.id, `bld-${value.kind}-${index + 1}`),
+    kind: value.kind,
+    name: str(value.name, value.kind),
+    x: num(value.x, 0, { min: 0, max: 63, int: true }),
+    y: num(value.y, 0, { min: 0, max: 63, int: true }),
+    w: num(value.w, 1, { min: 1, max: 8, int: true }),
+    h: num(value.h, 1, { min: 1, max: 8, int: true }),
+    level: num(value.level, 1, { min: 1, max: 5, int: true }),
+  };
+  if (value.kind === 'takeout-cafe') {
+    building.todaySales = num(value.todaySales, 0, { min: 0 });
+    building.waiting = num(value.waiting, 0, { min: 0, int: true });
+  }
+  return building;
+}
+
+function normalizeStaff(value: unknown, index: number): StaffMember | null {
+  if (!isRec(value)) return null;
+  const shopId = str(value.shopId, '');
+  if (!shopId) return null;
+  const skills = isRec(value.skills) ? value.skills : {};
+  const axis = (key: SkillAxis) => num(skills[key], 1, { min: 1, max: 10, int: true });
+  return {
+    id: str(value.id, `staff-${index + 1}`),
+    shopId,
+    name: str(value.name, `직원 ${index + 1}`),
+    skills: { cook: axis('cook'), speed: axis('speed'), service: axis('service') },
+  };
+}
+
+function normalizeLot(value: unknown, index: number): StockLot | null {
+  if (!isRec(value) || !isGrade(value.grade)) return null;
+  const fresh = value.freshDaysLeft;
+  return {
+    id: str(value.id, `lot-${value.grade}-${index + 1}`),
+    grade: value.grade,
+    qty: num(value.qty, 0, { min: 0, int: true }),
+    freshDaysLeft:
+      fresh === null || fresh === undefined ? null : num(fresh, 0, { min: 0, max: 7, int: true }),
+  };
+}
+
+function normalizeInventory(raw: unknown, init: InventoryState): InventoryState {
+  if (!isRec(raw) || !isRec(raw.shops)) return init;
+  const shops: InventoryState['shops'] = {};
+  for (const [shopId, shopRaw] of Object.entries(raw.shops)) {
+    if (!isRec(shopRaw) || !Array.isArray(shopRaw.lots)) continue;
+    shops[shopId] = {
+      lots: shopRaw.lots.map(normalizeLot).filter((lot): lot is StockLot => lot !== null),
+    };
+  }
+  return { shops };
+}
+
+function normalizeReputationLog(value: unknown): ReputationLogEntry | null {
+  if (!isRec(value)) return null;
+  return {
+    season: isSeason(value.season) ? value.season : 'spring',
+    day: num(value.day, 1, { min: 1, max: 28, int: true }),
+    year: num(value.year, 1, { min: 1, max: 9999, int: true }),
+    minute: num(value.minute, 360, { min: 0, max: 1439, int: true }),
+    island: num(value.island, 3, { min: 1, max: 5 }),
+    shopId: typeof value.shopId === 'string' ? value.shopId : null,
+    delta: num(value.delta, 0),
+    reason: str(value.reason, ''),
+  };
+}
+
+function normalizeReputation(raw: unknown, init: ReputationState): ReputationState {
+  const r = isRec(raw) ? raw : {};
+  const shops: Record<string, number> = {};
+  if (isRec(r.shops)) {
+    for (const [shopId, rating] of Object.entries(r.shops)) {
+      const n = num(rating, NaN, { min: 1, max: 5 });
+      if (Number.isFinite(n)) shops[shopId] = n;
+    }
+  }
+  const log = Array.isArray(r.log)
+    ? r.log.map(normalizeReputationLog).filter((entry): entry is ReputationLogEntry => entry !== null)
+    : init.log;
+  return { shops: Object.keys(shops).length > 0 || Array.isArray(r.shops) ? shops : init.shops, log };
+}
+
+function normalizeReview(value: unknown, index: number): ReviewEntry | null {
+  if (!isRec(value) || !isMood(value.mood)) return null;
+  const at = isRec(value.at) ? value.at : {};
+  return {
+    id: str(value.id, `review-${index + 1}`),
+    shopId: str(value.shopId, ''),
+    mood: value.mood,
+    rating: num(value.rating, 3, { min: 1, max: 5, int: true }),
+    text: str(value.text, ''),
+    at: {
+      season: isSeason(at.season) ? at.season : 'spring',
+      day: num(at.day, 1, { min: 1, max: 28, int: true }),
+      year: num(at.year, 1, { min: 1, max: 9999, int: true }),
+      minute: num(at.minute, 360, { min: 0, max: 1439, int: true }),
+    },
+  };
+}
+
+function normalizeMission(value: unknown, index: number): Mission | null {
+  if (!isRec(value)) return null;
+  const rewardRaw = isRec(value.reward) ? value.reward : {};
+  const reward: MissionReward = {};
+  for (const key of ['coin', 'wood', 'stone', 'steel', 'glass'] as const) {
+    if (rewardRaw[key] === undefined) continue;
+    const n = num(rewardRaw[key], NaN, { min: 0 });
+    if (Number.isFinite(n)) reward[key] = n;
+  }
+  return {
+    id: str(value.id, `mission-${index + 1}`),
+    day: num(value.day, index + 1, { min: 1, max: 28, int: true }),
+    title: str(value.title, ''),
+    goal: num(value.goal, 1, { min: 0 }),
+    progress: num(value.progress, 0, { min: 0 }),
+    done: bool(value.done, false),
+    claimed: bool(value.claimed, false),
+    reward,
+  };
+}
+
+function normalizeSettings(raw: unknown, init: GameSettings, timeLighting: Lighting): GameSettings {
+  const r = isRec(raw) ? raw : {};
+  const soundRaw = isRec(r.sound) ? r.sound : {};
+  return {
+    lighting: isLighting(r.lighting) ? r.lighting : timeLighting,
+    reducedMotion: bool(r.reducedMotion, init.reducedMotion),
+    sound: {
+      bgm: bool(soundRaw.bgm, init.sound.bgm),
+      sfx: bool(soundRaw.sfx, init.sound.sfx),
+      bgmVolume: num(soundRaw.bgmVolume, init.sound.bgmVolume, { min: 0, max: 100, int: true }),
+      sfxVolume: num(soundRaw.sfxVolume, init.sound.sfxVolume, { min: 0, max: 100, int: true }),
+    },
+  };
+}
+
+/**
+ * 상태 하나를 검사해 빠진 칸을 기본값으로 메운다.
+ * 상태 자체가 객체가 아니면 null (읽지 못한 저장으로 본다).
+ */
+export function normalizeState(raw: unknown): IslandState | null {
+  if (!isRec(raw)) return null;
+  const init = createInitialState();
+
+  const time = normalizeTime(raw.time, init.time);
+  const resources = normalizeResources(raw.resources, init.resources);
+  const island = normalizeIsland(raw.island, init.island);
+
+  const buildings = Array.isArray(raw.buildings)
+    ? raw.buildings.map(normalizeBuilding).filter((b): b is Building => b !== null)
+    : init.buildings;
+  const staff = Array.isArray(raw.staff)
+    ? raw.staff.map(normalizeStaff).filter((s): s is StaffMember => s !== null)
+    : init.staff;
+  const inventory = normalizeInventory(raw.inventory, init.inventory);
+  const reputation = normalizeReputation(raw.reputation, init.reputation);
+  const reviews = Array.isArray(raw.reviews)
+    ? raw.reviews.map(normalizeReview).filter((r): r is ReviewEntry => r !== null)
+    : init.reviews;
+  const missions = Array.isArray(raw.missions)
+    ? raw.missions.map(normalizeMission).filter((m): m is Mission => m !== null)
+    : init.missions;
+  const settings = normalizeSettings(raw.settings, init.settings, time.lighting);
+
+  // 조명은 time.lighting 과 settings.lighting 을 늘 같게 맞춘다
+  time.lighting = settings.lighting;
+
+  return {
+    time,
+    resources,
+    island,
+    buildings,
+    staff,
+    inventory,
+    reputation,
+    reviews,
+    missions,
+    settings,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 스키마 마이그레이션 (schema_version 이 낮을 때 순차 변환)             */
+/* ------------------------------------------------------------------ */
+
+/**
+ * `from` → `from + 1` 로 상태를 바꾸는 함수들. 지금은 v1 뿐이라 비어 있다.
+ * 상태 모양이 바뀌어 SCHEMA_VERSION 을 올릴 때 새 단계를 여기에 더한다.
+ */
+const MIGRATIONS: Record<number, (state: unknown) => unknown> = {};
+
+function migrateState(state: unknown, fromVersion: number): unknown | null {
+  let current = state;
+  for (let version = fromVersion; version < SCHEMA_VERSION; version += 1) {
+    const step = MIGRATIONS[version + 1];
+    if (!step) return null;
+    current = step(current);
+  }
+  return current;
+}
+
+/* ------------------------------------------------------------------ */
+/* 저장 레코드 검증                                                     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * 저장 레코드 하나를 검사한다. `save_version` · `schema_version` · `state` 가 갖춰지지
+ * 않았거나 더 높은 스키마면 null (읽지 못한 저장 → 초기 상태로 복구).
+ */
+export function normalizeSave(raw: unknown, now: Date = new Date()): IslandSave | null {
+  if (!isRec(raw)) return null;
+
+  const schemaVersion = raw.schema_version;
+  const saveVersion = raw.save_version;
+  if (typeof schemaVersion !== 'number' || !Number.isInteger(schemaVersion) || schemaVersion < 1) return null;
+  if (typeof saveVersion !== 'number' || !Number.isInteger(saveVersion) || saveVersion < 1) return null;
+  if (schemaVersion > SCHEMA_VERSION) return null;
+
+  let stateRaw: unknown = raw.state;
+  if (schemaVersion < SCHEMA_VERSION) {
+    const migrated = migrateState(stateRaw, schemaVersion);
+    if (migrated === null) return null;
+    stateRaw = migrated;
+  }
+
+  const state = normalizeState(stateRaw);
+  if (!state) return null;
+
+  const updatedAt =
+    typeof raw.updated_at === 'string' && !Number.isNaN(Date.parse(raw.updated_at))
+      ? raw.updated_at
+      : now.toISOString();
+
+  return {
+    save_version: saveVersion,
+    schema_version: SCHEMA_VERSION,
+    updated_at: updatedAt,
+    state,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* 읽기 · 쓰기                                                          */
+/* ------------------------------------------------------------------ */
+
+export interface LoadResult {
+  save: IslandSave;
+  /** 저장을 읽지 못해 초기 상태로 복구했는지 */
+  recovered: boolean;
+  reason: 'missing' | 'corrupt' | 'ok';
+}
+
+/** localStorage 에 저장 레코드를 쓴다. 막히면 false (게임은 계속 돈다) */
+export function writeIslandSave(save: IslandSave): boolean {
+  try {
+    window.localStorage.setItem(ISLAND_SAVE_KEY, JSON.stringify(save));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 저장과 손상 원본을 함께 지운다 — 새 게임(초기화) */
+export function clearIslandSave(): void {
+  try {
+    window.localStorage.removeItem(ISLAND_SAVE_KEY);
+    window.localStorage.removeItem(ISLAND_CORRUPT_KEY);
+  } catch {
+    /* localStorage 를 쓸 수 없으면 지울 것도 없다 */
+  }
+}
+
+/**
+ * 저장을 읽는다. 없으면 초기 상태를 만들어 두고, JSON 이 깨졌거나 스키마가 맞지 않으면
+ * 원본을 `ISLAND_CORRUPT_KEY` 에 남긴 뒤 초기 상태로 안전하게 복구한다.
+ */
+export function loadIslandSave(): LoadResult {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(ISLAND_SAVE_KEY);
+  } catch {
+    return { save: createInitialSave(), recovered: false, reason: 'missing' };
+  }
+
+  if (raw === null) {
+    const save = createInitialSave();
+    writeIslandSave(save);
+    return { save, recovered: false, reason: 'missing' };
+  }
+
+  let parsed: unknown = null;
+  let parsedOk = true;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    parsedOk = false;
+  }
+  const normalized = parsedOk ? normalizeSave(parsed) : null;
+
+  if (!normalized) {
+    try {
+      window.localStorage.setItem(ISLAND_CORRUPT_KEY, raw);
+    } catch {
+      /* 손상 원본을 남기지 못해도 복구는 계속한다 */
+    }
+    const save = createInitialSave();
+    writeIslandSave(save);
+    return { save, recovered: true, reason: 'corrupt' };
+  }
+
+  //  빠진 칸을 메우거나 스키마를 옮겼으면 고친 저장을 다시 써 둔다
+  if (canonical(parsed) !== canonical(normalized)) writeIslandSave(normalized);
+
+  return { save: normalized, recovered: false, reason: 'ok' };
+}
+
+/** 키 순서를 맞춰 비교하기 위한 문자열 — 내용이 같은지 볼 때만 쓴다 */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (isRec(value)) {
+    const keys = Object.keys(value).sort();
+    return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+  }
+  return JSON.stringify(value) ?? 'null';
+}
+
+/* ------------------------------------------------------------------ */
+/* 저장 엔진 — 즉시 저장 + 디바운스 + 10초 자동 저장 + 화면 이탈 저장      */
+/* ------------------------------------------------------------------ */
+
+export interface SaveEngine {
+  /**
+   * 상태 변경 저장. 첫 변경은 바로 쓰고(즉시 저장), 짧은 시간 안에 연달아 바뀌면
+   * 디바운스로 모았다가 한 번에 쓴다.
+   */
+  requestSave(save: IslandSave): 'saved' | 'scheduled';
+  /** 디바운스를 건너뛰고 바로 쓴다 (초기화 직후 등) */
+  saveImmediate(save: IslandSave): boolean;
+  /** 남은 저장을 지금 흘려보낸다 (10초 자동 저장 · visibilitychange · pagehide · 언마운트) */
+  flush(latest?: IslandSave): boolean;
+  dispose(): void;
+}
+
+export function createSaveEngine(initialWrittenVersion = -1): SaveEngine {
+  let pending: IslandSave | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  //  방금 읽어 온 저장의 리비전 — 화면 이탈 때 바뀐 것이 없으면 다시 쓰지 않는다
+  let lastWrittenVersion = initialWrittenVersion;
+  let lastWriteAt = 0;
+
+  const clearTimer = () => {
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
+    }
+  };
+
+  const write = (save: IslandSave): boolean => {
+    const ok = writeIslandSave(save);
+    if (ok) {
+      lastWrittenVersion = save.save_version;
+      lastWriteAt = Date.now();
+    }
+    return ok;
+  };
+
+  return {
+    requestSave(save) {
+      pending = save;
+      const now = Date.now();
+      if (now - lastWriteAt >= SAVE_DEBOUNCE_MS) {
+        clearTimer();
+        pending = null;
+        write(save);
+        return 'saved';
+      }
+      clearTimer();
+      timer = setTimeout(() => {
+        timer = null;
+        const target = pending;
+        pending = null;
+        if (target && target.save_version > lastWrittenVersion) write(target);
+      }, SAVE_DEBOUNCE_MS);
+      return 'scheduled';
+    },
+
+    saveImmediate(save) {
+      clearTimer();
+      pending = null;
+      return write(save);
+    },
+
+    flush(latest) {
+      clearTimer();
+      const target = pending ?? latest ?? null;
+      pending = null;
+      if (!target) return false;
+      if (target.save_version <= lastWrittenVersion) return true;
+      return write(target);
+    },
+
+    dispose() {
+      clearTimer();
+      pending = null;
+    },
+  };
+}

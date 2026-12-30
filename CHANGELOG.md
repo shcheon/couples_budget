@@ -6,6 +6,14 @@
 
 ---
 
+## v2.1.15 (2026-12-31) — 봉봉 아일랜드 Phase 4 데이터구조·저장
+
+- [Feat] src/lib/island/{types,initialState}.ts — 봉봉 아일랜드 게임 상태 타입(시간·자원·섬 타일·건물·직원 스킬 3축·식자재 4등급/신선도 슬롯·평판·리뷰 로그·7일 가이드 미션·설정, save_version·schema_version·updated_at)과 GDD §3-2 초기 상태 팩토리: Lv.1 12×12 타일(모서리 물·모래 해변·잔디·부두→카페 돌길 8칸), 테이크아웃 카페 Lv.1 (5,3) 1×2 · 텐트 (3,5) 2×2 · 모닥불 (7,6) · 나무 부두 (5,11) 2×1, 카페 소속 직원 1명(스킬 Lv.1), 기본 식자재 30칸, 코인 500G·목재 20·돌 10·온기 10·평판 3.0, 봄 1일 06:00 일시정지·낮
+- [Feat] src/lib/island/{storage,useIslandGame,selectors}.ts — localStorage(rb_bongbong_island_save) 즉시 저장 + 350ms 디바운스 + 10초 자동 저장 + visibilitychange/pagehide/unmount flush, schema_version 마이그레이션 자리·save_version 검증·상태 정규화, 손상 JSON·미래 스키마·타입 오류는 원본을 rb_bongbong_island_save_corrupt 에 남기고 초기 상태로 안전 복구(콘솔 오류 없음)
+- [Feat] IslandView · IslandSheets — 상단 바(봄 1일·06:00·1x 배속), 자원 바(500G·자재 30·온기 10·평판 3.0), 12×12 배지, 가게 관리·건설·직원·마케팅·확장 시트의 더미 고정값을 실제 IslandState에서 읽도록 교체(카페 Lv.1·직원 1/3 Lv.1·재고 30/30칸·신선도 없음·리뷰 빈 상태·확장 조건 ✓/✕ 실제 보유량 비교). 낮/저녁 조명 토글은 time.lighting·settings.lighting을 바꿔 저장되고 새로고침 후에도 유지
+- [Feat] IslandSheets · PreviewSheet · src/index.css — 미리보기 시트에 새 게임(초기화) 항목과 확인 팝업(취소/초기화) 추가 → 확인 시 localStorage를 지우고 초기 상태로 복원(코인 500G·봄 1일 06:00·낮) 후 토스트, .isl-confirm·.isl-btn.is-danger·.isl-cond li.is-off 스타일
+- [Feat] src/lib/i18n/{en,ja,zh}.ts · src/lib/island/dummy.ts — 계절·날짜·초기화·미션 등 24키 번역 추가, dummy.ts에서 ISLAND_STATE·CAFE 더미 값 제거(GDD 정적 목록과 미리보기 견본만 유지)
+
 ## v2.1.14 (2026-12-30) — 봉봉 아일랜드 Phase 3 시트·팝업 화면
 
 - [Feat] IslandSheets — DragSheet 를 그대로 쓴 바텀시트 6종(건설·직원·마케팅·확장·가게 관리·하루 정산)과 미리보기 시트: 건설은 1막/2막/3막 탭 + 19종 가게·시설 비용(코인·목재·돌·강철·유리)·단가·처리시간·수용·주력 스킬 더미(2막 Lv.3·3막 Lv.5 잠금), 직원은 가게별 직원 1/3·스킬 3축(조리·속도·서비스) 10칸 게이지와 80×n^1.6 스킬업 비용·고용 800G, 마케팅은 전단지·SNS·인플루언서·크루즈 제휴 4채널 카드, 확장은 Lv.1 12×12 → Lv.2 16×16(500G·목재 30·돌 20) 조건 체크·새로 열리는 것·7단계 확장 로드맵. 액션 단추는 모두 "다음 단계에서 실제로 동작해요" 1줄 토스트만 띄운다(구매·고용·레벨업·저장 로직 없음)

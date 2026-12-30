@@ -4,37 +4,51 @@ import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
 import {
   ACTS,
-  CAFE,
   CHANNELS,
   EXPANSION,
   GRADES,
-  ISLAND_STATE,
   REVIEWS,
   SETTLE,
   SHOPS,
   SKILLS,
   skillUpCost,
-  type DummyReview,
   type DummyShop,
   type IslandSkill,
 } from '../lib/island/dummy';
+import {
+  CAFE_RULES,
+  findCafe,
+  formatNumber as fmt,
+  formatRating,
+  shopRating,
+  staffForShop,
+  stockSummary,
+} from '../lib/island/selectors';
+import type { IslandState, ReviewMood } from '../lib/island/types';
 
 /**
- * 봉봉 아일랜드 Phase 3 — 시트·팝업 화면 (더미 데이터만, GDD §13-2).
+ * 봉봉 아일랜드 Phase 4 — 시트·팝업 화면 (GDD §13-2).
  *
- * 아래에서 올라오는 바텀시트(DragSheet 재사용)로 건설·직원·마케팅·확장·가게 관리·하루 정산·미리보기를 그린다.
- * 모든 수치·목록은 `src/lib/island/dummy.ts` 의 더미 값이고, 액션 단추는 `onToast` 로
- * "다음 단계에서 실제로 동작해요" 한 줄만 띄운다. 실제 구매·고용·레벨업·저장은 없다.
- * 시트는 손잡이·제목 줄뿐 아니라 내용을 아래로 쓸어도(맨 위일 때) 닫히고, 바깥(backdrop) 탭·× 로도 닫힌다.
+ * Phase 3 에서 더미로 그렸던 시트의 숫자를 이제 실제 `IslandState` 에서 읽는다:
+ *  - 건설: 섬 레벨·크기(`state.island`), 이미 지어진 가게(`state.buildings`)
+ *  - 직원: 카페 소속 직원과 스킬 3축(`state.staff`), 가게 평판(`state.reputation`)
+ *  - 마케팅: 보유 코인(`state.resources`)
+ *  - 확장: 현재 섬 레벨·크기와 보유 코인·목재·돌
+ *  - 가게 관리: 카페 레벨·대기·오늘 매출, 직원 스킬, 재고 등급·신선도, 리뷰 로그(`state.reviews`)
+ * 가게 목록·비용·등급 같은 GDD 확정값은 `dummy.ts` 의 정적 목록 그대로다.
+ * 액션 단추는 여전히 `onToast` 로 "다음 단계에서 실제로 동작해요" 한 줄만 띄운다
+ * (구매·고용·레벨업·건설 로직은 Phase 5 이후).
+ *
+ * 미리보기 시트에는 '새 게임(초기화)' 항목과 확인 팝업을 둔다 — 확인하면 저장을 지우고
+ * 초기 상태로 돌아간다.
  */
 
 interface SheetProps {
+  state: IslandState;
   onClose: () => void;
   /** 더미 액션 단추 → 한 줄 토스트 */
   onToast: (text: string) => void;
 }
-
-const fmt = (n: number) => n.toLocaleString('ko-KR');
 
 const SKILL_ORDER: IslandSkill[] = ['cook', 'speed', 'service'];
 
@@ -92,9 +106,9 @@ function IslandSheet({ id, title, sub, className, onClose, headRight, children }
 
 /* ---------- 건물 비용 칩 (건설·확장 공용) ---------- */
 
-function CostChips({ shop }: { shop: DummyShop }) {
+function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
   const { t } = useI18n();
-  if (shop.owned) return <span className="isl-cost-chip is-own">{t('시작 기본 제공')}</span>;
+  if (owned || shop.owned) return <span className="isl-cost-chip is-own">{t('시작 기본 제공')}</span>;
   return (
     <>
       {shop.coin > 0 ? <span className="isl-cost-chip is-coin">{fmt(shop.coin)}G</span> : null}
@@ -108,9 +122,9 @@ function CostChips({ shop }: { shop: DummyShop }) {
 
 /* ---------- 한줄 리뷰 목록 (가게 관리·하루 정산 공용) ---------- */
 
-const MOOD_FACE: Record<DummyReview['mood'], string> = { love: '😍', ok: '😐', bad: '😤' };
+const MOOD_FACE: Record<ReviewMood, string> = { love: '😍', ok: '😐', bad: '😤' };
 
-function ReviewList({ items }: { items: DummyReview[] }) {
+function ReviewList({ items }: { items: { mood: ReviewMood; text: string }[] }) {
   const { t } = useI18n();
   return (
     <ul className="isl-reviews">
@@ -125,16 +139,20 @@ function ReviewList({ items }: { items: DummyReview[] }) {
 }
 
 /* ==========================================================================
-   ① 건설 시트 — 1막/2막/3막 탭 · 건물 목록 · 비용 (더미)
+   ① 건설 시트 — 1막/2막/3막 탭 · 건물 목록 · 비용 (섬 상태에서 레벨·소유 읽기)
    ========================================================================== */
 
-export function BuildSheet({ onClose, onToast }: SheetProps) {
+export function BuildSheet({ state, onClose, onToast }: SheetProps) {
   const { t } = useI18n();
   const [act, setAct] = useState<1 | 2 | 3>(1);
   const info = ACTS[act];
   const shops = SHOPS.filter((shop) => shop.act === act);
-  // 지금 섬은 Lv.1 (더미) — 2막(Lv.3~) · 3막(Lv.5~)은 아직 잠김
-  const locked = ISLAND_STATE.level < info.unlockLv;
+  const island = state.island;
+  const islandSize = `${island.width}×${island.height}`;
+  // 지금 섬 상태에서 이미 지어진 건물 종류 — 시작 카페는 영업 중
+  const ownedKinds = new Set<string>(state.buildings.map((building) => building.kind));
+  // 2막(Lv.3~) · 3막(Lv.5~)은 아직 잠김
+  const locked = island.level < info.unlockLv;
 
   return (
     <IslandSheet
@@ -155,7 +173,7 @@ export function BuildSheet({ onClose, onToast }: SheetProps) {
             onClick={() => setAct(key)}
           >
             {t(ACTS[key].label)}
-            {ISLAND_STATE.level < ACTS[key].unlockLv ? <span className="isl-tab-lock" aria-hidden="true">🔒</span> : null}
+            {island.level < ACTS[key].unlockLv ? <span className="isl-tab-lock" aria-hidden="true">🔒</span> : null}
           </button>
         ))}
       </div>
@@ -170,59 +188,66 @@ export function BuildSheet({ onClose, onToast }: SheetProps) {
           <span aria-hidden="true">🔒</span>
           {t('섬 Lv.{lv}에 열려요 · 지금은 Lv.{cur} {size}', {
             lv: info.unlockLv,
-            cur: ISLAND_STATE.level,
-            size: '12×12',
+            cur: island.level,
+            size: islandSize,
           })}
         </p>
       ) : null}
 
       <ul className={locked ? 'isl-build-list is-locked' : 'isl-build-list'}>
-        {shops.map((shop) => (
-          <li key={shop.id} className="isl-build-card">
-            <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
-            <div className="isl-build-mid">
-              <div className="isl-build-top">
-                <b className="isl-build-name">{t(shop.name)}</b>
-                <span className="isl-size-pill">{shop.size}</span>
+        {shops.map((shop) => {
+          const owned = ownedKinds.has(shop.id);
+          return (
+            <li key={shop.id} className="isl-build-card">
+              <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
+              <div className="isl-build-mid">
+                <div className="isl-build-top">
+                  <b className="isl-build-name">{t(shop.name)}</b>
+                  <span className="isl-size-pill">{shop.size}</span>
+                </div>
+                <div className="isl-build-cost">
+                  <CostChips shop={shop} owned={owned} />
+                </div>
+                <p className="isl-build-meta">
+                  {`${t('단가')} ${shop.price}G · ${
+                    shop.stay ? t('1박 체류') : t('{n}초', { n: shop.sec ?? 0 })
+                  } · ${t('수용')} ${t(shop.capacityKey, { n: shop.capacity })} · ${t('주력')} ${shop.skill
+                    .map((key) => t(SKILLS[key].name))
+                    .join('+')}`}
+                </p>
               </div>
-              <div className="isl-build-cost">
-                <CostChips shop={shop} />
-              </div>
-              <p className="isl-build-meta">
-                {`${t('단가')} ${shop.price}G · ${
-                  shop.stay ? t('1박 체류') : t('{n}초', { n: shop.sec ?? 0 })
-                } · ${t('수용')} ${t(shop.capacityKey, { n: shop.capacity })} · ${t('주력')} ${shop.skill
-                  .map((key) => t(SKILLS[key].name))
-                  .join('+')}`}
-              </p>
-            </div>
-            {shop.owned ? (
-              <span className="isl-own-pill">{t('영업 중')}</span>
-            ) : locked ? (
-              <span className="isl-lock-pill">Lv.{info.unlockLv}</span>
-            ) : (
-              <button
-                type="button"
-                className="isl-mini-btn"
-                onClick={() => onToast(t('다음 단계에서 실제로 동작해요'))}
-              >
-                {t('짓기')}
-              </button>
-            )}
-          </li>
-        ))}
+              {owned ? (
+                <span className="isl-own-pill">{t('영업 중')}</span>
+              ) : locked ? (
+                <span className="isl-lock-pill">Lv.{info.unlockLv}</span>
+              ) : (
+                <button
+                  type="button"
+                  className="isl-mini-btn"
+                  onClick={() => onToast(t('다음 단계에서 실제로 동작해요'))}
+                >
+                  {t('짓기')}
+                </button>
+              )}
+            </li>
+          );
+        })}
       </ul>
     </IslandSheet>
   );
 }
 
 /* ==========================================================================
-   ② 직원 시트 — 가게별 직원 · 스킬 3축 (더미)
+   ② 직원 시트 — 카페 소속 직원 · 스킬 3축 (state.staff · state.reputation)
    ========================================================================== */
 
-export function StaffSheet({ onClose, onToast }: SheetProps) {
+export function StaffSheet({ state, onClose, onToast }: SheetProps) {
   const { t } = useI18n();
   const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
+  const cafe = findCafe(state);
+  const staff = cafe ? staffForShop(state, cafe.id) : [];
+  const rating = cafe ? shopRating(state, cafe.id) : state.resources.reputation;
+  const hireCost = staff.length < CAFE_RULES.hireCosts.length ? CAFE_RULES.hireCosts[staff.length] : null;
 
   return (
     <IslandSheet
@@ -232,58 +257,66 @@ export function StaffSheet({ onClose, onToast }: SheetProps) {
       className="isl-staff"
       onClose={onClose}
     >
-      <section className="isl-card isl-staff-shop" aria-label={t('테이크아웃 카페')}>
-        <header className="isl-staff-head">
-          <span className="isl-shop-emoji" aria-hidden="true">🥤</span>
-          <div className="isl-staff-title">
-            <b>{t('테이크아웃 카페')}</b>
-            <span>{t('직원 {n}/{max}', { n: CAFE.staffCount, max: CAFE.staffMax })}</span>
-          </div>
-          <span className="isl-rating" aria-label={`${t('가게 평판')} ${CAFE.rating}`}>★ {CAFE.rating}</span>
-        </header>
+      {cafe ? (
+        <section className="isl-card isl-staff-shop" aria-label={t(cafe.name)}>
+          <header className="isl-staff-head">
+            <span className="isl-shop-emoji" aria-hidden="true">🥤</span>
+            <div className="isl-staff-title">
+              <b>{t(cafe.name)}</b>
+              <span>{t('직원 {n}/{max}', { n: staff.length, max: CAFE_RULES.staffMax })}</span>
+            </div>
+            <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
+              ★ {formatRating(rating)}
+            </span>
+          </header>
 
-        <div className="isl-staff-row">
-          <span className="isl-staff-face" aria-hidden="true">🧑‍🍳</span>
-          <div className="isl-staff-skills">
-            {SKILL_ORDER.map((key) => {
-              const lv = CAFE.staff[key];
-              const cost = skillUpCost(lv);
-              const maxed = lv >= 10;
-              return (
-                <div key={key} className="isl-skill-row">
-                  <span className="isl-skill-ico" aria-hidden="true">{SKILLS[key].emoji}</span>
-                  <span className="isl-skill-name">
-                    {t(SKILLS[key].name)}
-                    {CAFE.mainSkill === key ? <em className="isl-main-tag">{t('주력')}</em> : null}
-                  </span>
-                  <span className="isl-skill-bar" aria-hidden="true">
-                    {Array.from({ length: 10 }, (_, index) => (
-                      <i key={index} className={index < lv ? 'is-on' : undefined} />
-                    ))}
-                  </span>
-                  <b className="isl-skill-lv">Lv.{lv}</b>
-                  {maxed ? (
-                    <span className="isl-skill-max">{t('최고')}</span>
-                  ) : (
-                    <button
-                      type="button"
-                      className="isl-skill-up"
-                      onClick={toast}
-                      aria-label={t('{skill} 스킬업 {cost}G', { skill: t(SKILLS[key].name), cost: fmt(cost) })}
-                    >
-                      ↑ {fmt(cost)}G
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </div>
+          {staff.map((member) => (
+            <div key={member.id} className="isl-staff-row">
+              <span className="isl-staff-face" aria-hidden="true">🧑‍🍳</span>
+              <div className="isl-staff-skills">
+                {SKILL_ORDER.map((key) => {
+                  const lv = member.skills[key];
+                  const cost = skillUpCost(lv);
+                  const maxed = lv >= 10;
+                  return (
+                    <div key={key} className="isl-skill-row">
+                      <span className="isl-skill-ico" aria-hidden="true">{SKILLS[key].emoji}</span>
+                      <span className="isl-skill-name">
+                        {t(SKILLS[key].name)}
+                        {CAFE_RULES.mainSkill === key ? <em className="isl-main-tag">{t('주력')}</em> : null}
+                      </span>
+                      <span className="isl-skill-bar" aria-hidden="true">
+                        {Array.from({ length: 10 }, (_, index) => (
+                          <i key={index} className={index < lv ? 'is-on' : undefined} />
+                        ))}
+                      </span>
+                      <b className="isl-skill-lv">Lv.{lv}</b>
+                      {maxed ? (
+                        <span className="isl-skill-max">{t('최고')}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="isl-skill-up"
+                          onClick={toast}
+                          aria-label={t('{skill} 스킬업 {cost}G', { skill: t(SKILLS[key].name), cost: fmt(cost) })}
+                        >
+                          ↑ {fmt(cost)}G
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
 
-        <button type="button" className="isl-btn is-ghost isl-hire-btn" onClick={toast}>
-          {t('직원 고용 · {cost}G', { cost: fmt(CAFE.hireCost) })}
-        </button>
-      </section>
+          {hireCost !== null ? (
+            <button type="button" className="isl-btn is-ghost isl-hire-btn" onClick={toast}>
+              {t('직원 고용 · {cost}G', { cost: fmt(hireCost) })}
+            </button>
+          ) : null}
+        </section>
+      ) : null}
 
       <p className="isl-note">
         <span aria-hidden="true">🏪</span>
@@ -294,10 +327,10 @@ export function StaffSheet({ onClose, onToast }: SheetProps) {
 }
 
 /* ==========================================================================
-   ③ 마케팅 시트 — 전단지 · SNS · 인플루언서 · 크루즈 제휴 4채널 카드 (더미)
+   ③ 마케팅 시트 — 전단지 · SNS · 인플루언서 · 크루즈 제휴 4채널 카드
    ========================================================================== */
 
-export function MarketingSheet({ onClose, onToast }: SheetProps) {
+export function MarketingSheet({ state, onClose, onToast }: SheetProps) {
   const { t } = useI18n();
   const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
 
@@ -309,6 +342,10 @@ export function MarketingSheet({ onClose, onToast }: SheetProps) {
       className="isl-mkt"
       onClose={onClose}
     >
+      <p className="isl-note">
+        <span aria-hidden="true">💰</span>
+        {t('보유 코인')} {fmt(state.resources.coin)}G
+      </p>
       <ul className="isl-mkt-list">
         {CHANNELS.map((channel) => (
           <li key={channel.id} className={`isl-mkt-card tone-${channel.tone}`}>
@@ -334,14 +371,22 @@ export function MarketingSheet({ onClose, onToast }: SheetProps) {
 }
 
 /* ==========================================================================
-   ④ 확장 시트 — 현재 Lv.1 12×12 → 다음 Lv.2 16×16 비용·조건 (더미)
+   ④ 확장 시트 — 현재 섬 레벨·크기 → 다음 단계 비용·조건 (state.island · state.resources)
    ========================================================================== */
 
-export function ExpandSheet({ onClose, onToast }: SheetProps) {
+export function ExpandSheet({ state, onClose, onToast }: SheetProps) {
   const { t } = useI18n();
   const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
-  const cur = EXPANSION[0];
-  const next = EXPANSION[1];
+  const island = state.island;
+  const res = state.resources;
+  const cur = EXPANSION[Math.min(EXPANSION.length - 1, Math.max(0, island.level - 1))];
+  const next = island.level < EXPANSION.length ? EXPANSION[island.level] : cur;
+  const size = `${island.width}×${island.height}`;
+  const tileCount = island.width * island.height;
+
+  const coinOk = res.coin >= next.coin;
+  const woodOk = res.wood >= (next.wood ?? 0);
+  const stoneOk = res.stone >= (next.stone ?? 0);
 
   return (
     <IslandSheet
@@ -354,9 +399,9 @@ export function ExpandSheet({ onClose, onToast }: SheetProps) {
       <div className="isl-exp-compare">
         <div className="isl-exp-side is-cur">
           <span className="isl-exp-tag">{t('지금')}</span>
-          <b>Lv.{cur.lv} {t(cur.name)}</b>
-          <span className="isl-exp-size">{cur.size}</span>
-          <span className="isl-exp-tiles">{t('{n}칸', { n: fmt(cur.tiles) })}</span>
+          <b>Lv.{island.level} {t(cur.name)}</b>
+          <span className="isl-exp-size">{size}</span>
+          <span className="isl-exp-tiles">{t('{n}칸', { n: fmt(tileCount) })}</span>
         </div>
         <span className="isl-exp-arrow" aria-hidden="true">→</span>
         <div className="isl-exp-side is-next">
@@ -375,13 +420,18 @@ export function ExpandSheet({ onClose, onToast }: SheetProps) {
           {next.stone ? <span className="isl-cost-chip">{t('돌')} {next.stone}</span> : null}
         </div>
         <ul className="isl-cond">
-          <li>
-            <span>{t('코인 {cost}G · 보유 {have}G', { cost: fmt(next.coin), have: ISLAND_STATE.coin })}</span>
-            <i aria-hidden="true">✓</i>
+          <li className={coinOk ? undefined : 'is-off'}>
+            <span>{t('코인 {cost}G · 보유 {have}G', { cost: fmt(next.coin), have: fmt(res.coin) })}</span>
+            <i aria-hidden="true">{coinOk ? '✓' : '✕'}</i>
           </li>
-          <li>
-            <span>{t('목재 {wood} · 돌 {stone} · 보유 자재 {have}', { wood: next.wood ?? 0, stone: next.stone ?? 0, have: ISLAND_STATE.material })}</span>
-            <i aria-hidden="true">✓</i>
+          <li className={woodOk && stoneOk ? undefined : 'is-off'}>
+            <span>{t('필요 목재 {wood} · 돌 {stone} / 보유 목재 {haveWood} · 돌 {haveStone}', {
+              wood: next.wood ?? 0,
+              stone: next.stone ?? 0,
+              haveWood: res.wood,
+              haveStone: res.stone,
+            })}</span>
+            <i aria-hidden="true">{woodOk && stoneOk ? '✓' : '✕'}</i>
           </li>
         </ul>
       </section>
@@ -414,34 +464,44 @@ export function ExpandSheet({ onClose, onToast }: SheetProps) {
 }
 
 /* ==========================================================================
-   ⑤ 가게 관리 시트 — 테이크아웃 카페 탭 시 열림 (더미)
+   ⑤ 가게 관리 시트 — 테이크아웃 카페 탭 시 열림 (실제 상태: 카페·직원·재고·리뷰)
    ========================================================================== */
 
-export function ShopSheet({ onClose, onToast }: SheetProps) {
+export function ShopSheet({ state, onClose, onToast }: SheetProps) {
   const { t } = useI18n();
   const [reviewsOpen, setReviewsOpen] = useState(false);
   const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
-  const restStock = CAFE.stockCap - CAFE.stockTotal;
+  const cafe = findCafe(state);
+  if (!cafe) return null;
+
+  const staff = staffForShop(state, cafe.id);
+  const lead = staff[0];
+  const rating = shopRating(state, cafe.id);
+  const stock = stockSummary(state, cafe);
+  const restStock = Math.max(0, stock.capacity - stock.total);
+  const reviews = state.reviews.filter((review) => review.shopId === cafe.id);
 
   return (
     <IslandSheet
       id="islShopTitle"
-      title={`${t(CAFE.name)} Lv.${CAFE.level}`}
+      title={`${t(cafe.name)} Lv.${cafe.level}`}
       className="isl-shop"
       onClose={onClose}
       headRight={
-        <span className="isl-rating" aria-label={`${t('가게 평판')} ${CAFE.rating}`}>★ {CAFE.rating}</span>
+        <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
+          ★ {formatRating(rating)}
+        </span>
       }
     >
       {/* 대기 · 오늘 매출 */}
       <div className="isl-shop-stats">
         <div className="isl-stat">
           <span>{t('대기')}</span>
-          <b>{t('{n}명', { n: CAFE.waiting })}</b>
+          <b>{t('{n}명', { n: cafe.waiting ?? 0 })}</b>
         </div>
         <div className="isl-stat">
           <span>{t('오늘 매출')}</span>
-          <b>{CAFE.todaySales}G</b>
+          <b>{fmt(cafe.todaySales ?? 0)}G</b>
         </div>
       </div>
 
@@ -456,12 +516,12 @@ export function ShopSheet({ onClose, onToast }: SheetProps) {
             <button
               key={key}
               type="button"
-              className={CAFE.mainSkill === key ? 'isl-skill-pill is-main' : 'isl-skill-pill'}
+              className={CAFE_RULES.mainSkill === key ? 'isl-skill-pill is-main' : 'isl-skill-pill'}
               onClick={toast}
             >
               <span aria-hidden="true">{SKILLS[key].emoji}</span>
               <span>{t(SKILLS[key].name)}</span>
-              <b>Lv.{CAFE.staff[key]}</b>
+              <b>Lv.{lead ? lead.skills[key] : 1}</b>
             </button>
           ))}
         </div>
@@ -471,27 +531,27 @@ export function ShopSheet({ onClose, onToast }: SheetProps) {
       <section className="isl-shop-block">
         <div className="isl-block-head">
           <h4 className="isl-sec-title">{t('재고')}</h4>
-          <b className="isl-stock-count">{t('{n}/{max}칸', { n: CAFE.stockTotal, max: CAFE.stockCap })}</b>
+          <b className="isl-stock-count">{t('{n}/{max}칸', { n: stock.total, max: stock.capacity })}</b>
         </div>
         <div
           className="isl-stock-bar"
           role="img"
-          aria-label={t('재고 {n}/{max}칸', { n: CAFE.stockTotal, max: CAFE.stockCap })}
+          aria-label={t('재고 {n}/{max}칸', { n: stock.total, max: stock.capacity })}
         >
-          {GRADES.map((grade, index) => (
+          {GRADES.filter((grade) => stock.byGrade[grade.id] > 0).map((grade) => (
             <span
               key={grade.id}
               className={`isl-stock-seg is-${grade.id}`}
-              style={{ flexGrow: CAFE.stockByGrade[index], background: grade.color }}
+              style={{ flexGrow: stock.byGrade[grade.id], background: grade.color }}
             />
           ))}
           {restStock > 0 ? <span className="isl-stock-seg is-rest" style={{ flexGrow: restStock }} /> : null}
         </div>
         <ul className="isl-stock-legend">
-          {GRADES.map((grade, index) => (
+          {GRADES.map((grade) => (
             <li key={grade.id}>
               <i style={{ background: grade.color }} aria-hidden="true" />
-              {grade.emoji} {t(grade.name)} <b>{CAFE.stockByGrade[index]}</b>
+              {grade.emoji} {t(grade.name)} <b>{stock.byGrade[grade.id]}</b>
             </li>
           ))}
         </ul>
@@ -517,13 +577,16 @@ export function ShopSheet({ onClose, onToast }: SheetProps) {
         </div>
         <div className="isl-fresh">
           <span className="isl-fresh-label">
-            {t('신선도')} <b>D-{CAFE.freshnessDaysLeft}</b>
+            {t('신선도')}{' '}
+            <b>{stock.freshDaysLeft === null ? t('없음') : `D-${stock.freshDaysLeft}`}</b>
           </span>
-          <span className="isl-fresh-bar" aria-hidden="true">
-            {Array.from({ length: CAFE.freshnessSpan }, (_, index) => (
-              <i key={index} className={index < CAFE.freshnessDaysLeft ? 'is-on' : undefined} />
-            ))}
-          </span>
+          {stock.freshDaysLeft !== null ? (
+            <span className="isl-fresh-bar" aria-hidden="true">
+              {Array.from({ length: CAFE_RULES.freshnessSpan }, (_, index) => (
+                <i key={index} className={index < stock.freshDaysLeft! ? 'is-on' : undefined} />
+              ))}
+            </span>
+          ) : null}
           <span className="isl-chip is-off">{t('자동 발주 · Lv.3 해금')}</span>
         </div>
       </section>
@@ -531,7 +594,7 @@ export function ShopSheet({ onClose, onToast }: SheetProps) {
       {/* 레벨업 · 리뷰 보기 */}
       <div className="isl-shop-acts">
         <button type="button" className="isl-btn is-primary" onClick={toast}>
-          {t('레벨업 {cost}', { cost: `${fmt(CAFE.levelUpCost)}G` })}
+          {t('레벨업 {cost}', { cost: `${fmt(CAFE_RULES.levelUpCost)}G` })}
         </button>
         <button
           type="button"
@@ -546,7 +609,14 @@ export function ShopSheet({ onClose, onToast }: SheetProps) {
       {reviewsOpen ? (
         <section id="islShopReviews" className="isl-shop-reviews">
           <h4 className="isl-sec-title">{t('최근 리뷰')}</h4>
-          <ReviewList items={REVIEWS} />
+          {reviews.length > 0 ? (
+            <ReviewList items={reviews} />
+          ) : (
+            <p className="isl-note">
+              <span aria-hidden="true">💬</span>
+              {t('아직 리뷰가 없어요')}
+            </p>
+          )}
         </section>
       ) : null}
     </IslandSheet>
@@ -554,10 +624,10 @@ export function ShopSheet({ onClose, onToast }: SheetProps) {
 }
 
 /* ==========================================================================
-   ⑥ 하루 정산 시트 — 02:00 취침 전 정산 영수증 (더미)
+   ⑥ 하루 정산 시트 — 02:00 취침 전 정산 영수증 (미리보기 견본)
    ========================================================================== */
 
-export function SettleSheet({ onClose, onToast }: SheetProps) {
+export function SettleSheet({ onClose, onToast }: Pick<SheetProps, 'onClose' | 'onToast'>) {
   const { t } = useI18n();
 
   return (
@@ -601,7 +671,7 @@ export function SettleSheet({ onClose, onToast }: SheetProps) {
 }
 
 /* ==========================================================================
-   ⑦ 미리보기 시트 — Phase 3 팝업(정산 · 축제 배너 · 엔딩)을 먼저 열어 보는 작은 메뉴
+   ⑦ 미리보기 시트 — 앞날 화면 견본 + 새 게임(초기화)
    ========================================================================== */
 
 export type PreviewKind = 'settle' | 'festival' | 'ending';
@@ -612,30 +682,88 @@ const PREVIEWS: { kind: PreviewKind; emoji: string; name: string; desc: string }
   { kind: 'ending', emoji: '🏆', name: '엔딩 성적표', desc: '엔딩 조건을 채우면 뜨는 성적표' },
 ];
 
-export function PreviewSheet({ onClose, onPick }: { onClose: () => void; onPick: (kind: PreviewKind) => void }) {
+interface PreviewSheetProps {
+  onClose: () => void;
+  onPick: (kind: PreviewKind) => void;
+  /** 새 게임(초기화) — 확인 팝업에서 확인을 누르면 부른다 */
+  onReset: () => void;
+}
+
+export function PreviewSheet({ onClose, onPick, onReset }: PreviewSheetProps) {
   const { t } = useI18n();
+  const [confirming, setConfirming] = useState(false);
+
   return (
-    <IslandSheet
-      id="islPreviewTitle"
-      title={t('미리보기')}
-      sub={t('Phase 3에서 만든 화면을 먼저 열어 봐요')}
-      className="isl-preview"
-      onClose={onClose}
-    >
-      <ul className="isl-preview-list">
-        {PREVIEWS.map((item) => (
-          <li key={item.kind}>
-            <button type="button" className="isl-preview-item" onClick={() => onPick(item.kind)}>
-              <span className="isl-preview-emoji" aria-hidden="true">{item.emoji}</span>
-              <span className="isl-preview-text">
-                <b>{t(item.name)}</b>
-                <small>{t(item.desc)}</small>
-              </span>
-              <span className="isl-preview-go" aria-hidden="true">›</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </IslandSheet>
+    <>
+      <IslandSheet
+        id="islPreviewTitle"
+        title={t('미리보기')}
+        sub={t('Phase 3에서 만든 화면을 먼저 열어 봐요')}
+        className="isl-preview"
+        onClose={onClose}
+      >
+        <ul className="isl-preview-list">
+          {PREVIEWS.map((item) => (
+            <li key={item.kind}>
+              <button type="button" className="isl-preview-item" onClick={() => onPick(item.kind)}>
+                <span className="isl-preview-emoji" aria-hidden="true">{item.emoji}</span>
+                <span className="isl-preview-text">
+                  <b>{t(item.name)}</b>
+                  <small>{t(item.desc)}</small>
+                </span>
+                <span className="isl-preview-go" aria-hidden="true">›</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        <div className="isl-reset-block">
+          <button type="button" className="isl-preview-item is-reset" onClick={() => setConfirming(true)}>
+            <span className="isl-preview-emoji" aria-hidden="true">♻️</span>
+            <span className="isl-preview-text">
+              <b>{t('새 게임(초기화)')}</b>
+              <small>{t('저장된 섬을 지우고 처음부터 시작해요')}</small>
+            </span>
+            <span className="isl-preview-go" aria-hidden="true">›</span>
+          </button>
+        </div>
+      </IslandSheet>
+
+      {confirming ? (
+        <div
+          className="isl-confirm-wrap"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setConfirming(false);
+          }}
+        >
+          <div
+            className="isl-confirm"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="islResetTitle"
+            aria-describedby="islResetDesc"
+          >
+            <h4 id="islResetTitle">{t('새 게임(초기화)')}</h4>
+            <p id="islResetDesc">{t('저장된 섬을 지우고 처음 상태로 돌아가요. 되돌릴 수 없어요.')}</p>
+            <div className="isl-confirm-acts">
+              <button type="button" className="isl-btn is-ghost" onClick={() => setConfirming(false)}>
+                {t('취소')}
+              </button>
+              <button
+                type="button"
+                className="isl-btn is-danger"
+                onClick={() => {
+                  setConfirming(false);
+                  onReset();
+                }}
+              >
+                {t('초기화')}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </>
   );
 }
