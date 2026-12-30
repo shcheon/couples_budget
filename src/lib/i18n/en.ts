@@ -659,4 +659,10 @@ export const en: Record<string, string> = {
   "확장": "Expand",
   "섬 화면 자리": "Island canvas placeholder",
   "다음 단계에서 이 자리에 섬이 그려져요": "The island will be drawn here in the next step.",
+  "테이크아웃 카페": "Takeout Cafe",
+  "봉봉 아일랜드 섬 지도": "BongBong Island map",
+  "조명 전환": "Lighting",
+  "낮": "Day",
+  "저녁": "Evening",
+  "섬 크기": "Island size",
 };

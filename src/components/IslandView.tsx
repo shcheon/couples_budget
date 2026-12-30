@@ -1,12 +1,14 @@
+import { useState } from 'react';
 import { useI18n } from '../lib/i18n';
 import { IconMenu } from './Icons';
+import IslandCanvas, { type IslandLighting } from './IslandCanvas';
 
 /**
- * 봉봉 아일랜드 — Phase 1 화면 뼈대 (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
+ * 봉봉 아일랜드 — Phase 1 화면 뼈대 + Phase 2 섬 화면 (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
  *
- * 이 단계에서는 화면 자리만 잡는다. 날짜·시계·배속·자원 숫자는 전부 더미 표시이고,
- * 섬 캔버스는 플레이스홀더, 하단 버튼은 눌러도 하는 일이 없다.
- * 섬 그리기(Phase 2), 시트(Phase 3), 시간·자원 로직(Phase 5), 저장(Phase 4)은 아직 붙이지 않는다.
+ * 상단 바·자원 바의 날짜·시계·배속·자원 숫자는 여전히 더미 표시이고, 하단 버튼도 아직 동작이 없다.
+ * 가운데 캔버스에 12×12 시작 섬을 그리고(Phase 2), 드래그·핀치 줌 카메라와 낮/저녁 조명 토글을 붙인다.
+ * 시트(Phase 3), 저장(Phase 4), 시간·자원·손님·건설 로직은 아직 붙이지 않는다.
  */
 
 interface IslandViewProps {
@@ -28,6 +30,8 @@ const SPEEDS = ['1x', '2x', '4x'] as const;
 
 export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const { t } = useI18n();
+  // Phase 2 — 낮/저녁 조명 두 가지 상태 (저장 없음, 화면 상태만)
+  const [lighting, setLighting] = useState<IslandLighting>('day');
 
   return (
     <section className="isl" aria-label={t('봉봉 아일랜드')}>
@@ -82,12 +86,40 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         </span>
       </div>
 
-      {/* ③ 섬 캔버스 자리 — Phase 2에서 이 자리에 아이소메트릭 섬이 그려진다 */}
+      {/* ③ 섬 캔버스 — 12×12 아이소메트릭 섬 (드래그 이동 · 핀치/휠 줌) */}
       <div className="isl-canvas">
-        <div className="isl-placeholder" role="note">
-          <span className="isl-ph-title">{t('섬 화면 자리')}</span>
-          <span className="isl-ph-sub">{t('다음 단계에서 이 자리에 섬이 그려져요')}</span>
+        <IslandCanvas
+          lighting={lighting}
+          signLabel={t('테이크아웃 카페')}
+          ariaLabel={t('봉봉 아일랜드 섬 지도')}
+        />
+
+        {/* 낮 / 저녁 조명 토글 — 캔버스 위 우측 플로팅 */}
+        <div className="isl-light" role="group" aria-label={t('조명 전환')}>
+          <button
+            type="button"
+            className={lighting === 'day' ? 'isl-light-btn is-on' : 'isl-light-btn'}
+            aria-pressed={lighting === 'day'}
+            onClick={() => setLighting('day')}
+          >
+            <SunIcon />
+            <span>{t('낮')}</span>
+          </button>
+          <button
+            type="button"
+            className={lighting === 'evening' ? 'isl-light-btn is-on' : 'isl-light-btn'}
+            aria-pressed={lighting === 'evening'}
+            onClick={() => setLighting('evening')}
+          >
+            <MoonIcon />
+            <span>{t('저녁')}</span>
+          </button>
         </div>
+
+        {/* 섬 크기 배지 */}
+        <span className="isl-size" aria-label={`${t('섬 크기')} 12×12`}>
+          12×12
+        </span>
       </div>
 
       {/* ④ 하단 액션 바 64px — 건설 · 직원 · 마케팅 · 확장 (Phase 1: 눌러도 동작 없음) */}
@@ -118,6 +150,25 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         </button>
       </nav>
     </section>
+  );
+}
+
+/* ---------- 조명 토글 아이콘 (16×16, 선은 currentColor) ---------- */
+
+function SunIcon() {
+  return (
+    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="3.1" fill="currentColor" fillOpacity=".22" />
+      <path d="M8 1.6v1.7M8 12.7v1.7M1.6 8h1.7M12.7 8h1.7M3.5 3.5l1.2 1.2M11.3 11.3l1.2 1.2M12.5 3.5l-1.2 1.2M4.7 11.3l-1.2 1.2" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.7 5.7 0 1 0 6.8 6.8Z" fill="currentColor" fillOpacity=".2" />
+    </svg>
   );
 }
 
