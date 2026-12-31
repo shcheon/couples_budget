@@ -62,6 +62,8 @@ import {
   workerHireCost,
   workersByFocus,
   workersByNode,
+  WORKER_JOBS,
+  type WorkerJob,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
@@ -250,6 +252,13 @@ export function BuildSheet({
       className="isl-build"
       onClose={onClose}
     >
+      <div className="isl-build-resources" aria-label={t('건설 자원')}>
+        <span title={t('코인')}>🪙{fmt(state.resources.coin)}</span>
+        <span title={t('목재')}>🪵{state.resources.wood}</span>
+        <span title={t('돌')}>🪨{state.resources.stone}</span>
+        <span title={t('강철')}>🔩{state.resources.steel}</span>
+        <span title={t('유리')}>🪟{state.resources.glass}</span>
+      </div>
       <h4 className="isl-sec-title">🏝️ {t('확장')}</h4>
       <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
       <ul className="isl-build-list">
@@ -760,9 +769,10 @@ interface GatherActions {
   /** Phase 14 — 노드별 배치 현황에서 그 노드 시트 열기 · 일꾼 배치 해제 */
   onSelectNode: (nodeId: string) => void;
   onUnassign: (workerId: string) => void;
+  onSetJob?: (workerId: string, job: WorkerJob) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, onSetJob, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
@@ -774,7 +784,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   const depots = depotBuildings(state).length;
   const depotBonus = depotCapacityBonus(state);
   const idle = idleWorkers(g).length;
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
   const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
   const ingredientTarget = findIngredientTarget(state);
@@ -1021,6 +1031,22 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
                 </button>
               ))}
             </div>
+            <span className="isl-worker-assign-label">{t('직업 전향 · 맞는 자원 채취 보너스')}</span>
+            <div className="isl-worker-res-row">
+              {WORKER_JOBS.map((job) => (
+                <button
+                  key={job.id}
+                  type="button"
+                  className={selectedWorker.job === job.id ? 'isl-worker-res is-on' : 'isl-worker-res'}
+                  aria-pressed={selectedWorker.job === job.id}
+                  title={t(job.name)}
+                  data-job={job.id}
+                  onClick={() => onSetJob?.(selectedWorker.id, job.id)}
+                >
+                  <span aria-hidden="true">{job.emoji}</span><small>{t(job.name)}</small>
+                </button>
+              ))}
+            </div>
           </div>
         ) : null}
       </section>
@@ -1241,16 +1267,16 @@ function LandSection({
       <p className="isl-exp-keep">
         {t('해안에 붙은 바다 칸을 한 칸씩 사서 땅으로 늘려요 · 지금까지 {n}칸', { n: island.reclaimed ?? 0 })}
       </p>
-      <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onStartLand}>
-        ➕ {t('땅 사기 · 초록 칸 탭하면 바로 구매 · 한 칸 {cost}G', { cost: fmt(landTilePrice(state)) })}
+      <button type="button" className="isl-mini-btn is-pick isl-land-btn" onClick={onStartLand}>
+        ➕ {t('땅 사기 {cost}G', { cost: fmt(landTilePrice(state)) })}
       </button>
       <button
         type="button"
-        className="isl-btn isl-block-btn"
+        className="isl-mini-btn isl-land-btn"
         onClick={onStartLandDelete}
         disabled={deletableLandTiles(state).length === 0}
       >
-        ➖ {t('땅 지우기 · 산 땅만 · 환급 +{n}G', { n: fmt(landTileRefund(state)) })}
+        ➖ {t('땅 지우기 +{n}G', { n: fmt(landTileRefund(state)) })}
       </button>
     </section>
   );

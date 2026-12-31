@@ -74,6 +74,7 @@ import {
   RESOURCE_INFO,
   sellResource,
   setWorkerFocus,
+  setWorkerJob,
   transferWorkerToNode,
   unassignWorker,
   upgradeGather,
@@ -165,6 +166,8 @@ export default function IslandView() {
   const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
   /** Phase 14 — 자원 노드 시트를 연 노드 id */
   const [nodeId, setNodeId] = useState<string | null>(null);
+  /** v2.1.50 — 맵에서 탭한 일꾼 (채취 패널에서 선택) */
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -359,6 +362,16 @@ export default function IslandView() {
     setConfirmDemolish(false);
     setNodeId(null);
     setDock((cur) => (cur === 'shop' || cur === 'node' ? null : cur));
+  }, []);
+
+  /** v2.1.50 — 맵 위 일꾼을 톡 탭하면 채취 패널에서 그 일꾼이 선택된 채로 열린다 */
+  const handleWorkerTap = useCallback((id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setNodeId(null);
+    setSelectedWorkerId(id);
+    setDock('gather');
   }, []);
 
   /** Phase 14 — 맵의 자원 노드를 톡 탭하면 그 노드 전용 시트를 연다 (일꾼 배치/해제 · 최단 보관소 거리) */
@@ -1094,6 +1107,9 @@ export default function IslandView() {
           onTileTap={handleTileTap}
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
+          onWorkerTap={handleWorkerTap}
+          selectedWorkerId={selectedWorkerId}
+          onWorkerAssign={(id, kind) => handleSetFocus(id, kind as never)}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
           season={time.season}
@@ -1230,6 +1246,14 @@ export default function IslandView() {
             onSetFocus={handleSetFocus}
             onSelectNode={handleSelectNode}
             onUnassign={handleUnassign}
+            initialWorkerId={selectedWorkerId}
+            onSetJob={(id, job) => {
+              const res = setWorkerJob(state, id, job);
+              if (res.ok) {
+                update(() => res.state);
+                showToast(t('직업 전향 완료'));
+              }
+            }}
           />
         ) : null}
         {dock === 'node' && nodeId ? (

@@ -1382,4 +1382,13 @@ export const en: Record<string, string> = {
   "이 노드는 고갈되지 않아요 · 보관소를 더 가까이 지으면 왕복 거리가 줄어요": "This node never runs out · a closer depot shortens the round trip",
   "일꾼을 선택해 캘 자원을 지정하면 그 자원의 가장 가까운 노드에 배치돼 · 노드를 탭하면 노드 전용 시트가 열려요": "Pick a worker and choose a resource to station them at the nearest node · tap a node to open its sheet",
   "투자 회수": "Payback",
+  "건설 자원": "Build resources",
+  "땅 사기 {cost}G": "Buy land {cost}G",
+  "땅 지우기 +{n}G": "Clear land +{n}G",
+  "직업 전향 · 맞는 자원 채취 보너스": "Job · gathering bonus for matching resource",
+  "직업 전향 완료": "Job changed",
+  "나무꾼": "Lumberjack",
+  "어부": "Fisher",
+  "채집가": "Forager",
+  "광부": "Miner",
 };

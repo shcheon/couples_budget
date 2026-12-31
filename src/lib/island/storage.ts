@@ -860,9 +860,15 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const carryKind = RESOURCE_ORDER.includes(value.carryKind as ResourceKind6)
     ? (value.carryKind as ResourceKind6)
     : null;
+  const jobRaw = value.job;
+  const job =
+    jobRaw === 'lumberjack' || jobRaw === 'fisher' || jobRaw === 'gatherer' || jobRaw === 'miner'
+      ? jobRaw
+      : undefined;
   return {
     id: str(value.id, `worker-${index + 1}`),
     focus,
+    ...(job ? { job } : {}),
     phase,
     gx: num(value.gx, 14.5, { min: -8, max: 80 }),
     gy: num(value.gy, 15.5, { min: -8, max: 80 }),
@@ -880,9 +886,10 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
 function normalizeGather(raw: unknown): GatherState {
   const init = createInitialGather();
   if (!isRec(raw)) return init;
-  const workers = Array.isArray(raw.workers)
+  const parsedWorkers = Array.isArray(raw.workers)
     ? raw.workers.map(normalizeWorker).filter((w): w is GatherWorker => w !== null).slice(0, MAX_WORKERS)
     : init.workers;
+  const workers = parsedWorkers.length > 0 ? parsedWorkers : init.workers;
   return {
     store: normalizeStore(raw.store, init.store),
     gatherSpeedLv: num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),

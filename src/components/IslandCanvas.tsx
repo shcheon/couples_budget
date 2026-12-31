@@ -97,6 +97,9 @@ interface IslandCanvasProps {
   onTileTap: (x: number, y: number) => void;
   onBuildingTap: (id: string) => void;
   onNodeTap: (id: string) => void;
+  onWorkerTap?: (id: string) => void;
+  selectedWorkerId?: string | null;
+  onWorkerAssign?: (workerId: string, kind: string) => void;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
   trash: TrashItem[];
@@ -401,6 +404,33 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
       });
+      // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시
+      if (L.selectedWorkerId) {
+        const wk = L.workers.find((w) => w.id === (L.selectedWorkerId));
+        if (wk) {
+          const wp = isoPoint(wk.gx, wk.gy);
+          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - S.cam.y) * S.cam.zoom;
+          const icons = ['🪵','🪨','⛏️','🪙','🥕','🐟'];
+          const bw = icons.length * 34 + 12;
+          const bx = sx - bw / 2;
+          const by = sy - 96;
+          ctx.save();
+          ctx.fillStyle = 'rgba(255,255,255,0.96)';
+          ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, 44, 14);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(sx - 7, by + 44); ctx.lineTo(sx + 7, by + 44); ctx.lineTo(sx, by + 56);
+          ctx.closePath(); ctx.fill();
+          ctx.font = '22px sans-serif';
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          icons.forEach((ic, i) => ctx.fillText(ic, bx + 6 + i * 34 + 17, by + 23));
+          ctx.restore();
+          canvas.dataset.workerBubble = `${bx.toFixed(0)},${by.toFixed(0)},${bw}`;
+        }
+      }
       S.frames += 1;
 
       // 지금 가장 크게 섞여 있는 시간대
@@ -558,6 +588,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
     let drag: { id: number; x: number; y: number } | null = null;
     let pinch: { dist: number; midX: number; midY: number; zoom: number; camX: number; camY: number } | null = null;
     let tap: { id: number; x: number; y: number; t: number; moved: boolean; multi: boolean } | null = null;
+    let panStarted = false;
 
     const zoomAt = (px: number, py: number, nextZoom: number) => {
       const z0 = S.cam.zoom;
@@ -586,6 +617,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         pinch = null;
         tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, multi: false };
         canvas.classList.add('is-dragging');
+        panStarted = false;
         if (liveRef.current.tool) updateGhost(e.clientX, e.clientY);
       } else if (pointers.size === 2) {
         const [a, b] = Array.from(pointers.values());
@@ -652,6 +684,13 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       }
 
       if (drag && drag.id === e.pointerId) {
+        // 작은 떨림은 무시하고, 임계값을 넘은 뒤부터 손가락을 그대로 따라간다
+        if (!panStarted) {
+          if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;
+          panStarted = true;
+          drag.x = e.clientX; drag.y = e.clientY;
+          return;
+        }
         const dx = e.clientX - drag.x;
         const dy = e.clientY - drag.y;
         S.cam.x -= dx / S.cam.zoom;
@@ -710,7 +749,23 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
           const touchHit = L.touchEvents.length > 0 ? hitTouchEvent(L.touchEvents, w.x, w.y) : null;
           const trashHit = hitTrash(L.trash, w.x, w.y);
-          if (touchHit !== null) {
+          const workerHit = L.workers.find((wk) => Math.hypot(wk.gx - (tx + 0.5), wk.gy - (ty + 0.5)) < 0.9);
+          if (L.selectedWorkerId && L.onWorkerAssign && canvas.dataset.workerBubble) {
+            const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            if (px >= bx && px <= bx + bw && py >= by && py <= by + 44) {
+              const kinds = ['wood','stone','iron','gold','veggie','fish'];
+              const idx = Math.min(5, Math.max(0, Math.floor((px - bx - 6) / 34)));
+              L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
+              tap = null; drag = null;
+              canvas.classList.remove('is-dragging');
+              return;
+            }
+          }
+          if (workerHit && L.onWorkerTap) {
+            L.onWorkerTap(workerHit.id);
+          } else if (touchHit !== null) {
             L.onTouchTap(touchHit);
           } else if (trashHit) {
             L.onTrashTap(trashHit);
