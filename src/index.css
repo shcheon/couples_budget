@@ -834,6 +834,15 @@ html[data-theme='dark'] body::before {
 
 html { background-color: var(--paper); }
 
+/* 페이지 자체는 스크롤하지 않는다 — iOS가 문서 스크롤 때 상단에 넣는
+   투명 그라데이션(scroll edge effect)이 생기지 않게, 스크롤은 .app 내부에서만 한다 */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -864,6 +873,11 @@ body::before {
 body.is-locked {
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/* 팝업이 열리면 내부 스크롤 컨테이너도 잠근다 */
+body.is-locked .app {
+  overflow: hidden;
 }
 
 /* 팝업·시트 바깥(어두운 배경)을 끌어도 뒤 화면이 움직이지 않게 (v2.1.9).
@@ -940,8 +954,8 @@ select:-webkit-autofill {
 }
 
 #root {
-  /* 100vh 는 iOS에서 주소창 아래까지 포함해 화면보다 커져, 짧은 화면도 스크롤됐다 */
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .sr-only {
@@ -967,7 +981,12 @@ select:-webkit-autofill {
      짧은 화면은 딱 화면 높이, 긴 화면은 + 버튼만큼 여백이 남게 한다. */
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  /* 화면 높이 고정 + 내부 스크롤 — 문서 스크롤이 없어 iOS 상단 그라데이션이 안 생긴다 */
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .app > * {
   flex: none;
@@ -982,11 +1001,16 @@ select:-webkit-autofill {
 .top {
   display: flex;
   align-items: center;
+  /* 스크롤해도 머리는 상단에 고정 — 내용이 상태바 아래로 지나가지 않는다 */
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0 -14px;
   /* 왼쪽 플로팅 메뉴 단추(가장자리 10 + 너비 40)만큼 왼쪽을 비운다
      — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 4px 떨어진다 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
-  padding: calc(12px + env(safe-area-inset-top)) 0 9px 40px;
-  background: transparent;
+  padding: calc(12px + env(safe-area-inset-top)) 14px 9px 54px;
+  background: var(--paper);
 }
 
 .brand {
@@ -3230,7 +3254,9 @@ html[data-theme='dark'] {
 
 /* ---------- 여는 화면 ---------- */
 .boot {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -3262,7 +3288,9 @@ html[data-theme='dark'] {
 
 /* ---------- 로그인 ---------- */
 .login {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: calc(28px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -5317,7 +5345,9 @@ button.day-row:active {
 
 /* ---------- 1시간 보기 링크 화면 ---------- */
 .shared {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   place-items: center;
   padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
@@ -5413,7 +5443,9 @@ button.day-row:active {
 
 /* ---------- 로그인 뒤: 방침·약관 동의 화면 ---------- */
 .consent {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   place-items: center;
   padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
