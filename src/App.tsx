@@ -529,7 +529,7 @@ export default function App() {
       document.querySelector('[aria-modal="true"]') !== null;
     const onStart = (event: TouchEvent) => {
       // 메뉴·팝업·시트가 열려 있으면 건드리지 않는다.
-      if (sideOpen || (view === 'trip' && tripDetailOpen) || modalOpen()) {
+      if (sideOpen || view === 'island' || (view === 'trip' && tripDetailOpen) || modalOpen()) {
         tracking = false;
         return;
       }
@@ -2025,7 +2025,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}-${onlineTick}`}>
           {view === 'island' ? (
-            <LazyView><IslandView /></LazyView>
+            <LazyView><IslandView onBackToMenu={() => { setView('budget'); setSideOpen(true); }} /></LazyView>
           ) : view === 'trip' ? (
             <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={handleTripDetailOpenChange} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (
@@ -2210,7 +2210,7 @@ export default function App() {
         </>
       ) : null}
 
-      {sideOpen ? (
+      {sideOpen && view !== 'island' ? (
         <SidePanel
           ledgers={ledgers}
           currentLedgerId={currentLedgerId}

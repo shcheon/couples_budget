@@ -224,6 +224,7 @@ export const en: Record<string, string> = {
   "로그인 코드 받기": "Get sign-in code",
   "로그인으로": "Sign in",
   "로그인으로 돌아가기": "Back to sign in",
+  "메뉴로 돌아가기": "Back to menu",
   "로그인해서 요리일지에 초대받으면, 함께 보는 사람이 피드에 공유한 기록이 보여요.": "Sign in and get invited to a cookbook to see records shared to the feed by people you cook with.",
   "로딩중": "Loading",
   "리스트": "List",
