@@ -205,9 +205,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   const isLand = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water';
-  // 잔디 판정은 타일 자체로 — 한 칸씩 산 땅(가장자리 잔디)도 잔디로 그린다
+  // 잔디 판정 — 옛 세이브의 모래(sand) 타일도 잔디로 그려 모래 테두리를 없앤다
   const isGrass = (i: number, j: number): boolean =>
-    i >= 0 && j >= 0 && i < W && j < H && (tiles[j][i] === 'grass' || tiles[j][i] === 'path');
+    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water';
 
   const sandPath = new Path2D();
   const grassA = new Path2D();
@@ -242,7 +242,6 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     for (let i = 0; i < W; i += 1) {
       if (!isLand(i, j)) continue;
       const c = tileCenter(i, j);
-      addDiamond(sandPath, c.x, c.y, 0.7);
       addDiamond(shadowPath, c.x, c.y + CLIFF + 5, 5);
       if (isGrass(i, j)) {
         addDiamond((i + j) % 2 === 0 ? grassA : grassB, c.x, c.y, 0.6);
@@ -449,7 +448,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   let campfireBuilding: Building | undefined;
 
   for (const b of buildings) {
-    if (SHOP_IDS.has(b.kind)) {
+    if (SHOP_IDS.has(b.kind) || b.kind === 'marketing-office') {
       // Phase 10 — 19종 가게·시설 공용 (팔레트는 render.ts SHOP_LOOKS)
       if (b.kind === 'takeout-cafe') cafeBuilding = b;
       const h = shopHeight(b.kind);

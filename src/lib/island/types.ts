@@ -67,7 +67,8 @@ export type BuildingKind =
   | 'tree'
   | 'flowers'
   | 'bridge'
-  | 'shuttle-stop';
+  | 'shuttle-stop'
+  | 'marketing-office';
 
 /** 가게 건물 종류 (손님이 이용하는 19종 가게·시설 — GDD §8-7 · §8-12) */
 export type ShopBuildingKind =

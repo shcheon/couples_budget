@@ -90,7 +90,7 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
     }
   }
 
-  // ② 부속 섬 3개 — 4×4 잔디(가장자리 모래 한 줄)
+  // ② 부속 섬 3개 — 4×4 잔디
   const islets = archipelagoIslets(W, H);
   for (const islet of islets) {
     for (let j = 0; j < islet.h; j += 1) {
@@ -134,13 +134,13 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
       if (x >= 0 && y >= 0 && x < W && y < H && tiles[y][x] === 'water') tiles[y][x] = 'path';
     }
   }
-  // 부두가 놓인 타일은 모래(육지)로 되돌린다
+  // 부두가 놓인 타일은 잔디(육지)로 되돌린다
   if (dock) {
     for (let i = 0; i < dock.w; i += 1) {
       for (let j = 0; j < dock.h; j += 1) {
         const x = dock.x + i;
         const y = dock.y + j;
-        if (x >= 0 && y >= 0 && x < W && y < H) tiles[y][x] = 'sand';
+        if (x >= 0 && y >= 0 && x < W && y < H) tiles[y][x] = 'grass';
       }
     }
   }

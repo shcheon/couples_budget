@@ -15201,3 +15201,11 @@ html[data-theme='dark'] .isl-tray .isl-preview-emoji { background: rgba(255,255,
 .isl-tray .isl-build-name, .isl-tray .isl-mkt-name { font-size: 14px; }
 .isl-tray .isl-sheet-sub { font-size: 11px; opacity: 0.75; }
 .isl-merchant-item { display: flex; align-items: center; gap: 10px; }
+
+/* 도크 패널 텍스트 최소화 — 아이콘+숫자 위주, 설명 문장 숨김 */
+.isl-dock .isl-sheet-sub,
+.isl-dock .isl-note,
+.isl-dock .isl-act-theme,
+.isl-dock .isl-mkt-effect,
+.isl-dock .isl-auto-mid small:not(.isl-auto-count) { display: none; }
+.isl-dock .isl-shop-emoji, .isl-dock .isl-mkt-ico { font-size: 30px; }

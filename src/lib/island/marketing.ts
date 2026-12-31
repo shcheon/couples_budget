@@ -139,7 +139,7 @@ export function nextFestivalAbsDay(todayAbs: number): number {
 export interface CampaignResult {
   ok: boolean;
   state: IslandState;
-  reason?: 'coin' | 'cooldown' | 'scheduled' | 'missing';
+  reason?: 'coin' | 'cooldown' | 'scheduled' | 'missing' | 'no-office';
   cost?: number;
   /** 인플루언서 방문 예약 일차 · 크루즈 입항 예약 일차 */
   scheduledDay?: number;
@@ -149,6 +149,10 @@ export interface CampaignResult {
 export function startCampaign(state: IslandState, id: CampaignId): CampaignResult {
   const spec = CAMPAIGN_SPEC[id];
   if (!spec) return { ok: false, state, reason: 'missing' };
+  // 마케팅은 마케팅 오피스 건물이 있어야 실행할 수 있다
+  if (!state.buildings.some((b) => b.kind === 'marketing-office')) {
+    return { ok: false, state, reason: 'no-office', cost: spec.cost };
+  }
   const status = campaignStatus(state, id);
   if (!status.canStart) {
     const reason = status.blocked === 'coin' ? 'coin' : status.blocked === 'scheduled' ? 'scheduled' : 'cooldown';
@@ -247,7 +251,8 @@ export function readinessFor(state: IslandState): ReadinessWarning {
     occasionalLeft = Math.max(0, Math.floor((20 * 60 - state.sim.nextOccasionalMinute) / 90) + 1);
   }
   const level = state.island.level;
-  const transportGuests = (level >= 3 ? 24 : 0) + (level >= 5 ? 18 : 0);
+  void level;
+  const transportGuests = 24 + 18; // 교통수단 레벨 해금 없음
   const expectedGuests = Math.round((regularLeft * 3 + occasionalLeft * 3 + transportGuests) * inflow);
   const risky = expectedGuests > stock || expectedGuests > staff * 12;
   return { stock, staff, expectedGuests, risky };

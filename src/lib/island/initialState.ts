@@ -121,7 +121,7 @@ const START_PATH: [number, number][] = [
 ];
 
 /**
- * 섬 지형 — 네 모서리는 물, 가장자리 한 줄은 모래 해변, 안쪽은 잔디.
+ * 섬 지형 — 네 모서리는 물, 나머지는 잔디가 바다까지 이어진다 (모래 테두리 없음).
  * Phase 2 렌더러의 `isValidTile` · `isGrassTile` 과 같은 모양이다.
  */
 export function buildIslandTiles(width: number, height: number): TileTerrain[][] {
@@ -131,7 +131,6 @@ export function buildIslandTiles(width: number, height: number): TileTerrain[][]
     for (let x = 0; x < width; x += 1) {
       const corner = (x === 0 || x === width - 1) && (y === 0 || y === height - 1);
       if (corner) row.push('water');
-      else if (x === 0 || y === 0 || x === width - 1 || y === height - 1) row.push('sand');
       else row.push('grass');
     }
     tiles.push(row);

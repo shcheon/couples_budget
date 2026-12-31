@@ -50,11 +50,10 @@ export function absoluteDay(time: { season: Season; day: number; year: number })
   return (time.year - 1) * DAYS_PER_YEAR + idx * DAYS_PER_SEASON + (time.day - 1);
 }
 
-/** 가장자리 한 줄 모래 · 모서리 물 · 안쪽 잔디 (buildIslandTiles 와 같은 규칙) */
+/** 모서리 물 · 나머지는 잔디가 바다까지 (buildIslandTiles 와 같은 규칙) */
 export function baseTerrainAt(x: number, y: number, width: number, height: number): TileTerrain {
   const corner = (x === 0 || x === width - 1) && (y === 0 || y === height - 1);
   if (corner) return 'water';
-  if (x === 0 || y === 0 || x === width - 1 || y === height - 1) return 'sand';
   return 'grass';
 }
 
@@ -135,6 +134,8 @@ export function shopHeight(kind: Building['kind']): number {
       return 34;
     case 'observatory':
       return 44;
+    case 'marketing-office':
+      return 36;
     case 'pension':
     case 'onsen':
     case 'museum':

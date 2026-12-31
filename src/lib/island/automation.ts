@@ -19,7 +19,7 @@ import { absoluteDay } from './layout';
 import { DAY_START_MINUTE } from './clock';
 import type { AutomationState, IslandState, OpsLogEntry } from './types';
 
-export const AUTOMATION_UNLOCK_LEVEL = 3;
+export const AUTOMATION_UNLOCK_LEVEL = 1; // 해금 게이트 없음 — 처음부터 구매 가능
 export const ROBOT_COST = 2500;
 export const AUTO_ORDER_COST = 3000;
 /** 재고가 용량의 이 비율 이하이면 발주 */
@@ -58,7 +58,6 @@ export interface AutomationResult {
 
 /** 청소 로봇 구매 (Lv.3+) */
 export function buyRobot(state: IslandState): AutomationResult {
-  if (state.island.level < AUTOMATION_UNLOCK_LEVEL) return { ok: false, state, reason: 'locked' };
   if (state.automation.robot.owned) return { ok: false, state, reason: 'owned' };
   if (state.resources.coin < ROBOT_COST) return { ok: false, state, reason: 'coin', cost: ROBOT_COST };
   const funded = applyResourceDelta(state, { coin: -ROBOT_COST });
@@ -86,7 +85,6 @@ export function toggleRobot(state: IslandState): AutomationResult {
 
 /** 자동 발주 도우미 구매 (Lv.3+) */
 export function buyAutoOrder(state: IslandState): AutomationResult {
-  if (state.island.level < AUTOMATION_UNLOCK_LEVEL) return { ok: false, state, reason: 'locked' };
   if (state.automation.autoOrder.owned) return { ok: false, state, reason: 'owned' };
   if (state.resources.coin < AUTO_ORDER_COST) return { ok: false, state, reason: 'coin', cost: AUTO_ORDER_COST };
   const funded = applyResourceDelta(state, { coin: -AUTO_ORDER_COST });

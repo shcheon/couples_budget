@@ -449,14 +449,19 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     setTool({ type: 'landDelete', kind: 'landDelete', w: 1, h: 1 });
   }, []);
 
-  const openShopDock = useCallback((id: string) => {
-    setTool(null);
-    setEditMode(false);
-    setConfirmDemolish(false);
-    setSelectedId(id);
-    setShopId(id);
-    setDock('shop');
-  }, []);
+  const openShopDock = useCallback(
+    (id: string) => {
+      setTool(null);
+      setEditMode(false);
+      setConfirmDemolish(false);
+      setSelectedId(id);
+      setShopId(id);
+      // 마케팅 오피스를 선택하면 도크에서 마케팅 패널이 열린다
+      const building = state.buildings.find((b) => b.id === id);
+      setDock(building?.kind === 'marketing-office' ? 'marketing' : 'shop');
+    },
+    [state.buildings],
+  );
 
   /* ---------- Phase 8 — 가게 운영 핸들러 (직원 · 스킬 · 식자재 · 회복 액션 · 쓰레기) ---------- */
 
@@ -555,6 +560,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         else if (id === 'sns') showToast(t('SNS 홍보 시작 · 2일간 유입 +70%'));
         else if (id === 'influencer') showToast(t('인플루언서 초청 완료 · 내일 확정 방문'));
         else showToast(t('크루즈 제휴 체결 · 다음 축제일 입항 예약'));
+      } else if (res.reason === 'no-office') {
+        showToast(t('마케팅 오피스를 먼저 지어야 해요'));
       } else if (res.reason === 'coin') {
         showToast(t('코인이 부족해요'));
       } else if (res.reason === 'cooldown') {
@@ -881,7 +888,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'staff' as const, label: t('직원'), icon: <StaffIcon />, cls: 'is-staff' },
-    { kind: 'marketing' as const, label: t('마케팅'), icon: <MarketingIcon />, cls: 'is-marketing' },
   ];
 
   return (
@@ -1265,13 +1271,4 @@ function StaffIcon() {
   );
 }
 
-function MarketingIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M4 10.4v3.2l3.2.6V9.8L4 10.4Z" fill="currentColor" fillOpacity=".14" />
-      <path d="M7.2 9.8L18 5v14L7.2 14.2V9.8Z" fill="currentColor" fillOpacity=".14" />
-      <path d="M9.6 15.4l1 3.4 2.6-.7-1-3.1" />
-    </svg>
-  );
-}
 

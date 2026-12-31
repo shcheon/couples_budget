@@ -220,8 +220,7 @@ export function BuildSheet({
   const shops = SHOPS.filter((shop) => shop.act === act);
   const island = state.island;
   const islandSize = `${island.width}×${island.height}`;
-  // 2막(Lv.3~) · 3막(Lv.5~)은 아직 잠김
-  const locked = island.level < info.unlockLv;
+  const locked = false; // 섬 레벨 해금 게이트 없음 — 모든 막 처음부터 건설 가능
 
   return (
     <IslandSheet
@@ -244,7 +243,6 @@ export function BuildSheet({
             onClick={() => setAct(key)}
           >
             {t(ACTS[key].label)}
-            {island.level < ACTS[key].unlockLv ? <span className="isl-tab-lock" aria-hidden="true">🔒</span> : null}
           </button>
         ))}
       </div>
@@ -325,7 +323,7 @@ export function BuildSheet({
       {!locked ? (
         <p className="isl-note isl-unlock-note">
           <span aria-hidden="true">🔓</span>
-          {t('막 안 순서대로 이전 가게를 지으면 다음 가게가 열려요')}
+          {t('모든 가게를 처음부터 지을 수 있어요 · 마케팅은 마케팅 오피스를 지으면 열려요')}
         </p>
       ) : null}
 
@@ -338,12 +336,14 @@ export function BuildSheet({
             <div className="isl-build-mid">
               <div className="isl-build-top">
                 <b className="isl-build-name">{t(spec.name)}</b>
-                <span className="isl-size-pill">1×1</span>
+                <span className="isl-size-pill">{spec.w}×{spec.h}</span>
               </div>
               <div className="isl-build-cost">
                 {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
                 {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
                 {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
+                {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
+                {spec.cost.glass ? <span className="isl-cost-chip" title={t('유리')}>🪟{spec.cost.glass}</span> : null}
               </div>
             </div>
             <button
@@ -502,7 +502,7 @@ interface AutomationActions {
 /** Phase 10 — 자동화 도우미 (Lv.3 해금): 청소 로봇 2,500G · 자동 발주 도우미 3,000G + ON/OFF 토글 */
 function AutomationBlock({ state, onBuyRobot, onToggleRobot, onBuyAutoOrder, onToggleAutoOrder }: { state: IslandState } & AutomationActions) {
   const { t } = useI18n();
-  const unlocked = state.island.level >= AUTOMATION_UNLOCK_LEVEL;
+  const unlocked = true; // 자동화 해금 게이트 없음
   const auto = state.automation;
   return (
     <section className="isl-card isl-automation" aria-label={t('자동화 도우미')} data-automation-unlocked={unlocked ? '1' : '0'}>
@@ -675,9 +675,9 @@ export function MarketingSheet({ state, onClose, onToast, onStart }: SheetProps 
         {CAMPAIGN_ORDER.map((id) => {
           const channel = CHANNELS.find((item) => item.id === id)!;
           const status = campaignStatus(state, id);
-          let statusText = t('홍보 시작');
+          let statusText = '▶';
           if (status.active && status.activeDaysLeft > 0) {
-            statusText = t('적용 중 · {n}일 남음', { n: status.activeDaysLeft });
+            statusText = `✅ ${status.activeDaysLeft}일`;
           } else if (status.scheduledDay !== null) {
             const left = status.scheduledDaysLeft ?? 0;
             statusText =
@@ -689,7 +689,7 @@ export function MarketingSheet({ state, onClose, onToast, onStart }: SheetProps 
                   ? t('오늘 인플루언서 방문')
                   : t('내일 인플루언서 방문 예약');
           } else if (status.cooldownLeft > 0) {
-            statusText = t('쿨다운 {n}일 남음', { n: status.cooldownLeft });
+            statusText = `⏳ ${status.cooldownLeft}일`;
           } else if (status.blocked === 'coin') {
             statusText = t('코인이 부족해요');
           }

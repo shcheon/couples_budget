@@ -696,7 +696,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
                 L.onNodeTap(hit.id);
               } else {
                 const building = L.buildings.find((b) => b.id === hit.id);
-                if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
+                if (building && !L.editMode && (isShopKind(building.kind) || building.kind === 'marketing-office')) L.onShopTap?.(building.id);
                 else L.onBuildingTap(hit.id);
               }
             } else {

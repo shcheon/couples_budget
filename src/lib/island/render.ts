@@ -722,10 +722,6 @@ function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData) {
   ctx.fillStyle = '#c08a57';
   ctx.fill(S.cliffTop);
 
-  // 모래 해변
-  ctx.fillStyle = '#f4e5bb';
-  ctx.fill(S.sandPath);
-
   // 잔디 체커
   ctx.fillStyle = '#abda87';
   ctx.fill(S.grassA);
@@ -740,13 +736,11 @@ function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData) {
     ctx.fill();
   }
 
-  // 풀숲 결 · 모래 점
+  // 풀숲 결
   ctx.strokeStyle = 'rgba(106, 180, 92, 0.85)';
   ctx.lineWidth = 1.2;
   ctx.lineCap = 'round';
   ctx.stroke(S.tufts);
-  ctx.fillStyle = 'rgba(205, 174, 111, 0.6)';
-  ctx.fill(S.specks);
 
   // 돌길 — 깃돌
   for (const st of S.stones) {
@@ -1258,6 +1252,10 @@ const SHOP_LOOKS: Record<string, ShopLook> = {
   garden: {
     wall: '#e7d4a8', wallShade: '#c8b485', trim: '#7a5a34', roof: '#c98a3c', roofEdge: '#9c6527',
     awnA: '#d9772f', awnB: '#fff5e2', sign: '#4a3518',
+  },
+  'marketing-office': {
+    wall: '#dbe7f5', wallShade: '#b3c6de', trim: '#3c5a80', roof: '#4a7ab5', roofEdge: '#33597f',
+    awnA: '#f0873c', awnB: '#fff6ea', sign: '#1f3a5c',
   },
   ski: {
     wall: '#dfe9f2', wallShade: '#bccbd9', trim: '#4f6b85', roof: '#6f94b8', roofEdge: '#4e7195',
@@ -1793,6 +1791,65 @@ function boatWater(
   ctx.stroke();
 }
 
+
+/** 굴뚝 연기 — 옅은 동그라미가 위로 퍼지며 사라진다 */
+function funnelSmoke(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, seed: number) {
+  for (let i = 0; i < 4; i += 1) {
+    const k = ((t * 0.35 + i / 4 + (seed % 10) / 10) % 1);
+    ctx.fillStyle = `rgba(240, 244, 248, ${0.34 * (1 - k)})`;
+    ctx.beginPath();
+    ctx.arc(x + k * 9, y - k * 17, 2.2 + k * 4.6, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/** 선체 옆 둥근 창문(포트홀) 줄 */
+function portholes(ctx: CanvasRenderingContext2D, x0: number, y: number, n: number, gap: number, r = 2) {
+  for (let i = 0; i < n; i += 1) {
+    ctx.fillStyle = '#dff2ff';
+    ctx.beginPath(); ctx.arc(x0 + i * gap, y, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(20, 50, 75, 0.55)'; ctx.lineWidth = 0.8; ctx.stroke();
+  }
+}
+
+/** 갑판 난간 — 기둥 + 가로줄 */
+function railing(ctx: CanvasRenderingContext2D, x0: number, x1: number, y: number) {
+  ctx.strokeStyle = 'rgba(90, 110, 125, 0.85)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x0, y); ctx.lineTo(x1, y);
+  for (let x = x0; x <= x1; x += 6) { ctx.moveTo(x, y); ctx.lineTo(x, y + 4); }
+  ctx.stroke();
+}
+
+/** 구명튜브 — 빨강/흰 */
+function lifeRing(ctx: CanvasRenderingContext2D, x: number, y: number, r = 3.4) {
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#e5493c';
+  for (const a of [0.4, 1.97, 3.54, 5.11]) {
+    ctx.beginPath();
+    ctx.arc(x + Math.cos(a) * r * 0.72, y + Math.sin(a) * r * 0.72, r * 0.42, 0, TAU);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#f7f3e8';
+  ctx.beginPath(); ctx.arc(x, y, r * 0.42, 0, TAU); ctx.fill();
+}
+
+/** 뱃머리 물보라 거품 — 수면선 양쪽 */
+function bowFoam(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, t: number, seed: number) {
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+  ctx.lineWidth = 1.6;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    const k = 0.75 + Math.sin(t * 2.2 + seed + side) * 0.25;
+    ctx.beginPath();
+    ctx.moveTo(x + side * w * 0.55, y);
+    ctx.quadraticCurveTo(x + side * w * 0.85, y + 2.5, x + side * w * k, y + 5);
+    ctx.stroke();
+  }
+}
+
 function drawBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   if (p.variant === 'ferry') return drawFerry(ctx, p, t);
   if (p.variant === 'seaplane') return drawSeaplane(ctx, p, t);
@@ -1843,6 +1900,15 @@ function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fillRect(8, -52, 6, 10);
   ctx.fillStyle = '#38424c';
   ctx.fillRect(7, -54, 8, 3);
+  funnelSmoke(ctx, 11, -56, t, p.seed);
+  // 디테일 — 선체 음영·포트홀·난간·구명튜브·뱃머리 거품
+  ctx.fillStyle = 'rgba(10, 40, 65, 0.28)';
+  ctx.beginPath();
+  ctx.moveTo(-30, 7); ctx.lineTo(32, 10); ctx.lineTo(24, 13); ctx.lineTo(-8, 13); ctx.closePath(); ctx.fill();
+  portholes(ctx, -18, 1, 6, 8, 2.1);
+  railing(ctx, -25, 23, -34);
+  lifeRing(ctx, 26, -24);
+  bowFoam(ctx, 0, 12, 42, t, p.seed);
   ctx.restore();
 }
 
@@ -1897,6 +1963,8 @@ function drawSeaplane(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.beginPath();
   ctx.arc(28, -5, 2.6, 0, TAU);
   ctx.fill();
+  portholes(ctx, -18, -7, 5, 8, 2);
+  bowFoam(ctx, 0, 9, 30, t, p.seed);
   ctx.restore();
 }
 
@@ -1991,6 +2059,17 @@ function drawCruise(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fillRect(6, -72, 8, 12);
   ctx.fillStyle = '#e5493c';
   ctx.fillRect(5, -74, 10, 4);
+  funnelSmoke(ctx, 10, -76, t, p.seed);
+  // 디테일 — 선체 음영·포트홀 2줄·난간·구명튜브·물보라
+  ctx.fillStyle = 'rgba(8, 30, 55, 0.3)';
+  ctx.beginPath();
+  ctx.moveTo(-44, 10); ctx.lineTo(46, 14); ctx.lineTo(34, 18); ctx.lineTo(-14, 18); ctx.closePath(); ctx.fill();
+  portholes(ctx, -32, 2, 9, 8, 2.2);
+  railing(ctx, -41, 35, -38);
+  railing(ctx, -31, 27, -52);
+  lifeRing(ctx, 40, -26, 3.8);
+  lifeRing(ctx, -38, -26, 3.8);
+  bowFoam(ctx, 0, 16, 60, t, p.seed);
   ctx.restore();
 }
 
@@ -2023,6 +2102,12 @@ function drawShuttleBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.beginPath();
   ctx.arc(10, -14, 2, 0, TAU);
   ctx.fill();
+  // 디테일 — 지붕·포트홀·구명튜브·물보라
+  ctx.fillStyle = '#1f6f52';
+  ctx.fillRect(-13, -17, 22, 3);
+  portholes(ctx, -8, 1, 4, 6, 1.5);
+  lifeRing(ctx, 13, -10, 2.8);
+  bowFoam(ctx, 0, 7, 22, t, p.seed);
   ctx.restore();
 }
 
@@ -2248,6 +2333,20 @@ function drawSailBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.lineTo(2.5, -53.5);
   ctx.closePath();
   ctx.fill();
+
+  // 디테일 — 돛 밧줄·선체 음영·포트홀·물보라
+  ctx.strokeStyle = 'rgba(120, 90, 55, 0.7)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(2, -59); ctx.lineTo(27, -18);
+  ctx.moveTo(2, -59); ctx.lineTo(-24, -8);
+  ctx.moveTo(5, -17); ctx.lineTo(24, -6);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(10, 45, 70, 0.25)';
+  ctx.beginPath();
+  ctx.moveTo(-24, 6); ctx.lineTo(24, 9); ctx.lineTo(18, 11); ctx.lineTo(-4, 12); ctx.closePath(); ctx.fill();
+  portholes(ctx, -14, 0, 4, 8, 1.7);
+  bowFoam(ctx, 0, 11, 34, t, p.seed);
 
   ctx.restore();
 }

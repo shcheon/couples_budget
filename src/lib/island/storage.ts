@@ -164,6 +164,7 @@ const BUILDING_KINDS: Building['kind'][] = [
   'flowers',
   'bridge',
   'shuttle-stop',
+  'marketing-office',
 ];
 const SHOP_KINDS = new Set<string>(SHOPS.map((shop) => shop.id));
 

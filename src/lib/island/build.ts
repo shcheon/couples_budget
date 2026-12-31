@@ -44,6 +44,7 @@ export interface BuildSpec {
 
 /** GDD 에 없는 조경·길 5종 건설 비용 (Phase 7 기본값) */
 export const LANDSCAPE_SPECS: BuildSpec[] = [
+  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5, glass: 5 }, category: 'landscape' },
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
   { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },
   { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: { coin: 30, wood: 3 }, category: 'landscape' },

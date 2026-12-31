@@ -79,7 +79,6 @@ export interface ShopUnlock {
   prevId: string | null;
 }
 
-const ACT_UNLOCK_LEVEL: Record<1 | 2 | 3, number> = { 1: 1, 2: 3, 3: 5 };
 
 /** 막 안 순서대로 이전 가게 id (같은 막의 바로 앞 가게 · 막의 첫 가게는 null) */
 export function prevShopInAct(shopId: string): string | null {
@@ -99,19 +98,12 @@ export function prevShopInAct(shopId: string): string | null {
  *  - open: 지금 지을 수 있다 (2호점 이상도 허용)
  */
 export function shopUnlockFor(state: IslandState, shopId: string): ShopUnlock {
+  void state;
   const shop = shopDefAny(shopId);
   if (!shop) return { status: 'locked-level', needLevel: 99, prevId: null };
   if (shop.owned) return { status: 'owned', needLevel: 1, prevId: null };
-  const needLevel = ACT_UNLOCK_LEVEL[shop.act];
-  if (state.island.level < needLevel) return { status: 'locked-level', needLevel, prevId: null };
-  const prev = prevShopInAct(shopId);
-  if (prev) {
-    const prevDef = shopDefAny(prev);
-    // 시작부터 영업 중인 가게(테이크아웃 카페)는 처음부터 지어진 것으로 본다
-    const built = prevDef?.owned || state.buildings.some((b) => b.kind === prev);
-    if (!built) return { status: 'locked-prev', needLevel, prevId: prev };
-  }
-  return { status: 'open', needLevel, prevId: null };
+  // 섬 레벨·이전 가게 해금 게이트 없음 — 모든 가게 처음부터 건설 가능 (비용만 필요)
+  return { status: 'open', needLevel: 1, prevId: null };
 }
 
 /** 지금 지을 수 있는 다음 가게 (막 안 순서 기준) — 빌드 시트 안내용 */

@@ -136,15 +136,12 @@ export interface TransportInfo {
 }
 
 const TRANSPORT_ORDER: TransportStage[] = ['sailboat', 'ferry', 'seaplane', 'balloon', 'cruise'];
-const TRANSPORT_LEVEL: Record<TransportStage, number> = { sailboat: 1, ferry: 3, seaplane: 5, balloon: 5, cruise: 7 };
 
 /** 섬 레벨에 따른 교통 진화 단계 — 돛단배(Lv.1) → 여객선(Lv.3) → 수상비행기·열기구(Lv.5) → 대형 크루즈(Lv.7) */
 export function transportInfo(state: Pick<IslandState, 'island'>): TransportInfo {
-  const level = state.island.level;
-  const unlocked = TRANSPORT_ORDER.filter((t) => level >= TRANSPORT_LEVEL[t]);
-  const stage = unlocked[unlocked.length - 1] ?? 'sailboat';
-  const nextStage = TRANSPORT_ORDER.find((t) => level < TRANSPORT_LEVEL[t]) ?? null;
-  return { stage, unlocked, nextStage, nextLevel: nextStage ? TRANSPORT_LEVEL[nextStage] : null };
+  void state;
+  // 섬 레벨 해금 게이트 없음 — 모든 교통수단 처음부터 운항 (일정·날씨·성수기 조건만 유지)
+  return { stage: 'cruise', unlocked: [...TRANSPORT_ORDER], nextStage: null, nextLevel: null };
 }
 
 /** 이동 속도 — 잔디 1칸/게임 2분(0.5칸/분) · 돌길 ×1.6(0.8칸/분) (GDD §10-G ③) */
@@ -680,7 +677,6 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     weatherInflowMult(state.weather.today) *
     seasonInflowMult(state.time) *
     flowInflowMult(state.flow, today);
-  const level = state.island.level;
   const spawnBoat = (
     kind: IslandBoat['kind'],
     baseSize: number,
@@ -736,19 +732,19 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     nextOccasionalMinute = nextAt <= OCCASIONAL_LAST_MINUTE ? nextAt : null;
   }
   // Phase 10 — 교통 진화 (GDD §10-G ③): 여객선 12명(Lv.3 · 11:00·16:00) · 수상비행기 16명(Lv.5 · 12:00)
-  if (level >= FERRY_LEVEL && FERRY_ARRIVAL_MINUTES.includes(minute)) {
+  if (FERRY_ARRIVAL_MINUTES.includes(minute)) {
     spawnBoat('ferry', FERRY_GUESTS);
   }
-  if (level >= SEAPLANE_LEVEL && minute === SEAPLANE_ARRIVAL_MINUTE) {
+  if (minute === SEAPLANE_ARRIVAL_MINUTE) {
     spawnBoat('seaplane', SEAPLANE_GUESTS);
   }
   // 열기구 VIP 2명 — Lv.5 · 맑은 날(맑음·무지개) 17:00 · 바람·비·눈이면 중단
-  if (level >= BALLOON_LEVEL && minute === BALLOON_ARRIVAL_MINUTE && (state.weather.today === 'sunny' || state.weather.today === 'rainbow')) {
+  if (minute === BALLOON_ARRIVAL_MINUTE && (state.weather.today === 'sunny' || state.weather.today === 'rainbow')) {
     spawnBoat('balloon', BALLOON_VIP_GUESTS, { vip: true });
   }
   // 대형 크루즈 60명 — Lv.7 성수기·축제일 11:00 하루 한 번 + 마케팅 예약 크루즈
   const naturalCruise =
-    level >= CRUISE_LEVEL && state.time.day >= PEAK_START_DAY && minute === CRUISE_ARRIVAL_MINUTE && marketing.cruiseDoneDay !== today;
+    state.time.day >= PEAK_START_DAY && minute === CRUISE_ARRIVAL_MINUTE && marketing.cruiseDoneDay !== today;
   if ((cruiseDueToday(state, today) || naturalCruise) && minute >= CRUISE_ARRIVAL_MINUTE && minute <= CRUISE_ARRIVAL_MINUTE + 1) {
     spawnBoat('cruise', kindSizeFor('cruise'));
     marketing = { ...marketing, cruiseDoneDay: today };
