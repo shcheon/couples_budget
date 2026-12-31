@@ -251,7 +251,6 @@ function normalizeBuilding(value: unknown, index: number): Building | null {
     y: num(value.y, 0, { min: 0, max: 63, int: true }),
     w: num(value.w, 1, { min: 1, max: 8, int: true }),
     h: num(value.h, 1, { min: 1, max: 8, int: true }),
-    level: num(value.level, 1, { min: 1, max: 5, int: true }),
   };
   if (SHOP_KINDS.has(value.kind)) {
     building.todaySales = num(value.todaySales, 0, { min: 0 });
@@ -923,7 +922,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
             y,
             w: 1,
             h: 1,
-            level: 1,
           });
         }
       }

@@ -157,13 +157,12 @@ function buildStartBuildings(): Building[] {
       y: 3,
       w: 1,
       h: 2,
-      level: 1,
       todaySales: 0,
       waiting: 0,
     },
-    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 3, y: 5, w: 2, h: 2, level: 1 },
-    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 7, y: 6, w: 1, h: 1, level: 1 },
-    { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 5, y: 11, w: 2, h: 1, level: 1 },
+    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 3, y: 5, w: 2, h: 2 },
+    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 7, y: 6, w: 1, h: 1 },
+    { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 5, y: 11, w: 2, h: 1 },
   ];
   // 부두가 덮은 (5,11)·(6,11) 을 뺀 돌길 6칸 — 부두에서 카페 앞까지
   for (const [x, y] of START_PATH) {
@@ -176,7 +175,6 @@ function buildStartBuildings(): Building[] {
       y,
       w: 1,
       h: 1,
-      level: 1,
     });
   }
   return buildings;

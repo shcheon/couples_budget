@@ -1,12 +1,12 @@
 /**
- * 봉봉 아일랜드 Phase 10 — 19종 가게·시설 카탈로그 · 3막 해금 · 시설 레벨업 · 다양성 시너지 ·
+ * 봉봉 아일랜드 Phase 10 — 19종 가게·시설 카탈로그 · 3막 해금 · 다양성 시너지 ·
  * 봉봉 스타 특전 · 엔딩 · 뉴게임+ (GDD §8-7 · §8-11 · §8-12 · §10-E · §10-F ③ · §10-G ④⑤⑥).
  *
  * 게임 상태를 바꾸지 않는 순수 함수 모음(각성 함수는 새 상태를 돌려준다).
  *
  *  - 해금(§10-G ⑤): 막 안 순서대로 — 이전 가게 1개 건설 + 섬 Lv.(1막 1, 2막 3, 3막 5) 충족 시 다음 가게 해금
  *  - 시즌 한정(빠지=여름 · 식물원=가을 · 스키장=겨울): 비시즌에는 자리 유지 + '시즌 휴업' — 영업에서 빠짐(유지비·평판 감점 없음)
- *  - 가게 레벨업 Lv.1→5: Lv.2 건설비 ×0.8 · Lv.3 ×1.5 · Lv.4 ×2.5 · Lv.5 ×4(자재는 건설 자재의 50%씩)
+ *  - 건물 레벨 없음 — 가게·시설은 지은 그대로, 효과는 기본값 고정 (직원 레벨만 유지)
  *  - 다양성 시너지(§10-G ④): 카테고리 3종 이상 운영 시 객단가 +5% · 4종 전부 +10%와 평판 +0.1
  *  - 동일 가게 도배(§10-G ④): 2호점부터 호당 수요 -15% (최대 -45%), 단가는 그대로
  *  - 봉봉 스타 특전 6종(§10-G ⑥): 레벨 0/1/2 — 2레벨은 숫자 2배(Phase 10 기본값, 현황 문서 기록)
@@ -14,7 +14,7 @@
  *  - 뉴게임+: 별·특전·회차를 들고 새 섬 — 회차마다 건설·확장 비용 +10%(최대 +50%)
  */
 import { PERKS, SHOPS, type DummyPerk, type DummyShop, type ShopCategory } from './dummy';
-import { applyResourceDelta, REPUTATION_MAX } from './resources';
+import { REPUTATION_MAX } from './resources';
 import type { Building, BuildingKind, GameMeta, IslandState, PerkId, Season } from './types';
 
 /* ---------- 카탈로그 도우미 ---------- */
@@ -114,78 +114,6 @@ export function nextLockedShop(state: IslandState): DummyShop | null {
     if (st.status !== 'open') return shop;
   }
   return null;
-}
-
-/* ---------- 시설 레벨업 (GDD §10-G ⑤) ---------- */
-
-/** 레벨업 비용 배율 — Lv.2 건설비 ×0.8 · Lv.3 ×1.5 · Lv.4 ×2.5 · Lv.5 ×4 */
-export const LEVEL_UP_COIN_MULT = [0.8, 1.5, 2.5, 4] as const;
-/** 레벨업 자재 = 건설 자재의 50%씩 */
-export const LEVEL_UP_MATERIAL_RATIO = 0.5;
-export const MAX_SHOP_LEVEL = 5;
-
-export interface LevelCost {
-  coin: number;
-  wood: number;
-  stone: number;
-  steel: number;
-  glass: number;
-}
-
-/** 지금 레벨에서 다음 레벨로 올리는 비용 (Lv.5 면 null) */
-export function levelUpCostFor(kind: string, currentLevel: number): LevelCost | null {
-  if (currentLevel >= MAX_SHOP_LEVEL) return null;
-  const shop = shopDefAny(kind);
-  if (!shop) return null;
-  const mult = LEVEL_UP_COIN_MULT[Math.max(0, currentLevel - 1)];
-  return {
-    coin: Math.round(shop.coin * mult),
-    wood: Math.floor((shop.wood ?? 0) * LEVEL_UP_MATERIAL_RATIO),
-    stone: Math.floor((shop.stone ?? 0) * LEVEL_UP_MATERIAL_RATIO),
-    steel: Math.floor((shop.steel ?? 0) * LEVEL_UP_MATERIAL_RATIO),
-    glass: Math.floor((shop.glass ?? 0) * LEVEL_UP_MATERIAL_RATIO),
-  };
-}
-
-export function canAffordCost(res: IslandState['resources'], cost: LevelCost): boolean {
-  return (
-    res.coin >= cost.coin &&
-    res.wood >= cost.wood &&
-    res.stone >= cost.stone &&
-    res.steel >= cost.steel &&
-    res.glass >= cost.glass
-  );
-}
-
-export interface LevelUpResult {
-  ok: boolean;
-  state: IslandState;
-  reason?: 'missing' | 'max' | 'cost';
-  cost?: LevelCost;
-  level?: number;
-}
-
-/** 가게·시설 레벨업 Lv.n → Lv.n+1 — 코인·자재 차감 · 수용 +1 · 단가 배율↑ · 처리시간 -5% */
-export function tryLevelUpBuilding(state: IslandState, buildingId: string): LevelUpResult {
-  const building = state.buildings.find((b) => b.id === buildingId);
-  if (!building || !shopDefAny(building.kind)) return { ok: false, state, reason: 'missing' };
-  const cost = levelUpCostFor(building.kind, building.level);
-  if (!cost) return { ok: false, state, reason: 'max' };
-  if (!canAffordCost(state.resources, cost)) return { ok: false, state, reason: 'cost', cost };
-  const funded = applyResourceDelta(state, {
-    coin: -cost.coin,
-    wood: -cost.wood,
-    stone: -cost.stone,
-    steel: -cost.steel,
-    glass: -cost.glass,
-  });
-  const level = Math.min(MAX_SHOP_LEVEL, building.level + 1);
-  return {
-    ok: true,
-    state: { ...funded, buildings: funded.buildings.map((b) => (b.id === buildingId ? { ...b, level } : b)) },
-    cost,
-    level,
-  };
 }
 
 /* ---------- 다양성 시너지 · 도배 방지 (GDD §10-F ③ · §10-G ④) ---------- */

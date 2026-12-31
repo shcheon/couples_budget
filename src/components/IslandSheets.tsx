@@ -20,12 +20,10 @@ import {
 } from '../lib/island/automation';
 import {
   isShopOpen,
-  levelUpCostFor,
   shopNeedsStock,
   shopSeason,
   shopStockUse,
   shopUnlockFor,
-  MAX_SHOP_LEVEL,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
 import { processingSlots } from '../lib/island/guests';
@@ -84,7 +82,7 @@ import type { CloudBackupUiState } from '../lib/island/cloudBackup';
  *  - 가게 관리: 카페 레벨·대기·오늘 매출, 직원 스킬, 재고 등급·신선도, 리뷰 로그(`state.reviews`)
  * 가게 목록·비용·등급 같은 GDD 확정값은 `dummy.ts` 의 정적 목록 그대로다.
  * 액션 단추는 여전히 `onToast` 로 "다음 단계에서 실제로 동작해요" 한 줄만 띄운다
- * (구매·고용·레벨업·건설 로직은 Phase 5 이후).
+ * (구매·고용·건설 로직은 Phase 5 이후).
  *
  * 미리보기 트레이에는 '새 게임(초기화)' 항목과 도크 안 2단계 확인 버튼을 둔다 — 확인하면 저장을 지우고
  * 초기 상태로 돌아간다.
@@ -880,13 +878,11 @@ export function ShopSheet({
   onSkillUp,
   onBuyIngredient,
   onRecovery,
-  onLevelUp,
 }: SheetProps &
   StaffActions & {
     shopId: string;
     onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
     onRecovery: (key: RecoveryKey) => void;
-    onLevelUp: (shopId: string) => void;
   }) {
   const { t } = useI18n();
   const [reviewsOpen, setReviewsOpen] = useState(false);
@@ -904,11 +900,10 @@ export function ShopSheet({
   const freshLots = freshLotsSummary(state, building.id);
   const causes = rootCauseSummary(state, building.id);
   const discards = state.opsLog.filter((entry) => entry.kind === 'freshDiscard' && entry.shopId === building.id).slice(0, 2);
-  // Phase 10 — 시즌 한정 시설 · 레벨업 · 펜션 숙박 · 자동 발주
+  // Phase 10 — 시즌 한정 시설 · 펜션 숙박 · 자동 발주
   const seasonDef = shopSeason(building.kind);
   const openNow = isShopOpen(building, state.time.season);
   const seasonName = seasonDef ? t(SEASON_LABEL_KEYS[seasonDef]) : '';
-  const lvlCost = levelUpCostFor(building.kind, building.level);
   const isPension = building.kind === 'pension';
   const stayCount = state.sim.guests.filter((g) => g.phase === 'stay' && g.shopId === building.id).length;
   const pensionCond = isPension ? pensionMorningCondition(state, building) : null;
@@ -922,7 +917,7 @@ export function ShopSheet({
   return (
     <IslandSheet
       id="islShopTitle"
-      title={`${t(building.name)} Lv.${building.level}`}
+      title={t(building.name)}
       className="isl-shop"
       onClose={onClose}
       headRight={
@@ -1149,33 +1144,8 @@ export function ShopSheet({
         </div>
       </section>
 
-      {/* Phase 10 — 레벨업 Lv.1→5 (실제 비용 차감 · 수용 +1 · 단가↑ · 처리시간 -5%) · 리뷰 보기 */}
+      {/* 리뷰 보기 */}
       <div className="isl-shop-acts">
-        {lvlCost ? (
-          <button
-            type="button"
-            className="isl-btn is-primary isl-levelup-btn"
-            data-levelup={building.id}
-            data-level-cost={lvlCost.coin}
-            onClick={() => onLevelUp(building.id)}
-          >
-            {t('레벨업 · {cost}', { cost: `${fmt(lvlCost.coin)}G` })}
-            {lvlCost.wood || lvlCost.stone || lvlCost.steel || lvlCost.glass ? (
-              <small className="isl-levelup-mats">
-                {[
-                  lvlCost.wood ? `${t('목재')} ${lvlCost.wood}` : '',
-                  lvlCost.stone ? `${t('돌')} ${lvlCost.stone}` : '',
-                  lvlCost.steel ? `${t('강철')} ${lvlCost.steel}` : '',
-                  lvlCost.glass ? `${t('유리')} ${lvlCost.glass}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
-            ) : null}
-          </button>
-        ) : (
-          <span className="isl-btn is-ghost is-max" data-levelup-max="1">Lv.{MAX_SHOP_LEVEL} {t('최고 레벨')}</span>
-        )}
         <button
           type="button"
           className="isl-btn is-ghost"

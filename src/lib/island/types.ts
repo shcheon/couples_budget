@@ -318,7 +318,6 @@ export interface Building {
   /** 차지하는 칸 수 (GDD §10-G ②) */
   w: number;
   h: number;
-  level: number;
   /** 가게만 — 오늘 매출 (G) */
   todaySales?: number;
   /** 가게만 — 지금 대기 중인 손님 수 */

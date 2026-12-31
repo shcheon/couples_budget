@@ -2,7 +2,7 @@
  * 봉봉 아일랜드 Phase 4 — 게임 상태에서 화면에 보여 줄 값을 고르는 순수 함수들.
  *
  * 수치 규칙은 GDD §10-G 확정값을 그대로 쓴다:
- *  - 식자재 재고 용량: 가게 Lv.1 30칸 · 레벨당 +15칸 (④)
+ *  - 식자재 재고 용량: 가게당 30칸 고정 (건물 레벨 없음)
  *  - 신선도: 프리미엄·특산만 5일 최상 → 6일 하락 → 7일 폐기, 기본·로컬은 유통기한 없음 (§8-2)
  *  - 직원 고용비: 1번째 300G · 2번째 800G · 3번째 1,800G (④)
  */
@@ -22,13 +22,10 @@ export const CAFE_RULES = {
   staffMax: 3,
   /** n번째 고용비 — 지금 직원 수가 인덱스 (1번째 300G · 2번째 800G · 3번째 1,800G) */
   hireCosts: [300, 800, 1800] as const,
-  /** 재고 용량 Lv.1 30칸 · 레벨당 +15칸 */
+  /** 재고 용량 30칸 고정 */
   stockCapBase: 30,
-  stockCapPerLevel: 15,
   /** 신선도 칸 수 (5일 최상 → 6일 하락 → 7일 폐기) */
   freshnessSpan: 7,
-  /** 테이크아웃 카페 다음 레벨업 표시 비용 (Lv.2 = 건설비 400G × 0.8) */
-  levelUpCost: 320,
 } as const;
 
 /** 테이크아웃 카페 건물을 찾는다 */
@@ -47,15 +44,15 @@ export function shopRating(state: IslandState, shopId: string): number {
   return typeof rating === 'number' ? rating : state.resources.reputation;
 }
 
-/** 가게 레벨 기준 식자재 재고 용량 (Lv.1 30칸 · 레벨당 +15칸) */
-export function stockCapacity(level: number): number {
-  return CAFE_RULES.stockCapBase + Math.max(0, level - 1) * CAFE_RULES.stockCapPerLevel;
+/** 식자재 재고 용량 — 가게당 30칸 고정 */
+export function stockCapacity(): number {
+  return CAFE_RULES.stockCapBase;
 }
 
 export interface StockSummary {
   /** 지금 남은 칸 합계 */
   total: number;
-  /** 가게 레벨 기준 최대 칸 */
+  /** 최대 칸 (30 고정) */
   capacity: number;
   /** 등급별 남은 칸 */
   byGrade: Record<IngredientGrade, number>;
@@ -75,7 +72,7 @@ export function stockSummary(state: IslandState, building: Building): StockSumma
     }
   }
   const total = lots.reduce((sum, lot) => sum + lot.qty, 0);
-  return { total, capacity: stockCapacity(building.level), byGrade, freshDaysLeft };
+  return { total, capacity: stockCapacity(), byGrade, freshDaysLeft };
 }
 
 /** 자재 합계 — 목재 · 돌 · 강철 · 유리 */

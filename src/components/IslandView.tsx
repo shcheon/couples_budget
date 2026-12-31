@@ -17,7 +17,6 @@ import {
   nextRoundMeta,
   offSeasonShopIds,
   spendStarOnPerk,
-  tryLevelUpBuilding,
 } from '../lib/island/catalog';
 import { transportInfo } from '../lib/island/guests';
 import {
@@ -583,23 +582,7 @@ export default function IslandView() {
     [state, update, showToast, t],
   );
 
-  /* ---------- Phase 10 — 시설 레벨업 · 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
-
-  const handleLevelUp = useCallback(
-    (targetShopId: string) => {
-      const res = tryLevelUpBuilding(state, targetShopId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('levelup');
-        showToast(t('레벨업 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
-      } else if (res.reason === 'max') {
-        showToast(t('최고 레벨이에요'));
-      } else {
-        showToast(t('코인·자재가 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
+  /* ---------- Phase 10 — 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
 
   const handleBuyRobot = useCallback(() => {
     const res = buyRobot(state);
@@ -1055,7 +1038,6 @@ export default function IslandView() {
             onSkillUp={handleSkillUp}
             onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
-            onLevelUp={handleLevelUp}
           />
         ) : null}
         {dock === 'settle' ? (

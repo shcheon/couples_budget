@@ -247,10 +247,9 @@ export const CAUSE_BAD_LINES: Record<ReviewCause, string[]> = {
 
 /* ---------- 게임 규칙 계산 (순수 함수) ---------- */
 
-/** 가게 수용 인원 — Lv.1 기본 · 레벨당 +1명 (Lv.5 +4) */
-export function shopCapacity(building: { kind: IslandState['buildings'][number]['kind']; level: number }): number {
-  const base = shopDef(building.kind)?.capacity ?? CAFE_BASE_CAPACITY;
-  return base + Math.max(0, building.level - 1);
+/** 가게 수용 인원 — 기본값 고정 (건물 레벨 없음) */
+export function shopCapacity(building: { kind: IslandState['buildings'][number]['kind'] }): number {
+  return shopDef(building.kind)?.capacity ?? CAFE_BASE_CAPACITY;
 }
 
 /** 동시에 처리할 수 있는 슬롯 — 소속 직원 수(인원당 처리 슬롯 +1, GDD §10-G ④), 수용 인원을 넘지 않는다 */

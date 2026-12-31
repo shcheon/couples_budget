@@ -196,7 +196,6 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
     y,
     w: spec.w,
     h: spec.h,
-    level: 1,
   };
   if (spec.category === 'shop') {
     building.todaySales = 0;
