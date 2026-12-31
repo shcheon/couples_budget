@@ -34,6 +34,7 @@ import { mulberry32, tileCenter } from './iso';
 import { absoluteDay } from './layout';
 import { isShopPromoted, SHOP_AD_SALES_MULT } from './marketing';
 import { resetTouchDay } from './missions';
+import { shopRevenueMult, shopSpeedMult } from './upgrades';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
 import {
   FESTIVAL_SALES_MULT,
@@ -195,7 +196,7 @@ export function speedFactorFor(state: IslandState, building: Building): number {
  * 건물 레벨이 없어 기본값 고정(카페 4게임분 = 1x 4초), 직원 속도 스킬로만 빨라진다.
  */
 export function serviceMinutesFor(state: IslandState, building: Building): number {
-  const minutes = shopBaseServiceMinutes(building.kind) * speedFactorFor(state, building);
+  const minutes = shopBaseServiceMinutes(building.kind) * speedFactorFor(state, building) * shopSpeedMult(state.gather);
   return Math.max(1, Math.round(minutes));
 }
 
@@ -630,7 +631,7 @@ export function saleBreakdown(
   const diversityMult = diversityInfo(state).priceMult;
   const shopAdMult = isShopPromoted(state, building.id, today) ? SHOP_AD_SALES_MULT : 1;
   const base = Math.round(
-    shopBasePrice(building.kind) * gradeMult * priceMult * festivalMult * diversityMult * shopAdMult,
+    shopBasePrice(building.kind) * gradeMult * priceMult * festivalMult * diversityMult * shopAdMult * shopRevenueMult(state.gather),
   );
   const tipRate = tipRateFor(state, building);
   const tip = opts.mood === 'love' ? Math.round(base * tipRate) : 0;

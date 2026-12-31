@@ -152,6 +152,14 @@ export interface GatherState {
   carryLv: number;
   /** 보관함 확장 Lv.1~5 — 최대 보관량 */
   warehouseLv: number;
+  /** 강화: 가게 처리 속도 Lv.1~5 (없으면 1) */
+  shopSpeedLv?: number;
+  /** 강화: 가게 수익 Lv.1~5 (없으면 1) */
+  shopRevenueLv?: number;
+  /** 강화: 마케팅 효과 Lv.1~5 (없으면 1) */
+  marketingLv?: number;
+  /** 강화: 배 운송 Lv.1~5 (없으면 1) */
+  boatLv?: number;
   /** 일꾼 목록 (시작 2명) */
   workers: GatherWorker[];
   /** 다음 일꾼 번호 (worker-3 …) */

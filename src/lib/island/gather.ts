@@ -5,14 +5,15 @@
  *  - 자원 6종(나무·돌·철광석·금광석·텃밭 채소·해안 물고기)을 Day 1 / Lv.1 부터 레벨 제한 없이 해금
  *  - 일꾼이 노드 ↔ 자원 보관함을 물리적으로 왕복하며 자동 채취·보관 (시작 일꾼 1명)
  *  - 보관함 용량(warehouseCap) 안에 6종 자원을 통합 보관 · 보관함이 가득 차면 일꾼이 멈춘다
- *  - 노드 탭 = 퀵 보너스 +1 (자동 채취를 막지 않는다 — 노드를 고갈시키지 않고 20게임분 쿨다운만)
+ *  - 자원은 터치로 캐지 않는다 — 일꾼을 선택해 캘 자원을 지정하면 일꾼이 왕복 채취한다
  *  - 시장 판매(코인) · 채소/물고기 → 식자재 전환 · 목재/돌/철광석 → 건설 자재 전환
  *  - 업그레이드: 도구 강화(채취 주기 ↓) · 운반량 확장 · 보관함 확장 · 일꾼 증원
  *
  * 여기 있는 함수는 모두 순수 함수다 (원래 상태를 건드리지 않고 새 상태를 돌려준다).
  */
-import { absoluteDay, findEntranceTile, findRoute, type Pt, type TileXY } from './layout';
+import { findEntranceTile, findRoute, type Pt, type TileXY } from './layout';
 import { applyResourceDelta } from './resources';
+import { UPGRADE_FIELD, upgradeLevel, type UpgradeKey } from './upgrades';
 import { stockCapacityFor, isShopKind } from './shopOps';
 import type {
   Building,
@@ -78,23 +79,24 @@ export const WAREHOUSE_CAPS = [150, 250, 400, 600, 900] as const;
 /** 운반량 Lv.1~5 (한 번 왕복에 나르는 양) */
 export const CARRY_CAPS = [5, 8, 11, 14, 17] as const;
 /** 도구 강화 Lv.1~5 — 노드에서 캐는 시간(게임 분) */
-export const GATHER_MINUTES = [8, 7, 6, 5, 4] as const;
+/** 채취 1회 = 게임시간 5분 (기본) — 속도 업그레이드로 4·3·2·1분까지 단축 */
+export const GATHER_MINUTES = [5, 4, 3, 2, 1] as const;
 /** 최대 업그레이드 레벨 */
 export const MAX_GATHER_LEVEL = 5;
 /** 업그레이드 비용 — Lv.n → n+1 (인덱스 n-1) */
-export const GATHER_UPGRADE_COSTS: Record<'speed' | 'carry' | 'warehouse', readonly number[]> = {
+export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
   speed: [150, 350, 700, 1400],
   carry: [180, 400, 800, 1600],
   warehouse: [200, 500, 1000, 2000],
+  shopSpeed: [300, 700, 1400, 2800],
+  shopRevenue: [400, 900, 1800, 3600],
+  marketing: [350, 800, 1600, 3200],
+  boat: [500, 1100, 2200, 4400],
 };
 /** 일꾼 생산 비용 — 2번째부터 [250, 500, 1000, 2000, 3500, 5000] */
 export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
 /** 일꾼 이동 속도 (칸 / 게임 분) */
 export const WORKER_SPEED = 0.8;
-/** 퀵 탭 보너스 쿨다운 (게임 분) */
-export const TAP_COOLDOWN_MINUTES = 20;
-/** 퀵 탭 보너스 양 */
-export const TAP_BONUS = 1;
 /** 식자재 전환 — 자원 3개 → 식자재 1칸 */
 export const CONVERT_INGREDIENT_COST = 3;
 /** 채소 → 기본 식자재 · 물고기 → 로컬 식자재 */
@@ -109,7 +111,8 @@ export const CONVERT_MATERIAL_KEY: Partial<Record<ResourceKind6, 'wood' | 'stone
   iron: 'steel',
 };
 
-export type UpgradeKey = 'speed' | 'carry' | 'warehouse';
+export type { UpgradeKey } from './upgrades';
+export { upgradeLevel, shopSpeedMult, shopRevenueMult, marketingEffectMult, boatTransportMult } from './upgrades';
 
 /* ---------- 초기 상태 · 값 계산 ---------- */
 
@@ -191,14 +194,9 @@ export function workerHireCost(workerCount: number): number | null {
 
 /** 업그레이드 다음 단계 비용 — 만렙이면 null */
 export function upgradeCostFor(g: GatherState, which: UpgradeKey): number | null {
-  const lv = which === 'speed' ? g.gatherSpeedLv : which === 'carry' ? g.carryLv : g.warehouseLv;
+  const lv = upgradeLevel(g, which);
   if (lv >= MAX_GATHER_LEVEL) return null;
   return GATHER_UPGRADE_COSTS[which][clampLv(lv) - 1];
-}
-
-/** 지금 절대 게임 분 — 퀵 탭 쿨다운 계산 */
-export function absoluteGameMinute(state: Pick<IslandState, 'time'>): number {
-  return absoluteDay(state.time) * 1440 + state.time.minute;
 }
 
 /* ---------- 경로 · 이동 ---------- */
@@ -409,40 +407,6 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
   };
 }
 
-/* ---------- 퀵 탭 보너스 ---------- */
-
-export interface TapNodeResult {
-  ok: boolean;
-  state: IslandState;
-  resource?: ResourceKind6;
-  amount?: number;
-  reason?: 'missing' | 'depleted' | 'full';
-  minutesLeft?: number;
-}
-
-/** 노드를 톡 탭 — 퀵 보너스 +1 (자동 채취를 막지 않는다 · 20게임분 쿨다운만) */
-export function tapNode(state: IslandState, nodeId: string): TapNodeResult {
-  const node = state.nodes.find((n) => n.id === nodeId);
-  if (!node) return { ok: false, state, reason: 'missing' };
-  const now = absoluteGameMinute(state);
-  if (node.tapReadyAt !== undefined && node.tapReadyAt > now) {
-    return { ok: false, state, reason: 'depleted', minutesLeft: node.tapReadyAt - now };
-  }
-  const resource = NODE_KIND_RESOURCE[node.kind];
-  const g = state.gather;
-  if (freeSpace(g) <= 0) return { ok: false, state, reason: 'full' };
-  const next: IslandState = {
-    ...state,
-    nodes: state.nodes.map((n) => (n.id === nodeId ? { ...n, tapReadyAt: now + TAP_COOLDOWN_MINUTES } : n)),
-    gather: {
-      ...g,
-      store: { ...g.store, [resource]: (g.store[resource] ?? 0) + TAP_BONUS },
-      totalGathered: { ...g.totalGathered, [resource]: (g.totalGathered[resource] ?? 0) + TAP_BONUS },
-    },
-  };
-  return { ok: true, state: next, resource, amount: TAP_BONUS };
-}
-
 /* ---------- 시장 판매 · 식자재/자재 전환 ---------- */
 
 export interface SellResult {
@@ -565,13 +529,9 @@ export function upgradeGather(state: IslandState, which: UpgradeKey): UpgradeRes
   if (cost === null) return { ok: false, state, which, reason: 'max' };
   if (state.resources.coin < cost) return { ok: false, state, which, cost, reason: 'coin' };
   const funded = applyResourceDelta(state, { coin: -cost });
-  const nextGather: GatherState = {
-    ...g,
-    ...(which === 'speed' ? { gatherSpeedLv: g.gatherSpeedLv + 1 } : {}),
-    ...(which === 'carry' ? { carryLv: g.carryLv + 1 } : {}),
-    ...(which === 'warehouse' ? { warehouseLv: g.warehouseLv + 1 } : {}),
-  };
-  const level = which === 'speed' ? nextGather.gatherSpeedLv : which === 'carry' ? nextGather.carryLv : nextGather.warehouseLv;
+  const field = UPGRADE_FIELD[which];
+  const nextGather: GatherState = { ...g, [field]: upgradeLevel(g, which) + 1 };
+  const level = upgradeLevel(nextGather, which);
   return { ok: true, state: { ...funded, gather: nextGather }, which, level, cost };
 }
 
@@ -638,11 +598,3 @@ export function setWorkerFocus(state: IslandState, workerId: string, focus: Reso
   return { ok: true, state: { ...state, gather: { ...g, workers } }, focus };
 }
 
-/** 일꾼 한 명의 집중 자원을 다음 자원으로 순환 (UI 원탭용) */
-export function cycleWorkerFocus(state: IslandState, workerId: string): FocusResult {
-  const g = state.gather;
-  const cur = g.workers.find((w) => w.id === workerId);
-  if (!cur) return { ok: false, state, reason: 'missing' };
-  const next = RESOURCE_ORDER[(RESOURCE_ORDER.indexOf(cur.focus) + 1) % RESOURCE_ORDER.length];
-  return setWorkerFocus(state, workerId, next);
-}

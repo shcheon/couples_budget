@@ -54,6 +54,7 @@ import {
 } from './appeal';
 import { pickGuestComment } from './comments';
 import { advanceGather } from './gather';
+import { boatTransportMult } from './upgrades';
 import {
   addTrashItem,
   classifyBadCause,
@@ -724,7 +725,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     baseSize: number,
     extra: { vip?: boolean } = {},
   ) => {
-    let size = Math.max(1, Math.round(baseSize * inflowMult));
+    let size = Math.max(1, Math.round(baseSize * inflowMult * boatTransportMult(state.gather)));
     let boosted = inflow.flyer || inflow.sns || kind === 'cruise';
     if (viralBoats > 0) {
       size = Math.min(baseSize * 2, size * 2);

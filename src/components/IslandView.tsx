@@ -45,7 +45,6 @@ import {
   specFor,
   tryBuyMaterial,
   tryDemolishBuilding,
-  tryGather,
   tryPlaceBuilding,
   type MaterialKey,
   type PlacementError,
@@ -67,7 +66,7 @@ import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   convertIngredient,
   convertMaterial,
-  cycleWorkerFocus,
+  setWorkerFocus,
   hireWorker,
   RESOURCE_INFO,
   sellResource,
@@ -348,22 +347,13 @@ export default function IslandView() {
     setDock((cur) => (cur === 'shop' ? null : cur));
   }, []);
 
-  const handleNodeTap = useCallback(
-    (nodeId: string) => {
-      const res = tryGather(state, nodeId);
-      if (res.ok && res.resource) {
-        update(() => res.state);
-        audio.playSfx('gather');
-        const info = RESOURCE_INFO[res.resource] ?? { name: '목재', emoji: '🪵' };
-        showToast(t('{name} +{n} · 보관함으로', { name: t(info.name), n: res.amount ?? 1 }));
-      } else if (res.reason === 'depleted') {
-        showToast(t('곧 다시 캘 수 있어요 · {n}분 남음', { n: res.minutesLeft ?? 1 }));
-      } else if (res.reason === 'full') {
-        showToast(t('보관함이 가득 찼어요 · 팔거나 옮겨 주세요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
+  const handleNodeTap = useCallback(() => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setDock('gather');
+    showToast(t('자원은 일꾼이 캐요 · 일꾼을 선택해 캘 자원을 지정하세요'));
+  }, [showToast, t]);
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
 
@@ -652,13 +642,13 @@ export default function IslandView() {
     }
   }, [state, update, showToast, t]);
 
-  const handleCycleFocus = useCallback(
-    (workerId: string) => {
-      const res = cycleWorkerFocus(state, workerId);
+  const handleSetFocus = useCallback(
+    (workerId: string, resource: ResourceKind6) => {
+      const res = setWorkerFocus(state, workerId, resource);
       if (res.ok && res.focus) {
         update(() => res.state);
         audio.playSfx('gather');
-        showToast(t('집중 자원 변경 · {name}', { name: t(RESOURCE_INFO[res.focus].name) }));
+        showToast(t('일꾼이 {name}을(를) 캐러 가요', { name: t(RESOURCE_INFO[res.focus].name) }));
       }
     },
     [state, update, showToast, t],
@@ -1136,7 +1126,7 @@ export default function IslandView() {
             onConvertMaterial={handleConvertMaterial}
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
-            onCycleFocus={handleCycleFocus}
+            onSetFocus={handleSetFocus}
           />
         ) : null}
         {dock === 'marketing-office' ? (
