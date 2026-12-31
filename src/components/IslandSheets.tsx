@@ -330,9 +330,9 @@ export function BuildSheet({
                     <b className="isl-build-name">{t(shop.name)}</b>
                     <span className="isl-size-pill">{shop.size}</span>
                   </span>
-                  <span className="isl-build-cost">
-                    <CostChips shop={shop} owned={owned} />
-                  </span>
+                </span>
+                <span className="isl-build-cost isl-cost-right">
+                  <CostChips shop={shop} owned={owned} />
                 </span>
                 {owned ? <span className="isl-own-pill">{t('영업 중')}</span> : null}
               </button>
@@ -359,12 +359,12 @@ export function BuildSheet({
                   <b className="isl-build-name">{t(spec.name)}</b>
                   <span className="isl-size-pill">{spec.w}×{spec.h}</span>
                 </span>
-                <span className="isl-build-cost">
-                  {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
-                  {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
-                  {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
-                  {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
-                </span>
+              </span>
+              <span className="isl-build-cost isl-cost-right">
+                {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
+                {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
+                {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
+                {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
               </span>
             </button>
           </li>
@@ -868,8 +868,9 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
                   <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
                   <span className="isl-res-mid">
                     <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : spec.kind === 'fishing-spot' ? '낚시터 만들기' : '저장고 건설')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
-                    <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
+                    {spec.kind === 'fishing-spot' ? <small>{t('해안에만')}</small> : null}
                   </span>
+                  <span className="isl-tap-cost">🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}</span>
                 </button>
               </li>
             );
