@@ -483,7 +483,7 @@ export interface ConvertIngredientResult {
 }
 
 /** 식자재를 받을 가게 — 테이크아웃 카페 우선, 그다음 식자재를 쓰는 가게 중 자리가 있는 곳 */
-function findIngredientTarget(state: IslandState): Building | null {
+export function findIngredientTarget(state: IslandState): Building | null {
   const shops = state.buildings.filter((b) => isShopKind(b.kind));
   const ordered = [...shops.filter((b) => b.kind === 'takeout-cafe'), ...shops.filter((b) => b.kind !== 'takeout-cafe')];
   for (const shop of ordered) {

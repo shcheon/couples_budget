@@ -14050,7 +14050,7 @@ html[data-theme='dark'] .isl-mkt-card.tone-teal .isl-mkt-ico { background: rgba(
 .isl-stock-seg { flex: 1 1 0; min-width: 3px; border-radius: 5px; }
 .isl-stock-seg.is-rest { background: var(--line-2); }
 .isl-stock-legend { list-style: none; margin: 7px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11px; font-weight: 700; color: var(--ink-2); }
-.isl-stock-legend li { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.isl-stock-legend li { display: inline-flex; align-items: center; gap: 4px; white-space: normal; word-break: keep-all; line-height: 1.25; }
 .isl-stock-legend i { width: 8px; height: 8px; border-radius: 3px; display: inline-block; }
 .isl-stock-legend b { font-weight: 800; color: var(--ink); }
 
@@ -14078,7 +14078,13 @@ html[data-theme='dark'] .isl-mkt-card.tone-teal .isl-mkt-ico { background: rgba(
 .isl-grade.is-premium { --grade-c: #ef5b6b; }
 .isl-grade.is-rare { --grade-c: #9b6be8; }
 .isl-grade-emoji { font-size: 17px; line-height: 1.2; }
-.isl-grade-name { font-size: 11px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; }
+.isl-grade-name {
+  font-size: 10.5px; font-weight: 800; letter-spacing: -0.01em;
+  white-space: normal; word-break: keep-all; overflow-wrap: anywhere;
+  text-align: center; line-height: 1.2;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: 25px;
+}
 .isl-grade-price { font-size: 12px; font-weight: 800; color: var(--ink-2); }
 
 .isl-fresh { margin-top: 9px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
@@ -15096,6 +15102,14 @@ html[data-theme='dark'] .isl-backup-conflict { background: #4a3a1c; color: #ffe6
   border-bottom: 1px solid rgba(23,37,63,.14);
   justify-content: space-between; gap: 1px; font-size: 11.5px;
   box-shadow: 0 6px 16px -10px rgba(10,40,70,.55);
+}
+html[data-theme='dark'] .isl-hud .isl-hud-bar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: rgba(31, 34, 46, .98);
+  border-bottom-color: rgba(255, 255, 255, .14);
+  color: #f0f4fa;
+  box-shadow: 0 6px 16px -10px rgba(0, 0, 0, .6);
 }
 .isl-hud .isl-hud-seg { padding: 0 3px; gap: 2px; flex: none; }
 .isl-hud .isl-hud-seg svg { width: 14px; height: 14px; }
