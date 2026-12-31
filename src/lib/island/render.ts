@@ -2577,6 +2577,67 @@ function drawRobot(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.restore();
 }
 
+/* ---------- 대기(idle) 애니메이션 — 가만히 서 있을 때 ---------- */
+
+/**
+ * 서 있는 사람의 대기 움직임 — 숨쉬기 · 무게중심 흔들림 · 둘러보기 · 가끔 기지개 · 눈 깜빡임.
+ * seed 마다 주기·위상이 달라서 여러 명이 같은 동작을 동시에 하지 않는다.
+ * t 가 0 으로 고정된 정지 프레임(움직임 줄이기)에서는 중립 자세를 돌려준다.
+ */
+export interface IdleMotion {
+  /** 숨쉬기 -1~1 (상체가 살짝 오르내린다) */
+  breathe: number;
+  /** 무게중심 좌우 흔들림 -1~1 */
+  sway: number;
+  /** 둘러보기 -1~1 (양끝에서 잠깐 머문다) */
+  look: number;
+  /** 기지개 0~1 (가끔 한 번, 팔을 머리 위로) */
+  stretch: number;
+  /** 눈 깜빡이는 중인지 */
+  blink: boolean;
+}
+
+const IDLE_NEUTRAL: IdleMotion = { breathe: 0, sway: 0, look: 0, stretch: 0, blink: false };
+
+function idleHash(seed: number, salt: number): number {
+  const s = Math.sin(seed * 127.1 + salt * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+export function idleMotion(t: number, seed: number, allowStretch = true): IdleMotion {
+  if (!(t > 0)) return IDLE_NEUTRAL;
+  const ph = idleHash(seed, 1) * TAU;
+  const breathe = Math.sin(t * 1.9 + ph);
+  const sway = Math.sin(t * 0.85 + ph * 1.7);
+  const look = Math.tanh(2.4 * Math.sin(t * 0.5 + ph * 2.3));
+  // 기지개 — 9~15초에 한 번, 1.7초 동안 팔을 쭉 올렸다 내린다
+  let stretch = 0;
+  if (allowStretch) {
+    const period = 9 + idleHash(seed, 2) * 6;
+    const cyc = (t + idleHash(seed, 3) * period) % period;
+    if (cyc < 1.7) {
+      const k = Math.sin((cyc / 1.7) * Math.PI);
+      stretch = k * k * (3 - 2 * k);
+    }
+  }
+  // 눈 깜빡임 — 2.8~4.6초에 한 번, 0.13초
+  const blinkPeriod = 2.8 + idleHash(seed, 4) * 1.8;
+  const blink = (t + idleHash(seed, 5) * blinkPeriod) % blinkPeriod < 0.13;
+  return { breathe, sway, look, stretch, blink };
+}
+
+/**
+ * 일꾼 머리 위치의 대기 오프셋 — 말풍선이 머리 위를 따라갈 때 그림과 같은 값을 쓴다.
+ * (걷기·채취 흔들림은 말풍선 쪽에서 따로 더한다)
+ */
+export function workerIdleHeadOffset(t: number, seed: number, allowStretch = true): { x: number; y: number } {
+  const m = idleMotion(t, seed, allowStretch);
+  return {
+    x: m.sway * 0.7 + m.look * 0.9,
+    y: -m.breathe * 0.45 - m.stretch * 2.2,
+  };
+}
+
 /** Phase 13 — 일꾼 그리기: 작은 모자 쓴 일꾼 · 캐는 중 살짝 흔들 · 보관함으로 돌아갈 땐 머리 위 자원 번들 */
 function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
@@ -2585,24 +2646,31 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const bob = gathering ? Math.sin(t * 8 + p.seed) * 1.3 : p.walk ? Math.abs(Math.sin(t * 7 + p.seed)) * 1.4 : 0;
   const y = p.y - bob;
   const face = p.face ?? 1;
+  // 대기 중(서 있을 때) — 숨쉬기·흔들림·둘러보기·기지개·깜빡임. 자원 들고 있으면 기지개는 쉰다
+  const idle = !gathering && !p.walk;
+  const m = idle ? idleMotion(t, p.seed, !p.carryKind && phase !== 'deposit') : IDLE_NEUTRAL;
+  const upperX = x + m.sway * 0.7;
+  const upperY = y - m.breathe * 0.45 - m.stretch * 1.6;
+  const headX = upperX + m.look * 0.9;
+  const headY = upperY - m.stretch * 0.6;
   ctx.save();
   groundShadow(ctx, x, p.y + 1.5, 7.5, 3.2, 0.2);
-  // 다리
+  // 다리 — 발은 땅에 붙이고 골반만 대기 흔들림을 따라간다
   ctx.strokeStyle = '#5a4634';
   ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(x - 2.2, y - 6);
+  ctx.moveTo(upperX - 2.2, y - 6);
   ctx.lineTo(x - 2.6, y - 0.5);
-  ctx.moveTo(x + 2.2, y - 6);
+  ctx.moveTo(upperX + 2.2, y - 6);
   ctx.lineTo(x + 2.6, y - 0.5);
   ctx.stroke();
-  // 몸통 (초록 작업복)
+  // 몸통 (초록 작업복) — 기지개 때는 살짝 길어진다
   ctx.fillStyle = '#3f9a78';
-  rrPath(ctx, x - 5.2, y - 16, 10.4, 11, 3.4);
+  rrPath(ctx, upperX - 5.2, upperY - 16 - m.stretch * 0.8, 10.4, 11 + m.stretch * 0.8, 3.4);
   ctx.fill();
   ctx.fillStyle = '#2e7a5f';
-  ctx.fillRect(x - 5.2, y - 9.5, 10.4, 2);
+  ctx.fillRect(upperX - 5.2, upperY - 9.5, 10.4, 2);
   // 팔 + 도구 — 캐는 중에는 자원별 도구를 크게 휘두른다 (도끼·곡괭이·호미·낚싯대)
   const toolKind = p.variant ?? 'wood';
   if (gathering) {
@@ -2711,6 +2779,21 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
         }
       }
     }
+  } else if (idle) {
+    // 대기 팔 — 양팔이 숨쉬기에 맞춰 살랑이고, 기지개 때는 머리 위로 쭉 올라간다
+    ctx.strokeStyle = '#e8b98a';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    for (const side of [-1, 1] as const) {
+      const restX = upperX + side * 7.5;
+      const restY = upperY - 8 + m.breathe * 0.7 * side;
+      const upX = upperX + side * 5.5;
+      const upY = upperY - 27;
+      ctx.beginPath();
+      ctx.moveTo(upperX + side * 4, upperY - 13);
+      ctx.lineTo(restX + (upX - restX) * m.stretch, restY + (upY - restY) * m.stretch);
+      ctx.stroke();
+    }
   } else {
     ctx.strokeStyle = '#e8b98a';
     ctx.lineWidth = 2.2;
@@ -2720,51 +2803,63 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.lineTo(x + face * 7.5, y - 8);
     ctx.stroke();
   }
-  // 얼굴
+  // 얼굴 — 대기 중에는 둘러보는 쪽으로 머리가 살짝 돌아간다
   ctx.fillStyle = '#f6d3ad';
   ctx.beginPath();
-  ctx.arc(x, y - 19.5, 4.4, 0, TAU);
+  ctx.arc(headX, headY - 19.5, 4.4, 0, TAU);
   ctx.fill();
   // 밀집모자
   ctx.fillStyle = '#e8c66a';
   ctx.beginPath();
-  ctx.ellipse(x, y - 22.4, 6.4, 2.3, 0, 0, TAU);
+  ctx.ellipse(headX, headY - 22.4, 6.4, 2.3, m.look * 0.08, 0, TAU);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(x, y - 23.4, 3.7, Math.PI, 0);
+  ctx.arc(headX, headY - 23.4, 3.7, Math.PI, 0);
   ctx.fill();
   ctx.fillStyle = '#c9a94c';
-  ctx.fillRect(x - 3.6, y - 24, 7.2, 1.2);
-  // 눈
-  ctx.fillStyle = '#3a2a1a';
-  ctx.beginPath();
-  ctx.arc(x + face * 1.3, y - 19.4, 0.75, 0, TAU);
-  ctx.arc(x + face * 3.0, y - 19.4, 0.75, 0, TAU);
-  ctx.fill();
+  ctx.fillRect(headX - 3.6, headY - 24, 7.2, 1.2);
+  // 눈 — 깜빡이거나 기지개 켤 때는 감는다
+  if (m.blink || m.stretch > 0.55) {
+    ctx.strokeStyle = '#3a2a1a';
+    ctx.lineWidth = 0.9;
+    ctx.lineCap = 'round';
+    for (const ex of [face * 1.3, face * 3.0]) {
+      ctx.beginPath();
+      ctx.moveTo(headX + ex + m.look * 1.1 - 0.8, headY - 19.4);
+      ctx.lineTo(headX + ex + m.look * 1.1 + 0.8, headY - 19.4);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = '#3a2a1a';
+    ctx.beginPath();
+    ctx.arc(headX + face * 1.3 + m.look * 1.1, headY - 19.4, 0.75, 0, TAU);
+    ctx.arc(headX + face * 3.0 + m.look * 1.1, headY - 19.4, 0.75, 0, TAU);
+    ctx.fill();
+  }
   // 실고 있는 자원 번들 (머리 위)
   if (p.carryKind) {
-    const cy = y - 34 + Math.sin(t * 5 + p.seed) * 0.9;
+    const cy = upperY - 34 + Math.sin(t * 5 + p.seed) * 0.9;
     ctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
     ctx.strokeStyle = 'rgba(120, 95, 60, 0.55)';
     ctx.lineWidth = 0.9;
-    rrPath(ctx, x - 9, cy - 7.5, 18, 13, 5);
+    rrPath(ctx, upperX - 9, cy - 7.5, 18, 13, 5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = resourceGlyphColor(p.carryKind);
     if (p.carryKind === 'wood') {
-      ctx.fillRect(x - 5.5, cy - 2.8, 11, 4);
+      ctx.fillRect(upperX - 5.5, cy - 2.8, 11, 4);
       ctx.fillStyle = '#ecc18c';
       ctx.beginPath();
-      ctx.arc(x + 5.5, cy - 0.8, 2, 0, TAU);
+      ctx.arc(upperX + 5.5, cy - 0.8, 2, 0, TAU);
       ctx.fill();
     } else if (p.carryKind === 'fish') {
       ctx.beginPath();
-      ctx.ellipse(x - 0.5, cy - 0.8, 5, 2.8, 0, 0, TAU);
+      ctx.ellipse(upperX - 0.5, cy - 0.8, 5, 2.8, 0, 0, TAU);
       ctx.fill();
       ctx.beginPath();
-      ctx.moveTo(x + 4, cy - 0.8);
-      ctx.lineTo(x + 7.5, cy - 3.4);
-      ctx.lineTo(x + 7.5, cy + 1.8);
+      ctx.moveTo(upperX + 4, cy - 0.8);
+      ctx.lineTo(upperX + 7.5, cy - 3.4);
+      ctx.lineTo(upperX + 7.5, cy + 1.8);
       ctx.closePath();
       ctx.fill();
     } else if (p.carryKind === 'veggie') {
@@ -2772,7 +2867,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.ellipse(x, cy - 0.8, 4.6, 3.6, 0, 0, TAU);
       ctx.fill();
       ctx.fillStyle = '#2f8f4f';
-      ctx.fillRect(x - 1, cy - 4.6, 2, 2.6);
+      ctx.fillRect(upperX - 1, cy - 4.6, 2, 2.6);
     } else {
       ctx.beginPath();
       ctx.arc(x, cy - 0.8, 3.8, 0, TAU);
@@ -2780,7 +2875,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       if (p.carryKind === 'gold' || p.carryKind === 'iron') {
         ctx.fillStyle = 'rgba(255,255,255,0.7)';
         ctx.beginPath();
-        ctx.arc(x - 1.2, cy - 2, 1.1, 0, TAU);
+        ctx.arc(upperX - 1.2, cy - 2, 1.1, 0, TAU);
         ctx.fill();
       }
     }
@@ -3552,9 +3647,9 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const facing = p.face ?? (p.variant === 'barista' ? -1 : 1);
   const x = p.x;
   const y = p.y;
-  const bob = walking
-    ? -Math.abs(Math.sin(t * 8.5)) * 2.2
-    : Math.sin(t * 2.1 + p.seed) * 0.9;
+  // 대기 중(서 있을 때) — 숨쉬기·흔들림·둘러보기·기지개·깜빡임. 쟁반 든 사람은 기지개를 쉰다
+  const m = walking ? IDLE_NEUTRAL : idleMotion(t, p.seed, !look.tray);
+  const bob = walking ? -Math.abs(Math.sin(t * 8.5)) * 2.2 : 0;
   const step = walking ? Math.sin(t * 8.5) * 1.8 : 0;
 
   // 그림자
@@ -3563,16 +3658,20 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.save();
   ctx.translate(x, y + bob);
 
-  // 다리
+  // 다리 — 대기 중에는 발을 땅에 붙인다
   ctx.fillStyle = look.pants;
   rrPath(ctx, -3.2 + step, -6.5, 2.8, 6.5, 1.2);
   ctx.fill();
   rrPath(ctx, 0.4 - step, -6.5, 2.8, 6.5, 1.2);
   ctx.fill();
 
-  // 몸통
+  // 상체 — 대기 중에는 숨쉬기·흔들림·기지개를 따라간다
+  ctx.save();
+  ctx.translate(m.sway * 0.7, -m.breathe * 0.5 - m.stretch * 1.7);
+
+  // 몸통 (기지개 때는 살짝 길어진다)
   ctx.fillStyle = look.shirt;
-  rrPath(ctx, -4.8, -17.5, 9.6, 11.6, 3.4);
+  rrPath(ctx, -4.8, -17.5 - m.stretch * 0.9, 9.6, 11.6 + m.stretch * 0.9, 3.4);
   ctx.fill();
   if (look.apron) {
     ctx.fillStyle = look.apron;
@@ -3584,12 +3683,34 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     rrPath(ctx, -4.2, -18.6, 8.4, 3.2, 1.5);
     ctx.fill();
   }
-  // 팔
-  ctx.fillStyle = look.shirt;
-  ctx.beginPath();
-  ctx.arc(-5.4, -12.2, 1.9, 0, TAU);
-  ctx.arc(5.4, -12.2, 1.9, 0, TAU);
-  ctx.fill();
+  // 팔 — 걸을 땐 앞뒤로 흔들고, 대기 중엔 살랑이다 기지개 때 머리 위로 올라간다
+  for (const side of [-1, 1] as const) {
+    let handX: number;
+    let handY: number;
+    if (look.tray && side === facing) {
+      handX = 6.8 * facing;
+      handY = -14.2;
+    } else if (walking) {
+      handX = side * 6.2 + (side < 0 ? step : -step);
+      handY = -8.5;
+    } else {
+      const restX = side * 6.4;
+      const restY = -8.5 + m.breathe * 0.7 * side;
+      handX = restX + (side * 5.8 - restX) * m.stretch;
+      handY = restY + (-26.5 - restY) * m.stretch;
+    }
+    ctx.strokeStyle = look.shirt;
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(side * 4.6, -14);
+    ctx.lineTo(handX, handY);
+    ctx.stroke();
+    ctx.fillStyle = look.skin;
+    ctx.beginPath();
+    ctx.arc(handX, handY, 1.5, 0, TAU);
+    ctx.fill();
+  }
 
   // 쟁반
   if (look.tray) {
@@ -3605,7 +3726,10 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.fill();
   }
 
-  // 머리
+  // 머리 — 대기 중에는 둘러보는 쪽으로 살짝 돌아가고 기운다
+  ctx.save();
+  ctx.translate(m.look * 0.9, -m.stretch * 0.6);
+  ctx.rotate(m.look * 0.04);
   if (look.hairLong) {
     ctx.fillStyle = look.hair;
     rrPath(ctx, -6.2, -26, 12.4, 12, 5.5);
@@ -3622,12 +3746,24 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.quadraticCurveTo(0, -22.2, -5.9, -22.2);
   ctx.closePath();
   ctx.fill();
-  // 눈·볼
-  ctx.fillStyle = '#3b2a20';
-  ctx.beginPath();
-  ctx.arc(-1.9 + facing * 0.5, -21.0, 0.78, 0, TAU);
-  ctx.arc(1.9 + facing * 0.5, -21.0, 0.78, 0, TAU);
-  ctx.fill();
+  // 눈·볼 — 깜빡이거나 기지개 켤 때는 눈을 감는다
+  if (m.blink || m.stretch > 0.55) {
+    ctx.strokeStyle = '#3b2a20';
+    ctx.lineWidth = 0.9;
+    ctx.lineCap = 'round';
+    for (const ex of [-1.9, 1.9]) {
+      ctx.beginPath();
+      ctx.moveTo(ex + facing * 0.5 + m.look * 1.2 - 0.85, -21.0);
+      ctx.lineTo(ex + facing * 0.5 + m.look * 1.2 + 0.85, -21.0);
+      ctx.stroke();
+    }
+  } else {
+    ctx.fillStyle = '#3b2a20';
+    ctx.beginPath();
+    ctx.arc(-1.9 + facing * 0.5 + m.look * 1.2, -21.0, 0.78, 0, TAU);
+    ctx.arc(1.9 + facing * 0.5 + m.look * 1.2, -21.0, 0.78, 0, TAU);
+    ctx.fill();
+  }
   ctx.fillStyle = 'rgba(255, 130, 130, 0.45)';
   ctx.beginPath();
   ctx.arc(-3.4 + facing * 0.5, -19.6, 1.0, 0, TAU);
@@ -3638,7 +3774,7 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   if (look.hat === 'straw') {
     ctx.fillStyle = '#e9c05a';
     ctx.beginPath();
-    ctx.ellipse(0, -25.2, 8.4, 2.9, 0, 0, TAU);
+    ctx.ellipse(0, -25.2, 8.4, 2.9, m.look * 0.07, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#f7d97a';
     ctx.beginPath();
@@ -3657,6 +3793,8 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.ellipse(facing * 3.4, -24.2, 4.4, 1.5, 0, 0, TAU);
     ctx.fill();
   }
+  ctx.restore();
+  ctx.restore();
   ctx.restore();
 }
 

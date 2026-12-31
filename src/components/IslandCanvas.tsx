@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { demolishBubbleRect, renderIsland, type GhostPreview } from '../lib/island/render';
+import { demolishBubbleRect, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
@@ -469,8 +469,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           }
           const vp = workerVisualPos(wk, S.extra);
           const wp = isoPoint(vp.x, vp.y);
-          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
-          // 일꾼 그림의 걷기·채취 흔들림(bob)까지 같이 따라간다
+          // 일꾼 그림의 걷기·채취 흔들림(bob)과 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
           const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
           const bob =
             wk.phase === 'gather'
@@ -478,7 +477,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               : wk.phase === 'toNode' || wk.phase === 'toWarehouse'
                 ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
                 : 0;
-          const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
+          const idleOff =
+            wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+              ? { x: 0, y: 0 }
+              : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+          const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
           const icons = ['🪵','🪨','⛏️','🪙','🥬','🐟'];
           const bw = icons.length * 34 + 12;
           // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
