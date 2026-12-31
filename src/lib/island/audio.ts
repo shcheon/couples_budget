@@ -2,7 +2,7 @@
  * 봉봉 아일랜드 Phase 11 — Web Audio API 코드 합성 사운드 (GDD §12 · §10-G ⑦).
  *
  * 외부 MP3 없이 오실레이터·노이즈·필터만으로 소리를 만든다(용량·저작권 걱정 0):
- *  - BGM: 잔잔한 섬 루프(Cmaj7 → Am7 → Fmaj7 → G6, 72 BPM 8분음표). **배속(1x/2x/4x)과 무관하게 항상 1x 고정**
+ *  - BGM: 섬나라 관광지 루프 — 우쿨렐레풍 스트럼 + 스틸드럼/마림바풍 멜로디 + 셰이커(C → G → Am → F, 96 BPM 8분음표 8마디). **배속(1x/2x/4x)과 무관하게 항상 1x 고정**
  *    (`bgmStepSeconds` 는 게임 배속을 받지 않는다 — GDD §12).
  *  - 환경음: 파도 · 바람 · 새소리 · 귀뚜라미 · 비 — 시간대(`lighting`)와 날씨(`weather`)·계절에 따라
  *    섞이는 정도가 바뀐다(`ambientMixFor`).
@@ -30,7 +30,7 @@ export const DEFAULT_SOUND_SETTINGS: SoundSettings = {
 };
 
 /** BGM 템포 — 게임 배속과 무관한 고정 1x 템포 (GDD §12) */
-export const BGM_BPM = 72;
+export const BGM_BPM = 96;
 /** 8분음표 한 칸 길이(초) — `bgmStepSeconds` 가 게임 배속을 받지 않으므로 2x/4x 에서도 그대로다 */
 export const BGM_STEP_SECONDS = 60 / BGM_BPM / 2;
 
@@ -109,7 +109,7 @@ export function ambientMixFor(lighting: Lighting, weather: WeatherKind, season: 
   if (wet || snow) crickets = 0;
   if (season === 'winter') crickets *= 0.35;
 
-  const rain = wet ? 0.66 : snow ? 0.24 : weather === 'cloudy' ? 0.04 : 0;
+  const rain = wet ? 0.34 : snow ? 0.14 : weather === 'cloudy' ? 0.02 : 0; // 추적추적 — 시끄럽지 않게 낮게
 
   return {
     waves: round2(waves),
@@ -221,23 +221,32 @@ export function sfxSpecFor(kind: SfxKind): SfxSpec {
 }
 
 /* ------------------------------------------------------------------ */
-/* BGM 루프 — 4마디 8분음표 32칸 (항상 1x 템포)                           */
+/* BGM 루프 — 섬나라 관광지풍 8마디 8분음표 64칸 (항상 1x 템포)          */
+/* 우쿨렐레 스트럼 + 스틸드럼/마림바 멜로디 + 셰이커, 밝은 C장조          */
 /* ------------------------------------------------------------------ */
 
-/** 마디별 7th 코드 (MIDI 음번호) — Cmaj7 · Am7 · Fmaj7 · G6 */
+/** 마디별 코드 (MIDI 음번호) — C · G · Am · F 두 번, 마지막은 G 로 돌아간다 */
 const BGM_CHORDS: number[][] = [
-  [60, 64, 67, 71],
-  [57, 60, 64, 67],
-  [53, 57, 60, 64],
-  [55, 59, 62, 64],
+  [60, 64, 67, 72], // C
+  [59, 62, 67, 71], // G
+  [57, 60, 64, 69], // Am
+  [57, 60, 65, 69], // F
+  [60, 64, 67, 72], // C
+  [59, 62, 67, 71], // G
+  [57, 60, 65, 69], // F
+  [59, 62, 67, 74], // G
 ];
 
-/** 마디별 멜로디 8칸 — 값은 코드 구성음 번호(0~3), null 은 쉼 */
+/** 마디별 멜로디 8칸 (MIDI 음번호, null 은 쉼) — 스틸드럼풍 펜타토닉 */
 const BGM_MELODY: (number | null)[][] = [
-  [0, null, 2, null, 1, null, null, 3],
-  [0, null, 2, null, 3, null, 1, null],
-  [1, null, 0, null, 2, null, null, 3],
-  [0, null, 2, 1, null, 3, null, null],
+  [76, null, 79, 76, 74, null, 72, null],
+  [74, null, 71, null, 74, 79, null, 74],
+  [76, null, 72, 76, 81, null, 76, null],
+  [77, null, 76, 72, 74, null, 72, null],
+  [76, null, 79, 76, 81, null, 79, 76],
+  [74, null, 79, null, 74, 71, null, 74],
+  [77, 76, null, 72, 74, null, 69, null],
+  [71, null, 74, null, 79, null, null, null],
 ];
 
 export const BGM_LOOP_STEPS = BGM_CHORDS.length * 8;
@@ -248,10 +257,12 @@ export function midiToFreq(midi: number): number {
 
 export interface BgmStepNote {
   freq: number;
-  /** 패드(코드)인지 멜로디인지 */
-  role: 'bass' | 'pad' | 'melody';
+  /** 베이스 · 우쿨렐레 스트럼 · 스틸드럼 멜로디 · 셰이커 */
+  role: 'bass' | 'ukulele' | 'melody' | 'shaker';
   /** 0~1 상대 세기 */
   gain: number;
+  /** 칸 시작에서 늦추는 시간(초) — 스트럼이 줄을 긁듯 번지는 간격 */
+  offset?: number;
 }
 
 /** BGM 한 칸(8분음표)에서 울릴 음 — 순수 함수라 배속과 무관함을 단위 검사로 확인한다 */
@@ -261,14 +272,18 @@ export function bgmStepNotes(step: number): BgmStepNote[] {
   const beat = s % 8;
   const chord = BGM_CHORDS[bar];
   const out: BgmStepNote[] = [];
-  if (beat === 0) {
-    out.push({ freq: midiToFreq(chord[0] - 24), role: 'bass', gain: 0.34 });
-    for (const m of chord) out.push({ freq: midiToFreq(m), role: 'pad', gain: 0.07 });
-  }
+  // 베이스 — 1·3박 루트, 2·4박은 가볍게 5도
+  if (beat === 0 || beat === 4) out.push({ freq: midiToFreq(chord[0] - 24), role: 'bass', gain: 0.32 });
+  if (beat === 2 || beat === 6) out.push({ freq: midiToFreq(chord[2] - 24), role: 'bass', gain: 0.18 });
+  // 우쿨렐레 스트럼 — 매 박 코드음을 아래→위(엇박은 위→아래)로 긁는다
+  const order = beat % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
+  order.forEach((idx, i) => {
+    out.push({ freq: midiToFreq(chord[idx]), role: 'ukulele', gain: beat % 2 === 0 ? 0.11 : 0.085, offset: i * 0.016 });
+  });
+  // 셰이커 — 8분음표마다, 엇박을 조금 세게
+  out.push({ freq: 0, role: 'shaker', gain: beat % 2 === 0 ? 0.05 : 0.09 });
   const mel = BGM_MELODY[bar][beat];
-  if (mel !== null) {
-    out.push({ freq: midiToFreq(chord[mel] + 12), role: 'melody', gain: 0.15 });
-  }
+  if (mel !== null) out.push({ freq: midiToFreq(mel), role: 'melody', gain: 0.16 });
   return out;
 }
 
@@ -340,6 +355,7 @@ export class IslandAudio {
   private nextBgmTime = 0;
   private nextBirdAt = 0;
   private nextCricketAt = 0;
+  private nextRainDropAt = 0;
   private sfxPlayed = 0;
   private lastSfx: SfxKind | null = null;
   private errors = 0;
@@ -600,7 +616,7 @@ export class IslandAudio {
       };
       this.layerNodes.waves = makeLayer('lowpass', 430, 0.6);
       this.layerNodes.wind = makeLayer('bandpass', 620, 0.8);
-      this.layerNodes.rain = makeLayer('bandpass', 2200, 0.4);
+      this.layerNodes.rain = makeLayer('lowpass', 850, 0.4); // 고역 노이즈를 깎아 부드러운 추적추적 질감으로
     } catch {
       this.errors += 1;
     }
@@ -621,7 +637,7 @@ export class IslandAudio {
       for (const layer of ['waves', 'wind', 'rain'] as const) {
         const node = this.layerNodes[layer];
         if (!node) continue;
-        node.gain.gain.setTargetAtTime(mix[layer] * 0.5, ctx.currentTime, 0.4);
+        node.gain.gain.setTargetAtTime(mix[layer] * (layer === 'rain' ? 0.3 : 0.5), ctx.currentTime, 0.4);
       }
     } catch {
       this.errors += 1;
@@ -676,7 +692,7 @@ export class IslandAudio {
           const node = this.layerNodes[layer];
           if (!node) continue;
           const wobble = layer === 'waves' ? swell : 0.88 + 0.12 * Math.sin(now * 0.9 + (layer === 'wind' ? 1.3 : 2.1));
-          node.gain.gain.setTargetAtTime(mix[layer] * 0.5 * wobble, now, 0.25);
+          node.gain.gain.setTargetAtTime(mix[layer] * (layer === 'rain' ? 0.3 : 0.5) * wobble, now, 0.25);
         }
         if (mix.birds > 0.04) {
           if (this.nextBirdAt === 0) this.nextBirdAt = now + 1.2;
@@ -696,6 +712,16 @@ export class IslandAudio {
         } else {
           this.nextCricketAt = 0;
         }
+        // 비 — 간헐적 물방울 똑똑 소리 (추적추적)
+        if (mix.rain > 0.1) {
+          if (this.nextRainDropAt === 0) this.nextRainDropAt = now + 0.6;
+          if (now >= this.nextRainDropAt) {
+            this.playRainDrop(now, mix.rain);
+            this.nextRainDropAt = now + (this.reduceMotion ? 4 : 0.7 + Math.random() * 1.6);
+          }
+        } else {
+          this.nextRainDropAt = 0;
+        }
       }
     } catch {
       this.errors += 1;
@@ -706,25 +732,81 @@ export class IslandAudio {
     const ctx = this.ctx;
     const out = this.bgmGain;
     if (!ctx || !out) return;
-    const notes = bgmStepNotes(step);
-    for (const note of notes) {
+    for (const note of bgmStepNotes(step)) {
+      const start = when + (note.offset ?? 0);
       try {
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = note.role === 'pad' ? 'sine' : note.role === 'bass' ? 'triangle' : 'sine';
-        osc.frequency.value = note.freq;
-        const dur = note.role === 'pad' ? bgmStepSeconds() * 7.4 : note.role === 'bass' ? bgmStepSeconds() * 2.6 : bgmStepSeconds() * 1.8;
-        const peak = note.gain * (note.role === 'pad' ? 0.45 : 0.5);
-        gain.gain.setValueAtTime(0.0001, when);
-        gain.gain.linearRampToValueAtTime(peak, when + Math.min(0.12, dur * 0.25));
-        gain.gain.exponentialRampToValueAtTime(0.0001, when + dur);
-        osc.connect(gain);
-        gain.connect(out);
-        osc.start(when);
-        osc.stop(when + dur + 0.05);
+        if (note.role === 'shaker') {
+          const buffer = this.noise();
+          if (!buffer) continue;
+          const src = ctx.createBufferSource();
+          src.buffer = buffer;
+          src.loop = true;
+          const filter = ctx.createBiquadFilter();
+          filter.type = 'highpass';
+          filter.frequency.value = 6500;
+          const gain = ctx.createGain();
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(note.gain * 0.5, start + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
+          src.connect(filter);
+          filter.connect(gain);
+          gain.connect(out);
+          src.start(start, (step % 16) * 0.11);
+          src.stop(start + 0.12);
+          continue;
+        }
+        // 우쿨렐레: 삼각파 플럭 + 옥타브 배음, 짧게 끊어진다
+        // 멜로디(스틸드럼/마림바): 사인파 + 금속성 배음(2.76배), 맑게 울린다
+        const partials: [number, number, OscillatorType][] =
+          note.role === 'ukulele'
+            ? [[1, 1, 'triangle'], [2, 0.35, 'sine']]
+            : note.role === 'melody'
+              ? [[1, 1, 'sine'], [2.76, 0.22, 'sine'], [5.4, 0.06, 'sine']]
+              : [[1, 1, 'triangle']];
+        const dur =
+          note.role === 'ukulele' ? 0.3 : note.role === 'melody' ? bgmStepSeconds() * 2.4 : bgmStepSeconds() * 1.9;
+        const attack = note.role === 'bass' ? 0.02 : 0.005;
+        for (const [mult, level, type] of partials) {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.value = note.freq * mult;
+          const peak = note.gain * 0.5 * level;
+          gain.gain.setValueAtTime(0.0001, start);
+          gain.gain.linearRampToValueAtTime(peak, start + attack);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+          osc.connect(gain);
+          gain.connect(out);
+          osc.start(start);
+          osc.stop(start + dur + 0.05);
+        }
       } catch {
         this.errors += 1;
       }
+    }
+  }
+
+  private playRainDrop(when: number, level: number): void {
+    const ctx = this.ctx;
+    const out = this.ambientGain;
+    if (!ctx || !out) return;
+    try {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      const base = 900 + Math.random() * 700;
+      osc.frequency.setValueAtTime(base, when);
+      osc.frequency.exponentialRampToValueAtTime(base * 0.55, when + 0.09);
+      const peak = 0.028 * level;
+      gain.gain.setValueAtTime(0.0001, when);
+      gain.gain.linearRampToValueAtTime(peak, when + 0.008);
+      gain.gain.exponentialRampToValueAtTime(0.0001, when + 0.11);
+      osc.connect(gain);
+      gain.connect(out);
+      osc.start(when);
+      osc.stop(when + 0.13);
+    } catch {
+      this.errors += 1;
     }
   }
 
