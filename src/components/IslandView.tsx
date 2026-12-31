@@ -18,9 +18,11 @@ import { SEASON_LABEL_KEYS, createInitialState } from '../lib/island/initialStat
 import {
   endingStatus,
   nextRoundMeta,
+  offSeasonShopIds,
   spendStarOnPerk,
   tryLevelUpBuilding,
 } from '../lib/island/catalog';
+import { transportInfo } from '../lib/island/guests';
 import {
   buyAutoOrder,
   buyRobot,
@@ -214,6 +216,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     (reason: PlacementError) => {
       if (reason === 'overlap') return t('겹치는 칸이 있어요');
       if (reason === 'cost') return t('코인·자재가 부족해요');
+      if (reason === 'locked') return t('아직 열리지 않은 가게예요');
       if (reason === 'bounds' || reason === 'water') return t('물 위나 섬 밖에는 놓을 수 없어요');
       return t('여기에는 놓을 수 없어요');
     },
@@ -221,8 +224,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   );
 
   const protectedText = useCallback(
-    (kind: BuildingKind) =>
-      kind === 'takeout-cafe' ? t('기본 가게는 철거할 수 없어요') : t('부두는 옮기거나 철거할 수 없어요'),
+    (kind: BuildingKind) => {
+      if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
+      if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 옮기거나 철거할 수 없어요');
+      return t('부두는 옮기거나 철거할 수 없어요');
+    },
     [t],
   );
 
@@ -330,8 +336,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const startMove = useCallback(() => {
     if (!selectedBuilding) return;
-    if (selectedBuilding.kind === 'dock') {
-      showToast(protectedText('dock'));
+    if (selectedBuilding.kind === 'dock' || selectedBuilding.kind === 'bridge' || selectedBuilding.kind === 'shuttle-stop') {
+      showToast(protectedText(selectedBuilding.kind));
       return;
     }
     setTool({ type: 'move', buildingId: selectedBuilding.id, kind: selectedBuilding.kind, w: selectedBuilding.w, h: selectedBuilding.h });
@@ -809,6 +815,27 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const lightingOverride = state.settings.lightingOverride;
   // Phase 6 — 가게 안에 손님이 있으면 창문을 밝히고 김을 낸다
   const cafeBusy = state.sim.guests.some((guest) => guest.phase === 'inside');
+  // Phase 10 — 19종 가게 창문 불빛 · 펜션 숙박 팀 · 비시즌 휴업 · 청소 로봇 · 군도 · 교통 단계
+  const busyShopIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const guest of state.sim.guests) {
+      if ((guest.phase === 'inside' || guest.phase === 'react' || guest.phase === 'stay') && guest.shopId) ids.add(guest.shopId);
+    }
+    return [...ids];
+  }, [state.sim.guests]);
+  const stayCounts = useMemo(() => {
+    const out: Record<string, number> = {};
+    for (const guest of state.sim.guests) {
+      if (guest.phase === 'stay' && guest.shopId) out[guest.shopId] = (out[guest.shopId] ?? 0) + 1;
+    }
+    return out;
+  }, [state.sim.guests]);
+  const offSeasonIds = useMemo(() => offSeasonShopIds(state), [state]);
+  const transportStage = transportInfo(state).stage;
+  const robotPos =
+    state.automation.robot.owned && state.automation.robot.enabled
+      ? { x: state.automation.robot.x, y: state.automation.robot.y }
+      : null;
   const seasonName = t(SEASON_LABEL_KEYS[time.season]);
   const dateLabel = t('{season} {day}일', { season: seasonName, day: time.day });
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
@@ -883,6 +910,13 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           touchEvents={state.touch.events}
           onTouchTap={handleTouchTap}
           reducedMotion={state.settings.reducedMotion}
+          busyShopIds={busyShopIds}
+          stayCounts={stayCounts}
+          offSeasonIds={offSeasonIds}
+          offSeasonLabel={t('시즌 휴업 · 준비 중')}
+          robot={robotPos}
+          archipelago={state.archipelago}
+          transportStage={transportStage}
         />
         {/* Phase 9 — 계절 축제 배너: 실제 날짜에서 계산 (평소 D-day · 21~22일 축제 모드) */}
         {showFestivalBanner ? (
