@@ -800,10 +800,10 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         return true;
       }
       if (resource === 'veggie') {
-        showToast(t('먼저 건설에서 텃밭을 지어 주세요'));
+        showToast(t('먼저 자원 탭에서 텃밭을 지어 주세요'));
       }
       if (resource === 'fish') {
-        showToast(t('먼저 건설에서 낚시터를 지어 주세요'));
+        showToast(t('먼저 자원 탭에서 낚시터를 지어 주세요'));
       }
       return false;
     },
@@ -822,8 +822,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             ? state.buildings.some((b) => b.kind === 'fishing-spot')
             : state.nodes.some((n) => n.kind === RESOURCE_NODE_KIND[resource]);
       if (!hasTarget) {
-        if (resource === 'veggie') showToast(t('먼저 건설에서 텃밭을 지어 주세요'));
-        else if (resource === 'fish') showToast(t('먼저 건설에서 낚시터를 지어 주세요'));
+        if (resource === 'veggie') showToast(t('먼저 자원 탭에서 텃밭을 지어 주세요'));
+        else if (resource === 'fish') showToast(t('먼저 자원 탭에서 낚시터를 지어 주세요'));
         else showToast(t('캘 대상이 없어요'));
         return;
       }
@@ -1317,6 +1317,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             state={state}
             onClose={closeDock}
             onToast={showToast}
+            onPickBuild={pickBuild}
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
             onSetFocus={handleSetFocus}
