@@ -131,7 +131,7 @@ export interface IslandViewState {
   selectedId: string | null;
   /** 건설·철거 연출 (바운스 + 망치질·먼지) */
   buildFx: BuildFxState | null;
-  /** Phase 8 — 섬 위 쓰레기 (탭해서 청소) */
+  
   trash: TrashItem[];
   /** Phase 8 — 품절 상태인 가게 건물 id — 가게 위 품절 팻말 */
   soldOutIds: string[];
@@ -264,7 +264,7 @@ function sceneKey(v: IslandViewState): string {
 }
 
 export function getScene(): SceneData {
-  if (!SCENE) SCENE = buildScene({ level: 1, width: 12, height: 12, tiles: [] } as unknown as IslandGrid, [], []);
+  if (!SCENE) SCENE = buildScene({ width: 12, height: 12, tiles: [] } as unknown as IslandGrid, [], []);
   return SCENE;
 }
 
@@ -1195,6 +1195,8 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = 1;
     if (bounce !== 1) ctx.restore();
+    // 자원 노드는 자원이라고 티 나게 — 머리 위 자원 아이콘 배지
+    if (p.resourceKind) drawResourceBadge(ctx, p, t);
   }
 
   // Phase 13 — 마케팅 사무실 가게별 홍보 배지 (홍보 중인 가게 위 작은 pill)
@@ -1206,6 +1208,32 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       drawPromoBadge(ctx, w.x, w.y - 52 - Math.sin(t * 2.4 + b.x) * 2, v.promotedLabel);
     }
   }
+}
+
+const RESOURCE_BADGE: Record<string, string> = {
+  tree: '🪵', rock: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥕', fish: '🐟',
+};
+
+/** 자원 노드 머리 위 배지 — 흰 원 + 자원 이모지, 살짝 둥실 */
+function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const emoji = RESOURCE_BADGE[p.resourceKind ?? ''];
+  if (!emoji) return;
+  const bob = Math.sin(t * 2 + p.seed) * 1.5;
+  const x = p.x;
+  const y = p.y - (p.kind === 'pine' || p.kind === 'palm' || p.kind === 'roundTree' ? 52 : 34) + bob;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(x, y, 10, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(255,252,240,0.95)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120,90,40,0.55)';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.font = '12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, x, y + 0.5);
+  ctx.restore();
 }
 
 /** Phase 8 — 섬 위 쓰레기 (구겨진 종이봉지 · 쓰러진 컵 · 봉투) — 탭해서 청소 */

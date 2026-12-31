@@ -8,20 +8,17 @@
  *  - 철거 환급: 건설 코인의 50% · 자재의 30% (소수점 버림)
  *  - 채집: 나무 1그루 목재 3 (재생 1일) · 바위 1개 돌 3 (재생 2일)
  *  - 고급 자재: 강철 12G/개 · 유리 15G/개 (부두 상인, 목재·돌은 구매 불가)
- *  - 섬 확장: Phase 14 — Lv.1 24×24 → Lv.2 30×30 → 36 → 44 → 52 → 60 → Lv.7 68×68 — 기존 건물·길·조경은 상대 좌표
- *    그대로(섬 중앙 유지), 땅은 사방으로 확장, 부두만 새 남쪽 해안 중앙으로 자동 이동
+ *  - 땅 확장: 해안 바다 칸을 한 칸씩 사서 늘린다 (레벨 단계 없음)
  *
  * GDD 에 수치가 없는 조경·길 5종의 건설 비용은 Phase 7 기본값이다(현황 문서에 기록):
  *  돌길 5G·돌 1 / 가로등 40G·목재 2 / 벤치 30G·목재 3 / 나무 20G·목재 1 / 꽃 15G.
  */
-import { EXPANSION, SHOPS } from './dummy';
-import { applyArchipelago, ARCHIPELAGO_LEVEL } from './archipelago';
-import { firstExpandDiscount, roundCostMult, shopUnlockFor } from './catalog';
-import { tapNode } from './gather';
+import { SHOPS } from './dummy';
+import { roundCostMult } from './catalog';
+import { WAREHOUSE_BUILDING_ID } from './initialState';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
-import { buildIslandTiles, WAREHOUSE_BUILDING_ID } from './initialState';
-import type { Building, BuildingKind, IslandState, ResourceKind6, ResourcesState } from './types';
+import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
 
 export interface BuildCost {
   coin?: number;
@@ -150,11 +147,10 @@ export function checkRect(
   return null;
 }
 
-/** 놓을 수 있는지 — 해금·자재·코인까지 포함한 최종 판정 (고스트 초록/빨강) */
+/** 놓을 수 있는지 — 자재·코인까지 포함한 최종 판정 (고스트 초록/빨강) */
 export function checkPlacement(state: IslandState, kind: BuildingKind, x: number, y: number): PlacementError | null {
   const spec = specFor(kind);
   if (!spec) return 'bounds';
-  if (spec.category === 'shop' && shopUnlockFor(state, kind).status !== 'open') return 'locked';
   const rect = checkRect(state, x, y, spec.w, spec.h);
   if (rect) return rect;
   if (!canAfford(state.resources, scaledBuildCost(state, spec.cost))) return 'cost';
@@ -266,24 +262,6 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
 
 /* ---------- 자재 채집 · 부두 상인 고급 자재 ---------- */
 
-export interface GatherResult {
-  ok: boolean;
-  state: IslandState;
-  resource?: ResourceKind6;
-  amount?: number;
-  minutesLeft?: number;
-  reason?: 'missing' | 'depleted' | 'full';
-}
-
-/**
- * Phase 13 — 노드 퀵 탭 보너스 (자동 채취를 막지 않는다).
- * 예전 Phase 7 의 목재 3 / 돌 3 + 일차 재생을 대신해, 6종 자원 각각 +1 을 보관함에 넣고
- * 노드당 20게임분 쿨다운만 둔다 (실제 수급은 일꾼 왕복 채취 — gather.ts).
- */
-export function tryGather(state: IslandState, nodeId: string): GatherResult {
-  return tapNode(state, nodeId);
-}
-
 /** 고급 자재 단가 (GDD §10-G ②) — 강철 12G · 유리 15G */
 export const MATERIAL_PRICES = { steel: 12, glass: 15 } as const;
 export type MaterialKey = keyof typeof MATERIAL_PRICES;
@@ -307,19 +285,19 @@ export function tryBuyMaterial(state: IslandState, material: MaterialKey): BuyRe
 
 /* ---------- 한 칸씩 땅 사기 (매립) ---------- */
 
-/** 격자 최대 크기 — 저장 정규화 상한(80)과 같게 둔다 (Phase 14: Lv.7 68×68 + 한 칸씩 사기 여유) */
+/** 격자 최대 크기 — 저장 정규화 상한(80)과 같게 둔다 (Phase 14: 24×24 시작 섬 + 한 칸씩 사기 여유 · 68×68+ 까지) */
 export const MAX_GRID = 80;
 
 export interface LandTile { x: number; y: number; price: number }
 
 /**
- * 한 칸 땅 가격 — 산 칸 수가 늘수록, 섬 레벨이 높을수록 비싸진다.
- * Lv.1 첫 칸 70G, 칸마다 ×1.15, 레벨마다 ×(1+0.6×(Lv-1)), 10G 단위 반올림.
+ * 한 칸 땅 가격 — 산 칸 수가 늘수록 비싸진다.
+ * 첫 칸 70G, 칸마다 ×1.15, 10G 단위 반올림.
  * 뉴게임+ 회차 배율도 함께 적용한다.
  */
 export function landTilePrice(state: IslandState): number {
   const count = state.island.reclaimed ?? 0;
-  const base = 70 * Math.pow(1.15, count) * (1 + 0.6 * (state.island.level - 1));
+  const base = 70 * Math.pow(1.15, count);
   return Math.max(10, Math.round((base * roundCostMult(state.meta)) / 10) * 10);
 }
 
@@ -485,114 +463,4 @@ export function tryDeleteLandTile(state: IslandState, x: number, y: number): Del
   };
   next = applyResourceDelta(next, { coin: refund });
   return { ok: true, state: next, refund };
-}
-
-/* ---------- 섬 확장 ---------- */
-
-export interface ExpandResult {
-  ok: boolean;
-  state: IslandState;
-  level?: number;
-  size?: string;
-  reason?: 'max' | 'cost';
-}
-
-/**
- * 섬 확장 — Lv.n → Lv.n+1.
- *  - 땅: 사방으로 (새 크기 - 옛 크기) / 2 칸씩 추가, 옛 'grass'·'path' 타일은 같은 상대 위치로
- *    옮겨 섬 중앙 그대로 유지된다 (옛 모래 해변은 안쪽 잔디가 된다)
- *  - 건물·노드: 같은 offset 만큼 좌표를 옮겨 월드 위치가 그대로 (섬 중앙 유지)
- *  - 부두만 새 남쪽 해안 중앙(floor(새 너비/2)-1, 새 높이-1)으로 자동 이동
- *  - 손님·연출 좌표도 함께 offset 이동
- */
-export function expandIsland(state: IslandState): ExpandResult {
-  const island = state.island;
-  if (island.level >= EXPANSION.length) return { ok: false, state, reason: 'max' };
-  const step = EXPANSION[island.level]; // Lv.level+1 단계 (0-based)
-  const stepSize = parseSize(step.size);
-  // 한 칸씩 사서 이미 단계 크기보다 넓으면, 지금 크기에서 사방으로 더 넓힌다
-  const newW = Math.max(stepSize.w, island.width + 4);
-  const newH = Math.max(stepSize.h, island.height + 4);
-  const baseCost: BuildCost = { coin: step.coin, wood: step.wood, stone: step.stone, steel: step.steel, glass: step.glass };
-  // Phase 10 — 뉴게임+ 회차 난이도(+10%/회차, 최대 +50%) · ⭐1 첫 삽의 축복(첫 확장 -30%/레벨)
-  const discount = firstExpandDiscount(state.meta, island.level);
-  const scaled = scaledBuildCost(state, baseCost);
-  const cost: BuildCost = discount > 0
-    ? {
-        coin: Math.round((scaled.coin ?? 0) * (1 - discount)),
-        wood: Math.round((scaled.wood ?? 0) * (1 - discount)),
-        stone: Math.round((scaled.stone ?? 0) * (1 - discount)),
-        steel: Math.round((scaled.steel ?? 0) * (1 - discount)),
-        glass: Math.round((scaled.glass ?? 0) * (1 - discount)),
-      }
-    : scaled;
-  if (!canAfford(state.resources, cost)) return { ok: false, state, reason: 'cost' };
-
-  let next = applyResourceDelta(state, costDelta(cost, -1));
-  const ox = Math.floor((newW - island.width) / 2);
-  const oy = Math.floor((newH - island.height) / 2);
-
-  // 타일 — 새 테두리(모래·물) + 옛 잔디·돌길을 offset 위치에 복사
-  const tiles = buildIslandTiles(newW, newH);
-  for (let j = 0; j < island.height; j += 1) {
-    for (let i = 0; i < island.width; i += 1) {
-      const t = island.tiles[j][i];
-      if (t !== 'water') {
-        const nx = i + ox;
-        const ny = j + oy;
-        if (nx >= 0 && ny >= 0 && nx < newW && ny < newH) tiles[ny][nx] = t;
-      }
-    }
-  }
-
-  const dockX = Math.floor(newW / 2) - 1;
-  const dockY = newH - 1;
-  const buildings = next.buildings.map((b) => {
-    if (b.kind === 'dock') return { ...b, x: dockX, y: dockY, w: 2, h: 1 };
-    return { ...b, x: b.x + ox, y: b.y + oy };
-  });
-  const nodes = next.nodes.map((n) => ({ ...n, x: n.x + ox, y: n.y + oy }));
-  const sim = next.sim;
-  const shiftedSim = {
-    ...sim,
-    guests: sim.guests.map((g) => ({
-      ...g,
-      gx: g.gx + ox, gy: g.gy + oy, tx: g.tx + ox, ty: g.ty + oy,
-      ...(g.route ? { route: g.route.map((p) => ({ x: p.x + ox, y: p.y + oy })) } : {}),
-    })),
-    fx: sim.fx.map((f) => ({ ...f, gx: f.gx + ox, gy: f.gy + oy })),
-  };
-  // Phase 13 — 일꾼 위치·경로도 함께 센터 이동
-  const gather = next.gather
-    ? {
-        ...next.gather,
-        workers: next.gather.workers.map((w) => ({
-          ...w,
-          gx: w.gx + ox,
-          gy: w.gy + oy,
-          tx: w.tx + ox,
-          ty: w.ty + oy,
-          route: w.route.map((p) => ({ x: p.x + ox, y: p.y + oy })),
-        })),
-      }
-    : next.gather;
-
-  next = {
-    ...next,
-    island: {
-      level: island.level + 1, width: newW, height: newH, tiles, reclaimed: island.reclaimed ?? 0,
-      originX: (island.originX ?? 0) - ox,
-      originY: (island.originY ?? 0) - oy,
-      reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + ox},${y + oy}`; }),
-    },
-    buildings,
-    nodes,
-    sim: shiftedSim,
-    gather,
-  };
-  // Phase 10 — Lv.7 확장: 부속 섬 군도(다리·셔틀 정류장·부두 둑)를 만든다
-  if (island.level + 1 === ARCHIPELAGO_LEVEL) {
-    next = applyArchipelago(next, island.width, island.height);
-  }
-  return { ok: true, state: next, level: island.level + 1, size: `${newW}×${newH}` };
 }

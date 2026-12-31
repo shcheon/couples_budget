@@ -2,9 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
 import {
-  ACTS,
   CHANNELS,
-  EXPANSION,
   GRADES,
   SHOPS,
   SKILLS,
@@ -13,17 +11,12 @@ import {
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import { LANDSCAPE_SPECS, MATERIAL_PRICES, landTilePrice, landTileRefund, deletableLandTiles, type MaterialKey } from '../lib/island/build';
-import {
-  AUTO_ORDER_COST,
-  AUTOMATION_UNLOCK_LEVEL,
-  ROBOT_COST,
-} from '../lib/island/automation';
+import { AUTO_ORDER_COST, ROBOT_COST } from '../lib/island/automation';
 import {
   isShopOpen,
   shopNeedsStock,
   shopSeason,
   shopStockUse,
-  shopUnlockFor,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
 import { shopStockItem, shopStockProfile, shopStockSection } from '../lib/island/shopStockNames';
@@ -37,7 +30,6 @@ import {
   SHOP_AD_SALES_MULT,
 } from '../lib/island/marketing';
 import {
-  absoluteGameMinute,
   CONVERT_INGREDIENT_COST,
   CONVERT_INGREDIENT_GRADE,
   CONVERT_MATERIAL_KEY,
@@ -57,15 +49,19 @@ import {
   nodeDepotInfo,
   RESOURCE_INFO,
   RESOURCE_ORDER,
-  TAP_COOLDOWN_MINUTES,
   totalStored,
   totalWarehouseCap,
   upgradeCostFor,
+  upgradeLevel,
+  shopSpeedMult,
+  shopRevenueMult,
+  marketingEffectMult,
+  boatTransportMult,
   warehouseCap,
   workerCountAtNode,
   workerHireCost,
-  workersByNode,
   workersByFocus,
+  workersByNode,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
@@ -232,25 +228,19 @@ export function BuildSheet({
   onPickBuild,
   onBuyMaterial,
   onEditMode,
-  onExpand,
   onStartLand,
   onStartLandDelete,
 }: SheetProps & {
   onPickBuild: (kind: BuildingKind) => void;
   onBuyMaterial: (material: MaterialKey) => void;
   onEditMode: () => void;
-  onExpand: () => void;
   onStartLand: () => void;
   onStartLandDelete: () => void;
 }) {
   const { t } = useI18n();
   void onToast;
-  const [act, setAct] = useState<1 | 2 | 3>(1);
-  const info = ACTS[act];
-  const shops = SHOPS.filter((shop) => shop.act === act);
-  const island = state.island;
-  const islandSize = `${island.width}×${island.height}`;
-  const locked = false; // 섬 레벨 해금 게이트 없음 — 모든 막 처음부터 건설 가능
+  // 막 구분 없음 — 돈·자원만 되면 전부 건설 가능. 비용순 정렬로 성장 순서가 보이게 (전략 선택)
+  const shops = [...SHOPS].sort((a, b) => a.coin - b.coin);
 
   return (
     <IslandSheet
@@ -261,51 +251,16 @@ export function BuildSheet({
       onClose={onClose}
     >
       <h4 className="isl-sec-title">🏝️ {t('확장')}</h4>
-      <ExpandSection state={state} onToast={onToast} onExpand={onExpand} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
-      <div className="isl-tabs" role="tablist" aria-label={t('막 고르기')}>
-        {([1, 2, 3] as const).map((key) => (
-          <button
-            key={key}
-            type="button"
-            role="tab"
-            aria-selected={act === key}
-            className={act === key ? 'isl-tab is-on' : 'isl-tab'}
-            onClick={() => setAct(key)}
-          >
-            {t(ACTS[key].label)}
-          </button>
-        ))}
-      </div>
-
-      <p className="isl-act-theme">
-        <b>{t(info.theme)}</b>
-        <span>{info.levels}</span>
-      </p>
-
-      {locked ? (
-        <p className="isl-lock-note">
-          <span aria-hidden="true">🔒</span>
-          {t('섬 Lv.{lv}에 열려요 · 지금은 Lv.{cur} {size}', {
-            lv: info.unlockLv,
-            cur: island.level,
-            size: islandSize,
-          })}
-        </p>
-      ) : null}
-
-      <ul className={locked ? 'isl-build-list is-locked' : 'isl-build-list'}>
+      <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
+      <ul className="isl-build-list">
         {shops.map((shop) => {
           const owned = !!shop.owned;
-          // Phase 10 — 막 안 순서 해금: 섬 Lv. + 이전 가게 건설 (GDD §8-11 · §10-G ⑤)
-          const unlock = shopUnlockFor(state, shop.id);
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
-          const open = unlock.status === 'open';
-          const prevName = unlock.prevId ? SHOPS.find((x) => x.id === unlock.prevId)?.name ?? unlock.prevId : '';
           const seasonDef = shopSeason(shop.id);
           const stockUse = shopStockUse(shop.id);
           const stockSection = shopStockSection(shop.id);
           return (
-            <li key={shop.id} className={`isl-build-card${open ? '' : ' is-locked-card'}`} data-shop={shop.id} data-unlock={unlock.status} data-built={builtCount}>
+            <li key={shop.id} className="isl-build-card" data-shop={shop.id} data-built={builtCount}>
               <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
               <div className="isl-build-mid">
                 <div className="isl-build-top">
@@ -327,16 +282,11 @@ export function BuildSheet({
                   <span title={t('수용')}>👥{shop.capacity}</span>
                   <span title={t('주력')}>{shop.skill.map((key) => SKILLS[key].emoji).join('')}</span>
                   <span title={t(stockSection.name)} data-stock-ico={shop.id}>{stockSection.emoji}{stockUse}</span>
+                  {!owned && shop.price > 0 ? <span title={t('투자 회수')}>🎯{Math.ceil(shop.coin / shop.price)}{t('명')}</span> : null}
                 </p>
               </div>
               {owned ? (
                 <span className="isl-own-pill">{t('영업 중')}</span>
-              ) : unlock.status === 'locked-level' ? (
-                <span className="isl-lock-pill">Lv.{unlock.needLevel}</span>
-              ) : unlock.status === 'locked-prev' ? (
-                <span className="isl-lock-pill is-prev" data-prev={unlock.prevId ?? ''} title={`${t('이전 가게 먼저')} · ${t(prevName)}`}>
-                  🔒 {t(prevName)}
-                </span>
               ) : (
                 <button
                   type="button"
@@ -351,12 +301,6 @@ export function BuildSheet({
           );
         })}
       </ul>
-      {!locked ? (
-        <p className="isl-note isl-unlock-note">
-          <span aria-hidden="true">🔓</span>
-          {t('모든 가게를 처음부터 지을 수 있어요 · 마케팅은 마케팅 오피스를 지으면 열려요')}
-        </p>
-      ) : null}
 
       {/* Phase 7 — 조경·길 5종 (자유 배치) */}
       <h4 className="isl-sec-title">{t('조경 · 길')}</h4>
@@ -530,21 +474,14 @@ interface AutomationActions {
   onToggleAutoOrder: () => void;
 }
 
-/** Phase 10 — 자동화 도우미 (Lv.3 해금): 청소 로봇 2,500G · 자동 발주 도우미 3,000G + ON/OFF 토글 */
+/** 자동화 도우미: 청소 로봇 2,500G · 자동 발주 도우미 3,000G + ON/OFF 토글 */
 function AutomationBlock({ state, shopKind, onBuyRobot, onToggleRobot, onBuyAutoOrder, onToggleAutoOrder }: { state: IslandState; shopKind: string } & AutomationActions) {
   const { t } = useI18n();
-  const unlocked = true; // 자동화 해금 게이트 없음
   const auto = state.automation;
   const autoBasicItem = shopStockItem(shopKind, 'basic');
   return (
-    <section className="isl-card isl-automation" aria-label={t('자동화 도우미')} data-automation-unlocked={unlocked ? '1' : '0'}>
+    <section className="isl-card isl-automation" aria-label={t('자동화 도우미')} data-automation-unlocked="1">
       <h4 className="isl-sec-title">🤖 {t('자동화 도우미')}</h4>
-      {!unlocked ? (
-        <p className="isl-lock-note">
-          <span aria-hidden="true">🔒</span>
-          {t('섬 Lv.{lv}에 열려요 · 지금은 Lv.{cur}', { lv: AUTOMATION_UNLOCK_LEVEL, cur: state.island.level })}
-        </p>
-      ) : null}
       <div className="isl-auto-list">
         <div className="isl-auto-card" data-auto="robot" data-owned={auto.robot.owned ? '1' : '0'} data-enabled={auto.robot.enabled ? '1' : '0'}>
           <span className="isl-auto-emoji" aria-hidden="true">🧹</span>
@@ -566,9 +503,8 @@ function AutomationBlock({ state, shopKind, onBuyRobot, onToggleRobot, onBuyAuto
           ) : (
             <button
               type="button"
-              className={unlocked ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+              className="isl-mini-btn"
               data-buy="robot"
-              disabled={!unlocked}
               onClick={onBuyRobot}
             >
               {fmt(ROBOT_COST)}G
@@ -597,9 +533,8 @@ function AutomationBlock({ state, shopKind, onBuyRobot, onToggleRobot, onBuyAuto
           ) : (
             <button
               type="button"
-              className={unlocked ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+              className="isl-mini-btn"
               data-buy="autoOrder"
-              disabled={!unlocked}
               onClick={onBuyAutoOrder}
             >
               {fmt(AUTO_ORDER_COST)}G
@@ -821,13 +756,13 @@ interface GatherActions {
   onConvertMaterial: (resource: (typeof RESOURCE_ORDER)[number]) => void;
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
-  onCycleFocus: (workerId: string) => void;
-  /** Phase 14 — 노드별 배치 현황에서 노드 시트 열기 · 일꾼 배치 해제 */
+  onSetFocus: (workerId: string, resource: (typeof RESOURCE_ORDER)[number]) => void;
+  /** Phase 14 — 노드별 배치 현황에서 그 노드 시트 열기 · 일꾼 배치 해제 */
   onSelectNode: (nodeId: string) => void;
   onUnassign: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onCycleFocus, onSelectNode, onUnassign }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
@@ -839,21 +774,24 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   const depots = depotBuildings(state).length;
   const depotBonus = depotCapacityBonus(state);
   const idle = idleWorkers(g).length;
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+  const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
   const ingredientTarget = findIngredientTarget(state);
-  const upgrades: { key: UpgradeKey; name: string; lv: number; desc: string; nextDesc: string }[] = [
+  const pct = (m: number) => `${m >= 1 ? '+' : ''}${Math.round((m - 1) * 100)}%`;
+  const upgrades: { key: UpgradeKey; icon: string; name: string; lv: number; desc: string; nextDesc: string }[] = [
     {
-      key: 'speed',
-      name: '도구 강화',
+      key: 'speed', icon: '⛏️',
+      name: '채취 속도 강화',
       lv: g.gatherSpeedLv,
       desc: t('채취 주기 {n}게임분', { n: gatherMinutes(g) }),
       nextDesc:
         g.gatherSpeedLv >= MAX_GATHER_LEVEL
           ? t('최고')
-          : t('채취 주기 {n}게임분', { n: [8, 7, 6, 5, 4][Math.min(4, g.gatherSpeedLv)] }),
+          : t('채취 주기 {n}게임분', { n: [5, 4, 3, 2, 1][Math.min(4, g.gatherSpeedLv)] }),
     },
     {
-      key: 'carry',
+      key: 'carry', icon: '🎒',
       name: '운반량 확장',
       lv: g.carryLv,
       desc: t('왕복 1회 운반 {n}개', { n: carryCap(g) }),
@@ -863,7 +801,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
           : t('왕복 1회 운반 {n}개', { n: [5, 8, 11, 14, 17][Math.min(4, g.carryLv)] }),
     },
     {
-      key: 'warehouse',
+      key: 'warehouse', icon: '📦',
       name: '보관함 확장',
       lv: g.warehouseLv,
       desc: t('최대 보관 {n}칸', { n: fmt(warehouseCap(g) + depotBonus) }),
@@ -871,6 +809,26 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
         g.warehouseLv >= MAX_GATHER_LEVEL
           ? t('최고')
           : t('최대 보관 {n}칸', { n: fmt([150, 250, 400, 600, 900][Math.min(4, g.warehouseLv)] + depotBonus) }),
+    },
+    {
+      key: 'shopSpeed', icon: '⚡', name: '가게 처리 속도 강화', lv: upgradeLevel(g, 'shopSpeed'),
+      desc: t('처리시간 {n}', { n: pct(shopSpeedMult(g)) }),
+      nextDesc: upgradeLevel(g, 'shopSpeed') >= MAX_GATHER_LEVEL ? t('최고') : t('처리시간 {n}', { n: pct(1 - 0.08 * upgradeLevel(g, 'shopSpeed')) }),
+    },
+    {
+      key: 'shopRevenue', icon: '💰', name: '가게 수익 강화', lv: upgradeLevel(g, 'shopRevenue'),
+      desc: t('수익 {n}', { n: pct(shopRevenueMult(g)) }),
+      nextDesc: upgradeLevel(g, 'shopRevenue') >= MAX_GATHER_LEVEL ? t('최고') : t('수익 {n}', { n: pct(1 + 0.1 * upgradeLevel(g, 'shopRevenue')) }),
+    },
+    {
+      key: 'marketing', icon: '📣', name: '마케팅 효과 강화', lv: upgradeLevel(g, 'marketing'),
+      desc: t('캠페인 유입 {n}', { n: pct(marketingEffectMult(g)) }),
+      nextDesc: upgradeLevel(g, 'marketing') >= MAX_GATHER_LEVEL ? t('최고') : t('캠페인 유입 {n}', { n: pct(1 + 0.25 * upgradeLevel(g, 'marketing')) }),
+    },
+    {
+      key: 'boat', icon: '⛵', name: '배 운송 강화', lv: upgradeLevel(g, 'boat'),
+      desc: t('배 인원 {n}', { n: pct(boatTransportMult(g)) }),
+      nextDesc: upgradeLevel(g, 'boat') >= MAX_GATHER_LEVEL ? t('최고') : t('배 인원 {n}', { n: pct(1 + 0.15 * upgradeLevel(g, 'boat')) }),
     },
   ];
 
@@ -921,7 +879,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
           })}
         </div>
         <p className="isl-note isl-node-dir-note">
-          {t('노드를 탭하면 그 노드에 일꾼을 배치하거나 뺄 수 있어요 · 노드는 고갈되지 않아요 · 시작 노드 {n}개', { n: state.nodes.length })}
+          {t('노드를 탭하면 그 노드에 일꾼을 배치하거나 뺄 수 있어요 · 노드는 고갈되지 않아요 · 노드 {n}개', { n: state.nodes.length })}
         </p>
       </section>
 
@@ -1019,42 +977,55 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
         <ul className="isl-worker-list">
           {g.workers.map((w) => {
             const info = RESOURCE_INFO[w.focus];
-            const node = w.nodeId ? state.nodes.find((n) => n.id === w.nodeId) : undefined;
+            const selected = selectedWorker?.id === w.id;
             return (
-              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''}>
-                <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
-                <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
-                <span className="isl-worker-focus">
-                  {node ? `${NODE_KIND_EMOJI[node.kind]} ${t(info.name)}` : `💤 ${t('유휴')}`}
-                </span>
+              <li key={w.id} className={selected ? 'isl-worker-row is-selected' : 'isl-worker-row'} data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''}>
                 <button
                   type="button"
-                  className="isl-mini-btn"
-                  data-cycle-focus={w.id}
-                  aria-label={t('집중 자원 바꾸기')}
-                  title={t('집중 자원 바꾸기')}
-                  onClick={() => onCycleFocus(w.id)}
+                  className="isl-worker-pick"
+                  aria-pressed={selected}
+                  data-select-worker={w.id}
+                  onClick={() => setSelectedWorkerId(w.id)}
                 >
-                  ↻ {t('바꾸기')}
+                  <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
+                  <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                  <span className="isl-worker-focus">{w.nodeId ? `${info.emoji} ${t(info.name)}` : `💤 ${t('유휴')}`}</span>
                 </button>
-                {w.nodeId ? (
-                  <button
-                    type="button"
-                    className="isl-mini-btn"
-                    data-unassign-worker={w.id}
-                    aria-label={t('배치 해제')}
-                    title={t('배치 해제')}
-                    onClick={() => onUnassign(w.id)}
-                  >
-                    💤
-                  </button>
-                ) : null}
               </li>
             );
           })}
         </ul>
+        {selectedWorker ? (
+          <div className="isl-worker-assign" data-assign-worker={selectedWorker.id}>
+            <div className="isl-worker-assign-head">
+              <span className="isl-worker-assign-label">{t('캘 자원 지정')}</span>
+              {selectedWorker.nodeId ? (
+                <button type="button" className="isl-mini-btn" data-unassign-worker={selectedWorker.id} onClick={() => onUnassign(selectedWorker.id)}>
+                  💤 {t('배치 해제')}
+                </button>
+              ) : null}
+            </div>
+            <div className="isl-worker-res-row">
+              {RESOURCE_ORDER.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={selectedWorker.focus === kind ? 'isl-worker-res is-on' : 'isl-worker-res'}
+                  aria-pressed={selectedWorker.focus === kind}
+                  aria-label={t(RESOURCE_INFO[kind].name)}
+                  title={t(RESOURCE_INFO[kind].name)}
+                  data-assign-resource={kind}
+                  onClick={() => onSetFocus(selectedWorker.id, kind)}
+                >
+                  <span aria-hidden="true">{RESOURCE_INFO[kind].emoji}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
+      <h4 className="isl-sec-title">⬆️ {t('강화')}</h4>
       <ul className="isl-upg-list">
         {upgrades.map((u) => {
           const cost = upgradeCostFor(g, u.key);
@@ -1062,7 +1033,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
           return (
             <li key={u.key} className="isl-upg-row" data-upgrade={u.key} data-lv={u.lv}>
               <div className="isl-upg-mid">
-                <b>{t(u.name)} <small>Lv.{u.lv}</small></b>
+                <b><span aria-hidden="true">{u.icon}</span> {t(u.name)} <small>Lv.{u.lv}</small></b>
                 <small>{u.desc} · {t('다음')} {u.nextDesc}</small>
               </div>
               {cost === null ? (
@@ -1085,7 +1056,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
 
       <p className="isl-note">
         <span aria-hidden="true">💡</span>
-        {t('노드를 톡 탭하면 그 노드 시트가 열려요 · 일꾼은 배치된 노드와 가장 가까운 보관소를 끝없이 왕복해요')}
+        {t('일꾼을 선택해 캘 자원을 지정하면 그 자원의 가장 가까운 노드에 배치돼 · 노드를 탭하면 노드 전용 시트가 열려요')}
       </p>
     </IslandSheet>
   );
@@ -1094,7 +1065,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
 /* ==========================================================================
    ③-3 자원 노드 시트 (Phase 14) — 노드를 톡 탭하면 열리는 노드 전용 패널
    배치된 일꾼 수 · 유휴/전체 일꾼 · 채취 속도/예상 분당 수확량 · 가장 가까운 보관소까지 거리·왕복 시간
-   [+ 일꾼 배치] / [− 일꾼 빼기] / 다른 노드에서 데려오기 / 여기에 고용 / 빠른 채집(+1)
+   [+ 일꾼 배치] / [− 일꾼 빼기] / 다른 노드에서 데려오기 / 여기에 고용  (퀵 +1 은 v2.1.47 결정으로 없음)
    ========================================================================== */
 
 interface NodeActions {
@@ -1102,7 +1073,6 @@ interface NodeActions {
   onRemove: (nodeId: string) => void;
   onTransfer: (nodeId: string) => void;
   onHireAtNode: (nodeId: string) => void;
-  onQuickGather: (nodeId: string) => void;
   onOpenGather: () => void;
 }
 
@@ -1115,7 +1085,6 @@ export function NodeSheet({
   onRemove,
   onTransfer,
   onHireAtNode,
-  onQuickGather,
   onOpenGather,
 }: SheetProps & { nodeId: string } & NodeActions) {
   const { t } = useI18n();
@@ -1131,8 +1100,6 @@ export function NodeSheet({
   const working = g.workers.length - idle;
   const otherAssigned = working - assigned;
   const nextHire = workerHireCost(g.workers.length);
-  const now = absoluteGameMinute(state);
-  const cooldown = node.tapReadyAt !== undefined && node.tapReadyAt > now ? node.tapReadyAt - now : 0;
   const cap = totalWarehouseCap(state);
   const stored = totalStored(g);
   const nodeNo = Number(node.id.replace(/\D/g, '')) || 1;
@@ -1217,15 +1184,6 @@ export function NodeSheet({
         ) : (
           <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
         )}
-        <button
-          type="button"
-          className={cooldown > 0 ? 'isl-btn is-soft' : 'isl-btn'}
-          data-quick-gather={node.id}
-          data-cooldown={cooldown}
-          onClick={() => onQuickGather(node.id)}
-        >
-          ⚡ {cooldown > 0 ? t('빠른 채집 · {n}분 뒤', { n: cooldown }) : t('빠른 채집 +1')}
-        </button>
         <button type="button" className="isl-btn is-ghost" data-open-gather="1" onClick={onOpenGather}>
           📦 {t('채취 트레이 열기')}
         </button>
@@ -1240,7 +1198,7 @@ export function NodeSheet({
             : t('모든 일꾼이 일하고 있어요 — 일꾼을 고용하면 이 노드에 바로 배치돼요')}
       </p>
       <p className="isl-note">
-        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 보관소를 더 가까이 지으면 왕복 거리가 줄어요 · 빠른 채집은 {n}게임분 쿨다운', { n: TAP_COOLDOWN_MINUTES })}
+        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 보관소를 더 가까이 지으면 왕복 거리가 줄어요')}
       </p>
 
       {workersHere.length > 0 ? (
@@ -1267,167 +1225,34 @@ export function NodeSheet({
 }
 
 /* ==========================================================================
-   ④ 확장 시트 — 현재 섬 레벨·크기 → 다음 단계 비용·조건 (state.island · state.resources)
+   ④ 땅 사기·지우기 — 건설 시트 안 (한 칸씩 구매만, 레벨 단계 없음)
    ========================================================================== */
 
-function ExpandSection({
+function LandSection({
   state,
-  onToast,
-  onExpand,
   onStartLand,
   onStartLandDelete,
-}: { state: IslandState; onToast: (text: string) => void; onExpand: () => void; onStartLand: () => void; onStartLandDelete: () => void }) {
+}: { state: IslandState; onStartLand: () => void; onStartLandDelete: () => void }) {
   const { t } = useI18n();
   const island = state.island;
-  const res = state.resources;
-  const atMax = island.level >= EXPANSION.length;
-  const cur = EXPANSION[Math.min(EXPANSION.length - 1, Math.max(0, island.level - 1))];
-  const next = atMax ? cur : EXPANSION[island.level];
-  const size = `${island.width}×${island.height}`;
-  const tileCount = island.width * island.height;
-
-  const coinOk = res.coin >= next.coin;
-  const woodOk = res.wood >= (next.wood ?? 0);
-  const stoneOk = res.stone >= (next.stone ?? 0);
-  const steelOk = res.steel >= (next.steel ?? 0);
-  const glassOk = res.glass >= (next.glass ?? 0);
-  const allOk = coinOk && woodOk && stoneOk && steelOk && glassOk;
-  void onToast;
-
   return (
-    <>
-      <div className="isl-exp-compare">
-        <div className="isl-exp-side is-cur">
-          <span className="isl-exp-tag">{t('지금')}</span>
-          <b>Lv.{island.level} {t(cur.name)}</b>
-          <span className="isl-exp-size">{size}</span>
-          <span className="isl-exp-tiles">{t('{n}칸', { n: fmt(tileCount) })}</span>
-        </div>
-        <span className="isl-exp-arrow" aria-hidden="true">→</span>
-        <div className="isl-exp-side is-next">
-          <span className="isl-exp-tag">{t('다음')}</span>
-          <b>Lv.{next.lv} {t(next.name)}</b>
-          <span className="isl-exp-size">{next.size}</span>
-          <span className="isl-exp-tiles">{t('{n}칸', { n: fmt(next.tiles) })}</span>
-        </div>
-      </div>
-
-      <section className="isl-card">
-        <h4 className="isl-sec-title">➕🏝️ {t('한 칸씩 땅 사기')}</h4>
-        <p className="isl-exp-keep">
-          {t('해안에 붙은 바다 칸을 한 칸씩 사서 땅으로 늘려요 · 지금까지 {n}칸', { n: island.reclaimed ?? 0 })}
-        </p>
-        <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onStartLand}>
-          ➕ {t('땅 사기 · 초록 칸 탭하면 바로 구매 · 한 칸 {cost}G', { cost: fmt(landTilePrice(state)) })}
-        </button>
-        <button
-          type="button"
-          className="isl-btn isl-block-btn"
-          onClick={onStartLandDelete}
-          disabled={deletableLandTiles(state).length === 0}
-        >
-          ➖ {t('땅 지우기 · 산 땅만 · 환급 +{n}G', { n: fmt(landTileRefund(state)) })}
-        </button>
-      </section>
-
-      <section className="isl-card">
-        <h4 className="isl-sec-title">{t('확장 비용')}</h4>
-        <div className="isl-build-cost isl-exp-cost">
-          <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(next.coin)}</span>
-          {next.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{next.wood}</span> : null}
-          {next.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{next.stone}</span> : null}
-          {next.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{next.steel}</span> : null}
-          {next.glass ? <span className="isl-cost-chip" title={t('유리')}>🪟{next.glass}</span> : null}
-        </div>
-        <ul className="isl-cond">
-          <li className={coinOk ? undefined : 'is-off'}>
-            <span>{t('코인 {cost}G · 보유 {have}G', { cost: fmt(next.coin), have: fmt(res.coin) })}</span>
-            <i aria-hidden="true">{coinOk ? '✓' : '✕'}</i>
-          </li>
-          <li className={woodOk && stoneOk ? undefined : 'is-off'}>
-            <span>{t('필요 목재 {wood} · 돌 {stone} / 보유 목재 {haveWood} · 돌 {haveStone}', {
-              wood: next.wood ?? 0,
-              stone: next.stone ?? 0,
-              haveWood: res.wood,
-              haveStone: res.stone,
-            })}</span>
-            <i aria-hidden="true">{woodOk && stoneOk ? '✓' : '✕'}</i>
-          </li>
-          {next.steel ? (
-            <li className={steelOk ? undefined : 'is-off'}>
-              <span>{t('필요 강철 {n} / 보유 {have}', { n: next.steel, have: res.steel })}</span>
-              <i aria-hidden="true">{steelOk ? '✓' : '✕'}</i>
-            </li>
-          ) : null}
-          {next.glass ? (
-            <li className={glassOk ? undefined : 'is-off'}>
-              <span>{t('필요 유리 {n} / 보유 {have}', { n: next.glass, have: res.glass })}</span>
-              <i aria-hidden="true">{glassOk ? '✓' : '✕'}</i>
-            </li>
-          ) : null}
-        </ul>
-      </section>
-
-      <section className="isl-card isl-exp-opens">
-        <h4 className="isl-sec-title">{t('새로 열리는 것')}</h4>
-        <p>{t(next.opens ?? '')}</p>
-        <p className="isl-exp-keep">{t('기존 배치는 섬 중앙 그대로 유지돼요')}</p>
-      </section>
-
+    <section className="isl-card">
+      <h4 className="isl-sec-title">➕🏝️ {t('한 칸씩 땅 사기')}</h4>
+      <p className="isl-exp-keep">
+        {t('해안에 붙은 바다 칸을 한 칸씩 사서 땅으로 늘려요 · 지금까지 {n}칸', { n: island.reclaimed ?? 0 })}
+      </p>
+      <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onStartLand}>
+        ➕ {t('땅 사기 · 초록 칸 탭하면 바로 구매 · 한 칸 {cost}G', { cost: fmt(landTilePrice(state)) })}
+      </button>
       <button
         type="button"
-        className={allOk && !atMax ? 'isl-btn is-primary isl-block-btn' : 'isl-btn is-primary isl-block-btn is-soft'}
-        onClick={onExpand}
+        className="isl-btn isl-block-btn"
+        onClick={onStartLandDelete}
+        disabled={deletableLandTiles(state).length === 0}
       >
-        {atMax ? t('이미 가장 큰 섬이에요') : t('확장하기 · {cost}G', { cost: fmt(next.coin) })}
+        ➖ {t('땅 지우기 · 산 땅만 · 환급 +{n}G', { n: fmt(landTileRefund(state)) })}
       </button>
-
-      <h4 className="isl-sec-title is-exp-roadmap-title">{t('확장 단계')}</h4>
-      <ol className="isl-exp-list">
-        {EXPANSION.map((step) => (
-          <li
-            key={step.lv}
-            className={step.lv === cur.lv ? 'is-cur' : step.lv === next.lv ? 'is-next' : undefined}
-          >
-            <span className="isl-exp-lv">Lv.{step.lv}</span>
-            <span className="isl-exp-name">{t(step.name)}</span>
-            <span className="isl-exp-sz">{step.size}</span>
-          </li>
-        ))}
-      </ol>
-    </>
-  );
-}
-
-/* ==========================================================================
-   ④-2 확장 시트 — 하단 도크 「확장」 탭 (Phase 13) · 건설 시트 안의 확장 섹션과 같은 내용
-   ========================================================================== */
-
-export function ExpandSheet({
-  state,
-  onClose,
-  onToast,
-  onExpand,
-  onStartLand,
-  onStartLandDelete,
-}: SheetProps & { onExpand: () => void; onStartLand: () => void; onStartLandDelete: () => void }) {
-  const { t } = useI18n();
-  return (
-    <IslandSheet
-      id="islExpandTitle"
-      title={t('확장')}
-      sub={t('섬을 넓히면 새 가게와 풍경이 열려요')}
-      className="isl-expand"
-      onClose={onClose}
-    >
-      <ExpandSection
-        state={state}
-        onToast={onToast}
-        onExpand={onExpand}
-        onStartLand={onStartLand}
-        onStartLandDelete={onStartLandDelete}
-      />
-    </IslandSheet>
+    </section>
   );
 }
 

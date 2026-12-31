@@ -117,10 +117,10 @@ export interface ResourceNode {
   tapReadyAt?: number;
 }
 
-/** Phase 13 — 일꾼 한 명 (노드 ↔ 자원 보관함 왕복 채취) — Phase 14: 노드별 고정 배치 · idle(유휴) */
+/** Phase 13 — 일꾼 한 명 (노드 ↔ 자원 보관함 왕복 채취) */
 export interface GatherWorker {
   id: string;
-  /** 담당 자원 6종 (배치된 노드의 자원) */
+  /** 집중 채취 자원 6종 */
   focus: ResourceKind6;
   phase: 'idle' | 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
   /** 지금 위치 (격자 연속 좌표) */
@@ -138,7 +138,7 @@ export interface GatherWorker {
   /** 지금 실고 있는 자원과 양 (보관함으로 돌아갈 때) */
   carryKind: ResourceKind6 | null;
   carry: number;
-  /** 향하는 노드 id */
+  /** Phase 14 — 고정 배치된 자원 노드 id (null 이면 유휴 — 가장 가까운 보관소에서 대기) */
   nodeId: string | null;
 }
 
@@ -152,6 +152,14 @@ export interface GatherState {
   carryLv: number;
   /** 보관함 확장 Lv.1~5 — 최대 보관량 */
   warehouseLv: number;
+  /** 강화: 가게 처리 속도 Lv.1~5 (없으면 1) */
+  shopSpeedLv?: number;
+  /** 강화: 가게 수익 Lv.1~5 (없으면 1) */
+  shopRevenueLv?: number;
+  /** 강화: 마케팅 효과 Lv.1~5 (없으면 1) */
+  marketingLv?: number;
+  /** 강화: 배 운송 Lv.1~5 (없으면 1) */
+  boatLv?: number;
   /** 일꾼 목록 (시작 2명) */
   workers: GatherWorker[];
   /** 다음 일꾼 번호 (worker-3 …) */
@@ -353,9 +361,8 @@ export interface ResourcesState {
   reputation: number;
 }
 
-/** 섬 타일 — Phase 14: Lv.1 24×24 에서 Lv.7 68×68 까지 (한 칸씩 사면 80×80 까지) */
+/** 섬 타일 — 시작 16×16, 땅을 한 칸씩 사서 넓힌다 */
 export interface IslandGrid {
-  level: number;
   width: number;
   height: number;
   /** tiles[y][x] — 0,0 이 좌상단 */

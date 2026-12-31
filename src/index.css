@@ -834,14 +834,21 @@ html[data-theme='dark'] body::before {
 
 html { background-color: var(--paper); }
 
+/* 페이지 자체는 스크롤하지 않는다 — iOS가 문서 스크롤 때 상단에 넣는
+   투명 그라데이션(scroll edge effect)이 생기지 않게, 스크롤은 .app 내부에서만 한다 */
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 body {
   margin: 0;
   font-family: var(--font);
-  /* 파스텔 바탕 — 위 연핑크·연하늘, 아래로 라일락·소프트 블루.
-     (::before 고정 레이어가 덮으므로 이 값은 그 레이어가 없을 때의 바탕이다) */
+  /* 바탕은 단색 — 상단에 그라데이션 띠가 생기지 않게 배경색 하나로만 칠한다 */
   background-color: var(--paper);
-  background-image: linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
-  background-repeat: no-repeat;
+  background-image: none;
   color: var(--ink);
   line-height: 1.42;
   letter-spacing: -0.01em;
@@ -851,48 +858,26 @@ body {
   overflow-x: hidden;
 }
 
-/* 스크롤해도 바탕 파스텔이 화면에 고정 — 흰 카드가 늘 색 위에 떠 보인다.
-   iOS 사파리는 background-attachment: fixed 를 제대로 그리지 못해 고정 레이어로 깐다. */
+/* 고정 배경 레이어도 단색 — 어떤 그라데이션·오버레이도 상단에 겹치지 않는다 */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-color: #e4ecfd;
-  background-image:
-    radial-gradient(90vw 46vh at 2% -10%, rgba(255, 196, 222, 0.95) 0%, rgba(255, 196, 222, 0) 74%),
-    radial-gradient(88vw 44vh at 106% -8%, rgba(178, 213, 255, 0.95) 0%, rgba(178, 213, 255, 0) 72%),
-    radial-gradient(96vw 58vh at 108% 58%, rgba(204, 194, 250, 0.9) 0%, rgba(204, 194, 250, 0) 74%),
-    radial-gradient(94vw 56vh at -10% 80%, rgba(255, 200, 226, 0.88) 0%, rgba(255, 200, 226, 0) 74%),
-    linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
+  background-color: var(--paper);
+  background-image: none;
 }
 
-/* 홈화면 앱(standalone) 상단 — black-translucent 라 페이지 배경이 화면 맨 위
-   상태바 아래까지 꽉 찬다. 예전엔 상태바 글자(흰색 고정)를 읽히게 하려고
-   콘텐츠 위에 보라 그라데이션 오버레이(body::after, z-index 90)를 겹쳤는데,
-   스크롤되는 카드 위에도 베일처럼 덮여 상단이 블러 띠로 보였다. 오버레이는
-   완전히 제거하고, 대신 배경 레이어(body::before, 콘텐츠 뒤) 맨 위쪽만
-   진한 핑크로 시작해 아래로 파스텔에 녹아들게 한다 — 상태바 흰 글자는
-   진한 배경 위에서 읽히고, 콘텐츠 위에는 아무것도 덮이지 않는다.
-   다크 모드는 바탕이 이미 어두워 그대로 둔다. */
-@media (display-mode: standalone) {
-  html:not([data-theme='dark']) body::before {
-    background-image:
-      linear-gradient(180deg, #a83e72 0, #c25a8c calc(env(safe-area-inset-top) + 6px), rgba(214, 130, 170, 0.55) calc(env(safe-area-inset-top) + 64px), rgba(214, 130, 170, 0) calc(env(safe-area-inset-top) + 150px)),
-      radial-gradient(90vw 46vh at 2% -10%, rgba(255, 196, 222, 0.95) 0%, rgba(255, 196, 222, 0) 74%),
-      radial-gradient(88vw 44vh at 106% -8%, rgba(178, 213, 255, 0.95) 0%, rgba(178, 213, 255, 0) 72%),
-      radial-gradient(96vw 58vh at 108% 58%, rgba(204, 194, 250, 0.9) 0%, rgba(204, 194, 250, 0) 74%),
-      radial-gradient(94vw 56vh at -10% 80%, rgba(255, 200, 226, 0.88) 0%, rgba(255, 200, 226, 0) 74%),
-      linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
-  }
-  /* 게임 화면은 HUD 바가 상단을 직접 채우므로 배경 상단 진하게도 겹치지 않는다 */
-  html:not([data-theme='dark']) body:has(.isl-game)::before { background-image: none; }
-}
 
 body.is-locked {
   overflow: hidden;
   overscroll-behavior: none;
+}
+
+/* 팝업이 열리면 내부 스크롤 컨테이너도 잠근다 */
+body.is-locked .app {
+  overflow: hidden;
 }
 
 /* 팝업·시트 바깥(어두운 배경)을 끌어도 뒤 화면이 움직이지 않게 (v2.1.9).
@@ -969,8 +954,8 @@ select:-webkit-autofill {
 }
 
 #root {
-  /* 100vh 는 iOS에서 주소창 아래까지 포함해 화면보다 커져, 짧은 화면도 스크롤됐다 */
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
 }
 
 .sr-only {
@@ -996,7 +981,12 @@ select:-webkit-autofill {
      짧은 화면은 딱 화면 높이, 긴 화면은 + 버튼만큼 여백이 남게 한다. */
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  /* 화면 높이 고정 + 내부 스크롤 — 문서 스크롤이 없어 iOS 상단 그라데이션이 안 생긴다 */
+  height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
 }
 .app > * {
   flex: none;
@@ -1011,11 +1001,16 @@ select:-webkit-autofill {
 .top {
   display: flex;
   align-items: center;
+  /* 스크롤해도 머리는 상단에 고정 — 내용이 상태바 아래로 지나가지 않는다 */
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  margin: 0 -14px;
   /* 왼쪽 플로팅 메뉴 단추(가장자리 10 + 너비 40)만큼 왼쪽을 비운다
      — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 4px 떨어진다 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
-  padding: calc(12px + env(safe-area-inset-top)) 0 9px 40px;
-  background: transparent;
+  padding: calc(12px + env(safe-area-inset-top)) 14px 9px 54px;
+  background: var(--paper);
 }
 
 .brand {
@@ -1154,9 +1149,7 @@ html[data-theme='dark'] .brand-icon.is-cal {
   padding: 0;
   cursor: pointer;
   border: 1px solid var(--line);
-  background: var(--float-bg);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: var(--card);
   color: var(--ink);
   display: grid;
   place-items: center;
@@ -3261,7 +3254,9 @@ html[data-theme='dark'] {
 
 /* ---------- 여는 화면 ---------- */
 .boot {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   place-content: center;
   justify-items: center;
@@ -3293,7 +3288,9 @@ html[data-theme='dark'] {
 
 /* ---------- 로그인 ---------- */
 .login {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: calc(28px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -5348,7 +5345,9 @@ button.day-row:active {
 
 /* ---------- 1시간 보기 링크 화면 ---------- */
 .shared {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   place-items: center;
   padding: 24px 18px calc(24px + env(safe-area-inset-bottom));
@@ -5444,7 +5443,9 @@ button.day-row:active {
 
 /* ---------- 로그인 뒤: 방침·약관 동의 화면 ---------- */
 .consent {
-  min-height: 100dvh;
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   place-items: center;
   padding: calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
@@ -15267,6 +15268,13 @@ html[data-theme='dark'] .isl-mini-btn.is-conv { background: rgba(82, 183, 136, .
 .isl-worker-ico { font-size: 16px; }
 .isl-worker-name { font-size: 12.5px; font-weight: 800; }
 .isl-worker-focus { flex: 1 1 auto; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.isl-worker-row.is-selected { border-color: #f2a33a; box-shadow: 0 0 0 2px rgba(242, 163, 58, .35); }
+.isl-worker-pick { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 4px 2px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.isl-worker-assign { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; }
+.isl-worker-assign-label { flex: none; font-size: 12px; font-weight: 800; color: var(--ink-2); }
+.isl-worker-res-row { flex: 1 1 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.isl-worker-res { height: 44px; border-radius: 13px; border: 1px solid var(--line-2); background: var(--paper-2); font-size: 20px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.isl-worker-res.is-on { border-color: #f2a33a; background: rgba(242, 163, 58, .18); box-shadow: 0 0 0 2px rgba(242, 163, 58, .35); }
 .isl-upg-mid, .isl-promo-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .isl-upg-mid b, .isl-promo-mid b { font-size: 12.5px; font-weight: 800; }
 .isl-upg-mid small, .isl-promo-mid small { font-size: 11px; font-weight: 600; color: var(--ink-3); line-height: 1.35; }

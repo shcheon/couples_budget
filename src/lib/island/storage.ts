@@ -26,8 +26,8 @@ import { createInitialTouch } from './missions';
 import { CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, createInitialMarketing } from './marketing';
 import { createInitialFlow, createInitialWeather, rollWeatherForDay } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
+import { SHOPS } from './dummy';
 import { NODE_TARGETS, zoneRects } from './zones';
-import { EXPANSION, SHOPS } from './dummy';
 import {
   buildIslandTiles,
   createInitialNodes,
@@ -219,7 +219,7 @@ function normalizeResources(raw: unknown, init: ResourcesState): ResourcesState 
 
 function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
   const r = isRec(raw) ? raw : {};
-  const level = num(r.level, init.level, { min: 1, max: 7, int: true });
+  // 옛 저장의 island.level 은 무시한다 (레벨 단계 제거)
   const width = num(r.width, init.width, { min: 4, max: 80, int: true });
   const height = num(r.height, init.height, { min: 4, max: 80, int: true });
 
@@ -254,7 +254,7 @@ function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
     : [];
   const originX = num(r.originX, 0, { min: -4096, max: 4096, int: true });
   const originY = num(r.originY, 0, { min: -4096, max: 4096, int: true });
-  return { level, width, height, tiles, reclaimed, reclaimedTiles, originX, originY };
+  return { width, height, tiles, reclaimed, reclaimedTiles, originX, originY };
 }
 
 function normalizeBuilding(value: unknown, index: number): Building | null {
@@ -864,9 +864,9 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
     id: str(value.id, `worker-${index + 1}`),
     focus,
     phase,
-    gx: num(value.gx, 15.5, { min: -8, max: 80 }),
+    gx: num(value.gx, 14.5, { min: -8, max: 80 }),
     gy: num(value.gy, 15.5, { min: -8, max: 80 }),
-    tx: num(value.tx, 15.5, { min: -8, max: 80 }),
+    tx: num(value.tx, 14.5, { min: -8, max: 80 }),
     ty: num(value.ty, 15.5, { min: -8, max: 80 }),
     route,
     wp: num(value.wp, 0, { min: 0, max: 400, int: true }),
@@ -888,6 +888,10 @@ function normalizeGather(raw: unknown): GatherState {
     gatherSpeedLv: num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     carryLv: num(raw.carryLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     warehouseLv: num(raw.warehouseLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    shopSpeedLv: num(raw.shopSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    shopRevenueLv: num(raw.shopRevenueLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    marketingLv: num(raw.marketingLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    boatLv: num(raw.boatLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     workers,
     nextWorkerNo: num(raw.nextWorkerNo, Math.max(init.nextWorkerNo, workers.length + 1), { min: 1, max: 999, int: true }),
     totalGathered: normalizeStore(raw.totalGathered, init.totalGathered),
@@ -976,8 +980,8 @@ export function normalizeState(raw: unknown): IslandState | null {
     gather,
     appeal,
   };
-  // Phase 10 — 이미 Lv.7 인데 군도 정보가 없는 저장(v6)이면 군도를 만들어 준다
-  return island.level >= 7 ? ensureArchipelago(state) : state;
+  // 큰 섬인데 군도 정보가 없는 옛 저장이면 군도를 만들어 준다
+  return ensureArchipelago(state);
 }
 
 /* ------------------------------------------------------------------ */
@@ -993,7 +997,7 @@ export function normalizeState(raw: unknown): IslandState | null {
  *  - v6 (Phase 9): 마케팅 · 날씨 · 러시/급감 · 30초 터치 이벤트 · sim 특별 손님/바이럴 추가
  *  - v7 (Phase 10): meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도) 추가
  *  - v8 (Phase 11): settings.sound 확장 — 마스터 enabled · volume · ambient · ambientVolume 추가
- *  - v10 (Phase 14): 섬 확대(24×24~68×68) 센터 확장 · 구역별 자원 클러스터 보충 · 일꾼 노드 배치(nodeId)
+ *  - v10 (Phase 14): 24×24 구역 섬 센터 확장 · 외곽 자원 클러스터 보충 · 일꾼 노드 배치(nodeId)
  */
 /** Phase 13 — 마이그레이션용 빈 타일 찾기 (건물·노드와 겹치지 않고 물이 아닌 곳) */
 function migrationFreeSpot(
@@ -1357,10 +1361,9 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     }
     return next;
   },
-
   10: (state) => {
-    // Phase 14 — RTS 자원 채취 · 섬 확대(24×24~68×68) · 구역 분리 · 노드별 일꾼 배치 · 다중 자원 보관소
-    //  ① 새 확장 표보다 작은 섬(Lv.1 16×16 등)을 센터 유지 + 사방 확장 → 새 크기로 (기존 건물·코인·재고·직원·리뷰 100% 보존)
+    // Phase 14 — RTS 자원 채취 · 24×24 구역 섬 · 노드별 일꾼 배치 · 다중 자원 보관소 (레벨 단계 없음)
+    //  ① 24×24 보다 작은 섬(v9 16×16 등)을 센터 유지 + 사방 확장 → 24×24 로 (기존 건물·코인·재고·직원·리뷰 100% 보존)
     //  ② 부두를 새 남쪽 해안 중앙으로 옮기고, 부두 ↔ 기존 돌길 사이를 돌길로 이어 준다
     //  ③ 새 외곽 구역(숲·광산·텃밭·낚시터)에 자원 클러스터를 목표 수까지 안전 보충 (기존 노드 유지)
     //  ④ 일꾼마다 담당 노드(nodeId)를 배정 (옛 '집중 자원' → 그 자원의 가장 가까운 노드)
@@ -1376,17 +1379,12 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     let oldH = 16;
 
     if (islandRec) {
-      const level = num(islandRec.level, 1, { min: 1, max: 7, int: true });
       oldW = num(islandRec.width, 16, { min: 4, max: 80, int: true });
       oldH = num(islandRec.height, 16, { min: 4, max: 80, int: true });
-      // 새 확장 표의 이 레벨 크기
-      const step = EXPANSION[Math.min(EXPANSION.length - 1, Math.max(0, level - 1))];
-      const m = /(\d+)\s*×\s*(\d+)/.exec(step?.size ?? '');
-      const tgtW = m ? Number(m[1]) : oldW;
-      const tgtH = m ? Number(m[2]) : oldH;
-      // Lv.7(군도)은 부속 섬·다리 좌표가 얽혀 있어 그대로 둔다 — Lv.1~6 만 새 표 크기로 센터 확장
-      newW = level < 7 ? Math.max(oldW, tgtW) : oldW;
-      newH = level < 7 ? Math.max(oldH, tgtH) : oldH;
+      // Phase 14 — 24×24 보다 작은 섬(v9 16×16 · 옛 12×12)을 중앙 유지 + 사방 확장으로 24×24 로 (레벨 없음)
+      // 24×24 보다 큰 저장(옛 확장 저장 · 땅을 많이 산 저장)은 그대로 둔다 — 구역은 중앙 기준이라 어디서든 맞는다
+      newW = Math.max(oldW, 24);
+      newH = Math.max(oldH, 24);
       if (newW !== oldW || newH !== oldH) {
         expanded = true;
         ox = Math.floor((newW - oldW) / 2);

@@ -3554,9 +3554,7 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
     setDay(0);
     /* 목록에서 내린 스크롤 위치가 상세에 남지 않게 맨 위로 */
     window.requestAnimationFrame(() => {
-      window.scrollTo(0, 0);
-      document.documentElement.scrollTop = 0;
-      document.body.scrollTop = 0;
+      document.querySelector('.app')?.scrollTo(0, 0);
     });
   };
 
@@ -4515,9 +4513,9 @@ function TravelPlanInner({ detailOpen, onDetailOpenChange, inviteSignal, leaveSi
           onClick={() => {
             setTripOpen(false);
             try {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
+              document.querySelector('.app')?.scrollTo({ top: 0, behavior: 'smooth' });
             } catch {
-              window.scrollTo(0, 0);
+              document.querySelector('.app')?.scrollTo(0, 0);
             }
           }}
         >

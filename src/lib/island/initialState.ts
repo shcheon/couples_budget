@@ -2,11 +2,11 @@
  * 봉봉 아일랜드 Phase 4 — 초기 상태 팩토리 (GDD §3-2 · §10-G ②④⑥⑦).
  *
  * 새 게임을 시작할 때의 상태를 GDD 확정값 그대로 만든다.
- *  - 섬: Lv.1 `24×24` 시작 섬 (Phase 14 — 숲·광산·텃밭·낚시터 4구역 + 중앙 상가 구역)
+ *  - 섬: 24×24 시작 섬 (Phase 14 — 숲·광산·텃밭·낚시터 4구역 + 중앙 상가·부두 구역)
  *  - 가게: 테이크아웃 전용 카페 1개(Lv.1) · 직원 1명 소속
- *  - 기본 소품: 텐트 · 모닥불 · 나무 부두 · 돌길(부두 → 카페) · 자원 보관함 · 마케팅 사무실
+ *  - 기본 소품: 텐트 · 모닥불 · 나무 부두 · 돌길(부두 → 카페)
  *  - 식자재: 기본 등급 30칸
- *  - 자원: 코인 `500G` · 목재 20 · 돌 10 · 온기 10
+ *  - 자원: 코인 `800G` · 목재 20 · 돌 10 · 온기 10
  *  - 시간: 봄 1일 · 06:00 → 재생 중(시계가 흐른다, Phase 5) · 1x · 아침 조명
  *  - 손님 시뮬레이션(Phase 6): 손님·배 없음 · 오늘/누적 방문객 0 · 첫 정기 10:00 · 첫 수시 09:00
  *
@@ -48,8 +48,7 @@ import type {
  *  · v9 = Phase 13 자원 채취·매력도: Lv.1 16×16 시작 섬 · 자원 6종 노드 · 자원 보관함·마케팅 사무실 건물
  *         · gather(보관함·일꾼·업그레이드) · appeal(섬 매력도) · marketing.shopAds(가게별 홍보)
  *         · 손님 10점 만족도 누적(queuedAt·satSum·satCount) · 배 크기(size) · 한줄평 fx
- *  · v10 = Phase 14 RTS 자원 채취·섬 확대: Lv.1 24×24(확장 30→36→44→52→60→68) · 구역(숲·광산·텃밭·낚시터)
- *         · 노드별 일꾼 배치(nodeId 고정 · idle) · 추가 자원 보관소(다중 보관소 최단 거리 납품 · 용량 합산) */
+ *  · v10 = Phase 14 RTS 자원 채취: 24×24 시작 섬(4구역) · 노드별 일꾼 고정 배치(idle) · 추가 자원 보관소(다중 보관소 최단 거리 · 용량 합산) */
 export const SCHEMA_VERSION = 10;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
@@ -65,8 +64,8 @@ export const SEASON_LABEL_KEYS: Record<Season, string> = {
 
 export const SKILL_AXES: SkillAxis[] = ['cook', 'speed', 'service'];
 
-/** 시작 섬 크기 — Phase 14: Lv.1 24×24 (숲·광산·텃밭·낚시터 4구역 + 중앙/남쪽 상가·부두 구역이 여유롭게 들어간다) */
-export const START_ISLAND = { level: 1, width: 24, height: 24 } as const;
+/** 시작 섬 크기 — Phase 14: 24×24 (북서 숲 · 북동 광산 · 서/남서 텃밭 · 남동/동 낚시터 + 중앙/남쪽 상가·부두 구역) */
+export const START_ISLAND = { width: 24, height: 24 } as const;
 
 /** 시작 가게 id — 테이크아웃 카페 (건물 kind 와 같다) */
 export const CAFE_BUILDING_ID = 'bld-takeout-cafe';
@@ -78,8 +77,8 @@ export const MARKETING_OFFICE_BUILDING_ID = 'bld-marketing-office';
 /** 시작 직원의 스킬 Lv.1 (스킬 축별 Lv.1 ~ 10) */
 export const START_SKILL_LEVEL = 1;
 
-/** 시작 코인 500G (GDD §3-2 · §10-G ②) */
-export const START_COIN = 500;
+/** 시작 코인 800G — 초반에 일꾼 1명을 바로 생산(250G)하고도 건설 자금이 남는다 */
+export const START_COIN = 800;
 
 /** 시작 자원 — 목재 20 · 돌 10 · 온기 10 (GDD §10-G ②) */
 export const START_RESOURCES: ResourcesState = {
@@ -152,12 +151,12 @@ export function buildIslandTiles(width: number, height: number): TileTerrain[][]
 }
 
 function buildStartGrid(): IslandGrid {
-  const { level, width, height } = START_ISLAND;
+  const { width, height } = START_ISLAND;
   const tiles = buildIslandTiles(width, height);
   for (const [x, y] of START_PATH) {
     if (y >= 0 && y < height && x >= 0 && x < width) tiles[y][x] = 'path';
   }
-  return { level, width, height, tiles };
+  return { width, height, tiles };
 }
 
 /** 시작 배치 (Phase 14 — 24×24) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */
@@ -177,7 +176,7 @@ function buildStartBuildings(): Building[] {
     { id: 'bld-tent', kind: 'tent', name: '텐트', x: 7, y: 10, w: 2, h: 2 },
     { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
     { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 11, y: 23, w: 2, h: 1 },
-    // Phase 13 — 시작 자원 보관함(철거 불가 · 이동 가능) · 마케팅 사무실
+    // Phase 13 — 시작 자원 보관함(철거 불가) · 마케팅 사무실
     { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 14, y: 13, w: 2, h: 2 },
     { id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: 15, y: 8, w: 2, h: 2 },
   ];
@@ -198,8 +197,8 @@ function buildStartBuildings(): Building[] {
 
 /**
  * Phase 14 — 시작 섬(24×24)의 자원 노드 28개 (구역별 군락 · 전부 고갈 없음):
- *  🌲 북서쪽 숲    : 나무 6  — (2,2)(4,2)(6,2)(2,4)(4,4)(6,4)
- *  ⛰️ 북동쪽 광산  : 돌 4 — (16,2)(18,2)(20,2)(22,2) · 철광석 4 — (16,4)(18,4)(20,4)(22,4) · 금광석 4 — (16,6)(18,6)(20,6)(22,6)
+ *  🌲 북서쪽 숲       : 나무 6  — (2,2)(4,2)(6,2)(2,4)(4,4)(6,4)
+ *  ⛰️ 북동쪽 광산     : 돌 4 (16,2)(18,2)(20,2)(22,2) · 철광석 4 (16,4)(18,4)(20,4)(22,4) · 금광석 4 (16,6)(18,6)(20,6)(22,6)
  *  🥬 서쪽·남서쪽 텃밭 : 채소 5 — (2,15)(4,15)(6,15)(3,17)(5,17)
  *  🐟 남동쪽·동쪽 해안 : 물고기 5 — (17,22)(19,22)(21,22)(22,16)(22,19)
  * 중앙·남쪽(상가·부두 구역)의 잔디는 가게를 지을 빈 땅으로 남긴다.
@@ -313,13 +312,13 @@ export function createInitialState(meta?: GameMeta): IslandState {
     meta: gameMeta,
     automation: createInitialAutomation(),
     archipelago: null,
-    // Phase 14 — 일꾼 2명은 시작 보관함 앞(14,13 2×2 남쪽 입구)에서 출발해 가장 가까운 나무·바위 노드에 배치된다
+    // Phase 14 — 시작 일꾼 1명은 시작 보관함 앞(14,13 2×2 남쪽 입구)에서 출발해 가장 가까운 나무 노드에 배치된다
     gather: createInitialGather({ x: 14.5, y: 15.5 }, nodes),
     appeal: APPEAL_START,
   };
 }
 
-/** 새 게임 저장 레코드 — save_version 1 · schema_version 10 */
+/** 새 게임 저장 레코드 — save_version 1 · schema_version 5 */
 export function createInitialSave(now: Date = new Date()): IslandSave {
   return {
     save_version: INITIAL_SAVE_VERSION,
