@@ -1093,6 +1093,8 @@ export default function IslandView() {
           <span className="isl-hud-seg is-res" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
             <WarmIcon /><b>{compactNumber(resources.warmth)}</b>
           </span>
+          {/* 자원 6종(1줄) / 상태(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
+          <span className="isl-hud-break" aria-hidden="true" />
           <span className="isl-hud-seg" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`} title={t('평판')}>
             <StarIcon /><b>{formatRating(resources.reputation)}</b>
           </span>
@@ -1119,8 +1121,6 @@ export default function IslandView() {
           >
             <span aria-hidden="true">✨</span><b>{appealValue}</b>
           </span>
-          {/* Phase 12 검수(v2.1.26) — 좁은 화면(≤500px)에서는 여기서 두 줄로 접힌다 (자원·날짜·시계·손님·매력도 / 배속·조명·미리보기) */}
-          <span className="isl-hud-break" aria-hidden="true" />
         </div>
       </header>
 

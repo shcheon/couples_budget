@@ -15286,3 +15286,241 @@ html[data-theme='dark'] .isl-mkt-tab.is-on { background: #b3486e; border-color: 
 
 /* Phase 13 — 도크 텍스트 최소화 규칙에서도 채취·마케팅 사무실의 핵심 안내/코인 줄은 보이게 */
 .isl-dock .isl-gather .isl-note, .isl-dock .isl-mkt .isl-note { display: block; }
+
+/* ==========================================================================
+   봉봉 아일랜드 타이쿤 UI 개편 (v2.1.43)
+   상용 타이쿤 게임처럼: 둥근 캡슐 자원바 · 입체(3D) 버튼 · 큰 아이콘 도크 ·
+   크림 패널 + 카드 그림자. 팝업 없이 도크, 텍스트 최소·아이콘 중심은 유지.
+   이전 "각진 테두리" 규칙(.isl-game * border-radius:0)보다 뒤에서 둥글게 되돌린다.
+   ========================================================================== */
+.isl-game {
+  --ty-ink: #22344d;
+  --ty-gold: #ffb92e;
+  --ty-gold-deep: #e08a00;
+  --ty-green: #35c759;
+  --ty-green-deep: #1e9e46;
+  --ty-cream: #fff8ea;
+  --ty-panel: linear-gradient(180deg, #fffdf6 0%, #fff3da 100%);
+  --ty-dock: linear-gradient(180deg, rgba(38, 64, 96, .96) 0%, rgba(22, 42, 68, .97) 100%);
+  --ty-shadow: 0 10px 24px -10px rgba(8, 32, 56, .55);
+  font-weight: 700;
+}
+
+/* ---------- 상단 자원 바: 떠 있는 캡슐 ---------- */
+.isl-game .isl-hud { top: 0; left: 0; right: 0; }
+.isl-game .isl-hud .isl-hud-bar {
+  background: transparent; border: 0; box-shadow: none; height: auto;
+  padding: calc(env(safe-area-inset-top) + 7px) 8px 4px;
+  justify-content: flex-start; gap: 5px; flex-wrap: wrap; row-gap: 5px;
+}
+.isl-game .isl-hud-seg {
+  height: 30px; padding: 0 10px 0 7px; gap: 4px;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, rgba(38,64,96,.92), rgba(22,42,68,.94));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.28), inset 0 -2px 0 rgba(0,0,0,.25), var(--ty-shadow);
+  color: #fff; font-size: 12.5px; font-weight: 900; letter-spacing: -.01em;
+}
+.isl-game .isl-hud-seg + .isl-hud-seg::before { display: none; }
+.isl-game .isl-hud-seg svg { width: 17px; height: 17px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); }
+.isl-game .isl-hud-seg b { text-shadow: 0 1px 2px rgba(0,0,0,.4); }
+.isl-game .isl-hud-seg.is-res { padding: 0 9px 0 6px; gap: 3px; font-size: 12px; }
+.isl-game .isl-hud-seg.is-res svg { width: 15px; height: 15px; }
+.isl-game .isl-hud .isl-clock { color: #ffe9a8; }
+.isl-game .isl-hud .isl-hud-appeal { color: #ffb3e6; }
+.isl-game .isl-hud-icon-btn {
+  width: 30px; height: 30px; border-radius: 999px !important; color: #fff;
+  background: linear-gradient(180deg, #ff8a5c, #f0592b);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 3px 0 #b93c14, var(--ty-shadow);
+}
+.isl-game .isl-hud-icon-btn:active { transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.4), 0 1px 0 #b93c14; }
+.isl-game .isl-hud-break { display: none; }
+@media (max-width: 500px) {
+  .isl-game .isl-hud .isl-hud-bar { padding-left: 6px; padding-right: 6px; gap: 4px; }
+  .isl-game .isl-hud-seg { height: 28px; padding: 0 8px 0 5px; font-size: 11.5px; }
+  .isl-game .isl-hud-seg.is-res { font-size: 11px; padding: 0 7px 0 5px; }
+}
+
+/* ---------- 하단 도크: 떠 있는 큰 아이콘 바 ---------- */
+.isl-game .isl-dock { left: 0; right: 0; gap: 8px; padding: 0 10px calc(10px + env(safe-area-inset-bottom)); }
+.isl-game .isl-dock .isl-actions {
+  border: 0; border-radius: 26px !important; padding: 8px; gap: 8px;
+  background: var(--ty-dock);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), var(--ty-shadow);
+}
+.isl-game .isl-dock .isl-action {
+  height: 64px; min-height: 64px; border: 0; border-radius: 20px !important; gap: 3px;
+  background: rgba(255,255,255,.08); color: #dbe7f5;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.14);
+  transition: transform .14s ease, background .14s ease, box-shadow .14s ease;
+}
+.isl-game .isl-dock .isl-action:active { transform: scale(.94); }
+.isl-game .isl-dock .isl-action.is-on {
+  background: linear-gradient(180deg, #ffd75e, var(--ty-gold));
+  color: #6b4300; transform: translateY(-4px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65), 0 4px 0 var(--ty-gold-deep), 0 12px 20px -8px rgba(224,138,0,.7);
+}
+.isl-game .isl-act-ico {
+  width: 36px; height: 36px; border-radius: 13px !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), inset 0 -2px 0 rgba(0,0,0,.18), 0 3px 6px -2px rgba(0,0,0,.4);
+}
+.isl-game .isl-act-ico svg { width: 21px; height: 21px; }
+.isl-game .isl-act-ico.is-build { color: #fff; background: linear-gradient(180deg, #5aa9ff, #1b64da); }
+.isl-game .isl-act-ico.is-staff { color: #fff; background: linear-gradient(180deg, #4ade80, #0b8a5b); }
+.isl-game .isl-act-ico.is-marketing { color: #fff; background: linear-gradient(180deg, #ff8fb8, #d92b6d); }
+.isl-game .isl-act-ico.is-expand { color: #fff; background: linear-gradient(180deg, #ffc861, #e08a00); }
+.isl-game .isl-act-ico.is-exit { color: #fff; background: linear-gradient(180deg, #94a3b8, #5b6b82); }
+.isl-game .isl-act-label { font-size: 12px; font-weight: 900; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.isl-game .isl-action.is-on .isl-act-label { text-shadow: none; }
+
+/* ---------- 패널(트레이): 크림 카드 ---------- */
+.isl-game .isl-dock .isl-tray, .isl-game .isl-dock .isl-ending-tray {
+  border: 0; border-radius: 26px !important;
+  background: var(--ty-panel); color: var(--ty-ink);
+  box-shadow: inset 0 1px 0 #fff, var(--ty-shadow);
+  animation: islTrayIn .22s cubic-bezier(.2, 1.4, .4, 1);
+}
+.isl-game .isl-tray-head { padding: 14px 16px 2px; }
+.isl-game .isl-tray-head h3 { font-size: 18px; font-weight: 900; letter-spacing: -.02em; }
+.isl-game .isl-tray-body { padding: 10px 14px 16px; }
+.isl-game .isl-sec-title { font-size: 12.5px; font-weight: 900; color: #a86a12; letter-spacing: .02em; }
+
+/* 카드류: 흰 카드 + 그림자 + 둥근 모서리 */
+.isl-game .isl-build-card, .isl-game .isl-land-card, .isl-game .isl-card,
+.isl-game .isl-res-row, .isl-game .isl-worker-row, .isl-game .isl-upg-row,
+.isl-game .isl-promo-row, .isl-game .isl-mission-item, .isl-game .isl-review,
+.isl-game .isl-sound-block, .isl-game .isl-backup-block, .isl-game .isl-stat,
+.isl-game .isl-grade, .isl-game .isl-exp-side, .isl-game .isl-preview-item {
+  border: 1.5px solid rgba(224, 178, 92, .45) !important; border-radius: 18px !important;
+  background: linear-gradient(180deg, #ffffff, #fffaf0);
+  box-shadow: 0 4px 0 rgba(224, 178, 92, .35), 0 10px 18px -12px rgba(120, 80, 10, .45);
+}
+.isl-game .isl-build-card:active, .isl-game .isl-land-card:active { transform: scale(.985); }
+.isl-game .isl-build-name, .isl-game .isl-mkt-name { font-size: 15px; font-weight: 900; }
+
+/* 큰 아이콘 타일 */
+.isl-game .isl-tray .isl-shop-emoji, .isl-game .isl-tray .isl-mkt-ico,
+.isl-game .isl-tray .isl-auto-emoji, .isl-game .isl-tray .isl-preview-emoji,
+.isl-game .isl-res-ico, .isl-game .isl-promo-emoji {
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, #e3f2ff, #bfe0ff);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(27,100,218,.22), 0 4px 8px -3px rgba(27,100,218,.45);
+}
+
+/* ---------- 버튼: 입체 3D ---------- */
+.isl-game .isl-btn {
+  border-radius: 16px !important; font-weight: 900;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 4px 0 rgba(0,0,0,.18);
+  transition: transform .1s ease, box-shadow .1s ease, filter .1s ease;
+}
+.isl-game .isl-btn:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 1px 0 rgba(0,0,0,.18); }
+.isl-game .isl-btn.is-primary {
+  background: linear-gradient(180deg, #5ee08a, var(--ty-green));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 4px 0 var(--ty-green-deep), 0 10px 18px -8px rgba(30,158,70,.7);
+}
+.isl-game .isl-btn.is-primary:active { box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 1px 0 var(--ty-green-deep); filter: none; }
+.isl-game .isl-btn.is-ghost {
+  background: linear-gradient(180deg, #ffffff, #ffefd2); color: #8a5a0a;
+  box-shadow: inset 0 1px 0 #fff, 0 4px 0 rgba(224,178,92,.65);
+}
+.isl-game .isl-mini-btn, .isl-game .isl-chip-btn, .isl-game .isl-toggle,
+.isl-game .isl-mkt-tab, .isl-game .isl-tab {
+  border-radius: 999px !important; font-weight: 900;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 3px 0 rgba(0,0,0,.16);
+}
+.isl-game .isl-mini-btn:active, .isl-game .isl-chip-btn:active, .isl-game .isl-mkt-tab:active, .isl-game .isl-tab:active {
+  transform: translateY(2px); box-shadow: inset 0 1px 0 rgba(255,255,255,.5), 0 1px 0 rgba(0,0,0,.16);
+}
+.isl-game .isl-mkt-tab.is-on, .isl-game .isl-tab.is-on {
+  background: linear-gradient(180deg, #ff8fb8, #f06292); border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 #b3486e;
+}
+.isl-game .isl-tool-buy {
+  border-radius: 999px !important; font-weight: 900;
+  background: linear-gradient(180deg, #5ee08a, var(--ty-green));
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 var(--ty-green-deep);
+}
+
+/* 비용 칩 · 배지: 골드 캡슐 */
+.isl-game .isl-cost-chip, .isl-game .isl-size-pill, .isl-game .isl-own-pill,
+.isl-game .isl-lock-pill, .isl-game .isl-rating, .isl-game .isl-mission-dot,
+.isl-game .isl-backup-pill, .isl-game .isl-skill-pill {
+  border-radius: 999px !important; font-weight: 900;
+}
+.isl-game .isl-cost-chip { background: #fff3d1; color: #8a5a0a; box-shadow: inset 0 0 0 1.5px rgba(232,150,40,.45); }
+.isl-game .isl-tray .isl-cost-chip { font-size: 12.5px; padding: 3px 9px; }
+
+/* 도구 배너 · 토스트 · 축제 */
+.isl-game .isl-dock .isl-tool-banner, .isl-game .isl-dock .isl-edit-bar {
+  border: 0; border-radius: 20px !important;
+  background: var(--ty-dock); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), var(--ty-shadow);
+}
+.isl-game .isl-toast {
+  border-radius: 999px !important; font-weight: 900;
+  background: rgba(22,42,68,.95); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.25), var(--ty-shadow);
+  bottom: calc(104px + env(safe-area-inset-bottom));
+}
+.isl-game .isl-game .isl-festival, .isl-game .isl-festival { border-radius: 999px !important; }
+
+/* 진행 바 */
+.isl-game .isl-gather-bar, .isl-game .isl-mission-bar, .isl-game .isl-stock-bar,
+.isl-game .isl-fresh-bar i, .isl-game .isl-cause-bar, .isl-game .isl-cause-bar i {
+  border-radius: 999px !important;
+}
+
+/* 다크 모드: 패널은 어두운 네이비, 캡슐·도크는 그대로 */
+html[data-theme='dark'] .isl-game .isl-dock .isl-tray,
+html[data-theme='dark'] .isl-game .isl-dock .isl-ending-tray {
+  background: linear-gradient(180deg, #2a3049, #1f2438); color: #e8eef8;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.16), var(--ty-shadow);
+}
+html[data-theme='dark'] .isl-game .isl-build-card,
+html[data-theme='dark'] .isl-game .isl-land-card,
+html[data-theme='dark'] .isl-game .isl-card,
+html[data-theme='dark'] .isl-game .isl-res-row,
+html[data-theme='dark'] .isl-game .isl-worker-row,
+html[data-theme='dark'] .isl-game .isl-upg-row,
+html[data-theme='dark'] .isl-game .isl-promo-row,
+html[data-theme='dark'] .isl-game .isl-review,
+html[data-theme='dark'] .isl-game .isl-sound-block,
+html[data-theme='dark'] .isl-game .isl-backup-block,
+html[data-theme='dark'] .isl-game .isl-stat,
+html[data-theme='dark'] .isl-game .isl-grade {
+  background: linear-gradient(180deg, #333b57, #262c42);
+  border-color: rgba(255,255,255,.14) !important;
+  box-shadow: 0 4px 0 rgba(0,0,0,.35), 0 10px 18px -12px rgba(0,0,0,.6);
+}
+html[data-theme='dark'] .isl-game .isl-sec-title { color: #ffc861; }
+html[data-theme='dark'] .isl-game .isl-cost-chip { background: rgba(245,166,35,.18); color: #ffd58a; }
+
+/* ==========================================================================
+   봉봉 아일랜드 타이쿤 UI 자체 리뷰 수정 (v2.1.44)
+   사람이 실제로 쓰면 걸리는 지점만 골라 고친다.
+   ========================================================================== */
+/* ① 상단 캡슐 12개가 제멋대로 접히던 것 — 자원 6종(1줄)/상태(2줄)로 의도한 두 줄,
+      각 줄은 폭에 고르게 퍼져 ragged 한 빈틈이 없다. 넓은 화면은 한 줄 유지. */
+@media (max-width: 700px) {
+  .isl-game .isl-hud .isl-hud-bar { justify-content: space-between; }
+  .isl-game .isl-hud-break { display: block; flex: 0 0 100%; height: 0; margin: 0; padding: 0; }
+}
+/* ② 상단 캡슐·빈 공간이 섬 드래그/탭을 가로막던 것 — HUD 에는 버튼이 없으니 전부 통과 */
+.isl-game .isl-hud, .isl-game .isl-hud .isl-hud-bar, .isl-game .isl-hud-seg { pointer-events: none; }
+/* ③ 채취·설정 도크 아이콘만 배경이 없어 따로 놀던 것 — 네 탭 모두 색 타일 */
+.isl-game .isl-act-ico.is-gather { color: #fff; background: linear-gradient(180deg, #4ade80, #0b8a5b); }
+.isl-game .isl-act-ico.is-settings { color: #fff; background: linear-gradient(180deg, #b79cff, #7c5cd6); }
+/* ④ 작은 버튼 터치 영역 확대 (28~36px → 34~40px) */
+.isl-game .isl-mini-btn { min-height: 40px; }
+.isl-game .isl-res-acts .isl-mini-btn { height: 34px; min-height: 34px; font-size: 11.5px; }
+.isl-game .isl-skill-up { height: 34px; }
+.isl-game .isl-toggle { height: 32px; }
+.isl-game .isl-tray-head .sheet-close { width: 40px; height: 40px; }
+/* ⑤ 패널이 섬을 거의 다 덮던 것 — 채취 72dvh·설정 60dvh 를 56dvh 로, 섬이 항상 보인다 */
+.isl-game .isl-tray.isl-gather, .isl-game .isl-tray.isl-preview { max-height: 56dvh; }
+/* ⑥ 비활성 버튼이 눌리는 것처럼 보이던 것 */
+.isl-game button:disabled { opacity: .45; filter: grayscale(.5); box-shadow: none !important; transform: none !important; cursor: default; }
+/* ⑦ 건설 카드 가로 스크롤 — 다음 카드가 더 보이게(78%→72%), 스냅은 손가락과 싸우지 않게 proximity */
+.isl-game .isl-tray .isl-build-card, .isl-game .isl-tray .isl-land-card { flex-basis: 72%; }
+.isl-game .isl-tray .isl-build-list, .isl-game .isl-tray .isl-land-list { scroll-snap-type: x proximity; }
+/* ⑧ 토스트가 패널 위에 겹치던 것 — 상단 캡슐 아래 중앙으로 */
+.isl-game .isl-toast { top: calc(env(safe-area-inset-top) + 84px); bottom: auto; }
