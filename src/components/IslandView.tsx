@@ -42,7 +42,6 @@ import {
   landTileRefund,
   tryDeleteLandTile,
   checkPlacement,
-  checkRect,
   expandIsland,
   landTilePrice,
   tryBuyLandTile,
@@ -50,7 +49,6 @@ import {
   tryBuyMaterial,
   tryDemolishBuilding,
   tryGather,
-  tryMoveBuilding,
   tryPlaceBuilding,
   type MaterialKey,
   type PlacementError,
@@ -130,7 +128,7 @@ const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', a
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (팝업·시트 없음) */
 type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | 'mission' | null;
 
-/** Phase 7 — 건설/이동 도구 */
+/** Phase 7 — 건설 도구 (배치된 항목은 이동 불가, 철거만) */
 type ToolState = CanvasTool | null;
 
 /** 한 줄 토스트가 떠 있는 시간(ms) */
@@ -162,7 +160,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const endingShownRef = useRef<string | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
-  // Phase 7 — 건설 모드 · 이동 · 편집 선택 · 건설 연출
+  // Phase 7 — 건설 모드 · 철거 선택 · 건설 연출
   const [tool, setTool] = useState<ToolState>(null);
   const [editMode, setEditMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -251,8 +249,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const protectedText = useCallback(
     (kind: BuildingKind) => {
       if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
-      if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 옮기거나 철거할 수 없어요');
-      return t('부두는 옮기거나 철거할 수 없어요');
+      if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
+      return t('부두는 철거할 수 없어요');
     },
     [t],
   );
@@ -289,10 +287,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       if (!tool) return false;
       if (tool.type === 'land') return buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'landDelete') return deletableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
-      if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
-      const b = state.buildings.find((item) => item.id === tool.buildingId);
-      if (!b) return false;
-      return checkRect(state, x, y, b.w, b.h, b.id) === null;
+      return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
     },
     [state, tool],
   );
@@ -343,21 +338,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         }
         return;
       }
-      if (!tool.buildingId) return;
-      const res = tryMoveBuilding(state, tool.buildingId, x, y);
-      if (res.ok && res.building) {
-        const b = res.building;
-        update(() => res.state);
-        audio.playSfx('place');
-        setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
-        setTool(null);
-        setSelectedId(null);
-        showToast(t('이동 완료 · {name}', { name: t(b.name) }));
-      } else if (res.reason && res.reason !== 'same' && res.reason !== 'missing') {
-        showToast(res.reason === 'protected' ? protectedText('dock') : placeErrorText(res.reason));
-      }
     },
-    [state, tool, update, showToast, t, placeErrorText, protectedText],
+    [state, tool, update, showToast, t, placeErrorText],
   );
 
   const handleBuildingTap = useCallback((id: string) => {
@@ -389,15 +371,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
 
-  const startMove = useCallback(() => {
-    if (!selectedBuilding) return;
-    if (selectedBuilding.kind === 'dock' || selectedBuilding.kind === 'bridge' || selectedBuilding.kind === 'shuttle-stop') {
-      showToast(protectedText(selectedBuilding.kind));
-      return;
-    }
-    setTool({ type: 'move', buildingId: selectedBuilding.id, kind: selectedBuilding.kind, w: selectedBuilding.w, h: selectedBuilding.h });
-  }, [selectedBuilding, showToast, protectedText]);
-
   const handleDemolish = useCallback(() => {
     if (!selectedBuilding) return;
     const res = tryDemolishBuilding(state, selectedBuilding.id);
@@ -414,6 +387,22 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       showToast(protectedText(selectedBuilding.kind));
     }
   }, [state, selectedBuilding, update, showToast, t, protectedText]);
+
+  /** 항목 위 철거 아이콘 — 첫 탭은 확인 상태, 한 번 더 누르면 철거 */
+  const handleDemolishIcon = useCallback(() => {
+    if (!confirmDemolish) {
+      setConfirmDemolish(true);
+      return;
+    }
+    handleDemolish();
+  }, [confirmDemolish, handleDemolish]);
+
+  const canDemolishSelected =
+    !!selectedBuilding &&
+    selectedBuilding.kind !== 'takeout-cafe' &&
+    selectedBuilding.kind !== 'dock' &&
+    selectedBuilding.kind !== 'bridge' &&
+    selectedBuilding.kind !== 'shuttle-stop';
 
   const handleBuyMaterial = useCallback(
     (material: MaterialKey) => {
@@ -953,6 +942,10 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           transportStage={transportStage}
           highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
           highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
+          canDemolish={canDemolishSelected}
+          demolishConfirm={confirmDemolish}
+          demolishLabel={t('정말 철거할까요?')}
+          onDemolishTap={handleDemolishIcon}
         />
         {festivalTitleKey ? (
           <FestivalTitle emoji={festivalStatus.def.emoji} name={t(festivalStatus.def.name)} />
@@ -1046,11 +1039,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
                 ? t('땅 사기 · 한 칸 {cost}G · 초록 칸을 탭하면 바로 사요', { cost: formatNumber(landTilePrice(state)) })
                 : tool.type === 'landDelete'
                 ? t('땅 지우기 · 빨간 칸을 탭하면 바로 지워요 · 환급 +{n}G', { n: formatNumber(landTileRefund(state)) })
-                : tool.type === 'place'
-                ? t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })
-                : t('이동 모드 · {item} · 놓을 자리를 탭하세요', {
-                    item: t(state.buildings.find((b) => b.id === tool.buildingId)?.name ?? ''),
-                  })}
+                : t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })}
             </span>
             <button type="button" className="isl-tool-cancel" onClick={cancelTool}>
               {tool.type === 'land' || tool.type === 'landDelete' ? t('완료') : t('취소')}
@@ -1058,52 +1047,10 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </div>
         ) : editMode && !selectedBuilding ? (
           <div className="isl-tool-banner is-edit" role="status">
-            <span>{t('편집 모드 · 옮기거나 철거할 건물·소품을 탭하세요')}</span>
+            <span>{t('철거 모드 · 철거할 건물·소품을 탭하세요')}</span>
             <button type="button" className="isl-tool-cancel" onClick={exitEdit}>
               {t('완료')}
             </button>
-          </div>
-        ) : null}
-
-        {selectedBuilding && !tool && dock !== 'shop' ? (
-          <div className="isl-edit-bar" role="group" aria-label={t(selectedBuilding.name)}>
-            <b className="isl-edit-name">{t(selectedBuilding.name)}</b>
-            {confirmDemolish ? (
-              <div className="isl-edit-acts">
-                <span className="isl-edit-confirm">{t('정말 철거할까요?')}</span>
-                <button type="button" className="isl-edit-btn is-danger" onClick={handleDemolish}>
-                  {t('철거')}
-                </button>
-                <button type="button" className="isl-edit-btn is-ghost" onClick={() => setConfirmDemolish(false)}>
-                  {t('취소')}
-                </button>
-              </div>
-            ) : (
-              <div className="isl-edit-acts">
-                <button type="button" className="isl-edit-btn" onClick={startMove}>
-                  {t('이동')}
-                </button>
-                <button type="button" className="isl-edit-btn is-danger" onClick={() => setConfirmDemolish(true)}>
-                  {t('철거')}
-                </button>
-                <button
-                  type="button"
-                  className="isl-edit-btn is-ghost"
-                  onClick={() => {
-                    setSelectedId(null);
-                    if (editMode) exitEdit();
-                  }}
-                >
-                  {t('닫기')}
-                </button>
-              </div>
-            )}
-            {selectedBuilding.kind === 'takeout-cafe' ? (
-              <small className="isl-edit-note">{t('기본 가게는 철거할 수 없어요')}</small>
-            ) : null}
-            {selectedBuilding.kind === 'dock' ? (
-              <small className="isl-edit-note">{t('부두는 옮기거나 철거할 수 없어요')}</small>
-            ) : null}
           </div>
         ) : null}
 

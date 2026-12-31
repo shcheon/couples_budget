@@ -359,7 +359,7 @@ export function BuildSheet({
       </ul>
 
       <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
-        {t('이동 · 철거')}
+        {t('철거')}
       </button>
 
       {/* Phase 7 — 부두 상인 고급 자재 구매 (강철 12G · 유리 15G) */}

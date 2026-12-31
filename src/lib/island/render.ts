@@ -122,11 +122,11 @@ export interface IslandViewState {
   rasterDay: number;
   /** 건물 kind → 번역된 간판 이름 */
   labels: Record<string, string>;
-  /** 건설·이동 고스트 미리보기 */
+  /** 건설 고스트 미리보기 */
   ghost: GhostPreview | null;
   /** 편집 선택 강조 */
   selectedId: string | null;
-  /** 건설·이동 연출 (바운스 + 망치질·먼지) */
+  /** 건설·철거 연출 (바운스 + 망치질·먼지) */
   buildFx: BuildFxState | null;
   /** Phase 8 — 섬 위 쓰레기 (탭해서 청소) */
   trash: TrashItem[];
@@ -156,6 +156,8 @@ export interface IslandViewState {
   highlightTiles?: { x: number; y: number }[];
   /** 하이라이트 종류 — buy 초록 +, delete 빨강 − */
   highlightKind?: 'buy' | 'delete';
+  /** 선택한 배치 항목 위 철거 아이콘 — confirm이면 한 번 더 누르면 철거 */
+  demolishIcon?: { confirm: boolean; label: string } | null;
 }
 
 let SCENE: SceneData | null = null;
@@ -387,6 +389,8 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
   drawNightAmbientFx(ctx, v);
 
+  drawDemolishIcon(ctx, v);
+
   // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
   drawSpecialBadges(ctx, S, v);
   if (v.touchEvents.length > 0) drawTouchEvents(ctx, S, v);
@@ -451,6 +455,58 @@ function drawNameplate(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(label, c.x, y + 11.5);
+  ctx.restore();
+}
+
+/** 철거 아이콘 중심(화면 좌표) — 캔버스 탭 판정과 같은 계산을 쓴다 */
+export function demolishIconCenter(
+  b: Building, camX: number, camY: number, zoom: number, width: number, height: number,
+): { x: number; y: number } {
+  const c = tileCenter(b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2);
+  return {
+    x: width / 2 + (c.x - camX) * zoom,
+    y: height / 2 + height * 0.02 + (c.y - camY) * zoom - Math.max(64, (74 + b.h * 8) * zoom),
+  };
+}
+
+/** 선택한 배치 항목(건물·소품·길 전부) 위에 뜨는 철거 아이콘 — 화면 좌표 고정 크기 */
+function drawDemolishIcon(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  if (!v.demolishIcon || !v.selectedId) return;
+  const b = v.buildings.find((item) => item.id === v.selectedId);
+  if (!b) return;
+  const c = demolishIconCenter(b, v.camX, v.camY, v.zoom, v.width, v.height);
+  const confirm = v.demolishIcon.confirm;
+  ctx.save();
+  ctx.font = '700 13px system-ui, sans-serif';
+  const label = confirm ? v.demolishIcon.label : '';
+  const w = confirm ? Math.max(64, ctx.measureText(label).width + 44) : 44;
+  const h = 44;
+  const x = c.x - w / 2;
+  const y = c.y - h / 2;
+  ctx.fillStyle = confirm ? '#dc2626' : 'rgba(220, 38, 38, 0.92)';
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = '#fff7dd';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // 휴지통 아이콘 (뚜껑·몸통·줄)
+  const ix = confirm ? x + 20 : c.x;
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(ix - 9, c.y - 8); ctx.lineTo(ix + 9, c.y - 8);
+  ctx.moveTo(ix - 3, c.y - 12); ctx.lineTo(ix + 3, c.y - 12);
+  ctx.moveTo(ix - 7, c.y - 5); ctx.lineTo(ix - 5.5, c.y + 11);
+  ctx.lineTo(ix + 5.5, c.y + 11); ctx.lineTo(ix + 7, c.y - 5);
+  ctx.moveTo(ix - 2.5, c.y - 1); ctx.lineTo(ix - 2, c.y + 7);
+  ctx.moveTo(ix + 2.5, c.y - 1); ctx.lineTo(ix + 2, c.y + 7);
+  ctx.stroke();
+  if (confirm) {
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, x + 36, c.y + 0.5);
+  }
   ctx.restore();
 }
 

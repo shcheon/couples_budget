@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { renderIsland, type GhostPreview } from '../lib/island/render';
+import { demolishIconCenter, renderIsland, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
@@ -32,12 +32,12 @@ import type {
  *
  * Phase 7 — Canvas 가 `state.island` · `state.buildings` · `state.nodes` 에서 실시간으로
  * 섬을 그린다. 드래그·핀치·휠 줌 카메라 위에 다음 조작을 얹는다:
- *  - 건설/이동 모드: 손가락·마우스가 가리키는 타일에 고스트(초록=가능 · 빨강=불가)를
+ *  - 건설 모드: 손가락·마우스가 가리키는 타일에 고스트(초록=가능 · 빨강=불가)를
  *    띄우고, 짧게 탭하면 확정(`onTileTap`)
- *  - 일반 모드: 카페 탭 → 가게 관리 시트, 다른 건물·소품 탭 → 선택(이동·철거),
+ *  - 일반 모드: 카페 탭 → 가게 관리 시트, 배치된 항목 탭 → 선택(위에 철거 아이콘),
  *    나무·바위 노드 탭 → 채집
  *  - 편집 모드: 모든 건물·소품(카페 포함)을 탭해 선택
- *  - 건설·이동 직후 바운스 + 망치질·먼지 파편 연출 (`buildFx`)
+ *  - 건설·철거 직후 바운스 + 망치질·먼지 파편 연출 (`buildFx`)
  */
 
 type LightingWeights = Record<Lighting, number>;
@@ -49,7 +49,7 @@ function singleBand(band: Lighting): LightingWeights {
 }
 
 export interface CanvasTool {
-  type: 'place' | 'move' | 'land' | 'landDelete';
+  type: 'place' | 'land' | 'landDelete';
   kind: string;
   w: number;
   h: number;
@@ -117,6 +117,11 @@ interface IslandCanvasProps {
   transportStage: string;
   highlightTiles?: { x: number; y: number }[];
   highlightKind?: 'buy' | 'delete';
+  /** 선택한 배치 항목 위 철거 아이콘 표시 여부·확인 단계·라벨 */
+  canDemolish?: boolean;
+  demolishConfirm?: boolean;
+  demolishLabel?: string;
+  onDemolishTap?: () => void;
 }
 
 const TAP_SLOP = 8;
@@ -315,10 +320,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             // 레벨 확장 — 섬 전체가 보이게 가운데로 다시 맞춘다
             resetCam();
           } else {
-            // 한 칸씩 땅 사기 — 위치는 그대로, 섬이 화면을 넘치면 전체가 보이게만 축소
-            const fit = fitZoom(S.w, S.h, L.island.width, L.island.height);
-            if (S.cam.zoom > fit) S.cam.zoom = fit;
-            clampCam();
+            // 한 칸씩 땅 사기/지우기 — 카메라 줌·위치 그대로 유지 (살 때마다 축소 금지)
           }
         }
       }
@@ -381,6 +383,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         archipelago: L.archipelago,
         highlightTiles: L.highlightTiles,
         highlightKind: L.highlightKind,
+        demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
       });
       S.frames += 1;
 
@@ -650,6 +653,24 @@ export default function IslandCanvas(props: IslandCanvasProps) {
 
       if (pointers.size === 0 && isShortTap) {
         const { tx, ty } = tileFromClient(e.clientX, e.clientY);
+        // 선택한 항목 위 철거 아이콘 탭 — 다른 판정보다 먼저
+        if (!L.tool && L.canDemolish && L.selectedId) {
+          const sel = L.buildings.find((b) => b.id === L.selectedId);
+          if (sel) {
+            const rect = canvas.getBoundingClientRect();
+            const c = demolishIconCenter(sel, S.cam.x, S.cam.y, S.cam.zoom, S.w, S.h);
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            const halfW = L.demolishConfirm ? 56 : 26;
+            if (Math.abs(px - c.x) <= halfW && Math.abs(py - c.y) <= 26) {
+              L.onDemolishTap?.();
+              tap = null;
+              drag = null;
+              canvas.classList.remove('is-dragging');
+              return;
+            }
+          }
+        }
         if (L.tool) {
           // 고스트를 탭한 자리로 맞추고 확정
           updateGhost(e.clientX, e.clientY);

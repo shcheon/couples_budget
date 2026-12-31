@@ -1,10 +1,10 @@
 /**
- * 봉봉 아일랜드 Phase 7 — 건설·배치·이동·철거·채집·고급 자재 구매·섬 확장 순수 로직.
+ * 봉봉 아일랜드 Phase 7 — 건설·배치·철거·채집·고급 자재 구매·섬 확장 순수 로직.
  *
  * GDD 확정 규칙(§3 · §3-1 · §10-D · §10-G ②):
  *  - 자유 배치 + 겹침 검사: 물 타일·섬 밖·다른 건물/노드와 겹치면 배치 불가
  *  - 비용 차감: 건설 비용(코인·목재·돌·강철·유리)은 `applyResourceDelta` 로 차감 (0 하한)
- *  - 이동/재배치는 무료, 영업 중에도 가능
+ *  - 배치된 항목(건물·소품·길 전부)은 이동 불가, 철거만 가능
  *  - 철거 환급: 건설 코인의 50% · 자재의 30% (소수점 버림)
  *  - 채집: 나무 1그루 목재 3 (재생 1일) · 바위 1개 돌 3 (재생 2일)
  *  - 고급 자재: 강철 12G/개 · 유리 15G/개 (부두 상인, 목재·돌은 구매 불가)
@@ -115,7 +115,7 @@ export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost 
 
 /**
  * 직사각형(x, y, w, h)을 놓을 수 있는지 겹침·물·경계 검사.
- * `ignoreId` 는 이동할 때 자기 자신을 겹침에서 빼기 위한 것.
+ * `ignoreId` 는 겹침 검사에서 자기 자신을 빼기 위한 것.
  * 통과하면 null, 아니면 이유.
  */
 export function checkRect(
@@ -207,34 +207,6 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
   // Phase 9 — 2일차(돌길 5칸) · 3일차(가로등 2개) · 4일차(샌드위치집) 미션 진행
   next = applyMissionEvent(next, { type: 'placed', kind });
   return { ok: true, state: next, building };
-}
-
-export interface MoveResult {
-  ok: boolean;
-  state: IslandState;
-  building?: Building;
-  reason?: PlacementError | 'protected' | 'missing' | 'same';
-}
-
-/** 이동·재배치 — 무료. 부두는 해안 고정(안전 규칙), 카페는 이동 가능 */
-export function tryMoveBuilding(state: IslandState, id: string, x: number, y: number): MoveResult {
-  const building = state.buildings.find((b) => b.id === id);
-  if (!building) return { ok: false, state, reason: 'missing' };
-  if (building.kind === 'dock' || building.kind === 'bridge' || building.kind === 'shuttle-stop') {
-    return { ok: false, state, reason: 'protected' };
-  }
-  if (building.x === x && building.y === y) return { ok: false, state, reason: 'same' };
-  const err = checkRect(state, x, y, building.w, building.h, id);
-  if (err) return { ok: false, state, reason: err };
-
-  let next = state;
-  if (building.kind === 'stone-path') {
-    next = withTile(next, building.x, building.y, (baseTerrainAt(building.x, building.y, state.island.width, state.island.height) === 'water' ? 'grass' : baseTerrainAt(building.x, building.y, state.island.width, state.island.height)));
-    next = withTile(next, x, y, 'path');
-  }
-  const moved: Building = { ...building, x, y };
-  next = { ...next, buildings: next.buildings.map((b) => (b.id === id ? moved : b)) };
-  return { ok: true, state: next, building: moved };
 }
 
 export interface DemolishResult {
@@ -432,7 +404,7 @@ export interface BuyLandResult {
   reason?: 'coin' | 'invalid' | 'max';
 }
 
-/** 바다 한 칸을 사서 잔디 땅으로 만든다 — 산 칸은 건물 배치·이동이 가능하다 */
+/** 바다 한 칸을 사서 잔디 땅으로 만든다 — 산 칸은 건물 배치가 가능하다 */
 export function tryBuyLandTile(state: IslandState, x: number, y: number): BuyLandResult {
   if (!buyableLandTiles(state).some((t) => t.x === x && t.y === y)) {
     return { ok: false, state, reason: 'invalid' };
