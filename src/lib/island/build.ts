@@ -15,10 +15,9 @@
  */
 import { SHOPS } from './dummy';
 import { roundCostMult } from './catalog';
-import { WAREHOUSE_BUILDING_ID } from './initialState';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
-import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
+import type { Building, BuildingKind, IslandGuest, IslandState, RecoveryAction, ResourcesState } from './types';
 
 export interface BuildCost {
   coin?: number;
@@ -186,6 +185,9 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
 function nextBuildingId(state: IslandState, kind: BuildingKind): string {
   const base = `bld-${kind}`;
   const used = new Set(state.buildings.map((b) => b.id));
+  // 시작 직원 1명·기본 식자재 30칸은 `bld-takeout-cafe` 키로 남아 있다 (initialState)
+  // — 새 게임에서 처음 짓는 테이크아웃 카페가 이 키를 이어받아 그 시작 세팅을 그대로 쓴다
+  if (kind === 'takeout-cafe' && !used.has(base)) return base;
   let n = 1;
   while (used.has(`${base}-${n}`)) n += 1;
   return `${base}-${n}`;
@@ -239,29 +241,127 @@ export interface DemolishResult {
   reason?: 'protected' | 'missing';
 }
 
-/**
- * Phase 14 — 철거 보호 판정.
- *  - 테이크아웃 카페 · 부두 · 군도 구조물 · 시작 자원 보관함(bld-warehouse)은 항상 보호 (마케팅 사무실은 철거 가능)
- *  - 추가로 지은 자원 보관소는 철거할 수 있지만, 보관소가 마지막 1채만 남으면 보호 (최소 1채 유지)
- */
-export function isDemolitionProtected(state: IslandState, building: Building): boolean {
-  if (
-    building.kind === 'takeout-cafe' ||
-    building.kind === 'dock' ||
-    building.kind === 'bridge' ||
-    building.kind === 'shuttle-stop'
-  ) {
-    return true;
-  }
-  if (building.kind === 'warehouse') {
-    if (building.id === WAREHOUSE_BUILDING_ID) return true;
-    const depots = state.buildings.filter((b) => b.kind === 'warehouse');
-    return depots.length <= 1;
-  }
-  return false;
+/** 가게 종류(19종)인가 — 철거 때 가게 전용 상태(직원·재고·평판 등)를 함께 정리한다 */
+function isShopBuilding(kind: BuildingKind): boolean {
+  return SHOPS.some((shop) => shop.id === kind);
 }
 
-/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 테이크아웃 카페·부두는 안전 규칙으로 보호 */
+/**
+ * 철거 보호 판정 — 유저가 철거 버튼을 누른 건물은 **무조건 철거된다** (v2.1.66).
+ *  - 테이크아웃 카페 · 부두 · 자원 보관소(시작 보관함·마지막 1채 포함) · 마케팅 사무실 · 모든 가게 · 소품 전부 철거 가능
+ *  - 예외는 Lv.7 군도가 자동으로 만든 **다리(bridge) · 셔틀 정류장(shuttle-stop)** 뿐 — 다시 지을 수 없는
+ *    시스템 구조물이라 보호하고, 화면에서도 철거 버튼을 아예 보여 주지 않는다 (거절 토스트 없음)
+ */
+export function isDemolitionProtected(_state: IslandState, building: Building): boolean {
+  return building.kind === 'bridge' || building.kind === 'shuttle-stop';
+}
+
+/** 철거한 가게를 가리키던 손님 정리 — 걷던 손님은 새 가게를 고르거나 떠나고, 대기·체류 중이던 손님도
+ *  다음 게임분부터 안전하게 다시 길을 잡는다 */
+function releaseGuestsFromShop(guests: IslandGuest[], shopId: string): IslandGuest[] {
+  return guests.map((guest) => {
+    if (guest.shopId !== shopId) return guest;
+    if (guest.phase === 'stay') {
+      // 펜션 1박 중이었으면 체크아웃하고 돌아간다
+      return { ...guest, shopId: undefined, phase: 'leave', wp: 0, route: undefined, routeGoal: undefined, tx: guest.gx, ty: guest.gy };
+    }
+    if (guest.phase === 'inside' || guest.phase === 'react') {
+      // 반응 중이면 반응이 끝난 뒤 다음 가게를 고르거나 떠난다
+      return { ...guest, shopId: undefined };
+    }
+    // walk · queue(· shuttle) — 가게 없이 걷기: 다음 게임분에 새 가게를 고르거나 떠난다
+    return {
+      ...guest,
+      shopId: undefined,
+      phase: 'walk',
+      slot: undefined,
+      waited: undefined,
+      route: undefined,
+      routeGoal: undefined,
+      wp: 0,
+    } as IslandGuest;
+  });
+}
+
+function clearShopFromRecovery(action: RecoveryAction, shopId: string): RecoveryAction {
+  if (action.shopId !== shopId) return action;
+  return { ...action, shopId: null, floorShop: null };
+}
+
+/**
+ * 철거 뒤 뒷정리 — 철거한 건물을 가리키던 상태가 남아 새로 지은 건물에 붙거나(직원·재고·평판·홍보)
+ * 일꾼·손님이 사라진 건물에 매달리지 않게 한다.
+ */
+function cleanupAfterDemolish(state: IslandState, building: Building): IslandState {
+  const id = building.id;
+  let next = state;
+
+  // ① 돌길은 타일을 원래 지형으로 되돌린다 (바로 그 자리에 다시 지을 수 있게)
+  if (building.kind === 'stone-path') {
+    const base = baseTerrainAt(building.x, building.y, state.island.width, state.island.height);
+    next = withTile(next, building.x, building.y, base === 'water' ? 'grass' : base);
+  }
+
+  // ② 가게 전용 상태 — 이 가게 id 로 묶인 직원 · 재고 · 평판 · 홍보 · 회복 액션을 함께 지운다
+  if (isShopBuilding(building.kind)) {
+    if (next.staff.some((member) => member.shopId === id)) {
+      next = { ...next, staff: next.staff.filter((member) => member.shopId !== id) };
+    }
+    if (id in next.inventory.shops) {
+      const shops = { ...next.inventory.shops };
+      delete shops[id];
+      next = { ...next, inventory: { shops } };
+    }
+    if (id in next.reputation.shops) {
+      const shops = { ...next.reputation.shops };
+      delete shops[id];
+      next = { ...next, reputation: { ...next.reputation, shops } };
+    }
+    if ((next.marketing.shopAds ?? []).some((ad) => ad.shopId === id)) {
+      next = {
+        ...next,
+        marketing: { ...next.marketing, shopAds: (next.marketing.shopAds ?? []).filter((ad) => ad.shopId !== id) },
+      };
+    }
+    const apology = clearShopFromRecovery(next.recovery.apology, id);
+    const remodeling = clearShopFromRecovery(next.recovery.remodeling, id);
+    if (apology !== next.recovery.apology || remodeling !== next.recovery.remodeling) {
+      next = { ...next, recovery: { ...next.recovery, apology, remodeling } };
+    }
+  }
+
+  // ③ 텃밭 · 낚시터에서 일하던 일꾼 — 담당 건물이 사라졌으니 유휴로 (들고 있으면 먼저 납품)
+  const workers = next.gather?.workers ?? [];
+  if (workers.some((w) => w.nodeId === id)) {
+    next = {
+      ...next,
+      gather: {
+        ...next.gather,
+        workers: workers.map((w) => {
+          if (w.nodeId !== id) return w;
+          if (w.phase === 'toWarehouse' || w.phase === 'deposit') return { ...w, nodeId: null };
+          return {
+            ...w,
+            nodeId: null,
+            phase: w.carry > 0 ? 'toWarehouse' : 'idle',
+            route: [],
+            wp: 0,
+            timer: 0,
+          };
+        }),
+      },
+    };
+  }
+
+  // ④ 이 가게를 목표로 하던 손님 — 새 가게를 고르거나 떠나도록
+  if (next.sim.guests.some((g) => g.shopId === id)) {
+    next = { ...next, sim: { ...next.sim, guests: releaseGuestsFromShop(next.sim.guests, id) } };
+  }
+
+  return next;
+}
+
+/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 누를 수 있는 건물은 무조건 철거된다 */
 export function tryDemolishBuilding(state: IslandState, id: string): DemolishResult {
   const building = state.buildings.find((b) => b.id === id);
   if (!building) return { ok: false, state, reason: 'missing' };
@@ -270,18 +370,17 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
   }
   const spec = specFor(building.kind);
   const paid = spec ? scaledBuildCost(state, spec.cost) : {};
+  const refundOf = (value: number | undefined, rate: number) => Math.max(0, Math.floor((value ?? 0) * rate));
   const refund: BuildCost = {
-    coin: Math.floor((paid.coin ?? 0) * 0.5),
-    wood: Math.floor((paid.wood ?? 0) * 0.3),
-    stone: Math.floor((paid.stone ?? 0) * 0.3),
-    steel: Math.floor((paid.steel ?? 0) * 0.3),
-    glass: Math.floor((paid.glass ?? 0) * 0.3),
+    coin: refundOf(paid.coin, 0.5),
+    wood: refundOf(paid.wood, 0.3),
+    stone: refundOf(paid.stone, 0.3),
+    steel: refundOf(paid.steel, 0.3),
+    glass: refundOf(paid.glass, 0.3),
   };
   let next = applyResourceDelta(state, refund);
   next = { ...next, buildings: next.buildings.filter((b) => b.id !== id) };
-  if (building.kind === 'stone-path') {
-    next = withTile(next, building.x, building.y, (baseTerrainAt(building.x, building.y, state.island.width, state.island.height) === 'water' ? 'grass' : baseTerrainAt(building.x, building.y, state.island.width, state.island.height)));
-  }
+  next = cleanupAfterDemolish(next, building);
   return { ok: true, state: next, refund, building };
 }
 
@@ -391,6 +490,18 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
     buildings: state.buildings.map(shiftPt),
     nodes: state.nodes.map(shiftPt),
     trash: state.trash.map(shiftPt),
+    // 일꾼도 함께 밀지 않으면 격자가 넓어진 뒤 엉뚱한 곳에서 걷는다 (위치·목적지·경로 전부)
+    gather: {
+      ...state.gather,
+      workers: state.gather.workers.map((w) => ({
+        ...w,
+        gx: w.gx + dx,
+        gy: w.gy + dy,
+        tx: w.tx + dx,
+        ty: w.ty + dy,
+        route: w.route.map((p) => ({ x: p.x + dx, y: p.y + dy })),
+      })),
+    },
     sim: {
       ...state.sim,
       guests: state.sim.guests.map((g) => ({

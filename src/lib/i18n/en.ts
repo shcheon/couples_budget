@@ -1410,4 +1410,12 @@ export const en: Record<string, string> = {
   "일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 보관함에 넣어요": "Assign 🐟 to a worker and they will fish here and store the catch",
   "관광객 배가 이 부두로 들어와요": "Tourist boats arrive at this dock",
   "부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요": "The dock goes on the south shore (one only); fishing spots go on the coast",
+  "보관 중인 자원 · {n}/{max}칸": "Stored resources · {n}/{max}",
+  "52×52 이상 달성": "Reach 52×52 or bigger",
+  "시작 코인 +1,000G": "Start coin +1,000G",
+  "시작 코인 +2,000G": "Start coin +2,000G",
+  "섬 52×52 도달": "Island reaches 52×52",
+  "숙소 주변이 정신없어서 아침까지 피곤했어요": "The area around the lodging was noisy — still tired in the morning",
+  "보관소가 없어요 · 자원 보관함을 먼저 지어 주세요": "No depot yet · build a Resource Warehouse first",
+  "보관함이 없으면 일꾼이 캔 자원을 들고 기다려요 · 공유 보관 {a}/{cap}칸": "Without a depot, workers wait holding what they gather · shared storage {a}/{cap}",
 };

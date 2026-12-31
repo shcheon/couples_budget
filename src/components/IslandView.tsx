@@ -115,10 +115,10 @@ import type {
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
-/** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (정확한 값은 aria-label/title) */
-function compactNumber(value: number): string {
+/** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (한국어에서만 · 다른 언어는 쉼표 숫자 그대로) */
+function compactNumber(value: number, lang: string): string {
   const v = Math.round(value);
-  if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1).replace(/\.0$/, '')}만`;
+  if (lang === 'ko' && Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1).replace(/\.0$/, '')}만`;
   return formatNumber(v);
 }
 
@@ -135,7 +135,7 @@ type ToolState = CanvasTool | null;
 const TOAST_MS = 2400;
 
 export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
   // 재생/스탑 버튼 없음 — 항상 재생 (02:00 정산 정지만 내부 처리)
@@ -265,9 +265,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   const protectedText = useCallback(
     (kind: BuildingKind) => {
-      if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
-      if (kind === 'warehouse') return t('기본 자원 보관함과 마지막 보관소는 철거할 수 없어요');
-      if (kind === 'marketing-office') return t('마케팅 사무실은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
     },
@@ -505,7 +502,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       setConfirmDemolish(false);
       setDock(null);
       setTool(null);
-      showToast(t('철거 완료 · 환급 +{n}G', { n: res.refund?.coin ?? 0 }));
+      showToast(t('철거 완료 · 환급 +{n}G', { n: formatNumber(res.refund?.coin ?? 0) }));
     } else if (res.reason === 'protected') {
       showToast(protectedText(selectedBuilding.kind));
     }
@@ -520,18 +517,15 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     handleDemolish();
   }, [confirmDemolish, handleDemolish]);
 
-  // Phase 14 — 추가로 지은 자원 보관소는 철거 가능 (시작 보관함 · 마지막 1채는 보호)
+  // v2.1.66 — 누를 수 있는 건물은 무조건 철거된다. 군도 다리·셔틀 정류장만 보호 (버튼 자체를 보여 주지 않는다)
   const canDemolishSelected = !!selectedBuilding && !isDemolitionProtected(state, selectedBuilding);
 
-  /** 건물 패널 우측 상단 철거 버튼 — 보호 건물은 이유 안내, 그 외는 두 번 눌러 철거 */
+  /** 건물 패널 우측 상단 철거 버튼 — 보호 건물은 버튼이 없고, 그 외는 두 번 눌러 철거 */
   const handlePanelDemolish = useCallback(() => {
     if (!selectedBuilding) return;
-    if (!canDemolishSelected) {
-      showToast(protectedText(selectedBuilding.kind));
-      return;
-    }
+    if (!canDemolishSelected) return;
     handleDemolishIcon();
-  }, [selectedBuilding, canDemolishSelected, showToast, protectedText, handleDemolishIcon]);
+  }, [selectedBuilding, canDemolishSelected, handleDemolishIcon]);
   const demolishProps = { canDemolish: canDemolishSelected, confirm: confirmDemolish, onDemolish: handlePanelDemolish };
   // 철거 확인 상태는 3.5초 지나면 자동으로 풀린다 (한참 뒤 실수로 두 번째 탭 방지)
   useEffect(() => {
@@ -1212,22 +1206,22 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       <header className="isl-hud">
         <div className="isl-hud-bar" role="status">
           <span className="isl-hud-seg is-res" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
-            <CoinIcon /><b>{compactNumber(resources.coin)}</b>
+            <CoinIcon /><b>{compactNumber(resources.coin, lang)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('목재')} ${formatNumber(resources.wood)}`} title={t('목재')}>
-            <WoodIcon /><b>{compactNumber(resources.wood)}</b>
+            <WoodIcon /><b>{compactNumber(resources.wood, lang)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('돌')} ${formatNumber(resources.stone)}`} title={t('돌')}>
-            <StoneIcon /><b>{compactNumber(resources.stone)}</b>
+            <StoneIcon /><b>{compactNumber(resources.stone, lang)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('강철')} ${formatNumber(resources.steel)}`} title={t('강철')}>
-            <SteelIcon /><b>{compactNumber(resources.steel)}</b>
+            <SteelIcon /><b>{compactNumber(resources.steel, lang)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('유리')} ${formatNumber(resources.glass)}`} title={t('유리')}>
-            <GlassIcon /><b>{compactNumber(resources.glass)}</b>
+            <GlassIcon /><b>{compactNumber(resources.glass, lang)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
-            <WarmIcon /><b>{compactNumber(resources.warmth)}</b>
+            <WarmIcon /><b>{compactNumber(resources.warmth, lang)}</b>
           </span>
           {/* 자원 6종(1줄) / 시간·방문객·매력도(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
           <span className="isl-hud-break" aria-hidden="true" />
