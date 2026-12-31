@@ -58,6 +58,12 @@ export interface CanvasTool {
   buildingId?: string;
 }
 
+export interface CanvasUpgradeFxProp {
+  id: number;
+  /** 강화 종류 이모지 (🎒 채취량 · ⏱️ 채취시간 · 🏃 인부 속도) */
+  icon: string;
+}
+
 export interface CanvasBuildFxProp {
   id: number;
   buildingId: string;
@@ -95,6 +101,8 @@ interface IslandCanvasProps {
   tool: CanvasTool | null;
   selectedId: string | null;
   buildFx: CanvasBuildFxProp | null;
+  /** 인력 강화 직후 — 모든 일꾼 머리 위 이모지 말풍선 + 황금 기운 오라 */
+  upgradeFx?: CanvasUpgradeFxProp | null;
   checkPlace: (x: number, y: number) => boolean;
   onTileTap: (x: number, y: number) => void;
   onBuildingTap: (id: string) => void;
@@ -221,6 +229,8 @@ interface State {
   bubbleBorn: number;
   /** 말풍선 아이콘을 눌렀을 때 그 자리에서 떴다가 페이드아웃되는 이미지 */
   assignFx: { icon: string; x: number; y: number; born: number } | null;
+  /** 인력 강화 연출 — prop id 가 바뀌면 시작 */
+  upgradeFxRun: { id: number; icon: string; born: number } | null;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -277,6 +287,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       bubbleWorkerId: null,
       bubbleBorn: 0,
       assignFx: null,
+      upgradeFxRun: null,
     };
     stateRef.current = S;
 
@@ -527,6 +538,101 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       } else {
         S.bubbleWorkerId = null;
         delete canvas.dataset.workerBubble;
+      }
+      // 인력 강화 연출 — 모든 일꾼 머리 위에 강화 이모지 말풍선이 떠오르고
+      // 황금 기운 오라가 몸을 감싼다 (일꾼마다 살짝씩 시차를 둔다)
+      if (L.upgradeFx && (!S.upgradeFxRun || S.upgradeFxRun.id !== L.upgradeFx.id)) {
+        S.upgradeFxRun = { id: L.upgradeFx.id, icon: L.upgradeFx.icon, born: performance.now() };
+      }
+      if (S.upgradeFxRun) {
+        const totalMs = S.reduce ? 900 : 2100;
+        const elapsed = performance.now() - S.upgradeFxRun.born;
+        if (elapsed > totalMs + L.workers.length * 130) {
+          S.upgradeFxRun = null;
+          delete canvas.dataset.upgradeFx;
+        } else {
+          const upgradeIcon = S.upgradeFxRun.icon;
+          canvas.dataset.upgradeFx = upgradeIcon;
+          L.workers.forEach((wk, wi) => {
+            const age = S.reduce ? 0.35 : (elapsed - wi * 130) / totalMs;
+            if (age < 0 || age > 1) return;
+            const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
+            const wp = isoPoint(vp.x, vp.y);
+            const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
+            const bob =
+              wk.phase === 'gather'
+                ? Math.sin(S.time * 8 + seed) * 1.3
+                : wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+                  ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
+                  : 0;
+            const idleOff =
+              wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+                ? { x: 0, y: 0 }
+                : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+            const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
+            const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
+            const z = Math.max(0.55, S.cam.zoom);
+            // 등장·퇴장 페이드
+            const fade = S.reduce ? 0.9 : Math.min(1, age / 0.16) * (age > 0.72 ? Math.max(0, 1 - (age - 0.72) / 0.28) : 1);
+            if (fade <= 0) return;
+            ctx.save();
+            // 황금 기운 — 몸을 감싸는 빛나는 오라 (아래쪽이 넓은 물방울형 글로우)
+            const pulse = S.reduce ? 0 : Math.sin((S.time * 6 + seed) ) * 0.08;
+            const auraR = 30 * z * (1 + pulse + (S.reduce ? 0 : age * 0.12));
+            const grad = ctx.createRadialGradient(sx, sy - 14 * z, 2, sx, sy - 14 * z, auraR);
+            grad.addColorStop(0, `rgba(255, 236, 160, ${0.55 * fade})`);
+            grad.addColorStop(0.55, `rgba(255, 196, 64, ${0.32 * fade})`);
+            grad.addColorStop(1, 'rgba(255, 170, 0, 0)');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.ellipse(sx, sy - 14 * z, auraR * 0.78, auraR * 1.12, 0, 0, Math.PI * 2);
+            ctx.fill();
+            // 발밑 황금 링
+            ctx.strokeStyle = `rgba(255, 193, 37, ${0.85 * fade})`;
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.ellipse(sx, sy + 3 * z, 20 * z * (1 + pulse), 8.5 * z * (1 + pulse), 0, 0, Math.PI * 2);
+            ctx.stroke();
+            // 위로 떠오르는 황금 반짝임
+            if (!S.reduce) {
+              for (let i = 0; i < 7; i += 1) {
+                const ph = (age * 1.6 + ((seed * (i + 3)) % 10) / 10) % 1;
+                const ang = (i / 7) * Math.PI * 2 + seed;
+                const px = sx + Math.cos(ang) * 17 * z * (1 - ph * 0.35);
+                const py = sy + 2 * z - ph * 46 * z;
+                ctx.globalAlpha = fade * (1 - ph);
+                ctx.fillStyle = '#ffd54a';
+                ctx.beginPath();
+                ctx.arc(px, py, 2.1 * z, 0, Math.PI * 2);
+                ctx.fill();
+              }
+              ctx.globalAlpha = 1;
+            }
+            // 머리 위 말풍선 — 강화 이모지가 살짝 떠오르며 팝
+            const rise = S.reduce ? 0 : Math.min(1, age / 0.3) * 10;
+            const pop = S.reduce ? 1 : age < 0.18 ? 0.5 + (age / 0.18) * 0.62 : 1.12 - Math.min(0.12, (age - 0.18) * 0.25);
+            const bw = 40 * pop;
+            const bh = 36 * pop;
+            const tipY = sy - 34 * z - rise;
+            const bx = clamp(sx - bw / 2, 6, Math.max(6, S.w - bw - 6));
+            const by = Math.max(6, tipY - bh - 9);
+            const tailX = clamp(sx, bx + 12, bx + bw - 12);
+            ctx.globalAlpha = fade;
+            ctx.fillStyle = 'rgba(255,251,230,0.97)';
+            ctx.strokeStyle = 'rgba(217, 164, 32, 0.9)';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.roundRect(bx, by, bw, bh, 13 * pop);
+            ctx.fill(); ctx.stroke();
+            ctx.beginPath();
+            ctx.moveTo(tailX - 6, by + bh - 1); ctx.lineTo(tailX + 6, by + bh - 1); ctx.lineTo(tailX, tipY);
+            ctx.closePath(); ctx.fill();
+            ctx.font = `${Math.round(21 * pop)}px sans-serif`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(upgradeIcon, bx + bw / 2, by + bh / 2 + 1);
+            ctx.restore();
+          });
+        }
       }
       // 누른 말풍선 아이콘 — 그 자리에서 크게 떴다가 위로 떠오르며 페이드아웃
       if (S.assignFx) {

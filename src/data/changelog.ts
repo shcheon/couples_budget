@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.70",
+  "date": "2027-01-01",
+  "title": "인력 강화 황금 기운 연출",
+  "items": [
+    "[Feature] 채취 강화를 하면 모든 일꾼 머리 위에 강화 이모지 말풍선이 떠오르고 황금 기운 오라가 몸을 감쌈 — 채취량 🎒·채취시간 ⏱️·인부 속도 🏃, 일꾼마다 시차를 두고 반짝이며 사라짐"
+  ]
+},
+{
   "version": "v2.1.69",
   "date": "2027-01-01",
   "title": "자원 탭·인력 고용·채취 강화·저장고 제거",
