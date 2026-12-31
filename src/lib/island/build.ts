@@ -40,11 +40,12 @@ export interface BuildSpec {
 
 /** GDD 에 없는 조경·길 6종 건설 비용 (Phase 7 기본값 · Phase 14 자원 보관소 추가) */
 export const LANDSCAPE_SPECS: BuildSpec[] = [
-  // Phase 14 — 자원 보관소(Resource Depot): 추가로 지을 수 있는 다중 보관소 (최단 거리 납품 · 공유 용량 +100칸)
+  // 저장고 — 자원 탭에서만 건설. 텃밭·낚시터 수확물을 반납하면 코인이 된다 (패널 기능 없음)
+  { kind: 'warehouse', name: '저장고', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
   { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
   // 부두 — 초반 기본 건물 아님. 지어야 관광객 배가 들어온다 (남쪽 해안에 하나만)
   { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: { coin: 200, wood: 15 }, category: 'landscape' },
-  // 낚시터 — 자원 노드 아님. 해안에 지으면 일꾼이 낚시해 물고기를 보관함에 넣는다
+  // 낚시터 — 자원 노드 아님. 해안에 지으면 일꾼이 낚시해 물고기를 저장고에 반납한다
   { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
   { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5, glass: 5 }, category: 'landscape' },
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },

@@ -139,10 +139,13 @@ function buildStartGrid(): IslandGrid {
   return { width, height, tiles: buildIslandTiles(width, height) };
 }
 
-/** 시작 배치 — 일꾼 1명 · 모닥불만 (텐트 없음). 보관함(반납 지점)도 건설 소품·시설에서 지어야 한다
- * (짓기 전에는 일꾼이 캐온 자원을 든 채 기다린다 — gather.ts). 시작 자원(목재 20·돌 10·800G)이면 바로 지을 수 있다. */
+/** 시작 배치 — 일꾼 1명 · 모닥불 · 모닥불 옆 저장고 (텐트 없음).
+ * 저장고는 텃밭·낚시터 수확물 반납 지점이고, 자원 탭에서 더 지을 수 있다. */
 function buildStartBuildings(): Building[] {
-  return [{ id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 }];
+  return [
+    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
+    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '저장고', x: 10, y: 11, w: 2, h: 2 },
+  ];
 }
 
 /**
