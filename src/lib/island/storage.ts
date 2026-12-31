@@ -177,6 +177,7 @@ const BUILDING_KINDS: Building['kind'][] = [
   'bridge',
   'shuttle-stop',
   'warehouse',
+  'vegetable-garden',
   'marketing-office',
 ];
 const SHOP_KINDS = new Set<string>(SHOPS.map((shop) => shop.id));
@@ -939,9 +940,10 @@ export function normalizeState(raw: unknown): IslandState | null {
     })();
     if (spot) buildings.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2 });
   }
-  const nodes = Array.isArray(raw.nodes)
+  const nodes = (Array.isArray(raw.nodes)
     ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
-    : init.nodes;
+    : init.nodes
+  ).filter((n) => n.kind !== 'veggie'); // 텃밭은 자원 노드가 아니라 건설 건물 — 옛 텃밭 노드는 제거
   const staff = Array.isArray(raw.staff)
     ? raw.staff.map(normalizeStaff).filter((s): s is StaffMember => s !== null)
     : init.staff;
@@ -1328,7 +1330,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     const addKinds: Array<{ kind: ResourceNode['kind']; variant: string }> = [
       { kind: 'iron', variant: 'iron' },
       { kind: 'gold', variant: 'gold' },
-      { kind: 'veggie', variant: 'veggie' },
       { kind: 'fish', variant: 'fish' },
     ];
     for (const add of addKinds) {
@@ -1555,7 +1556,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
         stone: 'mine',
         iron: 'mine',
         gold: 'mine',
-        veggie: 'veggie',
         fish: 'fish',
       };
       const kindToResource: Record<string, string> = {
@@ -1563,7 +1563,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
         rock: 'stone',
         iron: 'iron',
         gold: 'gold',
-        veggie: 'veggie',
         fish: 'fish',
       };
       const usedIds = new Set(nodesNow.map((n) => String(n.id ?? '')));
@@ -1591,7 +1590,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
           return Math.max(Math.abs(nx - x), Math.abs(ny - y)) >= minGap;
         });
       const usedZoneTiles = new Set<string>();
-      for (const kind of ['tree', 'rock', 'iron', 'gold', 'veggie', 'fish'] as const) {
+      for (const kind of ['tree', 'rock', 'iron', 'gold', 'fish'] as const) {
         const res = kindToResource[kind];
         const target = NODE_TARGETS[res as keyof typeof NODE_TARGETS] ?? 0;
         let have = nodesNow.filter((n) => n.kind === kind).length;
@@ -1665,7 +1664,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
       stone: 'rock',
       iron: 'iron',
       gold: 'gold',
-      veggie: 'veggie',
       fish: 'fish',
     };
     const cleanNodes = nodesNow.map((n) => ({

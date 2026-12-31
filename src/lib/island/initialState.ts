@@ -2,7 +2,7 @@
  * 봉봉 아일랜드 Phase 4 — 초기 상태 팩토리 (GDD §3-2 · §10-G ②④⑥⑦).
  *
  * 새 게임을 시작할 때의 상태를 GDD 확정값 그대로 만든다.
- *  - 섬: 24×24 시작 섬 (Phase 14 — 숲·광산·텃밭·낚시터 4구역 + 중앙 상가·부두 구역)
+ *  - 섬: 24×24 시작 섬 (Phase 14 — 숲·광산·낚시터 3구역 + 중앙 상가·부두 구역)
  *  - 가게: 테이크아웃 전용 카페 1개(Lv.1) · 직원 1명 소속
  *  - 기본 소품: 텐트 · 모닥불 · 나무 부두 · 돌길(부두 → 카페)
  *  - 식자재: 기본 등급 30칸
@@ -64,7 +64,7 @@ export const SEASON_LABEL_KEYS: Record<Season, string> = {
 
 export const SKILL_AXES: SkillAxis[] = ['cook', 'speed', 'service'];
 
-/** 시작 섬 크기 — Phase 14: 24×24 (북서 숲 · 북동 광산 · 서/남서 텃밭 · 남동/동 낚시터 + 중앙/남쪽 상가·부두 구역) */
+/** 시작 섬 크기 — Phase 14: 24×24 (북서 숲 · 북동 광산 · 남동/동 낚시터 + 중앙/남쪽 상가·부두 구역) */
 export const START_ISLAND = { width: 24, height: 24 } as const;
 
 /** 시작 가게 id — 테이크아웃 카페 (건물 kind 와 같다) */
@@ -184,10 +184,9 @@ function buildStartBuildings(): Building[] {
 }
 
 /**
- * Phase 14 — 시작 섬(24×24)의 자원 노드 28개 (구역별 군락 · 전부 고갈 없음):
+ * Phase 14 — 시작 섬(24×24)의 자원 노드 23개 (구역별 군락 · 전부 고갈 없음):
  *  🌲 북서쪽 숲       : 나무 6  — (2,2)(4,2)(6,2)(2,4)(4,4)(6,4)
  *  ⛰️ 북동쪽 광산     : 돌 4 (16,2)(18,2)(20,2)(22,2) · 철광석 4 (16,4)(18,4)(20,4)(22,4) · 금광석 4 (16,6)(18,6)(20,6)(22,6)
- *  🥬 서쪽·남서쪽 텃밭 : 채소 5 — (2,15)(4,15)(6,15)(3,17)(5,17)
  *  🐟 남동쪽·동쪽 해안 : 물고기 5 — (17,22)(19,22)(21,22)(22,16)(22,19)
  * 중앙·남쪽(상가·부두 구역)의 잔디는 가게를 지을 빈 땅으로 남긴다.
  */
@@ -219,12 +218,6 @@ export const START_NODE_POSITIONS: {
   { kind: 'gold', x: 18, y: 6, variant: 'gold' },
   { kind: 'gold', x: 20, y: 6, variant: 'gold' },
   { kind: 'gold', x: 22, y: 6, variant: 'gold' },
-  // 🥬 텃밭 — 채소 (veggie)
-  { kind: 'veggie', x: 2, y: 15, variant: 'veggie' },
-  { kind: 'veggie', x: 4, y: 15, variant: 'veggie' },
-  { kind: 'veggie', x: 6, y: 15, variant: 'veggie' },
-  { kind: 'veggie', x: 3, y: 17, variant: 'veggie' },
-  { kind: 'veggie', x: 5, y: 17, variant: 'veggie' },
   // 🐟 낚시터 — 해안 물고기 (fish)
   { kind: 'fish', x: 17, y: 22, variant: 'fish' },
   { kind: 'fish', x: 19, y: 22, variant: 'fish' },

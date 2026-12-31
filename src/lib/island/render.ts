@@ -961,6 +961,8 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       depth: w.y / HH + S.depthOffset,
       seed: 1000 + boat.id * 131,
       variant,
+      passengers: boat.phase === 'leave' ? 0 : boat.remaining,
+      boatMoving: boat.phase !== 'docked',
     });
   }
 
@@ -2106,8 +2108,48 @@ function bowFoam(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
   }
 }
 
+/** 배 갑판 위 승객들 — 작은 머리·몸통, 배와 함께 둥실거린다 */
+function drawPassengers(ctx: CanvasRenderingContext2D, count: number, x: number, y: number, spread: number, t: number, seed: number) {
+  const n = Math.min(count, 10);
+  if (n <= 0) return;
+  const colors = ['#e5493c', '#3a8fc4', '#f2b632', '#5cb85c', '#f06292', '#7b61b8', '#ff8f6b', '#2f9e8f'];
+  for (let i = 0; i < n; i += 1) {
+    const px = n === 1 ? x : x - spread / 2 + (spread * i) / (n - 1);
+    const py = y + Math.sin(t * 2.2 + seed + i * 1.7) * 0.8;
+    ctx.fillStyle = colors[(seed + i) % colors.length];
+    rrPath(ctx, px - 2.6, py - 5, 5.2, 6, 2);
+    ctx.fill();
+    ctx.fillStyle = '#ffd9b3';
+    ctx.beginPath();
+    ctx.arc(px, py - 8, 3, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = i % 2 ? '#5a4636' : '#2e2a26';
+    ctx.beginPath();
+    ctx.arc(px, py - 9.2, 3, Math.PI, TAU);
+    ctx.fill();
+  }
+}
+
+/** 이동 중인 배 뒤 물살 자국 */
+function boatWake(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  if (!p.boatMoving) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 3; i += 1) {
+    const k = ((t * 0.9 + i / 3) % 1);
+    ctx.lineWidth = 2 - k;
+    ctx.globalAlpha = 0.55 * (1 - k);
+    ctx.beginPath();
+    ctx.ellipse(p.x + 18 + k * 46, p.y + 10 + k * 7, 14 + k * 26, 4 + k * 7, 0.18, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // Phase 13 — 인원수 등급: 작은 배(1~4) 돛단배 · 중간 배(5~14) 여객선 · 큰 배(15명+) 크루즈
+  boatWake(ctx, p, t);
   if (p.variant === 'ferry' || p.variant === 'boatM') return drawFerry(ctx, p, t);
   if (p.variant === 'seaplane') return drawSeaplane(ctx, p, t);
   if (p.variant === 'balloon') return drawBalloon(ctx, p, t);
@@ -2166,6 +2208,7 @@ function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   railing(ctx, -25, 23, -34);
   lifeRing(ctx, 26, -24);
   bowFoam(ctx, 0, 12, 42, t, p.seed);
+  drawPassengers(ctx, p.passengers ?? 0, -2, -45, 34, t, p.seed);
   ctx.restore();
 }
 
@@ -2222,6 +2265,7 @@ function drawSeaplane(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fill();
   portholes(ctx, -18, -7, 5, 8, 2);
   bowFoam(ctx, 0, 9, 30, t, p.seed);
+  drawPassengers(ctx, p.passengers ?? 0, -4, -13, 30, t, p.seed);
   ctx.restore();
 }
 
@@ -2269,6 +2313,7 @@ function drawBalloon(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fill();
   ctx.strokeStyle = '#7a4f28';
   ctx.stroke();
+  drawPassengers(ctx, p.passengers ?? 0, x, y + 12, 9, t, p.seed);
   ctx.restore();
 }
 
@@ -2327,6 +2372,7 @@ function drawCruise(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   lifeRing(ctx, 40, -26, 3.8);
   lifeRing(ctx, -38, -26, 3.8);
   bowFoam(ctx, 0, 16, 60, t, p.seed);
+  drawPassengers(ctx, p.passengers ?? 0, -2, -63, 44, t, p.seed);
   ctx.restore();
 }
 
@@ -2365,6 +2411,7 @@ function drawShuttleBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   portholes(ctx, -8, 1, 4, 6, 1.5);
   lifeRing(ctx, 13, -10, 2.8);
   bowFoam(ctx, 0, 7, 22, t, p.seed);
+  drawPassengers(ctx, p.passengers ?? 0, -2, -17, 18, t, p.seed);
   ctx.restore();
 }
 
@@ -2850,6 +2897,7 @@ function drawSailBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.moveTo(-24, 6); ctx.lineTo(24, 9); ctx.lineTo(18, 11); ctx.lineTo(-4, 12); ctx.closePath(); ctx.fill();
   portholes(ctx, -14, 0, 4, 8, 1.7);
   bowFoam(ctx, 0, 11, 34, t, p.seed);
+  drawPassengers(ctx, p.passengers ?? 0, -9, -11, 20, t, p.seed);
 
   ctx.restore();
 }

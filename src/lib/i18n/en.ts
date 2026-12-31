@@ -1399,4 +1399,6 @@ export const en: Record<string, string> = {
   "관광": "Sightseeing",
   "숙박 · 휴식": "Stay · Rest",
   "소품 · 시설": "Props · Facilities",
+  "일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요": "Assign 🥬 to a worker and they will farm here and earn gold",
+  "먼저 건설에서 텃밭을 지어 주세요": "Build a vegetable patch first",
 };

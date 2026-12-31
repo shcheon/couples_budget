@@ -212,6 +212,9 @@ export function BuildingSheet({ building, onClose, demolish }: { building: Build
       onClose={onClose}
       headRight={<DemolishButton {...demolish} />}
     >
+      {building.kind === 'vegetable-garden' ? (
+        <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요')}</p>
+      ) : null}
       <p className="isl-note">{t('철거하면 건설 비용 일부를 돌려받아요')}</p>
     </IslandSheet>
   );
@@ -839,7 +842,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
       </p>
 
       <ul className="isl-res-list">
-        {RESOURCE_ORDER.map((kind) => {
+        {RESOURCE_ORDER.filter((kind) => kind !== 'veggie').map((kind) => {
           const info = RESOURCE_INFO[kind];
           const count = g.store[kind] ?? 0;
           const workersHere = focusCounts[kind] ?? 0;
