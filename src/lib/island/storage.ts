@@ -922,9 +922,10 @@ export function normalizeState(raw: unknown): IslandState | null {
   const resources = normalizeResources(raw.resources, init.resources);
   const island = normalizeIsland(raw.island, init.island);
 
-  const buildings = Array.isArray(raw.buildings)
+  const buildings = (Array.isArray(raw.buildings)
     ? raw.buildings.map(normalizeBuilding).filter((b): b is Building => b !== null)
-    : init.buildings;
+    : init.buildings
+  ).filter((b) => b.kind !== 'tent'); // 텐트는 맵에서 제거 — 옛 저장에 남은 텐트도 불러올 때 사라진다
   // 자원 보관함은 초반 기본 건물이 아니다 — 없어도 보충하지 않는다 (건설로 지어야 반납 가능, 그 전엔 일꾼이 들고 대기)
   const nodes = (Array.isArray(raw.nodes)
     ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)

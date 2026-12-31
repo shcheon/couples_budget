@@ -1761,7 +1761,7 @@ export function PreviewSheet({
       </button>
       {confirmReset ? (
         <div className="isl-confirm-acts">
-          <small style={{ gridColumn: '1 / -1' }}>{t('정말 초기화할까요? 섬이 일꾼 1명·텐트·모닥불만 있는 처음 상태로 돌아가요')}</small>
+          <small style={{ gridColumn: '1 / -1' }}>{t('정말 초기화할까요? 섬이 일꾼 1명·모닥불만 있는 처음 상태로 돌아가요')}</small>
           <button type="button" className="isl-btn is-danger isl-block-btn" onClick={onReset}>
             {t('초기화')}
           </button>
