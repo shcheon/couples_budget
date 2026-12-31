@@ -15162,3 +15162,28 @@ html[data-theme='dark'] .isl-speed-btn.is-paused { background: rgba(226,232,243,
   82% { opacity: 1; }
   100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
 }
+
+/* 한 칸씩 땅 사기 — 구매 버튼 */
+.isl-tool-buy {
+  flex: none; border: 0; border-radius: 999px; padding: 7px 14px;
+  background: #12a150; color: #fff; font-family: inherit; font-size: 12.5px; font-weight: 800;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.isl-tool-buy:active { transform: scale(0.96); }
+
+/* 도크 패널 아이콘 중심 + 각진 게임 UI (라운딩 없음) */
+.isl-game, .isl-game * { border-radius: 0 !important; }
+.isl-tray .isl-shop-emoji, .isl-tray .isl-mkt-ico, .isl-tray .isl-auto-emoji, .isl-tray .isl-preview-emoji {
+  font-size: 30px; line-height: 1; flex: none;
+  width: 52px; height: 52px; display: inline-flex; align-items: center; justify-content: center;
+  background: rgba(49, 130, 246, 0.10);
+}
+html[data-theme='dark'] .isl-tray .isl-shop-emoji,
+html[data-theme='dark'] .isl-tray .isl-mkt-ico,
+html[data-theme='dark'] .isl-tray .isl-auto-emoji,
+html[data-theme='dark'] .isl-tray .isl-preview-emoji { background: rgba(255,255,255,0.08); }
+.isl-icon-stats { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; font-weight: 700; }
+.isl-tray .isl-cost-chip { font-size: 12px; font-weight: 800; padding: 3px 7px; }
+.isl-tray .isl-build-name, .isl-tray .isl-mkt-name { font-size: 14px; }
+.isl-tray .isl-sheet-sub { font-size: 11px; opacity: 0.75; }
+.isl-merchant-item { display: flex; align-items: center; gap: 10px; }

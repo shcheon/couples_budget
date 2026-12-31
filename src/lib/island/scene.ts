@@ -24,7 +24,7 @@ import {
   TAU,
   type Pt,
 } from './iso';
-import { dockAnchors, shopHeight, shopWindowWorld, baseTerrainAt } from './layout';
+import { dockAnchors, shopHeight, shopWindowWorld } from './layout';
 import { SHOPS } from './dummy';
 
 const SHOP_IDS = new Set<string>(SHOPS.map((shop) => shop.id));
@@ -205,6 +205,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   const isLand = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water';
+  // 잔디 판정은 타일 자체로 — 한 칸씩 산 땅(가장자리 잔디)도 잔디로 그린다
+  const isGrass = (i: number, j: number): boolean =>
+    i >= 0 && j >= 0 && i < W && j < H && (tiles[j][i] === 'grass' || tiles[j][i] === 'path');
 
   const sandPath = new Path2D();
   const grassA = new Path2D();
@@ -241,7 +244,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       const c = tileCenter(i, j);
       addDiamond(sandPath, c.x, c.y, 0.7);
       addDiamond(shadowPath, c.x, c.y + CLIFF + 5, 5);
-      if (baseTerrainAt(i, j, W, H) === 'grass') {
+      if (isGrass(i, j)) {
         addDiamond((i + j) % 2 === 0 ? grassA : grassB, c.x, c.y, 0.6);
       }
       // 절벽면 (물 쪽으로 떨어지는 앞쪽 두 면)
@@ -328,13 +331,13 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   const rng = mulberry32(20261230 ^ (W * 131 + H * 17));
   const fringe: FringeBlob[] = [];
   const GRASS_COLORS = ['#abda87', '#8fcc77'];
-  for (let j = 1; j < H - 1; j += 1) {
-    for (let i = 1; i < W - 1; i += 1) {
-      if (baseTerrainAt(i, j, W, H) !== 'grass') continue;
+  for (let j = 0; j < H; j += 1) {
+    for (let i = 0; i < W; i += 1) {
+      if (!isGrass(i, j)) continue;
       const c = tileCenter(i, j);
       const nbrs: [number, number][] = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]];
       for (const [ni, nj] of nbrs) {
-        if (baseTerrainAt(ni, nj, W, H) === 'grass') continue;
+        if (isGrass(ni, nj)) continue;
         const nc = tileCenter(ni, nj);
         for (let s = 1; s <= 4; s += 1) {
           const t = s / 5;
@@ -347,9 +350,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
-  for (let j = 1; j < H - 1; j += 1) {
-    for (let i = 1; i < W - 1; i += 1) {
-      if (baseTerrainAt(i, j, W, H) !== 'grass' || occupied.has(`${i},${j}`)) continue;
+  for (let j = 0; j < H; j += 1) {
+    for (let i = 0; i < W; i += 1) {
+      if (!isGrass(i, j) || occupied.has(`${i},${j}`)) continue;
       const c = tileCenter(i, j);
       const n = 1 + Math.floor(rng() * 2);
       for (let k = 0; k < n; k += 1) {
@@ -368,7 +371,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
-      if (!isLand(i, j) || baseTerrainAt(i, j, W, H) === 'grass') continue;
+      if (!isLand(i, j) || isGrass(i, j)) continue;
       const c = tileCenter(i, j);
       for (let k = 0; k < 4; k += 1) {
         const x = c.x + (rng() - 0.5) * (TILE_W - 14);
@@ -418,9 +421,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   // 5) 꾸밈 꽃 — 빈 잔디 타일에 시드 고정으로 드문드문
   const flowers: FlowerDef[] = [];
-  for (let j = 1; j < H - 1; j += 1) {
-    for (let i = 1; i < W - 1; i += 1) {
-      if (baseTerrainAt(i, j, W, H) !== 'grass' || occupied.has(`${i},${j}`)) continue;
+  for (let j = 0; j < H; j += 1) {
+    for (let i = 0; i < W; i += 1) {
+      if (!isGrass(i, j) || occupied.has(`${i},${j}`)) continue;
       const h = hash2(i, j, 7);
       if (h % 100 >= 9) continue;
       const c = tileCenter(i, j);
@@ -588,9 +591,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   }
 
   // 8) 꾸밈 덤불 — 빈 잔디 타일에 드문드문
-  for (let j = 1; j < H - 1; j += 1) {
-    for (let i = 1; i < W - 1; i += 1) {
-      if (baseTerrainAt(i, j, W, H) !== 'grass' || occupied.has(`${i},${j}`)) continue;
+  for (let j = 0; j < H; j += 1) {
+    for (let i = 0; i < W; i += 1) {
+      if (!isGrass(i, j) || occupied.has(`${i},${j}`)) continue;
       const h = hash2(i, j, 31);
       if (h % 100 >= 5) continue;
       props.push(

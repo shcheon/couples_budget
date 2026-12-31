@@ -233,7 +233,8 @@ function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
   if (!tiles) {
     tiles = width === init.width && height === init.height ? init.tiles : buildIslandTiles(width, height);
   }
-  return { level, width, height, tiles };
+  const reclaimed = num(r.reclaimed, 0, { min: 0, max: 4096, int: true });
+  return { level, width, height, tiles, reclaimed };
 }
 
 function normalizeBuilding(value: unknown, index: number): Building | null {

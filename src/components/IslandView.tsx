@@ -13,7 +13,7 @@ import {
   StaffSheet,
   type PreviewKind,
 } from './IslandSheets';
-import { EndingScreen, FestivalBanner, FestivalTitle, IslandToast } from './IslandOverlays';
+import { EndingScreen, FestivalTitle, IslandToast } from './IslandOverlays';
 import { SEASON_LABEL_KEYS, createInitialState } from '../lib/island/initialState';
 import {
   endingStatus,
@@ -41,9 +41,12 @@ import {
 import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber, formatRating, totalMaterials } from '../lib/island/selectors';
 import {
+  buyableLandTiles,
   checkPlacement,
   checkRect,
   expandIsland,
+  landTilePrice,
+  tryBuyLandTile,
   specFor,
   tryBuyMaterial,
   tryDemolishBuilding,
@@ -109,7 +112,7 @@ import type {
  */
 
 interface IslandViewProps {
-  /** 도크 나가기 아이콘 — 리치봉봉 메뉴로 돌아간다 */
+  /** 상단 나가기 아이콘 — 리치봉봉 메뉴로 돌아간다 */
   onOpenMenu: () => void;
 }
 
@@ -148,7 +151,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const settledKeyRef = useRef<string | null>(null);
   // Phase 9 — 실제 계절 축제 배너: 평소엔 D-day 가 늘 뜨고, 닫으면 그 날만 숨긴다
   const dayKey = `${time.year}-${time.season}-${time.day}`;
-  const [festivalDismissedKey, setFestivalDismissedKey] = useState<string | null>(null);
   const [festivalPreview, setFestivalPreview] = useState(false);
   /** 축제 당일 중앙 타이틀 — 그날 한 번, 잠깐 떴다 사라진다 (팝업 아님) */
   const [festivalTitleKey, setFestivalTitleKey] = useState<string | null>(null);
@@ -164,6 +166,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
   const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
+  /** 한 칸씩 땅 사기에서 고른 칸 */
+  const [landPick, setLandPick] = useState<{ x: number; y: number } | null>(null);
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -272,6 +276,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const cancelTool = useCallback(() => {
     setTool(null);
+    setLandPick(null);
   }, []);
 
   const exitEdit = useCallback(() => {
@@ -283,6 +288,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const checkPlace = useCallback(
     (x: number, y: number) => {
       if (!tool) return false;
+      if (tool.type === 'land') return buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
       const b = state.buildings.find((item) => item.id === tool.buildingId);
       if (!b) return false;
@@ -294,6 +300,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const handleTileTap = useCallback(
     (x: number, y: number) => {
       if (!tool) return;
+      if (tool.type === 'land') {
+        if (buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y)) setLandPick({ x, y });
+        else showToast(t('땅에 붙은 바다 칸만 살 수 있어요'));
+        return;
+      }
       if (tool.type === 'place') {
         const res = tryPlaceBuilding(state, tool.kind as BuildingKind, x, y);
         if (res.ok && res.building) {
@@ -411,6 +422,33 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       showToast(t('코인·자재가 부족해요'));
     }
   }, [state, update, showToast, t]);
+
+  const startLandMode = useCallback(() => {
+    setDock(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setLandPick(null);
+    setTool({ type: 'land', kind: 'land', w: 1, h: 1 });
+  }, []);
+
+  const handleBuyLand = useCallback(() => {
+    if (!landPick) return;
+    const res = tryBuyLandTile(state, landPick.x, landPick.y);
+    if (res.ok) {
+      update(() => res.state);
+      audio.playSfx('place');
+      setLandPick(null);
+      // 땅 사기 모드 유지 — 다음 칸을 이어서 살 수 있다
+      showToast(t('땅 한 칸 늘렸어요 · {cost}G', { cost: formatNumber(res.price ?? 0) }));
+    } else if (res.reason === 'coin') {
+      showToast(t('코인이 부족해요 · {cost}G 필요', { cost: formatNumber(res.price ?? landTilePrice(state)) }));
+    } else if (res.reason === 'max') {
+      showToast(t('더는 넓힐 수 없어요'));
+    } else {
+      setLandPick(null);
+      showToast(t('땅에 붙은 바다 칸만 살 수 있어요'));
+    }
+  }, [state, landPick, update, showToast, t]);
 
   const openShopDock = useCallback((id: string) => {
     setTool(null);
@@ -865,9 +903,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const weather = state.weather.today;
   const weatherLabel = t(WEATHER_LABEL[weather]);
   const festivalStatus = festivalStatusFor(time);
-  const showFestivalBanner = festivalPreview || festivalDismissedKey !== dayKey;
-  const festivalWhen = festivalStatus.active ? t('오늘 개최 · 매출 ×1.3') : t('21~22일 개최 · 재고 준비!');
-  const festivalBadge = festivalStatus.active ? t('오늘') : `D-${festivalStatus.daysUntil}`;
   const todayAbs = absoluteDay(time);
   const flowMode = activeFlowMode(state.flow, todayAbs);
   const inflowNow = Math.round(weatherInflowMult(weather) * seasonInflowMult(time) * flowInflowMult(state.flow, todayAbs) * 100) / 100;
@@ -936,21 +971,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           robot={robotPos}
           archipelago={state.archipelago}
           transportStage={transportStage}
+          highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : undefined}
+          landPick={landPick}
         />
-        {/* Phase 9 — 계절 축제 배너: 실제 날짜에서 계산 (평소 D-day · 21~22일 축제 모드) */}
-        {showFestivalBanner ? (
-          <FestivalBanner
-            emoji={festivalStatus.def.emoji}
-            name={t(festivalStatus.def.name)}
-            when={festivalWhen}
-            badge={festivalBadge}
-            active={festivalStatus.active}
-            onClose={() => {
-              if (festivalPreview) setFestivalPreview(false);
-              else setFestivalDismissedKey(dayKey);
-            }}
-          />
-        ) : null}
         {festivalTitleKey ? (
           <FestivalTitle emoji={festivalStatus.def.emoji} name={t(festivalStatus.def.name)} />
         ) : null}
@@ -1018,6 +1041,15 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           >
             {lightingOverride === 'day' ? <SunIcon /> : lightingOverride === 'evening' ? <MoonIcon /> : <BandIcon band={lighting} />}
           </button>
+          <button
+            type="button"
+            className="isl-hud-icon-btn"
+            aria-label={t('나가기')}
+            title={t('나가기')}
+            onClick={onOpenMenu}
+          >
+            <ExitIcon />
+          </button>
           {!tool && !editMode ? (
             <button
               type="button"
@@ -1051,14 +1083,26 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         {tool ? (
           <div className="isl-tool-banner" role="status" data-tool={tool.type}>
             <span>
-              {tool.type === 'place'
+              {tool.type === 'land'
+                ? landPick
+                  ? t('이 칸을 {cost}G에 살까요? · 보유 {have}G', {
+                      cost: formatNumber(landTilePrice(state)),
+                      have: formatNumber(resources.coin),
+                    })
+                  : t('땅 사기 · 한 칸 {cost}G · 초록 칸을 탭하세요', { cost: formatNumber(landTilePrice(state)) })
+                : tool.type === 'place'
                 ? t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })
                 : t('이동 모드 · {item} · 놓을 자리를 탭하세요', {
                     item: t(state.buildings.find((b) => b.id === tool.buildingId)?.name ?? ''),
                   })}
             </span>
+            {tool.type === 'land' && landPick ? (
+              <button type="button" className="isl-tool-buy" onClick={handleBuyLand}>
+                {t('구매 · {cost}G', { cost: formatNumber(landTilePrice(state)) })}
+              </button>
+            ) : null}
             <button type="button" className="isl-tool-cancel" onClick={cancelTool}>
-              {t('취소')}
+              {tool.type === 'land' ? t('완료') : t('취소')}
             </button>
           </div>
         ) : editMode && !selectedBuilding ? (
@@ -1142,7 +1186,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <MissionSheet state={state} onClose={closeDock} onToast={showToast} onClaim={handleClaimMission} />
         ) : null}
         {dock === 'expand' ? (
-          <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} />
+          <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} onStartLand={startLandMode} />
         ) : null}
         {dock === 'shop' ? (
           <ShopSheet
@@ -1197,12 +1241,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
               <span className="isl-act-label">{item.label}</span>
             </button>
           ))}
-          <button className="isl-action" type="button" onClick={onOpenMenu}>
-            <span className="isl-act-ico is-exit" aria-hidden="true">
-              <ExitIcon />
-            </span>
-            <span className="isl-act-label">{t('나가기')}</span>
-          </button>
         </nav>
       </div>
     </section>

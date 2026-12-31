@@ -12,7 +12,7 @@ import {
   type DummyShop,
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
-import { LANDSCAPE_SPECS, MATERIAL_PRICES, type MaterialKey } from '../lib/island/build';
+import { LANDSCAPE_SPECS, MATERIAL_PRICES, landTilePrice, type MaterialKey } from '../lib/island/build';
 import {
   AUTO_ORDER_COST,
   AUTOMATION_UNLOCK_LEVEL,
@@ -161,11 +161,11 @@ function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
   if (owned || shop.owned) return <span className="isl-cost-chip is-own">{t('시작 기본 제공')}</span>;
   return (
     <>
-      {shop.coin > 0 ? <span className="isl-cost-chip is-coin">{fmt(shop.coin)}G</span> : null}
-      {shop.wood ? <span className="isl-cost-chip">{t('목재')} {shop.wood}</span> : null}
-      {shop.stone ? <span className="isl-cost-chip">{t('돌')} {shop.stone}</span> : null}
-      {shop.steel ? <span className="isl-cost-chip">{t('강철')} {shop.steel}</span> : null}
-      {shop.glass ? <span className="isl-cost-chip">{t('유리')} {shop.glass}</span> : null}
+      {shop.coin > 0 ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(shop.coin)}</span> : null}
+      {shop.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{shop.wood}</span> : null}
+      {shop.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{shop.stone}</span> : null}
+      {shop.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{shop.steel}</span> : null}
+      {shop.glass ? <span className="isl-cost-chip" title={t('유리')}>🪟{shop.glass}</span> : null}
     </>
   );
 }
@@ -220,7 +220,7 @@ export function BuildSheet({
   return (
     <IslandSheet
       id="islBuildTitle"
-      title={t('건설')}
+      title={`🏗️ ${t('건설')}`}
       sub={t('짓고 싶은 건물을 골라요 · 자유롭게 배치해요')}
       className="isl-build"
       onClose={onClose}
@@ -284,12 +284,12 @@ export function BuildSheet({
                   <CostChips shop={shop} owned={owned} />
                   {builtCount > 0 && !owned ? <span className="isl-cost-chip is-own">{t('{n}호점')} {builtCount}</span> : null}
                 </div>
-                <p className="isl-build-meta">
-                  {`${t('단가')} ${shop.price}G · ${
-                    shop.stay ? t('1박 체류') : t('{n}초', { n: shop.sec ?? 0 })
-                  } · ${t('수용')} ${t(shop.capacityKey, { n: shop.capacity })} · ${t('주력')} ${shop.skill
-                    .map((key) => t(SKILLS[key].name))
-                    .join('+')} · ${stockUse > 0 ? t('식자재 {n}칸', { n: stockUse }) : t('식자재 없음')}`}
+                <p className="isl-build-meta isl-icon-stats">
+                  <span title={t('단가')}>💰{shop.price}G</span>
+                  <span title={shop.stay ? t('1박 체류') : t('처리시간')}>{shop.stay ? '🌙1' : `⏱️${shop.sec ?? 0}`}</span>
+                  <span title={t('수용')}>👥{shop.capacity}</span>
+                  <span title={t('주력')}>{shop.skill.map((key) => SKILLS[key].emoji).join('')}</span>
+                  <span title={t('식자재')}>🍽️{stockUse}</span>
                 </p>
               </div>
               {owned ? (
@@ -333,9 +333,9 @@ export function BuildSheet({
                 <span className="isl-size-pill">1×1</span>
               </div>
               <div className="isl-build-cost">
-                {spec.cost.coin ? <span className="isl-cost-chip is-coin">{fmt(spec.cost.coin)}G</span> : null}
-                {spec.cost.wood ? <span className="isl-cost-chip">{t('목재')} {spec.cost.wood}</span> : null}
-                {spec.cost.stone ? <span className="isl-cost-chip">{t('돌')} {spec.cost.stone}</span> : null}
+                {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
+                {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
+                {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
               </div>
             </div>
             <button
@@ -361,10 +361,11 @@ export function BuildSheet({
         <div className="isl-merchant-row">
           {(['steel', 'glass'] as const).map((mat) => (
             <div key={mat} className="isl-merchant-item">
+              <span className="isl-shop-emoji" aria-hidden="true">{mat === 'steel' ? '🔩' : '🪟'}</span>
               <div className="isl-merchant-info">
                 <b>{t(mat === 'steel' ? '강철' : '유리')}</b>
-                <span>{fmt(MATERIAL_PRICES[mat])}G</span>
-                <small>{t('보유')} {state.resources[mat]}</small>
+                <span>🪙{fmt(MATERIAL_PRICES[mat])}</span>
+                <small>🎒{state.resources[mat]}</small>
               </div>
               <button
                 type="button"
@@ -590,7 +591,7 @@ export function StaffSheet({
   return (
     <IslandSheet
       id="islStaffTitle"
-      title={t('직원')}
+      title={`👥 ${t('직원')}`}
       sub={t('가게마다 전용 직원이 있어요 · 스킬을 올리면 만족도가 좋아져요')}
       className="isl-staff"
       onClose={onClose}
@@ -629,7 +630,7 @@ export function MarketingSheet({ state, onClose, onToast, onStart }: SheetProps 
   return (
     <IslandSheet
       id="islMktTitle"
-      title={t('마케팅')}
+      title={`📣 ${t('마케팅')}`}
       sub={t('광고는 손님 수를 배수로 늘려요 · 준비가 됐을 때 쓰면 좋아요')}
       className="isl-mkt"
       onClose={onClose}
@@ -738,15 +739,15 @@ export function MissionSheet({ state, onClose, onClaim }: SheetProps & { onClaim
     rewardParts(mission.reward)
       .map((part) =>
         part.key === 'coin'
-          ? `+${fmt(part.amount)}G`
-          : `+${t(part.key === 'wood' ? '목재' : part.key === 'stone' ? '돌' : part.key === 'steel' ? '강철' : '유리')} ${part.amount}`,
+          ? `🪙+${fmt(part.amount)}`
+          : `${part.key === 'wood' ? '🪵' : part.key === 'stone' ? '🪨' : part.key === 'steel' ? '🔩' : '🪟'}+${part.amount}`,
       )
       .join(' · ');
 
   return (
     <IslandSheet
       id="islMissionTitle"
-      title={t('초반 7일 미션')}
+      title={`🎯 ${t('초반 7일 미션')}`}
       sub={t('완료 {done}/{total} · 보상 받을 수 있는 미션 {n}개', {
         done: summary.done,
         total: summary.total,
@@ -801,7 +802,8 @@ export function ExpandSheet({
   onClose,
   onToast,
   onExpand,
-}: SheetProps & { onExpand: () => void }) {
+  onStartLand,
+}: SheetProps & { onExpand: () => void; onStartLand: () => void }) {
   const { t } = useI18n();
   const island = state.island;
   const res = state.resources;
@@ -822,7 +824,7 @@ export function ExpandSheet({
   return (
     <IslandSheet
       id="islExpandTitle"
-      title={t('확장')}
+      title={`🏝️ ${t('확장')}`}
       sub={t('섬을 넓히면 새 가게와 풍경이 열려요')}
       className="isl-expand"
       onClose={onClose}
@@ -844,11 +846,23 @@ export function ExpandSheet({
       </div>
 
       <section className="isl-card">
+        <h4 className="isl-sec-title">➕🏝️ {t('한 칸씩 땅 사기')}</h4>
+        <p className="isl-exp-keep">
+          {t('해안에 붙은 바다 칸을 한 칸씩 사서 땅으로 늘려요 · 지금까지 {n}칸', { n: island.reclaimed ?? 0 })}
+        </p>
+        <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onStartLand}>
+          ➕ {t('땅 사기 시작 · 한 칸 {cost}G', { cost: fmt(landTilePrice(state)) })}
+        </button>
+      </section>
+
+      <section className="isl-card">
         <h4 className="isl-sec-title">{t('확장 비용')}</h4>
         <div className="isl-build-cost isl-exp-cost">
-          <span className="isl-cost-chip is-coin">{fmt(next.coin)}G</span>
-          {next.wood ? <span className="isl-cost-chip">{t('목재')} {next.wood}</span> : null}
-          {next.stone ? <span className="isl-cost-chip">{t('돌')} {next.stone}</span> : null}
+          <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(next.coin)}</span>
+          {next.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{next.wood}</span> : null}
+          {next.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{next.stone}</span> : null}
+          {next.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{next.steel}</span> : null}
+          {next.glass ? <span className="isl-cost-chip" title={t('유리')}>🪟{next.glass}</span> : null}
         </div>
         <ul className="isl-cond">
           <li className={coinOk ? undefined : 'is-off'}>

@@ -293,6 +293,8 @@ export interface IslandGrid {
   height: number;
   /** tiles[y][x] — 0,0 이 좌상단 */
   tiles: TileTerrain[][];
+  /** 한 칸씩 사서 늘린 땅 칸 수 (가격 점증 기준 · 옛 저장에는 없음) */
+  reclaimed?: number;
 }
 
 /** 배치된 건물·시설 */

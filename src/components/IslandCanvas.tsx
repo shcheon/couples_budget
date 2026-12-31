@@ -49,7 +49,7 @@ function singleBand(band: Lighting): LightingWeights {
 }
 
 export interface CanvasTool {
-  type: 'place' | 'move';
+  type: 'place' | 'move' | 'land';
   kind: string;
   w: number;
   h: number;
@@ -115,6 +115,8 @@ interface IslandCanvasProps {
   robot: { x: number; y: number } | null;
   archipelago: ArchipelagoState | null;
   transportStage: string;
+  highlightTiles?: { x: number; y: number }[];
+  landPick?: { x: number; y: number } | null;
 }
 
 const TAP_SLOP = 8;
@@ -290,10 +292,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
 
       // 섬 크기가 바뀌면 (확장) 새 섬에 맞춰 카메라 초기화
       if (L.island.width !== S.drawnW || L.island.height !== S.drawnH) {
+        const bigJump = Math.abs(L.island.width - S.drawnW) > 1 || Math.abs(L.island.height - S.drawnH) > 1;
         S.drawnW = L.island.width;
         S.drawnH = L.island.height;
         S.ghost = null;
-        if (S.w > 0 && S.h > 0) resetCam();
+        // 한 칸씩 땅 사기(1칸 변화)는 카메라를 그대로 두고, 레벨 확장 때만 다시 맞춘다
+        if (bigJump && S.w > 0 && S.h > 0) resetCam();
       }
       if (!L.tool && S.ghost) S.ghost = null;
 
@@ -352,6 +356,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         offSeasonLabel: L.offSeasonLabel,
         robot: L.robot,
         archipelago: L.archipelago,
+        highlightTiles: L.highlightTiles,
+        landPick: L.landPick,
       });
       S.frames += 1;
 

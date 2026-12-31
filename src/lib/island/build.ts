@@ -229,7 +229,7 @@ export function tryMoveBuilding(state: IslandState, id: string, x: number, y: nu
 
   let next = state;
   if (building.kind === 'stone-path') {
-    next = withTile(next, building.x, building.y, baseTerrainAt(building.x, building.y, state.island.width, state.island.height));
+    next = withTile(next, building.x, building.y, (baseTerrainAt(building.x, building.y, state.island.width, state.island.height) === 'water' ? 'grass' : baseTerrainAt(building.x, building.y, state.island.width, state.island.height)));
     next = withTile(next, x, y, 'path');
   }
   const moved: Building = { ...building, x, y };
@@ -269,7 +269,7 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
   let next = applyResourceDelta(state, refund);
   next = { ...next, buildings: next.buildings.filter((b) => b.id !== id) };
   if (building.kind === 'stone-path') {
-    next = withTile(next, building.x, building.y, baseTerrainAt(building.x, building.y, state.island.width, state.island.height));
+    next = withTile(next, building.x, building.y, (baseTerrainAt(building.x, building.y, state.island.width, state.island.height) === 'water' ? 'grass' : baseTerrainAt(building.x, building.y, state.island.width, state.island.height)));
   }
   return { ok: true, state: next, refund, building };
 }
@@ -325,6 +325,137 @@ export function tryBuyMaterial(state: IslandState, material: MaterialKey): BuyRe
   return { ok: true, state: next, material, price };
 }
 
+
+/* ---------- 한 칸씩 땅 사기 (매립) ---------- */
+
+/** 격자 최대 크기 — 저장 정규화 상한(64)과 같게 둔다 */
+export const MAX_GRID = 64;
+
+export interface LandTile { x: number; y: number; price: number }
+
+/**
+ * 한 칸 땅 가격 — 산 칸 수가 늘수록, 섬 레벨이 높을수록 비싸진다.
+ * Lv.1 첫 칸 70G, 칸마다 ×1.15, 레벨마다 ×(1+0.6×(Lv-1)), 10G 단위 반올림.
+ * 뉴게임+ 회차 배율도 함께 적용한다.
+ */
+export function landTilePrice(state: IslandState): number {
+  const count = state.island.reclaimed ?? 0;
+  const base = 70 * Math.pow(1.15, count) * (1 + 0.6 * (state.island.level - 1));
+  return Math.max(10, Math.round((base * roundCostMult(state.meta)) / 10) * 10);
+}
+
+function isLandTile(state: IslandState, x: number, y: number): boolean {
+  const { island } = state;
+  return x >= 0 && y >= 0 && x < island.width && y < island.height && island.tiles[y][x] !== 'water';
+}
+
+/**
+ * 지금 살 수 있는 칸 — 땅에 4방향으로 붙은 바다 칸 (격자 밖 한 칸 포함).
+ * 부두가 있는 칸은 땅으로 치지 않아 부두 앞바다를 막지 않는다.
+ */
+export function buyableLandTiles(state: IslandState): LandTile[] {
+  const { island, buildings } = state;
+  const price = landTilePrice(state);
+  const dockCells = new Set<string>();
+  for (const b of buildings) {
+    if (b.kind !== 'dock') continue;
+    for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) dockCells.add(`${b.x + i},${b.y + j}`);
+  }
+  const seen = new Set<string>();
+  const out: LandTile[] = [];
+  for (let y = -1; y <= island.height; y += 1) {
+    for (let x = -1; x <= island.width; x += 1) {
+      if (isLandTile(state, x, y)) continue;
+      if (dockCells.has(`${x},${y}`)) continue;
+      const adjacent =
+        (isLandTile(state, x - 1, y) && !dockCells.has(`${x - 1},${y}`)) ||
+        (isLandTile(state, x + 1, y) && !dockCells.has(`${x + 1},${y}`)) ||
+        (isLandTile(state, x, y - 1) && !dockCells.has(`${x},${y - 1}`)) ||
+        (isLandTile(state, x, y + 1) && !dockCells.has(`${x},${y + 1}`));
+      if (!adjacent) continue;
+      const key = `${x},${y}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push({ x, y, price });
+    }
+  }
+  return out;
+}
+
+/** 격자를 한쪽으로 한 칸 넓히며 모든 좌표를 함께 옮긴다 (북·서쪽으로 살 때) */
+function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: number): IslandState {
+  const { island } = state;
+  const width = island.width + dw;
+  const height = island.height + dh;
+  const tiles = Array.from({ length: height }, (_, y) =>
+    Array.from({ length: width }, (_, x) => {
+      const ox = x - dx;
+      const oy = y - dy;
+      return ox >= 0 && oy >= 0 && ox < island.width && oy < island.height
+        ? island.tiles[oy][ox]
+        : ('water' as const);
+    }),
+  );
+  const shiftPt = <T extends { x: number; y: number }>(v: T): T => ({ ...v, x: v.x + dx, y: v.y + dy });
+  return {
+    ...state,
+    island: { ...island, width, height, tiles },
+    buildings: state.buildings.map(shiftPt),
+    nodes: state.nodes.map(shiftPt),
+    trash: state.trash.map(shiftPt),
+    sim: {
+      ...state.sim,
+      guests: state.sim.guests.map((g) => ({ ...g, gx: g.gx + dx, gy: g.gy + dy, tx: g.tx + dx, ty: g.ty + dy })),
+      fx: state.sim.fx.map((f) => ({ ...f, gx: f.gx + dx, gy: f.gy + dy })),
+    },
+    touch: { ...state.touch, events: state.touch.events.map(shiftPt) },
+    automation: {
+      ...state.automation,
+      robot: { ...state.automation.robot, x: state.automation.robot.x + dx, y: state.automation.robot.y + dy },
+    },
+    archipelago: state.archipelago
+      ? { ...state.archipelago, islets: state.archipelago.islets.map(shiftPt) }
+      : state.archipelago,
+  };
+}
+
+export interface BuyLandResult {
+  ok: boolean;
+  state: IslandState;
+  price?: number;
+  /** 산 칸의 최종 좌표 (격자가 넓어졌으면 옮겨진 좌표) */
+  x?: number;
+  y?: number;
+  reason?: 'coin' | 'invalid' | 'max';
+}
+
+/** 바다 한 칸을 사서 잔디 땅으로 만든다 — 산 칸은 건물 배치·이동이 가능하다 */
+export function tryBuyLandTile(state: IslandState, x: number, y: number): BuyLandResult {
+  if (!buyableLandTiles(state).some((t) => t.x === x && t.y === y)) {
+    return { ok: false, state, reason: 'invalid' };
+  }
+  const price = landTilePrice(state);
+  if (state.resources.coin < price) return { ok: false, state, price, reason: 'coin' };
+  const { island } = state;
+  const dx = x < 0 ? 1 : 0;
+  const dy = y < 0 ? 1 : 0;
+  const dw = x < 0 || x >= island.width ? 1 : 0;
+  const dh = y < 0 || y >= island.height ? 1 : 0;
+  if (island.width + dw > MAX_GRID || island.height + dh > MAX_GRID) {
+    return { ok: false, state, price, reason: 'max' };
+  }
+  let next = dw || dh ? padGrid(state, dx, dy, dw, dh) : state;
+  const nx = x + dx;
+  const ny = y + dy;
+  next = withTile(next, nx, ny, 'grass');
+  next = {
+    ...next,
+    island: { ...next.island, reclaimed: (next.island.reclaimed ?? 0) + 1 },
+  };
+  next = applyResourceDelta(next, { coin: -price });
+  return { ok: true, state: next, price, x: nx, y: ny };
+}
+
 /* ---------- 섬 확장 ---------- */
 
 export interface ExpandResult {
@@ -347,7 +478,10 @@ export function expandIsland(state: IslandState): ExpandResult {
   const island = state.island;
   if (island.level >= EXPANSION.length) return { ok: false, state, reason: 'max' };
   const step = EXPANSION[island.level]; // Lv.level+1 단계 (0-based)
-  const { w: newW, h: newH } = parseSize(step.size);
+  const stepSize = parseSize(step.size);
+  // 한 칸씩 사서 이미 단계 크기보다 넓으면, 지금 크기에서 사방으로 더 넓힌다
+  const newW = Math.max(stepSize.w, island.width + 4);
+  const newH = Math.max(stepSize.h, island.height + 4);
   const baseCost: BuildCost = { coin: step.coin, wood: step.wood, stone: step.stone, steel: step.steel, glass: step.glass };
   // Phase 10 — 뉴게임+ 회차 난이도(+10%/회차, 최대 +50%) · ⭐1 첫 삽의 축복(첫 확장 -30%/레벨)
   const discount = firstExpandDiscount(state.meta, island.level);
@@ -362,7 +496,6 @@ export function expandIsland(state: IslandState): ExpandResult {
       }
     : scaled;
   if (!canAfford(state.resources, cost)) return { ok: false, state, reason: 'cost' };
-  if (newW <= island.width || newH <= island.height) return { ok: false, state, reason: 'max' };
 
   let next = applyResourceDelta(state, costDelta(cost, -1));
   const ox = Math.floor((newW - island.width) / 2);
@@ -373,7 +506,7 @@ export function expandIsland(state: IslandState): ExpandResult {
   for (let j = 0; j < island.height; j += 1) {
     for (let i = 0; i < island.width; i += 1) {
       const t = island.tiles[j][i];
-      if (t === 'grass' || t === 'path') {
+      if (t !== 'water') {
         const nx = i + ox;
         const ny = j + oy;
         if (nx >= 0 && ny >= 0 && nx < newW && ny < newH) tiles[ny][nx] = t;
@@ -397,7 +530,7 @@ export function expandIsland(state: IslandState): ExpandResult {
 
   next = {
     ...next,
-    island: { level: island.level + 1, width: newW, height: newH, tiles },
+    island: { level: island.level + 1, width: newW, height: newH, tiles, reclaimed: island.reclaimed ?? 0 },
     buildings,
     nodes,
     sim: shiftedSim,
