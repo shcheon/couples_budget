@@ -110,8 +110,11 @@ export function dockAnchors(island: IslandGrid, buildings: Building[]): {
   // 하선 자리 — 부두의 바다 쪽 끝 타일 한가운데
   const dockEnd = { x: dx + dw - 0.5, y: dy + dh - 0.5 };
   const boatDock = { x: dx + dw / 2, y: dy + dh + 0.8 };
-  // 바다 쪽에서 화면 안으로 들어오는 지점 — 너무 멀면 입항 애니메이션이 화면 밖에서 끝나 버린다
-  const boatFar = { x: boatDock.x + 7, y: boatDock.y + 2 };
+  // 지도 바깥 남쪽 먼 바다 — 배는 여기서 출발해 부두로 들어오고, 출항하면 여기까지 가서 사라진다.
+  // +gx·+gy 를 같은 만큼 늘리면 화면에서는 곧장 아래(남쪽 바다)로 멀어진다.
+  // 섬이 커질수록 전체 뷰 줌이 작아지므로 거리도 섬 크기에 맞춰 늘린다.
+  const off = Math.max(18, Math.round(Math.max(w, h) * 0.75));
+  const boatFar = { x: boatDock.x + off, y: boatDock.y + off };
   const dockTile = { x: dx + dw - 1, y: dy + dh - 1 };
   return { dock, dockEnd, boatDock, boatFar, dockTile };
 }
