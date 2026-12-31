@@ -883,6 +883,9 @@ body::before {
   html[data-theme='dark'] body::after {
     background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 100%);
   }
+  /* 봉봉 아일랜드는 상태바까지 HUD 바가 직접 채우므로 그라데이션을 겹치지 않는다
+     (겹치면 게임 상단만 블러 띠처럼 보이고, 사이드 메뉴를 열면 정상으로 보였다) */
+  body:has(.isl-game)::after { display: none; }
 }
 
 body.is-locked {
@@ -15081,6 +15084,7 @@ html[data-theme='dark'] .isl-backup-conflict { background: #4a3a1c; color: #ffe6
 /* ---------- 상단 한 줄 상태바 · 상하단 꽉 채움 (v2.1.24) ---------- */
 .isl-hud { top: 0; left: 0; right: 0; gap: 0; }
 .isl-hud .isl-hud-bar {
+  -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(255,255,255,.97);
   width: 100%; height: calc(40px + env(safe-area-inset-top));
   padding: env(safe-area-inset-top) 6px 0; border-radius: 0; border: 0;
   border-bottom: 1px solid rgba(23,37,63,.14);

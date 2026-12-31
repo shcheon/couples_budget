@@ -41,6 +41,9 @@ import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber, formatRating } from '../lib/island/selectors';
 import {
   buyableLandTiles,
+  deletableLandTiles,
+  landTileRefund,
+  tryDeleteLandTile,
   checkPlacement,
   checkRect,
   expandIsland,
@@ -142,6 +145,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
+  // 재생/스탑 버튼 없음 — 항상 재생 (02:00 정산 정지만 내부 처리)
+  useEffect(() => {
+    if (state.time.paused && !isDayEnd(state.time.minute)) update((c) => withPaused(c, false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const { time, resources } = state;
   // 도크 모드 상태 (화면 상태만) — 아이콘 탭으로 도크 안에서 전환
   const [dock, setDock] = useState<DockKind>(null);
@@ -165,8 +173,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
   const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
-  /** 한 칸씩 땅 사기에서 고른 칸 */
-  const [landPick, setLandPick] = useState<{ x: number; y: number } | null>(null);
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -275,7 +281,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const cancelTool = useCallback(() => {
     setTool(null);
-    setLandPick(null);
   }, []);
 
   const exitEdit = useCallback(() => {
@@ -288,6 +293,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     (x: number, y: number) => {
       if (!tool) return false;
       if (tool.type === 'land') return buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
+      if (tool.type === 'landDelete') return deletableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
       const b = state.buildings.find((item) => item.id === tool.buildingId);
       if (!b) return false;
@@ -300,8 +306,31 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     (x: number, y: number) => {
       if (!tool) return;
       if (tool.type === 'land') {
-        if (buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y)) setLandPick({ x, y });
-        else showToast(t('땅에 붙은 바다 칸만 살 수 있어요'));
+        // 터치하면 확인 없이 바로 구매 — 모드는 유지돼 이어서 살 수 있다
+        const res = tryBuyLandTile(state, x, y);
+        if (res.ok) {
+          update(() => res.state);
+          audio.playSfx('place');
+          showToast(t('땅 한 칸 늘렸어요 · {cost}G', { cost: formatNumber(res.price ?? 0) }));
+        } else if (res.reason === 'coin') {
+          showToast(t('코인이 부족해요 · {cost}G 필요', { cost: formatNumber(res.price ?? landTilePrice(state)) }));
+        } else if (res.reason === 'max') {
+          showToast(t('더는 넓힐 수 없어요'));
+        } else {
+          showToast(t('땅에 붙은 바다 칸만 살 수 있어요'));
+        }
+        return;
+      }
+      if (tool.type === 'landDelete') {
+        // 터치하면 바로 삭제 — 한 칸씩 산 땅만, 건물 있는 칸은 불가
+        const res = tryDeleteLandTile(state, x, y);
+        if (res.ok) {
+          update(() => res.state);
+          audio.playSfx('demolish');
+          showToast(t('땅 한 칸 지웠어요 · 환급 +{n}G', { n: formatNumber(res.refund ?? 0) }));
+        } else {
+          showToast(t('한 칸씩 산 빈 땅만 지울 수 있어요'));
+        }
         return;
       }
       if (tool.type === 'place') {
@@ -426,28 +455,15 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     setDock(null);
     setEditMode(false);
     setSelectedId(null);
-    setLandPick(null);
     setTool({ type: 'land', kind: 'land', w: 1, h: 1 });
   }, []);
 
-  const handleBuyLand = useCallback(() => {
-    if (!landPick) return;
-    const res = tryBuyLandTile(state, landPick.x, landPick.y);
-    if (res.ok) {
-      update(() => res.state);
-      audio.playSfx('place');
-      setLandPick(null);
-      // 땅 사기 모드 유지 — 다음 칸을 이어서 살 수 있다
-      showToast(t('땅 한 칸 늘렸어요 · {cost}G', { cost: formatNumber(res.price ?? 0) }));
-    } else if (res.reason === 'coin') {
-      showToast(t('코인이 부족해요 · {cost}G 필요', { cost: formatNumber(res.price ?? landTilePrice(state)) }));
-    } else if (res.reason === 'max') {
-      showToast(t('더는 넓힐 수 없어요'));
-    } else {
-      setLandPick(null);
-      showToast(t('땅에 붙은 바다 칸만 살 수 있어요'));
-    }
-  }, [state, landPick, update, showToast, t]);
+  const startLandDeleteMode = useCallback(() => {
+    setDock(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setTool({ type: 'landDelete', kind: 'landDelete', w: 1, h: 1 });
+  }, []);
 
   const openShopDock = useCallback((id: string) => {
     setTool(null);
@@ -791,14 +807,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     }
   }, []);
 
-  // 일시정지 버튼 하나 — 배속은 없고 재생/일시정지만 (02:00 엔 정산 트레이)
-  const togglePause = useCallback(() => {
-    if (isDayEnd(time.minute)) {
-      setDock('settle');
-      return;
-    }
-    update((current) => withPaused(current, !current.time.paused));
-  }, [update, time.minute]);
 
   // 조명 — 자동(시간대) 또는 낮/저녁 미리보기 오버라이드 (settings.lightingOverride 저장)
   const changeLighting = useCallback(
@@ -963,8 +971,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           robot={robotPos}
           archipelago={state.archipelago}
           transportStage={transportStage}
-          highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : undefined}
-          landPick={landPick}
+          highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
+          highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
         />
         {festivalTitleKey ? (
           <FestivalTitle emoji={festivalStatus.def.emoji} name={t(festivalStatus.def.name)} />
@@ -1026,15 +1034,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </button>
           <button
             type="button"
-            className={time.paused ? 'isl-speed-btn is-paused' : 'isl-speed-btn'}
-            aria-label={time.paused ? t('재생') : t('일시정지')}
-            title={time.paused ? t('재생') : t('일시정지')}
-            onClick={togglePause}
-          >
-            {time.paused ? <PlayIcon /> : <PauseIcon />}
-          </button>
-          <button
-            type="button"
             className="isl-hud-icon-btn"
             aria-label={`${t('조명 전환')} · ${lightingOverride === null ? t('시간대 자동 조명') : t(lightingOverride === 'day' ? '낮' : '저녁')}`}
             title={t('조명 전환')}
@@ -1085,25 +1084,17 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <div className="isl-tool-banner" role="status" data-tool={tool.type}>
             <span>
               {tool.type === 'land'
-                ? landPick
-                  ? t('이 칸을 {cost}G에 살까요? · 보유 {have}G', {
-                      cost: formatNumber(landTilePrice(state)),
-                      have: formatNumber(resources.coin),
-                    })
-                  : t('땅 사기 · 한 칸 {cost}G · 초록 칸을 탭하세요', { cost: formatNumber(landTilePrice(state)) })
+                ? t('땅 사기 · 한 칸 {cost}G · 초록 칸을 탭하면 바로 사요', { cost: formatNumber(landTilePrice(state)) })
+                : tool.type === 'landDelete'
+                ? t('땅 지우기 · 빨간 칸을 탭하면 바로 지워요 · 환급 +{n}G', { n: formatNumber(landTileRefund(state)) })
                 : tool.type === 'place'
                 ? t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })
                 : t('이동 모드 · {item} · 놓을 자리를 탭하세요', {
                     item: t(state.buildings.find((b) => b.id === tool.buildingId)?.name ?? ''),
                   })}
             </span>
-            {tool.type === 'land' && landPick ? (
-              <button type="button" className="isl-tool-buy" onClick={handleBuyLand}>
-                {t('구매 · {cost}G', { cost: formatNumber(landTilePrice(state)) })}
-              </button>
-            ) : null}
             <button type="button" className="isl-tool-cancel" onClick={cancelTool}>
-              {tool.type === 'land' ? t('완료') : t('취소')}
+              {tool.type === 'land' || tool.type === 'landDelete' ? t('완료') : t('취소')}
             </button>
           </div>
         ) : editMode && !selectedBuilding ? (
@@ -1187,7 +1178,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <MissionSheet state={state} onClose={closeDock} onToast={showToast} onClaim={handleClaimMission} />
         ) : null}
         {dock === 'expand' ? (
-          <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} onStartLand={startLandMode} />
+          <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} onStartLand={startLandMode} onStartLandDelete={startLandDeleteMode} />
         ) : null}
         {dock === 'shop' ? (
           <ShopSheet
@@ -1253,25 +1244,6 @@ function ExitIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d="M14 4h5v16h-5" />
       <path d="M3 12h11M10 7l5 5-5 5" />
-    </svg>
-  );
-}
-
-/* ---------- 재생 / 일시정지 아이콘 (12×12) ---------- */
-
-function PlayIcon() {
-  return (
-    <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-      <path d="M3.2 2.2v7.6L9.8 6 3.2 2.2Z" fill="currentColor" />
-    </svg>
-  );
-}
-
-function PauseIcon() {
-  return (
-    <svg viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-      <rect x="2.6" y="2.2" width="2.6" height="7.6" rx="0.7" fill="currentColor" />
-      <rect x="6.8" y="2.2" width="2.6" height="7.6" rx="0.7" fill="currentColor" />
     </svg>
   );
 }

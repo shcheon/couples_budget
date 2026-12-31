@@ -12,7 +12,7 @@ import {
   type DummyShop,
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
-import { LANDSCAPE_SPECS, MATERIAL_PRICES, landTilePrice, type MaterialKey } from '../lib/island/build';
+import { LANDSCAPE_SPECS, MATERIAL_PRICES, landTilePrice, landTileRefund, deletableLandTiles, type MaterialKey } from '../lib/island/build';
 import {
   AUTO_ORDER_COST,
   AUTOMATION_UNLOCK_LEVEL,
@@ -803,7 +803,8 @@ export function ExpandSheet({
   onToast,
   onExpand,
   onStartLand,
-}: SheetProps & { onExpand: () => void; onStartLand: () => void }) {
+  onStartLandDelete,
+}: SheetProps & { onExpand: () => void; onStartLand: () => void; onStartLandDelete: () => void }) {
   const { t } = useI18n();
   const island = state.island;
   const res = state.resources;
@@ -851,7 +852,15 @@ export function ExpandSheet({
           {t('해안에 붙은 바다 칸을 한 칸씩 사서 땅으로 늘려요 · 지금까지 {n}칸', { n: island.reclaimed ?? 0 })}
         </p>
         <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onStartLand}>
-          ➕ {t('땅 사기 시작 · 한 칸 {cost}G', { cost: fmt(landTilePrice(state)) })}
+          ➕ {t('땅 사기 · 초록 칸 탭하면 바로 구매 · 한 칸 {cost}G', { cost: fmt(landTilePrice(state)) })}
+        </button>
+        <button
+          type="button"
+          className="isl-btn isl-block-btn"
+          onClick={onStartLandDelete}
+          disabled={deletableLandTiles(state).length === 0}
+        >
+          ➖ {t('땅 지우기 · 산 땅만 · 환급 +{n}G', { n: fmt(landTileRefund(state)) })}
         </button>
       </section>
 

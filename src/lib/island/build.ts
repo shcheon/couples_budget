@@ -399,7 +399,10 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
   const shiftPt = <T extends { x: number; y: number }>(v: T): T => ({ ...v, x: v.x + dx, y: v.y + dy });
   return {
     ...state,
-    island: { ...island, width, height, tiles },
+    island: {
+      ...island, width, height, tiles,
+      reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + dx},${y + dy}`; }),
+    },
     buildings: state.buildings.map(shiftPt),
     nodes: state.nodes.map(shiftPt),
     trash: state.trash.map(shiftPt),
@@ -450,10 +453,51 @@ export function tryBuyLandTile(state: IslandState, x: number, y: number): BuyLan
   next = withTile(next, nx, ny, 'grass');
   next = {
     ...next,
-    island: { ...next.island, reclaimed: (next.island.reclaimed ?? 0) + 1 },
+    island: { ...next.island, reclaimed: (next.island.reclaimed ?? 0) + 1, reclaimedTiles: [...(next.island.reclaimedTiles ?? []), `${nx},${ny}`] },
   };
   next = applyResourceDelta(next, { coin: -price });
   return { ok: true, state: next, price, x: nx, y: ny };
+}
+
+/* ---------- 땅 지우기 (한 칸씩 산 땅만) ---------- */
+
+/** 지울 때 환급 — 마지막 칸 가격의 50% */
+export function landTileRefund(state: IslandState): number {
+  const count = state.island.reclaimed ?? 0;
+  if (count <= 0) return 0;
+  const last = { ...state, island: { ...state.island, reclaimed: count - 1 } };
+  return Math.floor(landTilePrice(last) / 2 / 10) * 10;
+}
+
+/** 지울 수 있는 칸 — 한 칸씩 산 땅 중 건물·노드가 없는 잔디 칸만 (원래 섬 땅 불가) */
+export function deletableLandTiles(state: IslandState): { x: number; y: number }[] {
+  const { island, buildings, nodes } = state;
+  const occupied = new Set<string>();
+  for (const b of buildings) for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) occupied.add(`${b.x + i},${b.y + j}`);
+  for (const n of nodes) occupied.add(`${n.x},${n.y}`);
+  return (island.reclaimedTiles ?? [])
+    .map((k) => { const [x, y] = k.split(',').map(Number); return { x, y }; })
+    .filter(({ x, y }) => x >= 0 && y >= 0 && x < island.width && y < island.height
+      && island.tiles[y][x] === 'grass' && !occupied.has(`${x},${y}`));
+}
+
+export interface DeleteLandResult { ok: boolean; state: IslandState; refund?: number; reason?: 'invalid' }
+
+/** 산 땅 한 칸을 바다로 되돌리고 50% 환급한다 */
+export function tryDeleteLandTile(state: IslandState, x: number, y: number): DeleteLandResult {
+  if (!deletableLandTiles(state).some((t) => t.x === x && t.y === y)) return { ok: false, state, reason: 'invalid' };
+  const refund = landTileRefund(state);
+  let next = withTile(state, x, y, 'water');
+  next = {
+    ...next,
+    island: {
+      ...next.island,
+      reclaimed: Math.max(0, (next.island.reclaimed ?? 0) - 1),
+      reclaimedTiles: (next.island.reclaimedTiles ?? []).filter((k) => k !== `${x},${y}`),
+    },
+  };
+  next = applyResourceDelta(next, { coin: refund });
+  return { ok: true, state: next, refund };
 }
 
 /* ---------- 섬 확장 ---------- */
@@ -530,7 +574,10 @@ export function expandIsland(state: IslandState): ExpandResult {
 
   next = {
     ...next,
-    island: { level: island.level + 1, width: newW, height: newH, tiles, reclaimed: island.reclaimed ?? 0 },
+    island: {
+      level: island.level + 1, width: newW, height: newH, tiles, reclaimed: island.reclaimed ?? 0,
+      reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + ox},${y + oy}`; }),
+    },
     buildings,
     nodes,
     sim: shiftedSim,

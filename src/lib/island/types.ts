@@ -295,6 +295,8 @@ export interface IslandGrid {
   tiles: TileTerrain[][];
   /** 한 칸씩 사서 늘린 땅 칸 수 (가격 점증 기준 · 옛 저장에는 없음) */
   reclaimed?: number;
+  /** 한 칸씩 산 땅 좌표 "x,y" 목록 — 땅 지우기는 이 칸만 가능 (옛 저장에는 없음) */
+  reclaimedTiles?: string[];
 }
 
 /** 배치된 건물·시설 */

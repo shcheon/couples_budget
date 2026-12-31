@@ -154,8 +154,8 @@ export interface IslandViewState {
   archipelago?: ArchipelagoState | null;
   /** 한 칸씩 땅 사기 모드 — 살 수 있는 바다 칸 하이라이트 */
   highlightTiles?: { x: number; y: number }[];
-  /** 땅 사기에서 고른 칸 */
-  landPick?: { x: number; y: number } | null;
+  /** 하이라이트 종류 — buy 초록 +, delete 빨강 − */
+  highlightKind?: 'buy' | 'delete';
 }
 
 let SCENE: SceneData | null = null;
@@ -457,21 +457,21 @@ function drawNameplate(ctx: CanvasRenderingContext2D, v: IslandViewState) {
 function drawLandHighlights(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   if (!v.highlightTiles?.length) return;
   const pulse = 0.5 + 0.5 * Math.sin(v.time * 3.2);
+  const del = v.highlightKind === 'delete';
   for (const t of v.highlightTiles) {
-    const picked = v.landPick && v.landPick.x === t.x && v.landPick.y === t.y;
     drawTileOutline(
       ctx, t.x, t.y,
-      picked ? 'rgba(255, 214, 84, 0.55)' : `rgba(120, 230, 170, ${0.22 + pulse * 0.16})`,
-      picked ? 'rgba(255, 240, 180, 0.98)' : 'rgba(220, 255, 235, 0.85)',
-      picked ? 2.2 : 1.4,
+      del ? `rgba(248, 113, 113, ${0.28 + pulse * 0.18})` : `rgba(120, 230, 170, ${0.22 + pulse * 0.16})`,
+      del ? 'rgba(255, 220, 220, 0.9)' : 'rgba(220, 255, 235, 0.85)',
+      1.4,
     );
     const c = tileCenter(t.x, t.y);
     ctx.save();
     ctx.font = '700 13px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = picked ? '#7a5200' : 'rgba(255,255,255,0.92)';
-    ctx.fillText('+', c.x, c.y + 0.5);
+    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    ctx.fillText(del ? '−' : '+', c.x, c.y + 0.5);
     ctx.restore();
   }
 }

@@ -49,7 +49,7 @@ function singleBand(band: Lighting): LightingWeights {
 }
 
 export interface CanvasTool {
-  type: 'place' | 'move' | 'land';
+  type: 'place' | 'move' | 'land' | 'landDelete';
   kind: string;
   w: number;
   h: number;
@@ -116,7 +116,7 @@ interface IslandCanvasProps {
   archipelago: ArchipelagoState | null;
   transportStage: string;
   highlightTiles?: { x: number; y: number }[];
-  landPick?: { x: number; y: number } | null;
+  highlightKind?: 'buy' | 'delete';
 }
 
 const TAP_SLOP = 8;
@@ -380,7 +380,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         robot: L.robot,
         archipelago: L.archipelago,
         highlightTiles: L.highlightTiles,
-        landPick: L.landPick,
+        highlightKind: L.highlightKind,
       });
       S.frames += 1;
 
