@@ -132,7 +132,7 @@ type ToolState = CanvasTool | null;
 /** 한 줄 토스트가 떠 있는 시간(ms) */
 const TOAST_MS = 2400;
 
-export default function IslandView() {
+export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void }) {
   const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
@@ -1316,6 +1316,7 @@ export default function IslandView() {
             onBackupNow={handleBackupNow}
             onRestoreRemote={handleRestoreRemote}
             onConflictChoice={handleConflictChoice}
+            onBackToMenu={onBackToMenu}
           />
         ) : null}
 

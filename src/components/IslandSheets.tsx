@@ -1531,6 +1531,8 @@ interface PreviewSheetProps {
   onBackupNow: () => void;
   onRestoreRemote: () => void;
   onConflictChoice: (choice: 'local' | 'remote') => void;
+  /** 게임 나가기 — 메뉴로 돌아가기 */
+  onBackToMenu: () => void;
 }
 
 
@@ -1591,6 +1593,7 @@ export function PreviewSheet({
   onBackupNow,
   onRestoreRemote,
   onConflictChoice,
+  onBackToMenu,
 }: PreviewSheetProps) {
   const { t } = useI18n();
   void onPick; void onReset; void backup; void onBackupNow; void onRestoreRemote; void onConflictChoice;
@@ -1665,7 +1668,9 @@ export function PreviewSheet({
           {t('배경음악은 배속과 상관없이 항상 1x로 흐르고, 환경음은 시간대·날씨에 따라 달라져요')}
         </small>
       </div>
-
+      <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onBackToMenu}>
+        {t('메뉴로 돌아가기')}
+      </button>
     </IslandSheet>
   );
 }

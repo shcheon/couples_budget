@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.56",
+  "date": "2026-12-31",
+  "title": "게임 중 사이드 패널 차단",
+  "items": [
+    "[Change] 봉봉 아일랜드 중에는 왼쪽 스와이프로 사이드 패널이 열리지 않음 — 나가기는 게임 설정 탭의 메뉴로 돌아가기 버튼"
+  ]
+},
+{
   "version": "v2.1.55",
   "date": "2026-12-31",
   "title": "자원 보관함 반납 지점",
