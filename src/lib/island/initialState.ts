@@ -196,6 +196,7 @@ export function createInitialNodes(): ResourceNode[] {
       y: node.y,
       variant: node.variant,
       readyOnDay: 0,
+      remaining: 100000,
     };
   });
 }

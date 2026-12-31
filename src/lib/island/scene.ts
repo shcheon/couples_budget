@@ -90,6 +90,8 @@ export interface PropDef {
   nodeId?: string;
   /** 자원 노드 종류 — 자원 배지 표시용 (tree/rock/iron/gold/veggie/fish) */
   resourceKind?: string;
+  /** 자원 노드 잔량 (100,000 한정) — 배지 표시용 */
+  nodeRemaining?: number;
   /** Phase 7 — i18n 전 간판 이름 (한국어 키) */
   label?: string;
   /** Phase 13 — 일꾼: 위상 · 실고 있는 자원 */
@@ -674,6 +676,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         propAt(kind, n.x + 0.5, n.y + 0.55, {
           nodeId: n.id,
           resourceKind: n.kind,
+          nodeRemaining: Math.max(0, Math.min(100000, Math.round(n.remaining ?? 100000))),
           scale: 0.92 + ((seed % 15) / 100),
           seed,
         }),
@@ -683,6 +686,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         propAt('rock', c.x, c.y + 0.12, {
           nodeId: n.id,
           resourceKind: n.kind,
+          nodeRemaining: Math.max(0, Math.min(100000, Math.round(n.remaining ?? 100000))),
           variant: n.kind === 'rock' ? 'rock' : n.kind,
           scale: 1.45 + ((seed % 10) / 100),
           seed,

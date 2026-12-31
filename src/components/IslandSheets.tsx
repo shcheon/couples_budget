@@ -34,6 +34,8 @@ import {
   gatherMinutes,
   idleWorkers,
   MAX_WORKERS,
+  NODE_CAPACITY,
+  nodeRemaining,
   NODE_KIND_EMOJI,
   NODE_KIND_LABEL,
   NODE_KIND_RESOURCE,
@@ -300,7 +302,7 @@ export function BuildSheet({
       className="isl-build"
       onClose={onClose}
       headRight={active ? (
-        <button type="button" className="isl-build-back" onClick={() => setCategory(null)} aria-label={t('카테고리로 돌아가기')}>‹ {t('카테고리')}</button>
+        <button type="button" className="isl-build-back" onClick={() => setCategory(null)} aria-label={t('카테고리로 돌아가기')} title={t('카테고리로 돌아가기')}>‹</button>
       ) : undefined}
     >
       {!active ? (
@@ -331,9 +333,9 @@ export function BuildSheet({
                     <b className="isl-build-name">{t(shop.name)}</b>
                     <span className="isl-size-pill">{shop.size}</span>
                   </span>
-                  <span className="isl-build-cost">
-                    <CostChips shop={shop} owned={owned} />
-                  </span>
+                </span>
+                <span className="isl-build-cost isl-cost-right">
+                  <CostChips shop={shop} owned={owned} />
                 </span>
                 {owned ? <span className="isl-own-pill">{t('영업 중')}</span> : null}
               </button>
@@ -360,12 +362,12 @@ export function BuildSheet({
                   <b className="isl-build-name">{t(spec.name)}</b>
                   <span className="isl-size-pill">{spec.w}×{spec.h}</span>
                 </span>
-                <span className="isl-build-cost">
-                  {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
-                  {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
-                  {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
-                  {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
-                </span>
+              </span>
+              <span className="isl-build-cost isl-cost-right">
+                {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
+                {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
+                {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
+                {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
               </span>
             </button>
           </li>
@@ -906,8 +908,9 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
                   <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
                   <span className="isl-res-mid">
                     <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : spec.kind === 'fishing-spot' ? '낚시터 만들기' : '저장고 건설')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
-                    <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
+                    {spec.kind === 'fishing-spot' ? <small>{t('해안에만')}</small> : null}
                   </span>
+                  <span className="isl-tap-cost">🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}</span>
                 </button>
               </li>
             );
@@ -1006,7 +1009,7 @@ export function NodeSheet({
     <IslandSheet
       id="islNodeTitle"
       title={`${NODE_KIND_EMOJI[node.kind]} ${t(NODE_KIND_LABEL[node.kind])} #${nodeNo} · ${t(info.name)}`}
-      sub={t('일꾼을 배치하면 이 노드에서 캐서 가장 가까운 저장고로 날라요')}
+      sub={t('일꾼을 배치하면 이 노드에서 캐서 가장 가까운 저장고로 날라요 · 잔량만큼만 캘 수 있어요')}
       className="isl-node"
       onClose={onClose}
       headRight={
@@ -1025,6 +1028,11 @@ export function NodeSheet({
           <span aria-hidden="true">👷</span>
           <b>{t('배치 {a}명', { a: assigned })}</b>
           <small>{t('유휴 {b}명 · 일하는 일꾼 {c}/{max}명', { b: idle, c: working, max: MAX_WORKERS })}</small>
+        </li>
+        <li data-node-stat="remaining" data-node-remaining={nodeRemaining(node)}>
+          <span aria-hidden="true">📦</span>
+          <b>{t('잔량 {n} / {max}', { n: fmt(nodeRemaining(node)), max: fmt(NODE_CAPACITY) })}</b>
+          <small>{nodeRemaining(node) > 0 ? t('다 캐면 일꾼은 유휴가 돼요') : t('다 캤어요')}</small>
         </li>
         <li data-node-stat="speed" data-per-worker={perWorker} data-per-minute={totalPerMinute}>
           <span aria-hidden="true">⛏️</span>
@@ -1083,7 +1091,7 @@ export function NodeSheet({
             : t('모든 일꾼이 일하고 있어요 — 일꾼을 고용하면 이 노드에 바로 배치돼요')}
       </p>
       <p className="isl-note">
-        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 캐온 자원은 저장고에 넣으면 쌓여요')}
+        <span aria-hidden="true">📦</span> {t('이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 저장고에 넣으면 쌓여요', { max: fmt(NODE_CAPACITY) })}
       </p>
 
       {workersHere.length > 0 ? (

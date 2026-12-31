@@ -669,6 +669,11 @@ export const en: Record<string, string> = {
   "일꾼에게 🐟를 지정하면 여기서 낚시해 바로 골드로 바꿔요": "Assign 🐟 to a worker and they will fish here for gold",
   "일꾼을 배치하면 이 노드에서 끝없이 캐고 자원이 바로 쌓여요": "Assign workers and they will gather here endlessly, adding resources right away",
   "유휴 일꾼 {n}명이 기다리고 있어요 — [일꾼 배치]를 누르면 이 노드로 출발해요": "{n} idle workers are waiting — press [Assign worker] to send one here",
+  "일꾼을 배치하면 이 노드에서 캐고 자원이 바로 쌓여요 · 잔량만큼만 캘 수 있어요": "Assign workers to gather here · only up to the remaining amount",
+  "잔량 {n} / {max}": "Remaining {n} / {max}",
+  "다 캐면 일꾼은 유휴가 돼요": "Workers go idle once it runs out",
+  "다 캤어요": "Depleted",
+  "이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 바로 쌓여요": "This node holds up to {max} · gathered resources are added right away",
   "이 노드는 고갈되지 않아요 · 캐온 자원은 바로 쌓여요": "This node never runs out · gathered resources are added right away",
   "코인": "Coins",
   "자재": "Materials",
@@ -1450,4 +1455,6 @@ export const en: Record<string, string> = {
   "미리보기 · 02:00이 되면 자동으로 다음 날로 넘어가요": "Preview · At 02:00 it moves on to the next day automatically",
   "정말 초기화할까요?": "Reset everything?",
   "섬이 일꾼 1명·모닥불·저장고만 있는 처음 상태로 돌아가요. 되돌릴 수 없어요.": "The island goes back to its start: 1 worker, a campfire, and storage. This cannot be undone.",
+  "일꾼을 배치하면 이 노드에서 캐서 가장 가까운 저장고로 날라요 · 잔량만큼만 캘 수 있어요": "Assign workers and they gather here and haul to the nearest storage · limited by remaining amount",
+  "이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 저장고에 넣으면 쌓여요": "This node holds up to {max} · gathered resources count once stored",
 };

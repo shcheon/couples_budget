@@ -14,13 +14,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
-  "version": "v2.1.79",
+  "version": "v2.1.83",
   "date": "2027-01-01",
   "title": "일꾼 채취 왕복 복귀 · 1초=게임 10분 · 02:00 자동 다음 날 · 모닥불 겹침 · 나갔다 오면 멈추던 버그 수정",
   "items": [
-    "[Fix] 일꾼이 게이지를 채운 자리에서 계속 캐던 문제 — 게이지 1회가 차면 정량(기본 5 · 운반량 강화 반영)을 한 번에 들고 가장 가까운 저장고로 걸어가 납품(+N 팝업) 후 노드로 복귀하는 왕복을 반복 (gather.ts advanceGather)",
+    "[Fix] 일꾼이 게이지를 채운 자리에서 계속 캐던 문제 — 게이지 1회가 차면 정량(기본 5 · 운반량 강화 반영, 노드 잔량 한도)을 한 번에 들고 가장 가까운 저장고로 걸어가 납품(+N 팝업) 후 노드로 복귀하는 왕복을 반복 (gather.ts advanceGather)",
     "[Fix] 게임하다 앱·탭을 나갔다 오면 멈춰 있던 문제 — 백그라운드 자동 일시정지와 수동 일시정지(time.manualPaused)를 구분해 돌아오면(visibilitychange visible · pageshow · focus) 이어서 재생 (useIslandGame.ts)",
-    "[Fix] 새로 고용한 일꾼이 노드 위에 바로 튀어나와 즉시 채취하던 문제 — 저장고 입구 옆에서 나타나 담당 노드까지 걸어간 뒤 채취 (gather.ts hireWorker · workerSpawnTile)",
+    "[Fix] 새로 고용한 일꾼이 노드 위에 바로 튀어나와 즉시 채취하던 문제 — 저장고 입구 옆에서 나타나고, 노드 지정 고용이면 걸어간 뒤 채취, 그냥 고용이면 유휴로 대기 (gather.ts hireWorker · workerSpawnTile)",
     "[Fix] 모닥불과 건물 겹침 — 모닥불 3×3 안에는 건물을 지을 수 없고, 옛 저장의 모닥불 옆 저장고는 불러올 때 새 자리로 정리 (build.ts checkRect · storage.ts normalizeState)",
     "[Change] 시간 흐름을 현실 1초 = 게임 10분으로 — 하루(06:00→02:00)는 현실 120초 (clock.ts REAL_MS_PER_GAME_MINUTE · GAME_MINUTES_PER_REAL_SECOND)",
     "[Change] 02:00 에 닿으면 블로킹 정산 팝업 없이 일일 정산을 처리하고 바로 다음 날 06:00 으로 자동 전환 — 짧은 한 줄 토스트만 표시 (world.ts advanceWorld · rollToNextDay)",
@@ -28,6 +28,41 @@ export const CHANGELOG: ChangelogEntry[] = [
     "[Change] 초기화 버튼 — 인라인 문구 대신 앱 전용 확인 모달(취소/빨간 초기화, 바깥 탭·ESC 닫기) (IslandSheets.tsx PreviewSheet)",
     "[Change] 상단 자원 배지·맵 자원 노드를 탭해도 시트·팝업이 뜨지 않음 — 노드별 일꾼 배치·해제는 자원 트레이의 자원 노드 목록에서 (IslandView.tsx · GatherSheet)",
     "[Fix] 저장고가 없을 때 일꾼이 자원을 들고 안전하게 대기하고, 저장고를 지으면 출발해 납품 — 헛돌기·NaN 없음"
+  ]
+},
+{
+  "version": "v2.1.82",
+  "date": "2027-01-01",
+  "title": "일꾼 순간이동 수정·자원 자동 지정 제거·노드 잔량 100,000",
+  "items": [
+    "[Fix] 걷던 일꾼의 자원을 바꾸면 순간이동하던 버그 수정 — 현재 위치에서 방향을 틀어 걸어감",
+    "[Remove] 일꾼 자원 자동 지정 제거 — 초기·고용 일꾼은 유휴로 시작하고, 사용자가 지정해야 채취 시작",
+    "[Change] 자원 노드마다 캘 수 있는 수량 100,000 한정 — 지도 배지와 노드 패널에 잔량 표시, 다 캐면 일꾼은 유휴"
+  ]
+},
+{
+  "version": "v2.1.81",
+  "date": "2027-01-01",
+  "title": "자원 지시 말풍선 반복 버그 수정",
+  "items": [
+    "[Fix] 자원 지시 말풍선이 계속 반복해서 뜨던 버그 수정 — 지시할 때 한 번만 잠깐 표시 (인력 강화 연출도 같은 방식으로 한 번만)"
+  ]
+},
+{
+  "version": "v2.1.80",
+  "date": "2027-01-01",
+  "title": "건설 백버튼 텍스트 제거·닫기 X 버튼 디자인 통일",
+  "items": [
+    "[Remove] 건설 카테고리 백버튼의 '카테고리' 텍스트 제거 — ‹ 아이콘만 표시",
+    "[Change] 패널 닫기 X 버튼을 게임 패널과 같은 크림 원형 디자인으로 통일 (백버튼과 같은 모양)"
+  ]
+},
+{
+  "version": "v2.1.79",
+  "date": "2027-01-01",
+  "title": "건설 항목 전부 비용 오른쪽 배치",
+  "items": [
+    "[Change] 건설 항목 전부(음식점·카페·관광·숙박·소품·시설과 자원 탭 텃밭·낚시터·저장고)의 건설 비용을 항목 오른쪽에 표시"
   ]
 },
 {
