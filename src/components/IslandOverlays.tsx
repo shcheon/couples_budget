@@ -47,6 +47,18 @@ export function FestivalBanner({ emoji, name, when, badge, active, onClose }: Fe
   );
 }
 
+/* ---------- 축제 시작 중앙 타이틀 (팝업 아님 · 터치 통과 · 잠깐 떴다 사라짐) ---------- */
+
+export function FestivalTitle({ emoji, name }: { emoji: string; name: string }) {
+  const { t } = useI18n();
+  return (
+    <div className="isl-fest-title" role="status" aria-label={t('{name} 시작!', { name })}>
+      <span className="isl-fest-title-emoji" aria-hidden="true">{emoji}</span>
+      <b>{t('{name} 시작!', { name })}</b>
+    </div>
+  );
+}
+
 /* ---------- 엔딩 성적표 (도크 트레이) — Phase 10 실제 엔딩 + 봉봉 스타 특전 트리 ---------- */
 
 export interface EndingScreenProps {

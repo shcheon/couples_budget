@@ -137,6 +137,8 @@ export interface IslandViewState {
   /** Phase 9 — 오늘 날씨 · 계절 연출 */
   weather: WeatherKind;
   season: Season;
+  /** 축제일(21~22일) — 계절별 축제 파티클을 가득 뿌린다 */
+  festival?: boolean;
   /** Phase 9 — 30초 터치 이벤트 (반짝이는 조개·낚시·황금 갈매기·표류 상자) */
   touchEvents: TouchEventItem[];
   /** Phase 10 — 안에 손님이 있어 창문이 밝아지는 가게 건물 id (19종 공용) */
@@ -2853,38 +2855,50 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       ctx.fill();
     }
   } else if (weather === 'rain') {
-    // 비 — 어두운 기운 + 두 겹 빗줄기 + 바닥 물결. weatherTime 으로 항상 내린다.
-    ctx.fillStyle = 'rgba(36, 56, 86, 0.26)';
+    // 비 — 깊이 3겹, 방울마다 길이·속도·투명도가 다르고 바람결에 기울기가 천천히 흔들린다.
+    // 규칙적인 줄무늬가 되지 않게 시드로 흩뜨리고, 가까운 방울만 길고 빠르다.
+    ctx.fillStyle = 'rgba(52, 72, 102, 0.16)';
     ctx.fillRect(0, 0, w, h);
     ctx.lineCap = 'round';
-    for (const layer of [0, 1]) {
-      const count = layer === 0 ? 70 : 55;
-      ctx.strokeStyle = layer === 0 ? 'rgba(120, 170, 225, 0.50)' : 'rgba(215, 235, 255, 0.85)';
-      ctx.lineWidth = layer === 0 ? 1.3 : 1.9;
-      ctx.beginPath();
+    const gust = Math.sin(t * 0.35) * 0.5 + Math.sin(t * 0.13 + 1.7) * 0.5; // -1..1 바람결
+    const layers = [
+      { count: 55, depth: 0.45 },
+      { count: 45, depth: 0.75 },
+      { count: 30, depth: 1.15 },
+    ];
+    for (let layer = 0; layer < layers.length; layer += 1) {
+      const { count, depth } = layers[layer];
       for (let i = 0; i < count; i += 1) {
         const seed = mulberry32(i * 389 + layer * 7919 + 7);
-        const sx = seed(); const phase = seed(); const sp = 520 + seed() * 260;
-        const len = 16 + seed() * 12;
-        const x = ((sx * (w + 90) + t * 130) % (w + 90)) - 45;
-        const y = ((phase * (h + 70) + t * sp) % (h + 70)) - 35;
+        const sx = seed(); const phase = seed();
+        const sp = (430 + seed() * 340) * depth;
+        const len = (9 + seed() * 15) * depth;
+        const alpha = (0.10 + seed() * 0.30) * depth;
+        const slant = 0.10 + gust * 0.10 + (seed() - 0.5) * 0.08;
+        const drift = sp * slant;
+        const spanX = w + 120; const spanY = h + 80;
+        const x = (((sx * spanX + t * drift) % spanX) + spanX) % spanX - 60;
+        const y = (((phase * spanY + t * sp) % spanY) + spanY) % spanY - 40;
+        ctx.strokeStyle = `rgba(205, 228, 252, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = 0.8 + depth * 0.7;
+        ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x - len * 0.32, y + len);
+        ctx.lineTo(x - len * slant, y + len);
+        ctx.stroke();
       }
-      ctx.stroke();
     }
-    // 빗방울 물결 — 바닥 곳곳에서 퍼졌다 사라진다
-    ctx.strokeStyle = 'rgba(200, 228, 255, 0.55)';
-    ctx.lineWidth = 1.2;
-    for (let i = 0; i < 26; i += 1) {
+    // 바닥 물결 — 작고 옅게, 주기·크기가 제각각
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 22; i += 1) {
       const seed = mulberry32(i * 104729 + 3);
-      const sx = seed(); const sy = 0.25 + seed() * 0.7; const cyc = (t * 1.6 + seed()) % 1;
-      ctx.globalAlpha = (1 - cyc) * 0.7;
+      const sx = seed(); const sy = 0.35 + seed() * 0.6;
+      const cyc = (t * (0.9 + seed() * 0.9) + seed()) % 1;
+      const r = (2 + seed() * 3) + cyc * (5 + seed() * 6);
+      ctx.strokeStyle = `rgba(205, 230, 255, ${((1 - cyc) * 0.32).toFixed(3)})`;
       ctx.beginPath();
-      ctx.ellipse(sx * w, sy * h, 3 + cyc * 9, 1.2 + cyc * 3.2, 0, 0, TAU);
+      ctx.ellipse(sx * w, sy * h, r, r * 0.32, 0, 0, TAU);
       ctx.stroke();
     }
-    ctx.globalAlpha = 1;
   } else if (weather === 'wind') {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
     ctx.lineWidth = 1.4;
@@ -2914,7 +2928,7 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
 
   // 떠다니는 잎·꽃잎·눈송이 — 계절 + 날씨 (Phase 11: 3겹 깊이감 + 앞뒤 흔들림)
   const ambientT = v.ambientTime ?? t;
-  const petalTotal = petalCount(season);
+  const petalTotal = petalCount(season) + (v.festival && (season === 'spring' || season === 'autumn') ? 55 : 0);
   for (let i = 0; i < petalTotal; i += 1) {
     const seed = mulberry32(i * 977 + 13);
     const sx = seed();
@@ -2950,7 +2964,7 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   ctx.globalAlpha = 1;
 
   // 눈송이 — 겨울이면 늘 조금, 눈 날씨면 가득
-  const snowfall = season === 'winter' || weather === 'snow' ? (weather === 'snow' ? 46 : 16) : 0;
+  const snowfall = v.festival && season === 'winter' ? 95 : season === 'winter' || weather === 'snow' ? (weather === 'snow' ? 46 : 16) : 0;
   if (snowfall > 0) {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
     for (let i = 0; i < snowfall; i += 1) {
@@ -2964,6 +2978,36 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       ctx.arc(x, y, r, 0, TAU);
       ctx.fill();
     }
+  }
+
+  // 여름 불꽃축제 — 주기적으로 터지는 불꽃 (축제일에만)
+  if (v.festival && season === 'summer') {
+    const colors = ['#ffd166', '#ff6b9d', '#6bcbff', '#95e06c', '#c39bff'];
+    for (let b = 0; b < 3; b += 1) {
+      const cycle = 2.9;
+      const ph = ((t + b * 1.03) % cycle) / cycle;
+      if (ph > 0.72) continue;
+      const seed = mulberry32(b * 331 + Math.floor((t + b * 1.03) / cycle) * 17 + 5);
+      const cx = w * (0.22 + seed() * 0.56);
+      const cy = h * (0.14 + seed() * 0.22);
+      const col = colors[Math.floor(seed() * colors.length)];
+      const fade = 1 - ph / 0.72;
+      ctx.strokeStyle = col;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 26; i += 1) {
+        const ang = (i / 26) * TAU + seed() * 0.2;
+        const dist = ph * (46 + seed() * 34);
+        const gx = cx + Math.cos(ang) * dist;
+        const gy = cy + Math.sin(ang) * dist + ph * ph * 26;
+        ctx.globalAlpha = fade * (0.45 + seed() * 0.55);
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(gx - Math.cos(ang) * 5, gy - Math.sin(ang) * 5);
+        ctx.lineTo(gx, gy);
+        ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
   }
 
   // 여름 맑은 날 햇살 + Phase 11: 여름 낮 물결 반짝임(Sun glint)

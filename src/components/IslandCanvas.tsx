@@ -102,6 +102,7 @@ interface IslandCanvasProps {
   // Phase 9 — 날씨 · 계절 · 30초 터치 이벤트
   weather: WeatherKind;
   season: Season;
+  festival?: boolean;
   touchEvents: TouchEventItem[];
   onTouchTap: (id: number) => void;
   // Phase 11 — 반딧불이·유성·꽃잎·물결 반짝임·글로우 호흡 (움직임 줄이기 설정)
@@ -340,6 +341,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         soldOutLabel: L.soldOutLabel,
         weather: L.weather,
         season: L.season,
+        festival: L.festival,
         touchEvents: L.touchEvents,
         weatherTime: S.weatherTime,
         ambientTime: S.ambientTime,

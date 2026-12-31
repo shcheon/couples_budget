@@ -15058,3 +15058,60 @@ html[data-theme='dark'] .isl-backup-conflict { background: #4a3a1c; color: #ffe6
 .isl-hud .isl-speed-pill { min-width: 26px; padding: 0 4px; }
 .isl-hud .isl-play { width: 28px; }
 .isl-hud-icon-btn { width: 28px; }
+
+/* ---------- 상단 한 줄 상태바 · 상하단 꽉 채움 (v2.1.24) ---------- */
+.isl-hud { top: 0; left: 0; right: 0; gap: 0; }
+.isl-hud .isl-hud-bar {
+  width: 100%; height: calc(40px + env(safe-area-inset-top));
+  padding: env(safe-area-inset-top) 6px 0; border-radius: 0; border: 0;
+  border-bottom: 1px solid rgba(23,37,63,.14);
+  justify-content: space-between; gap: 1px; font-size: 11.5px;
+  box-shadow: 0 6px 16px -10px rgba(10,40,70,.55);
+}
+.isl-hud .isl-hud-seg { padding: 0 3px; gap: 2px; flex: none; }
+.isl-hud .isl-hud-seg svg { width: 14px; height: 14px; }
+.isl-hud .isl-quest { height: 26px; padding: 0 6px; font-size: 11px; flex: none; position: relative; }
+.isl-speed-btn {
+  height: 26px; min-width: 38px; padding: 0 6px; border: 0; border-radius: 999px; flex: none;
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  background: #22344d; color: #fff; font-family: inherit; font-size: 11px; font-weight: 800;
+  cursor: pointer; -webkit-tap-highlight-color: transparent;
+}
+.isl-speed-btn svg { width: 10px; height: 10px; display: block; }
+.isl-speed-btn:active { transform: scale(.94); }
+.isl-speed-btn.is-paused { background: rgba(34,52,77,.35); }
+.isl-hud .isl-hud-icon-btn { width: 24px; height: 26px; flex: none; }
+.isl-game .isl-festival { top: calc(env(safe-area-inset-top) + 48px); }
+.isl-dock { left: 0; right: 0; width: auto; transform: none; gap: 0; padding: 0; }
+.isl-dock .isl-tray, .isl-dock .isl-ending-tray { border-radius: 18px 18px 0 0; border-left: 0; border-right: 0; border-bottom: 0; }
+.isl-dock .isl-actions {
+  border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+}
+.isl-dock .isl-tool-banner, .isl-dock .isl-edit-bar { border-radius: 0; border-left: 0; border-right: 0; }
+html[data-theme='dark'] .isl-speed-btn { background: #e2e8f3; color: #1f2230; }
+html[data-theme='dark'] .isl-speed-btn.is-paused { background: rgba(226,232,243,.35); color: #e2e8f3; }
+@media (max-width: 400px) {
+  .isl-hud .isl-hud-bar { font-size: 11px; padding-left: 3px; padding-right: 3px; }
+  .isl-hud .isl-hud-seg { padding: 0 2px; }
+  .isl-speed-btn { min-width: 34px; padding: 0 4px; }
+}
+
+/* 축제 시작 중앙 타이틀 — 팝업 아님, 터치 통과, 떴다 사라짐 */
+.isl-fest-title {
+  position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; pointer-events: none;
+  text-align: center; animation: islFestTitle 3.6s ease-out forwards;
+}
+.isl-fest-title-emoji { font-size: 44px; line-height: 1; filter: drop-shadow(0 4px 10px rgba(0,0,0,.35)); }
+.isl-fest-title b {
+  font-size: 30px; font-weight: 900; letter-spacing: -.02em; color: #fff; white-space: nowrap;
+  text-shadow: 0 2px 0 rgba(120,60,0,.55), 0 6px 22px rgba(0,0,0,.45);
+}
+@keyframes islFestTitle {
+  0% { opacity: 0; transform: translate(-50%, -42%) scale(.82); }
+  14% { opacity: 1; transform: translate(-50%, -50%) scale(1.04); }
+  22% { transform: translate(-50%, -50%) scale(1); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -56%) scale(1); }
+}

@@ -4,6 +4,7 @@
  * 새 문구를 번역할 때는 화면에 쓰는 한국어 원문을 키로 그대로 적고 여기에 번역을 더한다.
  */
 export const en: Record<string, string> = {
+  "{name} 시작!": "{name} begins!",
   " (나)": " (me)",
   " (연결됨)": " (connected)",
   " · 수입 {amount}원": " · Income {amount} KRW",

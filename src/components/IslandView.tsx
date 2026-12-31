@@ -13,7 +13,7 @@ import {
   StaffSheet,
   type PreviewKind,
 } from './IslandSheets';
-import { EndingScreen, FestivalBanner, IslandToast } from './IslandOverlays';
+import { EndingScreen, FestivalBanner, FestivalTitle, IslandToast } from './IslandOverlays';
 import { SEASON_LABEL_KEYS, createInitialState } from '../lib/island/initialState';
 import {
   endingStatus,
@@ -81,7 +81,6 @@ import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
   BuildingKind,
   CampaignId,
-  GameSpeed,
   IngredientGrade,
   Lighting,
   LightingOverride,
@@ -114,7 +113,13 @@ interface IslandViewProps {
   onOpenMenu: () => void;
 }
 
-const SPEEDS: GameSpeed[] = [1, 2, 4];
+
+/** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (정확한 값은 aria-label/title) */
+function compactNumber(value: number): string {
+  const v = Math.round(value);
+  if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1).replace(/\.0$/, '')}만`;
+  return formatNumber(v);
+}
 
 /** Phase 11 — 섬 화면 하나가 함께 쓰는 Web Audio 합성기 (모듈 로드만으로는 AudioContext 를 만들지 않는다) */
 const audio = getIslandAudio();
@@ -145,6 +150,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const dayKey = `${time.year}-${time.season}-${time.day}`;
   const [festivalDismissedKey, setFestivalDismissedKey] = useState<string | null>(null);
   const [festivalPreview, setFestivalPreview] = useState(false);
+  /** 축제 당일 중앙 타이틀 — 그날 한 번, 잠깐 떴다 사라진다 (팝업 아님) */
+  const [festivalTitleKey, setFestivalTitleKey] = useState<string | null>(null);
+  const festivalTitleShownRef = useRef<string | null>(null);
   const [ending, setEnding] = useState<'real' | 'preview' | null>(null);
   /** 실제 엔딩 연출은 이번 회차에 한 번만 자동으로 연다 (새로고침 후 다시 열지 않도록) */
   const endingShownRef = useRef<string | null>(null);
@@ -198,6 +206,19 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [ending, dock, festivalPreview]);
+
+  // 축제일(21~22일)이 되면 중앙에 이벤트 시작 타이틀을 한 번 띄운다 (미리보기도 같은 연출)
+  useEffect(() => {
+    const active = festivalStatusFor(time).active || festivalPreview;
+    if (!active) return;
+    const key = festivalPreview ? `preview-${dayKey}` : dayKey;
+    if (festivalTitleShownRef.current === key) return;
+    festivalTitleShownRef.current = key;
+    setFestivalTitleKey(key);
+    const timer = window.setTimeout(() => setFestivalTitleKey(null), 3600);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayKey, festivalPreview]);
 
   const closeDock = useCallback(() => setDock(null), []);
   /** 같은 도크 아이콘 다시 탭하면 트레이 접기 */
@@ -733,22 +754,19 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     }
   }, []);
 
-  // Phase 5 — 재생/일시정지. 02:00 에서는 정산 트레이를 다시 연다 (그 전에는 시계가 흐르지 않는다)
-  const togglePlay = useCallback(() => {
+  // 배속 버튼 하나 — 누를 때마다 1x → 2x → 4x → 일시정지 순환 (02:00 엔 정산 트레이)
+  const cycleSpeed = useCallback(() => {
     if (isDayEnd(time.minute)) {
       setDock('settle');
       return;
     }
-    update((current) => withPaused(current, !current.time.paused));
+    update((current) => {
+      if (current.time.paused) return withPaused(withSpeed(current, 1), false);
+      if (current.time.speed === 1) return withSpeed(current, 2);
+      if (current.time.speed === 2) return withSpeed(current, 4);
+      return withPaused(current, true);
+    });
   }, [update, time.minute]);
-
-  // Phase 5 — 배속 1x / 2x / 4x (time.speed 로 저장)
-  const changeSpeed = useCallback(
-    (speed: GameSpeed) => {
-      update((current) => withSpeed(current, speed));
-    },
-    [update],
-  );
 
   // 조명 — 자동(시간대) 또는 낮/저녁 미리보기 오버라이드 (settings.lightingOverride 저장)
   const changeLighting = useCallback(
@@ -907,6 +925,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
           season={time.season}
+          festival={festivalStatus.active || festivalPreview}
           touchEvents={state.touch.events}
           onTouchTap={handleTouchTap}
           reducedMotion={state.settings.reducedMotion}
@@ -932,25 +951,39 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             }}
           />
         ) : null}
+        {festivalTitleKey ? (
+          <FestivalTitle emoji={festivalStatus.def.emoji} name={t(festivalStatus.def.name)} />
+        ) : null}
       </div>
 
-      {/* 상단 HUD — 딱 두 줄. 1줄 자원+미션, 2줄 날짜·시계·날씨·손님+배속·조명·미리보기.
-          텍스트 라벨 없이 아이콘+숫자만 (뜻은 aria-label/title). */}
+      {/* 상단 상태바 — 화면 폭 꽉 채운 한 줄, 아이콘+숫자만 */}
       <header className="isl-hud">
-        <div className="isl-hud-row">
-          <span className="isl-hud-bar" role="group" aria-label={t('자원')}>
-            <span className="isl-hud-seg" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
-              <CoinIcon /><b>{formatNumber(resources.coin)}</b>
-            </span>
-            <span className="isl-hud-seg" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
-              <WoodIcon /><b>{formatNumber(materialTotal)}</b>
-            </span>
-            <span className="isl-hud-seg" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
-              <WarmIcon /><b>{formatNumber(resources.warmth)}</b>
-            </span>
-            <span className="isl-hud-seg" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`} title={t('평판')}>
-              <StarIcon /><b>{formatRating(resources.reputation)}</b>
-            </span>
+        <div className="isl-hud-bar" role="status">
+          <span className="isl-hud-seg" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
+            <CoinIcon /><b>{compactNumber(resources.coin)}</b>
+          </span>
+          <span className="isl-hud-seg" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
+            <WoodIcon /><b>{compactNumber(materialTotal)}</b>
+          </span>
+          <span className="isl-hud-seg" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
+            <WarmIcon /><b>{compactNumber(resources.warmth)}</b>
+          </span>
+          <span className="isl-hud-seg" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`} title={t('평판')}>
+            <StarIcon /><b>{formatRating(resources.reputation)}</b>
+          </span>
+          <span className="isl-hud-seg" aria-label={dateLabel} title={dateLabel}>
+            <span aria-hidden="true">{SEASON_EMOJI[time.season]}</span><b>{time.day}</b>
+          </span>
+          <span className={time.paused ? 'isl-hud-seg isl-clock is-paused' : 'isl-hud-seg isl-clock'}>
+            <b>{clockLabel}</b>
+          </span>
+          <span className="isl-hud-seg" aria-label={`${t('날씨')} ${weatherLabel}`} title={`${weatherLabel} ×${inflowNow}`}>
+            <span aria-hidden="true">{WEATHER_EMOJI[weather]}</span>
+            {flowMode === 'rush' ? <b className="isl-flow-num is-rush">×1.8</b>
+              : flowMode === 'slump' ? <b className="isl-flow-num is-slump">×0.4</b> : null}
+          </span>
+          <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.todayGuests}${t('명')}`} title={t('방문객')}>
+            <span aria-hidden="true">👥</span><b>{state.sim.todayGuests}</b>
           </span>
           <button
             type="button"
@@ -965,71 +998,36 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             <span aria-hidden="true">🎯</span><b>{mission.done}/{mission.total}</b>
             {mission.claimable > 0 ? <i className="isl-mission-dot">{mission.claimable}</i> : null}
           </button>
-        </div>
-        <div className="isl-hud-row">
-          <span className="isl-hud-bar" role="status">
-            <span className="isl-hud-seg" aria-label={dateLabel} title={dateLabel}>
-              <span aria-hidden="true">{SEASON_EMOJI[time.season]}</span><b>{time.day}</b>
-            </span>
-            <span className={time.paused ? 'isl-hud-seg isl-clock is-paused' : 'isl-hud-seg isl-clock'}>
-              <b>{clockLabel}</b>
-            </span>
-            <span className="isl-hud-seg" aria-label={`${t('날씨')} ${weatherLabel}`} title={weatherLabel}>
-              <span aria-hidden="true">{WEATHER_EMOJI[weather]}</span>
-              {flowMode === 'rush' ? <b className="isl-flow-num is-rush">×1.8</b>
-                : flowMode === 'slump' ? <b className="isl-flow-num is-slump">×0.4</b>
-                : inflowNow !== 1 ? <b className="isl-flow-num">×{inflowNow}</b> : null}
-            </span>
-            <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.todayGuests}${t('명')}`} title={t('방문객')}>
-              <span aria-hidden="true">👥</span><b>{state.sim.todayGuests}</b>
-            </span>
-          </span>
-          <span className="isl-hud-bar isl-hud-controls">
-            <span className="isl-speed" role="group" aria-label={t('배속')}>
-              <button
-                type="button"
-                className={time.paused ? 'isl-play is-paused' : 'isl-play'}
-                aria-label={time.paused ? t('재생') : t('일시정지')}
-                aria-pressed={!time.paused}
-                onClick={togglePlay}
-              >
-                {time.paused ? <PlayIcon /> : <PauseIcon />}
-              </button>
-              {SPEEDS.map((speed) => (
-                <button
-                  key={speed}
-                  type="button"
-                  className={time.speed === speed ? 'isl-speed-pill is-on' : 'isl-speed-pill'}
-                  aria-pressed={time.speed === speed}
-                  aria-label={t('배속 {speed}x', { speed })}
-                  onClick={() => changeSpeed(speed)}
-                >
-                  {speed}x
-                </button>
-              ))}
-            </span>
+          <button
+            type="button"
+            className={time.paused ? 'isl-speed-btn is-paused' : 'isl-speed-btn'}
+            aria-label={time.paused ? t('재생') : t('배속 {speed}x', { speed: time.speed })}
+            title={t('배속')}
+            onClick={cycleSpeed}
+          >
+            {time.paused ? <PauseIcon /> : <><PlayIcon /><b>{time.speed}x</b></>}
+          </button>
+          <button
+            type="button"
+            className="isl-hud-icon-btn"
+            aria-label={`${t('조명 전환')} · ${lightingOverride === null ? t('시간대 자동 조명') : t(lightingOverride === 'day' ? '낮' : '저녁')}`}
+            title={t('조명 전환')}
+            onClick={cycleLighting}
+          >
+            {lightingOverride === 'day' ? <SunIcon /> : lightingOverride === 'evening' ? <MoonIcon /> : <BandIcon band={lighting} />}
+          </button>
+          {!tool && !editMode ? (
             <button
               type="button"
-              className="isl-hud-icon-btn"
-              aria-label={`${t('조명 전환')} · ${lightingOverride === null ? t('시간대 자동 조명') : t(lightingOverride === 'day' ? '낮' : '저녁')}`}
-              title={t('조명 전환')}
-              onClick={cycleLighting}
+              className={dock === 'preview' ? 'isl-hud-icon-btn is-on' : 'isl-hud-icon-btn'}
+              aria-label={t('미리보기')}
+              aria-pressed={dock === 'preview'}
+              title={t('미리보기')}
+              onClick={() => toggleDock('preview')}
             >
-              {lightingOverride === 'day' ? <SunIcon /> : lightingOverride === 'evening' ? <MoonIcon /> : <BandIcon band={lighting} />}
+              <IconEye />
             </button>
-            {!tool && !editMode ? (
-              <button
-                type="button"
-                className={dock === 'preview' ? 'isl-hud-icon-btn is-on' : 'isl-hud-icon-btn'}
-                aria-label={t('미리보기')}
-                aria-pressed={dock === 'preview'}
-                title={t('미리보기')}
-                onClick={() => toggleDock('preview')}
-              >
-                <IconEye />
-              </button>
-            ) : null}
-          </span>
+          ) : null}
         </div>
       </header>
 
