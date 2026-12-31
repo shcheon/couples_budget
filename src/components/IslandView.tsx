@@ -985,6 +985,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.todayGuests}${t('명')}`} title={t('방문객')}>
             <span aria-hidden="true">👥</span><b>{state.sim.todayGuests}</b>
           </span>
+          {/* Phase 12 검수(v2.1.26) — 좁은 화면(≤500px)에서는 여기서 두 줄로 접힌다 (자원·날짜·시계·손님 / 미션·배속·조명·미리보기) */}
+          <span className="isl-hud-break" aria-hidden="true" />
           <button
             type="button"
             className={mission.claimable > 0 ? 'isl-quest has-reward' : 'isl-quest'}

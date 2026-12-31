@@ -15116,6 +15116,34 @@ html[data-theme='dark'] .isl-speed-btn.is-paused { background: rgba(226,232,243,
   .isl-speed-btn { min-width: 34px; padding: 0 4px; }
 }
 
+/* ---------- Phase 12 검수(v2.1.28) — 좁은 화면에서는 상단 상태바 두 줄 접기 ----------
+   v2.1.25 한 줄 상태바는 390px 에서 446~473px(ko/en/ja/zh, 큰 숫자일 때)로 넘쳐
+   조명 전환·미리보기 버튼이 화면 밖으로 밀리고 배속 버튼이 잘렸다.
+   500px 이하에서는 자원·날짜·시계·날씨·손님(1줄) / 미션·배속·조명·미리보기(2줄, 오른쪽 정렬)로
+   깔끔하게 접어 모든 버튼이 390px 안에서 터치 가능하게 둔다. 501px 이상(PC 등)은 한 줄 그대로. */
+.isl-hud-break { display: none; }
+/* v2.1.25 에서 .isl-hud-row → .isl-hud-bar 로 바뀌며 빠진 pointer-events: auto 를 되살린다
+   (.isl-hud 가 pointer-events:none 이라 이게 없으면 미션·배속·조명·미리보기 버튼이 캔버스에 가로막혀 눌리지 않는다) */
+.isl-hud .isl-hud-bar { pointer-events: auto; }
+@media (max-width: 500px) {
+  .isl-hud .isl-hud-bar {
+    flex-wrap: wrap; height: auto; row-gap: 4px; column-gap: 6px; align-content: center;
+    padding: calc(env(safe-area-inset-top) + 4px) 6px 5px;
+  }
+  .isl-hud-break { display: block; flex: 0 0 100%; height: 0; margin: 0; padding: 0; }
+  .isl-hud .isl-quest { margin-left: auto; }
+  .isl-hud .isl-quest, .isl-hud .isl-speed-btn, .isl-hud .isl-hud-icon-btn { height: 30px; }
+  .isl-hud .isl-speed-btn { min-width: 40px; padding: 0 7px; }
+  .isl-hud .isl-hud-icon-btn { width: 30px; }
+  .isl-hud .isl-hud-icon-btn svg { width: 16px; height: 16px; }
+  .isl-game .isl-festival { top: calc(env(safe-area-inset-top) + 80px); }
+}
+@media (max-width: 380px) {
+  .isl-hud .isl-hud-bar { column-gap: 3px; padding-left: 3px; padding-right: 3px; }
+  .isl-hud .isl-hud-seg { padding: 0 1px; font-size: 10.5px; }
+  .isl-hud .isl-quest { padding: 0 5px; }
+}
+
 /* 축제 시작 중앙 타이틀 — 팝업 아님, 터치 통과, 떴다 사라짐 */
 .isl-fest-title {
   position: absolute; left: 50%; top: 38%; transform: translate(-50%, -50%); z-index: 6;
