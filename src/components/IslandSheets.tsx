@@ -800,13 +800,14 @@ export function MarketingOfficeSheet({
    ========================================================================== */
 
 interface GatherActions {
+  onPickBuild: (kind: BuildingKind) => void;
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
   onSetFocus: (workerId: string, resource: (typeof RESOURCE_ORDER)[number]) => void;
   onUnassign: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onUpgrade, onHireWorker, onSetFocus, onUnassign, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
+export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker, onSetFocus, onUnassign, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
@@ -889,6 +890,35 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onHireWorker, 
         ) : null}
       </section>
 
+
+      <section className="isl-card isl-gather-build">
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('텃밭 · 낚시터')}</h4>
+        </div>
+        <ul className="isl-res-list">
+          {LANDSCAPE_SPECS.filter((spec) => spec.kind === 'vegetable-garden' || spec.kind === 'fishing-spot').map((spec) => {
+            const built = state.buildings.filter((b) => b.kind === spec.kind).length;
+            const afford = state.resources.coin >= (spec.cost.coin ?? 0) && state.resources.wood >= (spec.cost.wood ?? 0);
+            return (
+              <li key={spec.kind} className="isl-res-row" data-gather-build={spec.kind}>
+                <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
+                <div className="isl-res-mid">
+                  <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : '낚시터 만들기')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
+                  <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
+                </div>
+                <button
+                  type="button"
+                  className={afford ? 'isl-mini-btn is-pick' : 'isl-mini-btn is-pick is-off'}
+                  data-kind={spec.kind}
+                  onClick={() => onPickBuild(spec.kind)}
+                >
+                  {t('짓기')}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <section className="isl-card isl-gather-upgrades">
         <div className="isl-block-head">
