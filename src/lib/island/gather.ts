@@ -99,7 +99,7 @@ export const NODE_KIND_EMOJI: Record<ResourceNodeKind, string> = {
 /** 시작 일꾼 수 */
 export const START_WORKERS = 1;
 /** 최대 일꾼 수 */
-export const MAX_WORKERS = 8;
+export const MAX_WORKERS = 50;
 /** 자원 보관함 시작 용량 150칸 · 확장 Lv.1~5 */
 export const WAREHOUSE_CAPS = [150, 250, 400, 600, 900] as const;
 /** Phase 14 — 추가 자원 보관소 1곳마다 늘어나는 공유 보관 용량 (기본 150 + 추가 1곳당 +100칸) */
@@ -285,6 +285,22 @@ export function fishingSpots(state: Pick<IslandState, 'buildings'>): Building[] 
   return state.buildings.filter((b) => b.kind === 'fishing-spot');
 }
 
+/** 저장고 목록 — 텃밭·낚시터 수확물 반납 지점 (패널 기능은 없음) */
+export function warehouses(state: Pick<IslandState, 'buildings'>): Building[] {
+  return state.buildings.filter((b) => b.kind === 'warehouse');
+}
+
+function nearestWarehouseEntrance(state: IslandState, from: Pt): TileXY | null {
+  let best: TileXY | null = null;
+  let bestD = Infinity;
+  for (const b of warehouses(state)) {
+    const tile = findEntranceTile(state, b);
+    const d = distTiles(tile.x + 0.5, tile.y + 0.5, from.x, from.y);
+    if (d < bestD) { bestD = d; best = tile; }
+  }
+  return best;
+}
+
 /** 건물에서 캐는 자원 — 텃밭=채소, 낚시터=물고기 */
 const BUILDING_RESOURCE: Partial<Record<Building['kind'], ResourceKind6>> = {
   'vegetable-garden': 'veggie',
@@ -408,7 +424,7 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
     else if (kind === 'iron') resourceDelta.steel = (resourceDelta.steel ?? 0) + qty;
     else resourceDelta.coin = (resourceDelta.coin ?? 0) + qty * RESOURCE_INFO[kind].price;
   };
-  // 저장고 기능 제거 — 옛 저장에 쌓여 있던 자원은 한 번에 바로 반영하고 비운다
+  // 옛 저장에 쌓여 있던 자원은 한 번에 바로 반영하고 비운다
   if (totalStored(g) > 0) {
     store = { ...store };
     storeChanged = true;
@@ -447,13 +463,35 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
     };
 
     if (orig.phase === 'deposit' || orig.phase === 'toWarehouse') {
-      // 저장고 제거 — 옛 저장에서 나르던 자원은 바로 반영한다
-      depositNow();
+      // 텃밭·낚시터 수확물만 저장고에 들고 가 반납하면 코인이 된다
+      if (!(orig.carry > 0 && (orig.carryKind === 'veggie' || orig.carryKind === 'fish'))) {
+        depositNow();
+        continue;
+      }
+      const entrance = nearestWarehouseEntrance(state, { x: orig.gx, y: orig.gy });
+      if (!entrance) {
+        // 저장고가 없으면 들고 기다린다 — 지으면 다음 분에 출발한다
+        if (orig.phase !== 'deposit') { const w = touch(); w.phase = 'deposit'; w.route = []; w.wp = 0; }
+        continue;
+      }
+      const w = touch();
+      w.phase = 'toWarehouse';
+      const dest = w.route[w.route.length - 1];
+      if (w.route.length === 0 || w.wp >= w.route.length || !dest || Math.abs(dest.x - (entrance.x + 0.5)) > 0.01 || Math.abs(dest.y - (entrance.y + 0.5)) > 0.01) {
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, entrance);
+        w.wp = 0;
+      }
+      const arrived = w.route.length === 0 || moveAlongRoute(w, w.route, workerSpeed(g));
+      if (arrived) depositNow();
       continue;
     }
 
     if (orig.phase === 'idle') {
-      if (orig.carry > 0 && orig.carryKind) depositNow();
+      if (orig.carry > 0 && orig.carryKind) {
+        if (orig.carryKind === 'veggie' || orig.carryKind === 'fish') {
+          const w = touch(); w.phase = 'deposit'; w.route = []; w.wp = 0;
+        } else depositNow();
+      }
       continue;
     }
 
@@ -502,8 +540,15 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       w.carryKind = target.resource;
       w.focus = target.resource;
       w.carry = carryMax;
-      // 저장고 없이 캐온 자원을 바로 쌓고 같은 자리에서 계속 캔다
-      depositNow(true);
+      if (target.resource === 'veggie' || target.resource === 'fish') {
+        // 수확물을 들고 저장고로 — 반납해야 코인이 된다 (저장고 없으면 들고 대기)
+        w.phase = 'deposit';
+        w.route = [];
+        w.wp = 0;
+      } else {
+        // 그 밖의 자원은 바로 쌓고 같은 자리에서 계속 캔다
+        depositNow(true);
+      }
     }
 
     const cur = ww ?? orig;

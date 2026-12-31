@@ -207,10 +207,10 @@ export function BuildingSheet({ building, onClose, demolish }: { building: Build
       headRight={<DemolishButton {...demolish} />}
     >
       {building.kind === 'vegetable-garden' ? (
-        <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요')}</p>
+        <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 수확해 저장고에 반납하고 코인을 받아요')}</p>
       ) : null}
       {building.kind === 'fishing-spot' ? (
-        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 바로 골드로 바꿔요')}</p>
+        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 저장고에 반납하고 코인을 받아요')}</p>
       ) : null}
       {building.kind === 'dock' ? (
         <p className="isl-note">{t('관광객 배가 이 부두로 들어와요')}</p>
@@ -354,7 +354,7 @@ export function BuildSheet({
         🗑️ {t('제거')}
       </button>
       <ul className="isl-land-list">
-        {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock')).map((spec) => (
+        {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'warehouse' && (spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock'))).map((spec) => (
           <li key={spec.kind} className="isl-land-card">
             <span className="isl-shop-emoji" aria-hidden="true">{spec.emoji}</span>
             <div className="isl-build-mid">
@@ -893,18 +893,18 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
 
       <section className="isl-card isl-gather-build">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('텃밭 · 낚시터')}</h4>
+          <h4 className="isl-sec-title">{t('텃밭 · 낚시터 · 저장고')}</h4>
         </div>
         <ul className="isl-res-list">
-          {LANDSCAPE_SPECS.filter((spec) => spec.kind === 'vegetable-garden' || spec.kind === 'fishing-spot').map((spec) => {
+          {LANDSCAPE_SPECS.filter((spec) => spec.kind === 'vegetable-garden' || spec.kind === 'fishing-spot' || spec.kind === 'warehouse').map((spec) => {
             const built = state.buildings.filter((b) => b.kind === spec.kind).length;
-            const afford = state.resources.coin >= (spec.cost.coin ?? 0) && state.resources.wood >= (spec.cost.wood ?? 0);
+            const afford = state.resources.coin >= (spec.cost.coin ?? 0) && state.resources.wood >= (spec.cost.wood ?? 0) && state.resources.stone >= (spec.cost.stone ?? 0);
             return (
               <li key={spec.kind} className="isl-res-row" data-gather-build={spec.kind}>
                 <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
                 <div className="isl-res-mid">
-                  <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : '낚시터 만들기')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
-                  <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
+                  <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : spec.kind === 'fishing-spot' ? '낚시터 만들기' : '저장고 건설')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
+                  <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
                 </div>
                 <button
                   type="button"
@@ -960,7 +960,7 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
 
       <p className="isl-note">
         <span aria-hidden="true">💡</span>
-        {t('인력을 고용하고 일꾼을 선택해 캘 자원을 지정하면 캐온 자원이 바로 쌓여요')}
+        {t('텃밭·낚시터 수확물은 저장고에 반납하면 코인이 돼요 · 저장고가 없으면 일꾼이 들고 기다려요')}
       </p>
     </IslandSheet>
   );
@@ -1752,7 +1752,7 @@ export function PreviewSheet({
       </button>
       {confirmReset ? (
         <div className="isl-confirm-acts">
-          <small style={{ gridColumn: '1 / -1' }}>{t('정말 초기화할까요? 섬이 일꾼 1명·모닥불만 있는 처음 상태로 돌아가요')}</small>
+          <small style={{ gridColumn: '1 / -1' }}>{t('정말 초기화할까요? 섬이 일꾼 1명·모닥불·저장고만 있는 처음 상태로 돌아가요')}</small>
           <button type="button" className="isl-btn is-danger isl-block-btn" onClick={onReset}>
             {t('초기화')}
           </button>
