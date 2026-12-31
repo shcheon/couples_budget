@@ -43,7 +43,7 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
-import { WORKER_SPEED } from './gather';
+import { workerVisualPos } from './gather';
 import type {
   ArchipelagoState,
   Building,
@@ -911,18 +911,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
       const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
-      let gx = worker.gx;
-      let gy = worker.gy;
-      if (moving && v.extraMinutes > 0) {
-        const dx = worker.tx - worker.gx;
-        const dy = worker.ty - worker.gy;
-        const d = Math.hypot(dx, dy);
-        if (d > 1e-4) {
-          const step = Math.min(d, v.extraMinutes * WORKER_SPEED);
-          gx += (dx / d) * step;
-          gy += (dy / d) * step;
-        }
-      }
+      const { x: gx, y: gy } = workerVisualPos(worker, v.extraMinutes);
       const w = iso(gx, gy);
       if (!inView(w.x, w.y, 50)) continue;
       const dir = worker.tx - gx - (worker.ty - gy);

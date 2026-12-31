@@ -127,6 +127,22 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
 export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
 /** 일꾼 이동 속도 (칸 / 게임 분) */
 export const WORKER_SPEED = 0.8;
+
+/**
+ * 일꾼 표시 위치 — 시뮬레이션은 1게임분 단위로 뛰므로, 그 사이(extraMinutes)만큼
+ * 목적지 쪽으로 미리 당겨 그린다. 일꾼 그림과 머리 위 말풍선이 같은 좌표를 써야
+ * 말풍선이 일꾼에 붙어 실시간으로 따라간다 (v2.1.54).
+ */
+export function workerVisualPos(worker: GatherWorker, extraMinutes: number): { x: number; y: number } {
+  const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
+  if (!moving || extraMinutes <= 0) return { x: worker.gx, y: worker.gy };
+  const dx = worker.tx - worker.gx;
+  const dy = worker.ty - worker.gy;
+  const d = Math.hypot(dx, dy);
+  if (d <= 1e-4) return { x: worker.gx, y: worker.gy };
+  const step = Math.min(d, extraMinutes * WORKER_SPEED);
+  return { x: worker.gx + (dx / d) * step, y: worker.gy + (dy / d) * step };
+}
 /** 식자재 전환 — 자원 3개 → 식자재 1칸 */
 export const CONVERT_INGREDIENT_COST = 3;
 /** 채소 → 기본 식자재 · 물고기 → 로컬 식자재 */
