@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
 import {
@@ -798,13 +799,18 @@ interface GatherActions {
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
   onFireWorker: (workerId: string) => void;
+  onOpenNode: (nodeId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker, onFireWorker }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker, onFireWorker, onOpenNode }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
   const nextHire = workerHireCost(g.workers.length);
+  const assignedByNode: Record<string, number> = {};
+  for (const w of g.workers) {
+    if (w.nodeId) assignedByNode[w.nodeId] = (assignedByNode[w.nodeId] ?? 0) + 1;
+  }
 
   return (
     <IslandSheet
@@ -834,7 +840,7 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
           {g.workers.map((w) => {
             const info = RESOURCE_INFO[w.focus];
             return (
-              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''}>
+              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
                 <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
                 <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
                 <span className="isl-worker-focus">{w.nodeId ? `${info.emoji} ${t(info.name)}` : `💤 ${t('유휴')}`}</span>
@@ -848,6 +854,38 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
           })}
         </ul>
         <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
+      </section>
+
+      <section className="isl-card isl-gather-nodes">
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('자원 노드')}</h4>
+        </div>
+        <ul className="isl-res-list isl-node-list">
+          {state.nodes.map((node) => {
+            const info = RESOURCE_INFO[NODE_KIND_RESOURCE[node.kind]];
+            const nodeNo = Number(node.id.replace(/\D/g, '')) || 1;
+            const assigned = assignedByNode[node.id] ?? 0;
+            return (
+              <li key={node.id}>
+                <button
+                  type="button"
+                  className="isl-res-row isl-tap-row"
+                  data-gather-node={node.id}
+                  data-node-assigned={assigned}
+                  onClick={() => onOpenNode(node.id)}
+                >
+                  <span className="isl-res-ico" aria-hidden="true">{NODE_KIND_EMOJI[node.kind]}</span>
+                  <span className="isl-res-mid">
+                    <b className="isl-res-name">{t(NODE_KIND_LABEL[node.kind])} #{nodeNo} · {t(info.name)}</b>
+                    <small>{t('배치 {a}명', { a: assigned })}</small>
+                  </span>
+                  <span className="isl-tap-cost">👷 {assigned}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="isl-note">{t('노드를 누르면 일꾼 배치·해제를 할 수 있어요')}</p>
       </section>
 
 
@@ -917,7 +955,7 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
 
       <p className="isl-note">
         <span aria-hidden="true">💡</span>
-        {t('텃밭·낚시터 수확물은 저장고에 반납하면 코인이 돼요 · 저장고가 없으면 일꾼이 들고 기다려요')}
+        {t('일꾼이 캔 자원은 저장고에 반납해야 쌓여요 · 저장고가 없으면 들고 기다려요')}
       </p>
     </IslandSheet>
   );
@@ -971,7 +1009,7 @@ export function NodeSheet({
     <IslandSheet
       id="islNodeTitle"
       title={`${NODE_KIND_EMOJI[node.kind]} ${t(NODE_KIND_LABEL[node.kind])} #${nodeNo} · ${t(info.name)}`}
-      sub={t('일꾼을 배치하면 이 노드에서 캐고 자원이 바로 쌓여요 · 잔량만큼만 캘 수 있어요')}
+      sub={t('일꾼을 배치하면 이 노드에서 캐서 가장 가까운 저장고로 날라요 · 잔량만큼만 캘 수 있어요')}
       className="isl-node"
       onClose={onClose}
       headRight={
@@ -1053,7 +1091,7 @@ export function NodeSheet({
             : t('모든 일꾼이 일하고 있어요 — 일꾼을 고용하면 이 노드에 바로 배치돼요')}
       </p>
       <p className="isl-note">
-        <span aria-hidden="true">📦</span> {t('이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 바로 쌓여요', { max: fmt(NODE_CAPACITY) })}
+        <span aria-hidden="true">📦</span> {t('이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 저장고에 넣으면 쌓여요', { max: fmt(NODE_CAPACITY) })}
       </p>
 
       {workersHere.length > 0 ? (
@@ -1065,11 +1103,13 @@ export function NodeSheet({
               <span className="isl-worker-focus">
                 {w.phase === 'gather'
                   ? `⛏️ ${t('캐는 중')}`
-                  : w.phase === 'toWarehouse' || w.phase === 'deposit'
-                    ? `⛏️ ${t('캐는 중')}`
-                    : w.phase === 'toNode'
-                      ? `🚶 ${t('가는 중')}`
-                      : `💤 ${t('유휴')}`}
+                  : w.phase === 'toWarehouse'
+                    ? `📦 ${t('운반 중')}`
+                    : w.phase === 'deposit'
+                      ? `📦 ${t('들고 대기')}`
+                      : w.phase === 'toNode'
+                        ? `🚶 ${t('가는 중')}`
+                        : `💤 ${t('유휴')}`}
               </span>
             </li>
           ))}
@@ -1541,7 +1581,7 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
         </button>
       ) : (
         <>
-          <p className="isl-note isl-settle-note">{t('미리보기 · 02:00이 되면 실제 정산이 열려요')}</p>
+          <p className="isl-note isl-settle-note">{t('미리보기 · 02:00이 되면 자동으로 다음 날로 넘어가요')}</p>
           <button type="button" className="isl-btn is-ghost isl-block-btn" onClick={onClose}>
             {t('닫기')}
           </button>
@@ -1639,6 +1679,16 @@ export function PreviewSheet({
   void onPick; void backup; void onBackupNow; void onRestoreRemote; void onConflictChoice;
   const [confirmReset, setConfirmReset] = useState(false);
 
+  // 초기화 확인 모달 — ESC 로도 닫을 수 있다
+  useEffect(() => {
+    if (!confirmReset) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setConfirmReset(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [confirmReset]);
+
   return (
     <IslandSheet
       id="islPreviewTitle"
@@ -1712,21 +1762,57 @@ export function PreviewSheet({
       <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onBackToMenu}>
         {t('메뉴로 돌아가기')}
       </button>
-      {confirmReset ? (
-        <div className="isl-confirm-acts">
-          <small style={{ gridColumn: '1 / -1' }}>{t('정말 초기화할까요? 섬이 일꾼 1명·모닥불·저장고만 있는 처음 상태로 돌아가요')}</small>
-          <button type="button" className="isl-btn is-danger isl-block-btn" onClick={onReset}>
-            {t('초기화')}
-          </button>
-          <button type="button" className="isl-btn is-ghost isl-block-btn" onClick={() => setConfirmReset(false)}>
-            {t('취소')}
-          </button>
-        </div>
-      ) : (
-        <button type="button" className="isl-btn is-ghost isl-block-btn" onClick={() => setConfirmReset(true)}>
-          {t('초기화')}
-        </button>
-      )}
+      <button type="button" className="isl-btn is-ghost isl-block-btn" data-reset-open="1" onClick={() => setConfirmReset(true)}>
+        {t('초기화')}
+      </button>
+      {confirmReset
+        ? createPortal(
+            <div
+              className="isl-modal-backdrop"
+              data-reset-modal-backdrop="1"
+              role="presentation"
+              onClick={() => setConfirmReset(false)}
+            >
+              <div
+                className="isl-modal isl-reset-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="islResetTitle"
+                aria-describedby="islResetDesc"
+                data-reset-modal="1"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <span className="isl-modal-ico" aria-hidden="true">♻️</span>
+                <h3 id="islResetTitle" className="isl-modal-title">{t('정말 초기화할까요?')}</h3>
+                <p id="islResetDesc" className="isl-modal-desc">
+                  {t('섬이 일꾼 1명·모닥불·저장고만 있는 처음 상태로 돌아가요. 되돌릴 수 없어요.')}
+                </p>
+                <div className="isl-modal-acts">
+                  <button
+                    type="button"
+                    className="isl-btn is-ghost"
+                    data-reset-cancel="1"
+                    onClick={() => setConfirmReset(false)}
+                  >
+                    {t('취소')}
+                  </button>
+                  <button
+                    type="button"
+                    className="isl-btn is-danger"
+                    data-reset-confirm="1"
+                    onClick={() => {
+                      setConfirmReset(false);
+                      onReset();
+                    }}
+                  >
+                    {t('초기화')}
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
     </IslandSheet>
   );
 }
