@@ -218,6 +218,30 @@ function boxProp(
   };
 }
 
+/**
+ * 건물 하나 → 그리기 소품 (철거 애니메이션에서 사라진 건물을 그대로 무너뜨릴 때 쓴다).
+ * buildScene 의 건물 분기와 같은 모양·시드를 만든다. 꽃·돌길은 소품이 없어 null.
+ */
+export function buildingProp(b: Building): PropDef | null {
+  if (SHOP_IDS.has(b.kind) || b.kind === 'marketing-office') {
+    return boxProp('shop', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: shopHeight(b.kind) },
+      { variant: b.kind, buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 11) % 1000 });
+  }
+  switch (b.kind) {
+    case 'bridge': return propAt('bridge', b.x + 0.5, b.y + 0.5, { buildingId: b.id, seed: hash2(b.x, b.y, 41) % 1000 });
+    case 'tent': return boxProp('tent', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h }, { buildingId: b.id, seed: 1 });
+    case 'campfire': return propAt('campfire', b.x + 0.5, b.y + 0.5, { variant: 'fire', buildingId: b.id, seed: 71 });
+    case 'dock': return propAt('dock', b.x + b.w, b.y + b.h, { depth: b.x + b.y + b.h, variant: 'dock', fw: b.w, fd: b.h, gx0: b.x, gy0: b.y, buildingId: b.id, seed: 1 });
+    case 'lamp': return propAt('lantern', b.x + 0.5, b.y + 0.5, { scale: 1.05, buildingId: b.id, variant: 'lamp', seed: hash2(b.x, b.y, 3) % 1000 });
+    case 'bench': return propAt('bench', b.x + 0.5, b.y + 0.62, { scale: 1.05, buildingId: b.id, seed: hash2(b.x, b.y, 5) % 1000 });
+    case 'tree': return propAt('roundTree', b.x + 0.5, b.y + 0.55, { scale: 0.9 + ((hash2(b.x, b.y, 1) % 20) / 100), buildingId: b.id, seed: hash2(b.x, b.y, 9) % 1000 });
+    case 'shuttle-stop': return propAt('shuttleStop', b.x + 0.5, b.y + 0.55, { buildingId: b.id, seed: hash2(b.x, b.y, 43) % 1000 });
+    case 'warehouse': return boxProp('warehouse', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: 26 },
+      { variant: 'warehouse', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 47) % 1000 });
+    default: return null;
+  }
+}
+
 /* ---------- 씬 만들기 ---------- */
 
 export function buildScene(island: IslandGrid, buildings: Building[], nodes: ResourceNode[], day: number = 0): SceneData {

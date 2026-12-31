@@ -26,6 +26,7 @@ import {
 } from './iso';
 import {
   buildScene,
+  buildingProp,
   boxCorners,
   propWindowCenter,
   type SceneData,
@@ -76,6 +77,10 @@ export interface GhostPreview {
 export interface BuildFxState {
   id: number;
   buildingId: string;
+  /** build=건설 바운스·망치질, demolish=와장창 무너짐 (건물 스냅샷을 그대로 주저앉힌다) */
+  mode?: 'build' | 'demolish';
+  /** 철거된 건물 스냅샷 — 상태에서는 이미 지워졌으므로 연출용으로 들고 온다 */
+  building?: Building;
   x: number;
   y: number;
   w: number;
@@ -579,6 +584,58 @@ function drawBuildFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     ctx.fill();
   }
 
+  if (f.mode === 'demolish') {
+    // 와장창 — 잔해 조각이 튀어 중력으로 떨어지고, 먼지구름이 퍼지며, 잔해 더미가 남았다 사라진다
+    const rng2 = mulberry32((Math.imul(f.id, 2246822519) >>> 0) || 7);
+    const spread = Math.max(f.w, f.h) * 16;
+    for (let i = 0; i < 26; i += 1) {
+      const ang = rng2() * TAU;
+      const speed = 14 + rng2() * (22 + spread);
+      const delay = rng2() * 0.18;
+      const tt = clamp((k - delay) / 0.75, 0, 1);
+      if (tt <= 0) continue;
+      const px = center.x + Math.cos(ang) * speed * tt;
+      const py = center.y - 14 - Math.sin(tt * Math.PI) * (16 + rng2() * 22) + tt * tt * 26;
+      const size = 2.5 + rng2() * 5;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(ang + tt * (3 + rng2() * 5));
+      ctx.globalAlpha = Math.max(0, 1 - k * 0.9) * 0.95;
+      ctx.fillStyle = ['#b08968', '#8d6e63', '#d7ccc8', '#a1887f', '#c9a227'][i % 5];
+      ctx.fillRect(-size / 2, -size / 3, size, size * 0.66);
+      ctx.restore();
+    }
+    // 먼지구름
+    for (let i = 0; i < 9; i += 1) {
+      const a2 = (i / 9) * TAU + rng2() * 0.6;
+      const dist = 6 + k * (26 + spread * 0.7);
+      const px = center.x + Math.cos(a2) * dist;
+      const py = center.y - 2 - k * 10 + Math.sin(a2) * dist * 0.35;
+      const r = 7 + k * 17 + rng2() * 5;
+      ctx.globalAlpha = Math.max(0, 0.5 - k * 0.5);
+      ctx.fillStyle = '#e8dcc8';
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, TAU);
+      ctx.fill();
+    }
+    // 잔해 더미
+    const pile = clamp((k - 0.35) / 0.3, 0, 1);
+    if (pile > 0) {
+      ctx.globalAlpha = Math.max(0, 1 - clamp((k - 0.8) / 0.2, 0, 1)) * 0.9;
+      for (let i = 0; i < 12; i += 1) {
+        const ox = (rng2() - 0.5) * (26 + spread * 1.6) * pile;
+        const oy = (rng2() - 0.5) * 12 * pile;
+        const size = 3 + rng2() * 5;
+        ctx.fillStyle = ['#a1887f', '#8d6e63', '#bcaaa4'][i % 3];
+        ctx.beginPath();
+        ctx.ellipse(center.x + ox, center.y + 3 + oy, size, size * 0.55, rng2(), 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
   // 망치질 — 위에서 톡톡 내려치는 망치
   ctx.globalAlpha = Math.max(0, 1 - k * 0.85);
   const swing = Math.sin(k * Math.PI * 3) * 0.5 * (1 - k * 0.35);
@@ -980,14 +1037,38 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     });
   }
 
+  // 철거 연출 — 이미 지워진 건물을 스냅샷으로 다시 세워 두고 무너뜨린다
+  const demolishFx = v.buildFx?.mode === 'demolish' ? v.buildFx : null;
+  if (demolishFx?.building && !list.some((p) => p.buildingId === demolishFx.buildingId)) {
+    const ghost = buildingProp(demolishFx.building);
+    if (ghost) list.push(ghost);
+  }
+
   list.sort((a, b) => a.depth - b.depth);
 
   for (const p of list) {
     // Phase 7 — 방금 놓은 건물만 살짝 튀는 스케일 바운스
     let bounce = 1;
+    let collapsing = false;
     const fx = v.buildFx;
     if (fx && p.buildingId === fx.buildingId && fx.progress >= 0 && fx.progress < 1) {
-      bounce = 1 + 0.17 * Math.sin(fx.progress * Math.PI);
+      if (fx.mode === 'demolish') {
+        // 와장창 — 처음엔 흔들리다 땅으로 주저앉으며 옆으로 퍼지고 기울어진다
+        collapsing = true;
+        const k = fx.progress;
+        const fall = clamp((k - 0.1) / 0.5, 0, 1);
+        const ease = fall * fall;
+        const shake = k < 0.22 ? Math.sin(k * 90) * 1.6 * (1 - k / 0.22) : 0;
+        const dir = p.seed % 2 === 0 ? 1 : -1;
+        ctx.save();
+        ctx.translate(p.x + shake, p.y);
+        ctx.rotate(dir * 0.07 * ease);
+        ctx.scale(1 + 0.32 * ease, Math.max(0.06, 1 - 0.94 * ease));
+        ctx.translate(-p.x, -p.y);
+        if (k > 0.72) ctx.globalAlpha = Math.max(0, 1 - (k - 0.72) / 0.28);
+      } else {
+        bounce = 1 + 0.17 * Math.sin(fx.progress * Math.PI);
+      }
     }
     if (bounce !== 1) {
       ctx.save();
@@ -1081,7 +1162,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         break;
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = 1;
-    if (bounce !== 1) ctx.restore();
+    if (bounce !== 1 || collapsing) ctx.restore();
     // 자원 노드는 자원이라고 티 나게 — 머리 위 자원 아이콘 배지
     if (p.resourceKind) drawResourceBadge(ctx, p, t);
   }
