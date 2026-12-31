@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.60",
+  "date": "2026-12-31",
+  "title": "하단 탭 바닥 밀착",
+  "items": [
+    "[Change] 봉봉 아일랜드 건설·채취·설정 하단 탭을 화면 바닥까지 밀착 — 떠 있는 여백 제거, 패널은 그 위에 표시"
+  ]
+},
+{
   "version": "v2.1.59",
   "date": "2026-12-31",
   "title": "돌길·소품 제거 모드",
