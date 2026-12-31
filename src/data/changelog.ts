@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.27",
+  "date": "2026-12-31",
+  "title": "봉봉 아일랜드 비 곧게 일자로만",
+  "items": [
+    "[Fix] 비 렌더링 — 바람 기울기·흔들림 제거, 빗줄기는 수직 직선으로만 내리고 길이·속도·투명도만 방울마다 분산, 바닥 물결 절제 (기울어져 엉망으로 보이던 것 수정)"
+  ]
+},
+{
   "version": "v2.1.26",
   "date": "2026-12-31",
   "title": "아이폰 상단 블러 띠 제거 — 페이지가 화면 제일 위까지 꽉 차게",

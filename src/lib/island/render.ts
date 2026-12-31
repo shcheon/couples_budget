@@ -2855,12 +2855,11 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       ctx.fill();
     }
   } else if (weather === 'rain') {
-    // 비 — 깊이 3겹, 방울마다 길이·속도·투명도가 다르고 바람결에 기울기가 천천히 흔들린다.
-    // 규칙적인 줄무늬가 되지 않게 시드로 흩뜨리고, 가까운 방울만 길고 빠르다.
-    ctx.fillStyle = 'rgba(52, 72, 102, 0.16)';
+    // 비 — 곧게 일자로만 내린다. 바람 기울기·흔들림 없이 수직 직선이고,
+    // 방울마다 길이·속도·투명도만 다르게 흩뜨려 규칙적인 줄무늬를 피한다.
+    ctx.fillStyle = 'rgba(52, 72, 102, 0.14)';
     ctx.fillRect(0, 0, w, h);
     ctx.lineCap = 'round';
-    const gust = Math.sin(t * 0.35) * 0.5 + Math.sin(t * 0.13 + 1.7) * 0.5; // -1..1 바람결
     const layers = [
       { count: 55, depth: 0.45 },
       { count: 45, depth: 0.75 },
@@ -2874,27 +2873,25 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
         const sp = (430 + seed() * 340) * depth;
         const len = (9 + seed() * 15) * depth;
         const alpha = (0.10 + seed() * 0.30) * depth;
-        const slant = 0.10 + gust * 0.10 + (seed() - 0.5) * 0.08;
-        const drift = sp * slant;
-        const spanX = w + 120; const spanY = h + 80;
-        const x = (((sx * spanX + t * drift) % spanX) + spanX) % spanX - 60;
+        const spanY = h + 80;
+        const x = sx * w;
         const y = (((phase * spanY + t * sp) % spanY) + spanY) % spanY - 40;
         ctx.strokeStyle = `rgba(205, 228, 252, ${alpha.toFixed(3)})`;
         ctx.lineWidth = 0.8 + depth * 0.7;
         ctx.beginPath();
         ctx.moveTo(x, y);
-        ctx.lineTo(x - len * slant, y + len);
+        ctx.lineTo(x, y + len);
         ctx.stroke();
       }
     }
-    // 바닥 물결 — 작고 옅게, 주기·크기가 제각각
+    // 바닥 물결 — 절제해서 작고 옅게만
     ctx.lineWidth = 1;
-    for (let i = 0; i < 22; i += 1) {
+    for (let i = 0; i < 12; i += 1) {
       const seed = mulberry32(i * 104729 + 3);
       const sx = seed(); const sy = 0.35 + seed() * 0.6;
       const cyc = (t * (0.9 + seed() * 0.9) + seed()) % 1;
       const r = (2 + seed() * 3) + cyc * (5 + seed() * 6);
-      ctx.strokeStyle = `rgba(205, 230, 255, ${((1 - cyc) * 0.32).toFixed(3)})`;
+      ctx.strokeStyle = `rgba(205, 230, 255, ${((1 - cyc) * 0.18).toFixed(3)})`;
       ctx.beginPath();
       ctx.ellipse(sx * w, sy * h, r, r * 0.32, 0, 0, TAU);
       ctx.stroke();
