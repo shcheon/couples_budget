@@ -42,8 +42,9 @@ import type {
  *  · v5 = Phase 8 가게 운영: trash · market · recovery · opsLog · 리뷰 cause · sim.exitedGuests
  *  · v6 = Phase 9 마케팅·미션·축제·날씨: weather · marketing · flow · touch · sim 특별 손님/바이럴
  *  · v7 = Phase 10 후반 콘텐츠: meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도)
- *         · 손님 다중 가게(shopId·visitsLeft) · 펜션 1박(stay) · 셔틀 · 새 교통수단) */
-export const SCHEMA_VERSION = 7;
+ *         · 손님 다중 가게(shopId·visitsLeft) · 펜션 1박(stay) · 셔틀 · 새 교통수단
+ *  · v8 = Phase 11 사운드·연출·백업: settings.sound 확장(enabled · ambient · volume · ambientVolume)) */
+export const SCHEMA_VERSION = 8;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -95,7 +96,16 @@ export const START_TIME: TimeState = {
 export const START_SETTINGS: GameSettings = {
   lightingOverride: null,
   reducedMotion: false,
-  sound: { bgm: true, sfx: true, bgmVolume: 70, sfxVolume: 80 },
+  sound: {
+    enabled: true,
+    bgm: true,
+    sfx: true,
+    ambient: true,
+    volume: 100,
+    bgmVolume: 70,
+    sfxVolume: 80,
+    ambientVolume: 60,
+  },
 };
 
 /** 돌길 — 부두 (5~6, 11) 에서 카페 (5, 3) 앞까지 (GDD §10-G ②) */

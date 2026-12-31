@@ -7,7 +7,7 @@
  *   초기 상태로 안전하게 복구한다 (콘솔 오류 없이).
  * - 저장은 상태가 바뀌면 바로 쓰고, 짧은 시간에 연달아 바뀌면 디바운스로 한 번에 합친다.
  *   10초 자동 저장 · `visibilitychange` · `pagehide` 때 남은 저장을 흘려보낸다.
- * - Supabase 백업은 Phase 11 — 여기에는 없다.
+ * - Supabase 자동 백업은 `cloudBackup.ts` — 이 파일은 로컬 저장만 책임진다.
  */
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
 import { createInitialAutomation } from './automation';
@@ -384,10 +384,15 @@ function normalizeSettings(raw: unknown, init: GameSettings): GameSettings {
     lightingOverride: override,
     reducedMotion: bool(r.reducedMotion, init.reducedMotion),
     sound: {
+      // Phase 11 — 마스터 · 환경음 · 볼륨(Phase 4 저장에 없던 칸은 기본값으로 메운다)
+      enabled: bool(soundRaw.enabled, init.sound.enabled),
       bgm: bool(soundRaw.bgm, init.sound.bgm),
       sfx: bool(soundRaw.sfx, init.sound.sfx),
+      ambient: bool(soundRaw.ambient, init.sound.ambient),
+      volume: num(soundRaw.volume, init.sound.volume, { min: 0, max: 100, int: true }),
       bgmVolume: num(soundRaw.bgmVolume, init.sound.bgmVolume, { min: 0, max: 100, int: true }),
       sfxVolume: num(soundRaw.sfxVolume, init.sound.sfxVolume, { min: 0, max: 100, int: true }),
+      ambientVolume: num(soundRaw.ambientVolume, init.sound.ambientVolume, { min: 0, max: 100, int: true }),
     },
   };
 }
@@ -870,6 +875,7 @@ export function normalizeState(raw: unknown): IslandState | null {
  *  - v5 (Phase 8): 가게 운영 — trash · market(오늘 시세) · recovery · opsLog · sim.exitedGuests 추가
  *  - v6 (Phase 9): 마케팅 · 날씨 · 러시/급감 · 30초 터치 이벤트 · sim 특별 손님/바이럴 추가
  *  - v7 (Phase 10): meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도) 추가
+ *  - v8 (Phase 11): settings.sound 확장 — 마스터 enabled · volume · ambient · ambientVolume 추가
  */
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
@@ -990,6 +996,20 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     if (!isRec(next.meta)) next.meta = createInitialMeta();
     if (!isRec(next.automation)) next.automation = createInitialAutomation();
     if (next.archipelago === undefined) next.archipelago = null;
+    return next;
+  },
+  8: (state) => {
+    // Phase 11 — 소리 설정 확장: 기존 bgm·sfx·bgmVolume·sfxVolume 은 그대로 두고 새 칸만 채운다
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    const settings: Rec = isRec(state.settings) ? { ...state.settings } : {};
+    const sound: Rec = isRec(settings.sound) ? { ...settings.sound } : {};
+    if (typeof sound.enabled !== 'boolean') sound.enabled = true;
+    if (typeof sound.ambient !== 'boolean') sound.ambient = true;
+    if (typeof sound.volume !== 'number' || !Number.isFinite(sound.volume)) sound.volume = 100;
+    if (typeof sound.ambientVolume !== 'number' || !Number.isFinite(sound.ambientVolume)) sound.ambientVolume = 60;
+    settings.sound = sound;
+    next.settings = settings;
     return next;
   },
 };

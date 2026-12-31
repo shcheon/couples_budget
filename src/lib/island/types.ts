@@ -457,12 +457,22 @@ export interface Mission {
   reward: MissionReward;
 }
 
-/** 소리 설정 — BGM·효과음 각각 0~100 (GDD §10-G ⑦) */
+/**
+ * 소리 설정 — Phase 11 (GDD §12 · §10-G ⑦): 마스터 + BGM·효과음·환경음 각각 ON/OFF · 0~100 볼륨.
+ * 기본값은 BGM 70 · 효과음 80 · 환경음 60 · 마스터 100 (audio.ts DEFAULT_SOUND_SETTINGS).
+ */
 export interface SoundSettings {
+  /** 마스터 소리 스위치 */
+  enabled: boolean;
   bgm: boolean;
   sfx: boolean;
+  /** 파도·바람·새·귀뚜라미·비 환경음 (Phase 11) */
+  ambient: boolean;
+  /** 마스터 볼륨 0~100 */
+  volume: number;
   bgmVolume: number;
   sfxVolume: number;
+  ambientVolume: number;
 }
 
 export interface GameSettings {

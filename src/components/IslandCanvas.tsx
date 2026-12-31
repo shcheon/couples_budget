@@ -10,6 +10,7 @@ import {
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
+import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
 import type {
   Building,
   GameSpeed,
@@ -102,6 +103,8 @@ interface IslandCanvasProps {
   season: Season;
   touchEvents: TouchEventItem[];
   onTouchTap: (id: number) => void;
+  // Phase 11 — 반딧불이·유성·꽃잎·물결 반짝임·글로우 호흡 (움직임 줄이기 설정)
+  reducedMotion?: boolean;
 }
 
 const TAP_SLOP = 8;
@@ -151,6 +154,8 @@ interface State {
   time: number;
   /** 날씨 파티클 전용 시간 — 게임이 멈춰도 비·눈은 계속 내린다 */
   weatherTime: number;
+  /** Phase 11 — 반딧불이·유성·꽃잎·반짝임 전용 시간 — 움직임 줄이기면 멈춘다 */
+  ambientTime: number;
   frames: number;
   lastMeta: string;
   minute: number;
@@ -192,7 +197,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const reduce =
+    const mediaReduce =
       typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const S: State = {
       cam: { x: 0, y: 8, zoom: 0.76 },
@@ -202,9 +207,10 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       dpr: 1,
       lighting: props.lighting,
       weights: singleBand(props.lighting),
-      reduce,
+      reduce: mediaReduce || !!props.reducedMotion,
       time: 0,
       weatherTime: 0,
+      ambientTime: 0,
       frames: 0,
       lastMeta: '',
       minute: props.minute,
@@ -327,6 +333,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         weatherTime: S.weatherTime,
         season: L.season,
         touchEvents: L.touchEvents,
+        ambientTime: S.ambientTime,
+        reduceMotion: S.reduce,
       });
       S.frames += 1;
 
@@ -385,6 +393,13 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.busy = L.cafeBusy ? '1' : '0';
       canvas.dataset.paused = S.paused ? '1' : '0';
       canvas.dataset.fxRun = buildFx ? '1' : '0';
+      // Phase 11 — 반딧불이·유성·여름 반짝임·움직임 줄이기 (정지 프레임 확인용)
+      canvas.dataset.ambientTime = S.ambientTime.toFixed(2);
+      canvas.dataset.reduceMotion = S.reduce ? '1' : '0';
+      canvas.dataset.fireflies = String(fireflyCount(S.weights));
+      canvas.dataset.meteor = meteorState(S.ambientTime, S.weights).active ? '1' : '0';
+      canvas.dataset.glint = String(summerGlintCount(L.season, L.weather, S.weights));
+      canvas.dataset.petals = String(petalCount(L.season));
       // Phase 8 — 쓰레기 개수 · 품절 가게 id · 첫 쓰레기 화면 좌표
       canvas.dataset.trash = String(L.trash.length);
       canvas.dataset.soldOut = L.soldOutIds.join(',');
@@ -659,6 +674,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       last = now;
       // 날씨 파티클은 일시정지·reduce 모드에서도 계속 움직인다 (비가 계속 와야 한다)
       S.weatherTime += dt;
+      S.reduce = mediaReduce || !!L.reducedMotion;
+      // Phase 11 — 반딧불이·유성·꽃잎·글로우 호흡은 움직임 줄이기면 멈춘다 (정지 프레임)
+      if (!S.reduce) S.ambientTime += dt;
       if (!S.paused && !S.reduce) {
         S.time += dt * S.speed;
         S.extra = Math.min(0.95, S.extra + dt * S.speed);

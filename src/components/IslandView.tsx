@@ -14,7 +14,21 @@ import {
   type PreviewKind,
 } from './IslandSheets';
 import { EndingScreen, FestivalBanner, IslandToast } from './IslandOverlays';
-import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
+import { SEASON_LABEL_KEYS, createInitialState } from '../lib/island/initialState';
+import {
+  endingStatus,
+  nextRoundMeta,
+  spendStarOnPerk,
+  tryLevelUpBuilding,
+} from '../lib/island/catalog';
+import {
+  buyAutoOrder,
+  buyRobot,
+  toggleAutoOrder,
+  toggleRobot,
+} from '../lib/island/automation';
+import { getIslandAudio } from '../lib/island/audio';
+import { useIslandCloudBackup, type BackupNotice } from '../lib/island/useIslandCloudBackup';
 import {
   displayMinute,
   isDayEnd,
@@ -69,8 +83,10 @@ import type {
   IngredientGrade,
   Lighting,
   LightingOverride,
+  PerkId,
   RecoveryKey,
   SkillAxis,
+  SoundSettings,
 } from '../lib/island/types';
 
 /**
@@ -98,6 +114,9 @@ interface IslandViewProps {
 
 const SPEEDS: GameSpeed[] = [1, 2, 4];
 
+/** Phase 11 — 섬 화면 하나가 함께 쓰는 Web Audio 합성기 (모듈 로드만으로는 AudioContext 를 만들지 않는다) */
+const audio = getIslandAudio();
+
 /** 계절 아이콘 — 상단 HUD 2줄 날짜 표시용 (텍스트 대신) */
 const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', autumn: '🍁', winter: '❄️' };
 
@@ -113,7 +132,7 @@ const TOAST_MS = 2400;
 export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
-  const { state, update, reset } = useIslandGame();
+  const { save, state, update, reset, replace } = useIslandGame();
   const { time, resources } = state;
   // 도크 모드 상태 (화면 상태만) — 아이콘 탭으로 도크 안에서 전환
   const [dock, setDock] = useState<DockKind>(null);
@@ -124,7 +143,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const dayKey = `${time.year}-${time.season}-${time.day}`;
   const [festivalDismissedKey, setFestivalDismissedKey] = useState<string | null>(null);
   const [festivalPreview, setFestivalPreview] = useState(false);
-  const [ending, setEnding] = useState(false);
+  const [ending, setEnding] = useState<'real' | 'preview' | null>(null);
+  /** 실제 엔딩 연출은 이번 회차에 한 번만 자동으로 연다 (새로고침 후 다시 열지 않도록) */
+  const endingShownRef = useRef<string | null>(null);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
   // Phase 7 — 건설 모드 · 이동 · 편집 선택 · 건설 연출
@@ -141,6 +162,22 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   }, []);
 
+  /* ---------- Phase 11 — Supabase 자동 백업 (게스트·미로그인은 조용히 로컬만) ---------- */
+
+  const onBackupNotice = useCallback(
+    (notice: BackupNotice) => {
+      if (notice === 'adopted' || notice === 'restored') showToast(t('서버 백업에서 이어했어요'));
+      else if (notice === 'conflict') showToast(t('다른 기기의 백업이 더 최신이에요 · 미리보기에서 골라 주세요'));
+      else if (notice === 'restore_empty') showToast(t('서버에 백업이 없어요'));
+      else if (notice === 'restore_failed') showToast(t('불러오지 못했어요 · 잠시 뒤 다시 시도해요'));
+      else if (notice === 'backup_ok') showToast(t('백업 완료'));
+      else if (notice === 'backup_failed') showToast(t('백업하지 못했어요 · 오프라인은 기기에 저장돼요'));
+      else if (notice === 'guest') showToast(t('게스트 모드 · 이 기기에만 저장돼요'));
+    },
+    [showToast, t],
+  );
+  const backup = useIslandCloudBackup({ save, applyRemote: replace, onNotice: onBackupNotice });
+
   useEffect(
     () => () => {
       if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
@@ -152,7 +189,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (ending) setEnding(false);
+      if (ending) setEnding(null);
       else if (dock) setDock(null);
       else if (festivalPreview) setFestivalPreview(false);
     };
@@ -235,6 +272,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         if (res.ok && res.building) {
           const b = res.building;
           update(() => res.state);
+          audio.playSfx('place');
           setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
           setTool(null);
           setSelectedId(null);
@@ -249,6 +287,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       if (res.ok && res.building) {
         const b = res.building;
         update(() => res.state);
+        audio.playSfx('place');
         setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
         setTool(null);
         setSelectedId(null);
@@ -278,6 +317,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = tryGather(state, nodeId);
       if (res.ok && res.resource) {
         update(() => res.state);
+        audio.playSfx('gather');
         showToast(t('{name} +{n}', { name: t(res.resource === 'wood' ? '목재' : '돌'), n: res.amount ?? 3 }));
       } else if (res.reason === 'depleted') {
         showToast(t('아직 재생 중이에요 · {n}일 뒤에 다시 채집할 수 있어요', { n: res.daysLeft ?? 1 }));
@@ -303,6 +343,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     if (res.ok && res.building) {
       const b = res.building;
       update(() => res.state);
+      audio.playSfx('demolish');
       setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
       setSelectedId(null);
       setConfirmDemolish(false);
@@ -318,6 +359,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = tryBuyMaterial(state, material);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('coin');
         showToast(t('{name} +1 · {cost}G', { name: t(material === 'steel' ? '강철' : '유리'), cost: res.price ?? 0 }));
       } else {
         showToast(t('코인이 부족해요'));
@@ -330,6 +372,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     const res = expandIsland(state);
     if (res.ok && res.level) {
       update(() => res.state);
+      audio.playSfx('levelup');
       setDock(null);
       setTool(null);
       setSelectedId(null);
@@ -358,6 +401,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = hireStaff(state, targetShopId);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('coin');
         showToast(t('직원 고용 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
       } else if (res.reason === 'max') {
         showToast(t('직원 가득 참'));
@@ -373,6 +417,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = skillUpStaff(state, staffId, axis);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('levelup');
         showToast(t('스킬업 완료 · {skill} Lv.{lv}', { skill: t(SKILLS[axis].name), lv: res.level ?? 1 }));
       } else if (res.reason === 'max') {
         showToast(t('최고'));
@@ -388,6 +433,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = buyIngredient(state, targetShopId, grade);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('coin');
         showToast(t('{grade} +1칸 · {cost}G', { grade: t(gradeName(grade)), cost: formatNumber(res.price ?? 0) }));
       } else if (res.reason === 'capacity') {
         showToast(t('재고가 가득 찼어요'));
@@ -403,6 +449,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = buyRecovery(state, key, shopId);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('notify');
         showToast(
           key === 'apology'
             ? t('사과 할인 시작 · 오늘 만족 +15%p · 단가 -20%')
@@ -425,6 +472,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = cleanTrash(state, trashId);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('clean');
         showToast(t('쓰레기 청소 · +{coin}G · 온기 +{warmth}', { coin: TRASH_CLEAN_COIN, warmth: TRASH_CLEAN_WARMTH }));
       }
     },
@@ -438,6 +486,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = startCampaign(state, id);
       if (res.ok) {
         update(() => res.state);
+        audio.playSfx('notify');
         if (id === 'flyer') showToast(t('전단지 홍보 시작 · 오늘 배 인원 +30%'));
         else if (id === 'sns') showToast(t('SNS 홍보 시작 · 2일간 유입 +70%'));
         else if (id === 'influencer') showToast(t('인플루언서 초청 완료 · 내일 확정 방문'));
@@ -458,6 +507,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       const res = claimMission(state, missionId);
       if (!res.ok || !res.reward) return;
       update(() => res.state);
+      audio.playSfx('coin');
       const label = rewardParts(res.reward)
         .map((part) =>
           part.key === 'coin'
@@ -476,6 +526,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       if (!res.ok || !res.event) return;
       const e = res.event;
       update(() => res.state);
+      audio.playSfx('touchReward');
       const parts: string[] = [];
       if (e.coin > 0) parts.push(`+${e.coin}G`);
       if (e.warmth > 0) parts.push(`${t('온기')} +${e.warmth}`);
@@ -486,12 +537,194 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
+  /* ---------- Phase 10 — 시설 레벨업 · 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
+
+  const handleLevelUp = useCallback(
+    (targetShopId: string) => {
+      const res = tryLevelUpBuilding(state, targetShopId);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('levelup');
+        showToast(t('레벨업 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
+      } else if (res.reason === 'max') {
+        showToast(t('최고 레벨이에요'));
+      } else {
+        showToast(t('코인·자재가 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleBuyRobot = useCallback(() => {
+    const res = buyRobot(state);
+    if (res.ok) {
+      update(() => res.state);
+      audio.playSfx('coin');
+      showToast(t('청소 로봇 영입 · 쓰레기를 알아서 치워요'));
+    } else if (res.reason === 'locked') showToast(t('섬 Lv.3에 열려요'));
+    else showToast(t('코인이 부족해요'));
+  }, [state, update, showToast, t]);
+
+  const handleToggleRobot = useCallback(() => {
+    const res = toggleRobot(state);
+    if (res.ok) {
+      update(() => res.state);
+      audio.playSfx('notify');
+      showToast(res.state.automation.robot.enabled ? t('청소 로봇 ON') : t('청소 로봇 OFF'));
+    }
+  }, [state, update, showToast, t]);
+
+  const handleBuyAutoOrder = useCallback(() => {
+    const res = buyAutoOrder(state);
+    if (res.ok) {
+      update(() => res.state);
+      audio.playSfx('coin');
+      showToast(t('자동 발주 도우미 영입 · 재고가 줄면 알아서 발주해요'));
+    } else if (res.reason === 'locked') showToast(t('섬 Lv.3에 열려요'));
+    else showToast(t('코인이 부족해요'));
+  }, [state, update, showToast, t]);
+
+  const handleToggleAutoOrder = useCallback(() => {
+    const res = toggleAutoOrder(state);
+    if (res.ok) {
+      update(() => res.state);
+      audio.playSfx('notify');
+      showToast(res.state.automation.autoOrder.enabled ? t('자동 발주 ON') : t('자동 발주 OFF'));
+    }
+  }, [state, update, showToast, t]);
+
+  const handleSpendStar = useCallback(
+    (perkId: PerkId) => {
+      const res = spendStarOnPerk(state, perkId);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('levelup');
+        showToast(t('특전 강화 · ⭐ {n} 남음', { n: res.state.meta.stars }));
+      } else if (res.reason === 'stars') {
+        showToast(t('봉봉 스타가 부족해요'));
+      } else if (res.reason === 'max') {
+        showToast(t('최고'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  // 뉴게임+ — 지금 저장은 백업해 두고, 별·특전·회차만 계승한 새 섬으로 (기존 저장 안전 초기화)
+  const handleNewGamePlus = useCallback(() => {
+    try {
+      window.localStorage.setItem('rb_bongbong_island_save_ng_backup', JSON.stringify(state));
+    } catch {
+      /* 백업에 실패해도 진행은 계속한다 */
+    }
+    const fresh = createInitialState(nextRoundMeta(state.meta));
+    update(() => fresh);
+    audio.playSfx('ending');
+    setEnding(null);
+    setDock(null);
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    showToast(t('뉴게임+ 시작 · {n}회차 · 별·특전 계승', { n: fresh.meta.round }));
+  }, [state, update, showToast, t]);
+
+  // 실제 엔딩 달성 감지 → 엔딩 성적표를 자동으로 한 번 연다
+  useEffect(() => {
+    const seenKey = `${state.meta.round}:${state.meta.endingSeenRound}`;
+    if (endingShownRef.current === null) {
+      endingShownRef.current = seenKey;
+      return;
+    }
+    if (
+      state.meta.endingSeenRound === state.meta.round &&
+      state.meta.endingSeenRound > 0 &&
+      endingShownRef.current !== seenKey
+    ) {
+      endingShownRef.current = seenKey;
+      if (endingStatus(state).achieved) {
+        setEnding('real');
+        audio.playSfx('ending');
+      }
+    }
+  }, [state]);
+
+  /* ---------- Phase 11 — 소리 설정 · Supabase 수동 백업 버튼 ---------- */
+
+  const sound = state.settings.sound;
+
+  const changeSound = useCallback(
+    (patch: Partial<SoundSettings>) => {
+      update((current) => ({
+        ...current,
+        settings: { ...current.settings, sound: { ...current.settings.sound, ...patch } },
+      }));
+    },
+    [update],
+  );
+
+  const handleBackupNow = useCallback(() => {
+    void backup.backupNow('manual');
+  }, [backup]);
+
+  const handleRestoreRemote = useCallback(() => {
+    void backup.restoreRemote();
+  }, [backup]);
+
+  const handleConflictChoice = useCallback(
+    (choice: 'local' | 'remote') => {
+      void backup.confirmConflict(choice);
+    },
+    [backup],
+  );
+
+  // Phase 11 — 소리 설정을 엔진에 반영 (저장된 settings.sound 그대로 복원)
+  useEffect(() => {
+    audio.setSettings(state.settings.sound);
+  }, [state.settings.sound]);
+
+  // Phase 11 — 시간대·날씨·계절에 맞춰 환경음 믹스 갱신
+  useEffect(() => {
+    audio.setScene({ lighting: state.time.lighting, weather: state.weather.today, season: state.time.season });
+  }, [state.time.lighting, state.weather.today, state.time.season]);
+
+  // Phase 11 — 움직임 줄이기(prefers-reduced-motion 또는 settings.reducedMotion)
+  useEffect(() => {
+    const media =
+      typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    audio.setReducedMotion(media || state.settings.reducedMotion);
+  }, [state.settings.reducedMotion]);
+
+  // Phase 11 — 첫 탭에서 AudioContext unlock, 탭 숨김·화면 이탈 시 자동 정지
+  useEffect(() => {
+    const detach = audio.attachGestureUnlock();
+    const onVisibility = () => audio.setHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVisibility);
+    audio.setHidden(document.visibilityState === 'hidden');
+    audio.setActive(true);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      detach();
+      audio.setActive(false);
+    };
+  }, []);
+
+  // Phase 11 — 배가 들어오면 뱃고동
+  const boatIdsRef = useRef<Set<number>>(new Set());
+  useEffect(() => {
+    const cur = new Set(state.sim.boats.map((b) => b.id));
+    let arrived = false;
+    for (const id of cur) if (!boatIdsRef.current.has(id)) arrived = true;
+    boatIdsRef.current = cur;
+    if (arrived) audio.playSfx('boatHorn');
+  }, [state.sim.boats]);
+
   // 미리보기 트레이에서 고른 화면 열기 — 트레이를 먼저 닫고 정산 트레이·축제 배너·엔딩 트레이를 연다
   const pickPreview = useCallback((kind: PreviewKind) => {
     setDock(null);
     if (kind === 'settle') setDock('settle');
     else if (kind === 'festival') setFestivalPreview(true);
-    else setEnding(true);
+    else {
+      setEnding('preview');
+    }
   }, []);
 
   // Phase 5 — 재생/일시정지. 02:00 에서는 정산 트레이를 다시 연다 (그 전에는 시계가 흐르지 않는다)
@@ -526,12 +759,16 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   }, [state.settings.lightingOverride, changeLighting]);
 
   // 02:00 에 닿으면 시계가 멈추고 하루 정산 트레이가 자동으로 열린다 (하루에 한 번)
+  // Phase 11 — 정산 때 한 번 더 Supabase 백업 (GDD §10-G ⑦)
   useEffect(() => {
     if (!isDayEnd(time.minute)) return;
     const key = `${time.year}-${time.season}-${time.day}`;
     if (settledKeyRef.current === key) return;
     settledKeyRef.current = key;
     setDock('settle');
+    audio.playSfx('notify');
+    void backup.backupNow('settle');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [time.minute, time.year, time.season, time.day]);
 
   // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터·오늘 손님 리셋 · 시계 재개
@@ -539,6 +776,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const handleNextDay = useCallback(() => {
     const next = startNextDayWorld(state);
     update(() => next);
+    audio.playSfx('notify');
     setDock(null);
     const discarded = next.opsLog.find(
       (entry) =>
@@ -562,6 +800,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   // 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다
   const handleReset = useCallback(() => {
     reset();
+    audio.playSfx('notify');
     setDock(null);
     showToast(t('새 게임을 시작했어요'));
   }, [reset, showToast, t]);
@@ -597,7 +836,16 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   ];
 
   return (
-    <section className="isl isl-game" aria-label={t('봉봉 아일랜드')}>
+    <section
+      className="isl isl-game"
+      aria-label={t('봉봉 아일랜드')}
+      data-audio-enabled={sound.enabled ? '1' : '0'}
+      data-audio-bgm={sound.bgm ? '1' : '0'}
+      data-audio-sfx={sound.sfx ? '1' : '0'}
+      data-audio-ambient={sound.ambient ? '1' : '0'}
+      data-backup-status={backup.ui.status}
+      data-backup-requires-confirm={backup.ui.requiresConfirm ? '1' : '0'}
+    >
       {/* 섬 캔버스 — 항상 전체 화면, 어떤 조작을 해도 가려지지 않는다 */}
       <div className="isl-canvas">
         <IslandCanvas
@@ -634,6 +882,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           season={time.season}
           touchEvents={state.touch.events}
           onTouchTap={handleTouchTap}
+          reducedMotion={state.settings.reducedMotion}
         />
         {/* Phase 9 — 계절 축제 배너: 실제 날짜에서 계산 (평소 D-day · 21~22일 축제 모드) */}
         {showFestivalBanner ? (
@@ -754,7 +1003,16 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
       {/* 하단 도킹 메뉴 — 상시 고정, 아이콘 탭하면 도크 안에서 패널 전환 */}
       <div className="isl-dock">
-        {ending ? <EndingScreen onClose={() => setEnding(false)} onToast={showToast} /> : null}
+        {ending ? (
+          <EndingScreen
+            state={state}
+            preview={ending === 'preview'}
+            onClose={() => setEnding(null)}
+            onToast={showToast}
+            onNewGamePlus={handleNewGamePlus}
+            onSpendStar={handleSpendStar}
+          />
+        ) : null}
 
         {tool ? (
           <div className="isl-tool-banner" role="status" data-tool={tool.type}>
@@ -831,7 +1089,17 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           />
         ) : null}
         {dock === 'staff' ? (
-          <StaffSheet state={state} onClose={closeDock} onToast={showToast} onHire={handleHire} onSkillUp={handleSkillUp} />
+          <StaffSheet
+            state={state}
+            onClose={closeDock}
+            onToast={showToast}
+            onHire={handleHire}
+            onSkillUp={handleSkillUp}
+            onBuyRobot={handleBuyRobot}
+            onToggleRobot={handleToggleRobot}
+            onBuyAutoOrder={handleBuyAutoOrder}
+            onToggleAutoOrder={handleToggleAutoOrder}
+          />
         ) : null}
         {dock === 'marketing' ? (
           <MarketingSheet state={state} onClose={closeDock} onToast={showToast} onStart={handleStartCampaign} />
@@ -855,6 +1123,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             onSkillUp={handleSkillUp}
             onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
+            onLevelUp={handleLevelUp}
           />
         ) : null}
         {dock === 'settle' ? (
@@ -866,7 +1135,17 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           />
         ) : null}
         {dock === 'preview' ? (
-          <PreviewSheet onClose={closeDock} onPick={pickPreview} onReset={handleReset} />
+          <PreviewSheet
+            onClose={closeDock}
+            onPick={pickPreview}
+            onReset={handleReset}
+            sound={sound}
+            onChangeSound={changeSound}
+            backup={backup.ui}
+            onBackupNow={handleBackupNow}
+            onRestoreRemote={handleRestoreRemote}
+            onConflictChoice={handleConflictChoice}
+          />
         ) : null}
 
         <nav className="isl-actions" aria-label={t('봉봉 아일랜드 메뉴')}>

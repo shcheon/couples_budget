@@ -71,7 +71,9 @@ import type {
   ReviewCause,
   ReviewMood,
   SkillAxis,
+  SoundSettings,
 } from '../lib/island/types';
+import type { CloudBackupUiState } from '../lib/island/cloudBackup';
 
 /**
  * 봉봉 아일랜드 — 하단 도크 트레이 화면 (GDD §13-2 v3.16, 팝업·시트 없음).
@@ -1351,20 +1353,220 @@ interface PreviewSheetProps {
   onPick: (kind: PreviewKind) => void;
   /** 새 게임(초기화) — 확인 팝업에서 확인을 누르면 부른다 */
   onReset: () => void;
+  /** Phase 11 — 소리 설정 (settings.sound 저장·복원) */
+  sound: SoundSettings;
+  onChangeSound: (patch: Partial<SoundSettings>) => void;
+  /** Phase 11 — Supabase 자동 백업 상태 */
+  backup: CloudBackupUiState;
+  onBackupNow: () => void;
+  onRestoreRemote: () => void;
+  onConflictChoice: (choice: 'local' | 'remote') => void;
 }
 
-export function PreviewSheet({ onClose, onPick, onReset }: PreviewSheetProps) {
+/** ISO 시각을 짧은 지역 시각으로 — 백업 상태 표시용 */
+function formatBackupTime(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  return `${d.getMonth() + 1}.${d.getDate()} ${hh}:${mm}`;
+}
+
+function SoundSliderRow({
+  label,
+  settingKey,
+  on,
+  volume,
+  disabled,
+  onToggle,
+  onVolume,
+}: {
+  label: string;
+  settingKey: 'bgm' | 'sfx' | 'ambient';
+  on: boolean;
+  volume: number;
+  disabled: boolean;
+  onToggle: () => void;
+  onVolume: (value: number) => void;
+}) {
+  const { t } = useI18n();
+  return (
+    <div className={disabled ? 'isl-sound-row is-off' : 'isl-sound-row'} data-sound-row={settingKey}>
+      <button
+        type="button"
+        className={on && !disabled ? 'isl-toggle is-on' : 'isl-toggle'}
+        aria-pressed={on}
+        aria-label={`${label} ${on ? t('켜짐') : t('꺼짐')}`}
+        disabled={disabled}
+        onClick={onToggle}
+      >
+        {label}
+      </button>
+      <input
+        type="range"
+        className="isl-sound-range"
+        min={0}
+        max={100}
+        step={1}
+        value={volume}
+        disabled={disabled || !on}
+        aria-label={`${label} ${t('볼륨')}`}
+        data-sound-volume={settingKey}
+        onChange={(event) => onVolume(Number(event.target.value))}
+      />
+      <b className="isl-sound-val">{volume}</b>
+    </div>
+  );
+}
+
+export function PreviewSheet({
+  onClose,
+  onPick,
+  onReset,
+  sound,
+  onChangeSound,
+  backup,
+  onBackupNow,
+  onRestoreRemote,
+  onConflictChoice,
+}: PreviewSheetProps) {
   const { t } = useI18n();
   const [confirming, setConfirming] = useState(false);
+  const lastBackup = formatBackupTime(backup.lastBackupAt);
+  const backupDisabled = backup.status === 'guest' || backup.status === 'signed_out' || backup.status === 'syncing';
+  const backupStatusText =
+    backup.status === 'guest'
+      ? t('게스트 모드 · 이 기기에만 저장돼요')
+      : backup.status === 'signed_out'
+        ? t('로그인하면 자동으로 백업돼요')
+        : backup.status === 'syncing'
+          ? t('백업 중…')
+          : backup.status === 'offline'
+            ? t('오프라인 · 기기에 저장하고 있어요')
+            : backup.status === 'error'
+              ? t('백업을 다시 시도할게요')
+              : backup.lastBackupAt
+                ? t('마지막 백업 {time}', { time: lastBackup ?? backup.lastBackupAt })
+                : t('백업 없음');
 
   return (
     <IslandSheet
       id="islPreviewTitle"
       title={t('미리보기')}
-      sub={t('Phase 3에서 만든 화면을 먼저 열어 봐요')}
+      sub={t('화면 미리보기 · 소리 설정 · 구름 백업')}
       className="isl-preview"
       onClose={onClose}
     >
+      {/* Phase 11 — 소리 설정 (Web Audio 합성 · BGM 은 배속과 무관하게 1x 고정) */}
+      <div className="isl-sound-block" data-sound-block>
+        <div className="isl-sound-head">
+          <b>{t('소리 설정')}</b>
+          <button
+            type="button"
+            className={sound.enabled ? 'isl-toggle is-on' : 'isl-toggle'}
+            aria-pressed={sound.enabled}
+            aria-label={`${t('소리')} ${sound.enabled ? '켜짐' : '꺼짐'}`}
+            data-sound-toggle="master"
+            onClick={() => onChangeSound({ enabled: !sound.enabled })}
+          >
+            {sound.enabled ? t('켜짐') : t('꺼짐')}
+          </button>
+        </div>
+        <div className="isl-sound-row is-master" data-sound-row="master">
+          <span className="isl-sound-name">{t('마스터 볼륨')}</span>
+          <input
+            type="range"
+            className="isl-sound-range"
+            min={0}
+            max={100}
+            step={1}
+            value={sound.volume}
+            disabled={!sound.enabled}
+            aria-label={t('마스터 볼륨')}
+            data-sound-volume="master"
+            onChange={(event) => onChangeSound({ volume: Number(event.target.value) })}
+          />
+          <b className="isl-sound-val">{sound.volume}</b>
+        </div>
+        <SoundSliderRow
+          label={t('배경음악')}
+          settingKey="bgm"
+          on={sound.bgm}
+          volume={sound.bgmVolume}
+          disabled={!sound.enabled}
+          onToggle={() => onChangeSound({ bgm: !sound.bgm })}
+          onVolume={(value) => onChangeSound({ bgmVolume: value })}
+        />
+        <SoundSliderRow
+          label={t('효과음')}
+          settingKey="sfx"
+          on={sound.sfx}
+          volume={sound.sfxVolume}
+          disabled={!sound.enabled}
+          onToggle={() => onChangeSound({ sfx: !sound.sfx })}
+          onVolume={(value) => onChangeSound({ sfxVolume: value })}
+        />
+        <SoundSliderRow
+          label={t('환경음')}
+          settingKey="ambient"
+          on={sound.ambient}
+          volume={sound.ambientVolume}
+          disabled={!sound.enabled}
+          onToggle={() => onChangeSound({ ambient: !sound.ambient })}
+          onVolume={(value) => onChangeSound({ ambientVolume: value })}
+        />
+        <small className="isl-sound-note">
+          {t('배경음악은 배속과 상관없이 항상 1x로 흐르고, 환경음은 시간대·날씨에 따라 달라져요')}
+        </small>
+      </div>
+
+      {/* Phase 11 — Supabase 자동 백업 상태 · 지금 백업 · 서버에서 불러오기 */}
+      <div className="isl-backup-block" data-backup-block data-backup-status={backup.status}>
+        <div className="isl-sound-head">
+          <b>{t('구름 백업')}</b>
+          <span className={`isl-backup-pill is-${backup.status}`} data-backup-pill>
+            {backupStatusText}
+          </span>
+        </div>
+        {backup.requiresConfirm && backup.pendingRemote ? (
+          <div className="isl-backup-conflict" role="status" data-backup-conflict>
+            <p>{t('다른 기기의 백업이 더 최신이에요 · 어느 쪽을 쓸까요?')}</p>
+            <div className="isl-confirm-acts">
+              <button type="button" className="isl-btn is-ghost" data-backup-conflict="local" onClick={() => onConflictChoice('local')}>
+                {t('로컬 유지')}
+              </button>
+              <button type="button" className="isl-btn is-primary" data-backup-conflict="remote" onClick={() => onConflictChoice('remote')}>
+                {t('서버에서 불러오기')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <div className="isl-backup-acts">
+          <button
+            type="button"
+            className="isl-btn is-ghost"
+            data-backup-action="now"
+            disabled={backupDisabled}
+            onClick={onBackupNow}
+          >
+            {t('지금 백업')}
+          </button>
+          <button
+            type="button"
+            className="isl-btn is-ghost"
+            data-backup-action="restore"
+            disabled={backupDisabled}
+            onClick={onRestoreRemote}
+          >
+            {t('서버에서 불러오기')}
+          </button>
+        </div>
+        <small className="isl-sound-note">
+          {t('60초마다 · 메뉴를 닫을 때 · 하루 정산 때 자동으로 백업해요')}
+        </small>
+      </div>
+
       <ul className="isl-preview-list">
         {PREVIEWS.map((item) => (
           <li key={item.kind}>

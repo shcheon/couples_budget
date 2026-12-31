@@ -44,6 +44,8 @@ export interface IslandGame {
   update: (recipe: (state: IslandState) => IslandState) => void;
   /** 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다 */
   reset: () => void;
+  /** Phase 11 — 서버 백업에서 채택한 저장으로 통째로 바꾼다 (클라우드 백업) */
+  replace: (save: IslandSave) => void;
 }
 
 /** 시계가 한 번에 건너뛸 수 있는 최대 현실 경과 (ms) — 잠깐 멈췄다 돌아와도 크게 튀지 않게 */
@@ -93,6 +95,16 @@ export function useIslandGame(): IslandGame {
     setSave(fresh);
     engine.saveImmediate(fresh);
   }, [engine]);
+
+  /** Phase 11 — Supabase 백업이 더 최신일 때 그 저장으로 갈아탄다 */
+  const replace = useCallback(
+    (next: IslandSave) => {
+      latestRef.current = next;
+      setSave(next);
+      engine.saveImmediate(next);
+    },
+    [engine],
+  );
 
   /** 지금 시계를 멈추고(paused = true) 바로 저장 — 화면을 벗어날 때 (GDD §2 자동 일시정지) */
   const pauseAndSave = useCallback(
@@ -182,7 +194,7 @@ export function useIslandGame(): IslandGame {
     };
   }, [engine, pauseAndSave]);
 
-  return { save, state: save.state, update, reset };
+  return { save, state: save.state, update, reset, replace };
 }
 
 function isHidden(): boolean {

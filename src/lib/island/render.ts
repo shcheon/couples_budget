@@ -32,6 +32,16 @@ import {
   type PropDef,
 } from './scene';
 import { LIGHTING_BANDS } from './lighting';
+import {
+  fireflyCount,
+  fireflyLevel,
+  glowBreath,
+  meteorState,
+  petalCount,
+  petalDepthFactor,
+  summerGlintCount,
+  summerGlintLevel,
+} from './ambientFx';
 import type {
   Building,
   IslandBoat,
@@ -117,6 +127,13 @@ export interface IslandViewState {
   weather: WeatherKind;
   /** 날씨 파티클 전용 시간 (일시정지 중에도 흐름) */
   weatherTime?: number;
+  /**
+   * Phase 11 — 반딧불이·유성·꽃잎 깊이·여름 물결 반짝임·글로우 호흡 전용 시간(초).
+   * 움직임 줄이기(`prefers-reduced-motion` 또는 settings.reducedMotion)면 Canvas 가 멈춰 둔다(정지 프레임).
+   */
+  ambientTime?: number;
+  /** Phase 11 — 움직임 줄이기 (정지 프레임) */
+  reduceMotion?: boolean;
   season: Season;
   /** Phase 9 — 30초 터치 이벤트 (반짝이는 조개·낚시·황금 갈매기·표류 상자) */
   touchEvents: TouchEventItem[];
@@ -243,6 +260,9 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   // Phase 9 — 계절 색감·낙엽·벚꽃·눈·비·바람·무지개 연출
   drawSeasonWeather(ctx, v);
+
+  // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
+  drawNightAmbientFx(ctx, v);
 
   // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
   drawSpecialBadges(ctx, S, v);
@@ -2277,36 +2297,42 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     ctx.globalAlpha = 1;
   }
 
-  // 떠다니는 잎·꽃잎·눈송이 — 계절 + 날씨
-  const petalCount = season === 'spring' ? 22 : season === 'autumn' ? 18 : 0;
-  for (let i = 0; i < petalCount; i += 1) {
+  // 떠다니는 잎·꽃잎·눈송이 — 계절 + 날씨 (Phase 11: 3겹 깊이감 + 앞뒤 흔들림)
+  const ambientT = v.ambientTime ?? t;
+  const petalTotal = petalCount(season);
+  for (let i = 0; i < petalTotal; i += 1) {
     const seed = mulberry32(i * 977 + 13);
     const sx = seed();
     const sy = seed();
     const spin = seed() * TAU;
-    const speed = 20 + seed() * 26;
-    const x = ((sx * w + Math.sin(t * 0.8 + i) * 22 + t * 9) % (w + 30)) - 15;
-    const y = ((sy * h + t * speed) % (h + 30)) - 15;
+    const depth = petalDepthFactor(i);
+    const speed = (20 + seed() * 26) * depth;
+    const x = ((sx * w + Math.sin(ambientT * 0.8 + i) * 22 + ambientT * 9 * depth) % (w + 30)) - 15;
+    const y = ((sy * h + ambientT * speed) % (h + 30)) - 15;
+    const flutter = Math.cos(ambientT * 1.6 + spin);
     ctx.save();
     ctx.translate(x, y);
-    ctx.rotate(spin + t * 1.3);
+    ctx.rotate(spin + ambientT * 1.3);
+    ctx.scale(depth * (0.72 + 0.28 * Math.abs(flutter)), depth);
+    ctx.globalAlpha = Math.min(1, 0.42 + 0.46 * depth);
     if (season === 'spring') {
-      ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 190, 214, 0.85)' : 'rgba(255, 214, 230, 0.8)';
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 190, 214, 0.92)' : 'rgba(255, 222, 236, 0.88)';
       ctx.beginPath();
-      ctx.ellipse(0, 0, 4.2, 2.4, 0, 0, TAU);
+      ctx.ellipse(0, 0, 4.4, 2.4, 0, 0, TAU);
       ctx.fill();
     } else {
-      ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 118, 44, 0.85)' : 'rgba(214, 162, 44, 0.85)';
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 118, 44, 0.92)' : 'rgba(222, 170, 44, 0.9)';
       ctx.beginPath();
-      ctx.moveTo(-4.4, 0);
-      ctx.lineTo(0, -3.6);
-      ctx.lineTo(4.4, 0);
-      ctx.lineTo(0, 3.6);
+      ctx.moveTo(-4.8, 0);
+      ctx.lineTo(0, -3.8);
+      ctx.lineTo(4.8, 0);
+      ctx.lineTo(0, 3.8);
       ctx.closePath();
       ctx.fill();
     }
     ctx.restore();
   }
+  ctx.globalAlpha = 1;
 
   // 눈송이 — 겨울이면 늘 조금, 눈 날씨면 가득
   const snowfall = season === 'winter' || weather === 'snow' ? (weather === 'snow' ? 46 : 16) : 0;
@@ -2325,7 +2351,7 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     }
   }
 
-  // 여름 맑은 날 햇살
+  // 여름 맑은 날 햇살 + Phase 11: 여름 낮 물결 반짝임(Sun glint)
   if (season === 'summer' && weather === 'sunny') {
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
@@ -2342,7 +2368,119 @@ function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     ctx.fill();
     ctx.restore();
   }
+  const glintLevel = summerGlintLevel(season, weather, v.lightingWeights);
+  if (glintLevel > 0.02) {
+    const glintCount = summerGlintCount(season, weather, v.lightingWeights);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < glintCount; i += 1) {
+      const seed = mulberry32(i * 1297 + 71);
+      const sx = seed();
+      const sy = seed();
+      const phase = seed() * TAU;
+      const tw = Math.sin(ambientT * 2.6 + phase);
+      if (tw < 0.55) continue;
+      const k = (tw - 0.55) / 0.45;
+      // 섬을 피해 바다 쪽(위쪽 띠·좌우 가장자리)에만 반짝이를 둔다
+      const side = i % 3;
+      const x = side === 0 ? sx * w : side === 1 ? sx * w * 0.16 : w - sx * w * 0.16;
+      const y = side === 0 ? h * (0.03 + sy * 0.17) : h * (0.12 + sy * 0.5);
+      const r = 2.2 + k * 3.4;
+      ctx.strokeStyle = `rgba(255, 250, 214, ${0.35 + 0.5 * k * glintLevel})`;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x - r, y);
+      ctx.lineTo(x + r, y);
+      ctx.moveTo(x, y - r * 0.7);
+      ctx.lineTo(x, y + r * 0.7);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 255, 240, ${0.5 + 0.4 * k * glintLevel})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.2 + k * 0.8, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
 
+  ctx.restore();
+}
+
+/**
+ * Phase 11 — 저녁·심야·새벽 반딧불이 + 가끔 흐르는 유성(별똥별) (GDD §2-1 · §13-1).
+ * `ambientTime` 이 멈춰 있으면(움직임 줄이기) 반딧불이는 제자리에서 빛나기만 하고 유성은 0초라 꺼져 있다.
+ */
+function drawNightAmbientFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  const { width: w, height: h, lightingWeights: W } = v;
+  if (w <= 0 || h <= 0) return;
+  const t = v.ambientTime ?? v.time;
+
+  // 유성 — 심야·새벽에만 6.5~10초 주기로 한 번씩 지나간다
+  const meteor = meteorState(t, W);
+  if (meteor.active) {
+    const p = meteor.progress;
+    const startX = w * (0.62 + (meteor.cycle % 3) * 0.03);
+    const startY = h * 0.05;
+    const dx = -w * 0.5;
+    const dy = h * 0.24;
+    const headX = startX + dx * p;
+    const headY = startY + dy * p;
+    const tailX = headX - dx * 0.16;
+    const tailY = headY - dy * 0.16;
+    const alpha = Math.sin(Math.PI * Math.min(1, p)) * 0.9;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    const g = ctx.createLinearGradient(headX, headY, tailX, tailY);
+    g.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+    g.addColorStop(0.35, `rgba(190, 220, 255, ${alpha * 0.75})`);
+    g.addColorStop(1, 'rgba(190, 220, 255, 0)');
+    ctx.strokeStyle = g;
+    ctx.lineWidth = 2.1;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(headX, headY);
+    ctx.lineTo(tailX, tailY);
+    ctx.stroke();
+    const hg = ctx.createRadialGradient(headX, headY, 0, headX, headY, 9);
+    hg.addColorStop(0, `rgba(255, 255, 255, ${alpha})`);
+    hg.addColorStop(0.4, `rgba(200, 225, 255, ${alpha * 0.5})`);
+    hg.addColorStop(1, 'rgba(200, 225, 255, 0)');
+    ctx.fillStyle = hg;
+    ctx.beginPath();
+    ctx.arc(headX, headY, 9, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // 반딧불이 — 저녁 0.35 · 심야 1 · 새벽 0.7 세기에 따라 개수가 늘고 천천히 떠다닌다
+  const level = fireflyLevel(W);
+  if (level <= 0.02) return;
+  const count = fireflyCount(W);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < count; i += 1) {
+    const seed = mulberry32(i * 733 + 19);
+    const u = seed();
+    const vv = seed();
+    const phase = seed() * TAU;
+    const speed = 0.35 + seed() * 0.5;
+    const bx = w * (0.12 + u * 0.76) + Math.sin(t * speed + phase) * 20;
+    const by = h * (0.24 + vv * 0.56) + Math.cos(t * speed * 0.8 + phase * 1.3) * 14;
+    const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * (1.1 + speed) + phase));
+    const a = level * pulse * 0.8;
+    const r = 7 + pulse * 5;
+    const g = ctx.createRadialGradient(bx, by, 0, bx, by, r);
+    g.addColorStop(0, `rgba(235, 255, 170, ${a})`);
+    g.addColorStop(0.35, `rgba(190, 240, 120, ${a * 0.55})`);
+    g.addColorStop(1, 'rgba(170, 230, 100, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(bx, by, r, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = `rgba(250, 255, 205, ${Math.min(1, a * 1.2)})`;
+    ctx.beginPath();
+    ctx.arc(bx, by, 1.3 + pulse * 0.6, 0, TAU);
+    ctx.fill();
+  }
   ctx.restore();
 }
 
@@ -2590,22 +2728,25 @@ function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandView
   let lightsPower = 0;
   for (const band of LIGHTING_BANDS) lightsPower += (W[band] ?? 0) * BAND_LOOKS[band].lights;
 
-  // 따뜻한 방사형 글로우 (더하기 합성)
+  // 따뜻한 방사형 글로우 (더하기 합성) — Phase 11: 창문·모닥불·가로등·등대가 천천히 호흡한다
   if (lightsPower > 0.001) {
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const oy = h / 2 + h * 0.02;
+    const breathT = v.ambientTime ?? t;
     for (const L of S.lights) {
-      const fl = L.flicker ? 0.88 + 0.12 * Math.sin(t * 9.2) * Math.sin(t * 5.1 + 0.7) : 1;
+      const breath = glowBreath(breathT, L.x * 0.05 + L.y * 0.03);
+      const fl = L.flicker ? 0.86 + 0.14 * Math.sin(t * 9.2) * Math.sin(t * 5.1 + 0.7) : 1;
       const base = L.dayAlpha ?? 0;
-      const a = base + (L.alpha - base) * lightsPower;
+      const a = (base + (L.alpha - base) * lightsPower) * (L.flicker ? fl : breath);
       if (a <= 0.004) continue;
       const sx = w / 2 + (L.x - v.camX) * v.zoom;
       const sy = oy + (L.y - v.camY) * v.zoom;
-      const r = L.r * v.zoom * fl;
+      const r = L.r * v.zoom * (L.flicker ? fl : breath) * (0.94 + 0.06 * Math.sin(breathT * 1.7 + L.x * 0.05));
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
       grad.addColorStop(0, `rgba(${L.color}, ${a})`);
-      grad.addColorStop(0.35, `rgba(${L.color}, ${a * 0.46})`);
+      grad.addColorStop(0.35, `rgba(${L.color}, ${a * 0.5})`);
+      grad.addColorStop(0.7, `rgba(${L.color}, ${a * 0.18})`);
       grad.addColorStop(1, `rgba(${L.color}, 0)`);
       ctx.fillStyle = grad;
       ctx.beginPath();
