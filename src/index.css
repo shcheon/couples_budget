@@ -837,11 +837,9 @@ html { background-color: var(--paper); }
 body {
   margin: 0;
   font-family: var(--font);
-  /* 파스텔 바탕 — 위 연핑크·연하늘, 아래로 라일락·소프트 블루.
-     (::before 고정 레이어가 덮으므로 이 값은 그 레이어가 없을 때의 바탕이다) */
+  /* 바탕은 단색 — 상단에 그라데이션 띠가 생기지 않게 배경색 하나로만 칠한다 */
   background-color: var(--paper);
-  background-image: linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
-  background-repeat: no-repeat;
+  background-image: none;
   color: var(--ink);
   line-height: 1.42;
   letter-spacing: -0.01em;
@@ -851,44 +849,17 @@ body {
   overflow-x: hidden;
 }
 
-/* 스크롤해도 바탕 파스텔이 화면에 고정 — 흰 카드가 늘 색 위에 떠 보인다.
-   iOS 사파리는 background-attachment: fixed 를 제대로 그리지 못해 고정 레이어로 깐다. */
+/* 고정 배경 레이어도 단색 — 어떤 그라데이션·오버레이도 상단에 겹치지 않는다 */
 body::before {
   content: '';
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
-  background-color: #e4ecfd;
-  background-image:
-    radial-gradient(90vw 46vh at 2% -10%, rgba(255, 196, 222, 0.95) 0%, rgba(255, 196, 222, 0) 74%),
-    radial-gradient(88vw 44vh at 106% -8%, rgba(178, 213, 255, 0.95) 0%, rgba(178, 213, 255, 0) 72%),
-    radial-gradient(96vw 58vh at 108% 58%, rgba(204, 194, 250, 0.9) 0%, rgba(204, 194, 250, 0) 74%),
-    radial-gradient(94vw 56vh at -10% 80%, rgba(255, 200, 226, 0.88) 0%, rgba(255, 200, 226, 0) 74%),
-    linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
+  background-color: var(--paper);
+  background-image: none;
 }
 
-/* 홈화면 앱(standalone) 상단 — black-translucent 라 페이지 배경이 화면 맨 위
-   상태바 아래까지 꽉 찬다. 예전엔 상태바 글자(흰색 고정)를 읽히게 하려고
-   콘텐츠 위에 보라 그라데이션 오버레이(body::after, z-index 90)를 겹쳤는데,
-   스크롤되는 카드 위에도 베일처럼 덮여 상단이 블러 띠로 보였다. 오버레이는
-   완전히 제거하고, 대신 배경 레이어(body::before, 콘텐츠 뒤) 맨 위쪽만
-   진한 핑크로 시작해 아래로 파스텔에 녹아들게 한다 — 상태바 흰 글자는
-   진한 배경 위에서 읽히고, 콘텐츠 위에는 아무것도 덮이지 않는다.
-   다크 모드는 바탕이 이미 어두워 그대로 둔다. */
-@media (display-mode: standalone) {
-  html:not([data-theme='dark']) body::before {
-    background-image:
-      linear-gradient(180deg, #a83e72 0, #c25a8c calc(env(safe-area-inset-top) + 6px), rgba(214, 130, 170, 0.55) calc(env(safe-area-inset-top) + 64px), rgba(214, 130, 170, 0) calc(env(safe-area-inset-top) + 150px)),
-      radial-gradient(90vw 46vh at 2% -10%, rgba(255, 196, 222, 0.95) 0%, rgba(255, 196, 222, 0) 74%),
-      radial-gradient(88vw 44vh at 106% -8%, rgba(178, 213, 255, 0.95) 0%, rgba(178, 213, 255, 0) 72%),
-      radial-gradient(96vw 58vh at 108% 58%, rgba(204, 194, 250, 0.9) 0%, rgba(204, 194, 250, 0) 74%),
-      radial-gradient(94vw 56vh at -10% 80%, rgba(255, 200, 226, 0.88) 0%, rgba(255, 200, 226, 0) 74%),
-      linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
-  }
-  /* 게임 화면은 HUD 바가 상단을 직접 채우므로 배경 상단 진하게도 겹치지 않는다 */
-  html:not([data-theme='dark']) body:has(.isl-game)::before { background-image: none; }
-}
 
 body.is-locked {
   overflow: hidden;
@@ -1154,9 +1125,7 @@ html[data-theme='dark'] .brand-icon.is-cal {
   padding: 0;
   cursor: pointer;
   border: 1px solid var(--line);
-  background: var(--float-bg);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: var(--card);
   color: var(--ink);
   display: grid;
   place-items: center;

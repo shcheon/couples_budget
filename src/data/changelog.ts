@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.48",
+  "date": "2026-12-31",
+  "title": "상단 블러 띠 근본 제거",
+  "items": [
+    "[Fix] 상단 블러 띠 근본 제거 — 홈화면 앱 상단에 겹쳐 있던 진한 핑크 그라데이션(standalone body::before)과 파스텔 배경 그라데이션을 전부 걷어내고 페이지 배경을 단색으로 통일",
+    "[Fix] 상태바 스타일을 default로 바꿔 상태바 영역이 배경색(theme-color #EDF2FE)과 한 색으로 이어지게 하고, 메뉴 버튼의 backdrop blur도 제거 — 상단에 오버레이·그라데이션·blur 없음"
+  ]
+},
+{
   "version": "v2.1.47",
   "date": "2026-12-31",
   "title": "봉봉 아일랜드 일꾼 채취 지정",
