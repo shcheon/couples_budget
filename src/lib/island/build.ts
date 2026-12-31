@@ -141,6 +141,11 @@ export function checkRect(
   for (const b of buildings) {
     if (b.id === ignoreId) continue;
     if (x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y) return 'overlap';
+    // 모닥불은 낮게 그려져 바로 옆 1칸에 건물을 지으면 건물이 모닥불 위로 겹쳐 그려진다 —
+    // 모닥불 타일 기준 3×3(자기 칸 + 둘레 1칸) 안에는 건물을 지을 수 없다
+    if (b.kind === 'campfire' && x < b.x + b.w + 1 && x + w > b.x - 1 && y < b.y + b.h + 1 && y + h > b.y - 1) {
+      return 'overlap';
+    }
   }
   for (const n of nodes) {
     if (n.x >= x && n.x < x + w && n.y >= y && n.y < y + h) return 'overlap';

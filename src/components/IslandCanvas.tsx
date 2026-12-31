@@ -10,6 +10,7 @@ import {
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
 import { workerVisualPos } from '../lib/island/gather';
+import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
 import type {
@@ -700,6 +701,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.reacting = String(L.simGuests.filter((g) => g.phase === 'react').length);
       canvas.dataset.boats = String(L.simBoats.length);
       canvas.dataset.fx = String(L.simFx.length);
+      canvas.dataset.fxText = L.simFx.map((f) => `${f.kind}:${f.text}${f.res ? `:${f.res}` : ''}`).join('|');
       canvas.dataset.minute = String(S.minute);
       canvas.dataset.busy = L.cafeBusy ? '1' : '0';
       canvas.dataset.paused = S.paused ? '1' : '0';
@@ -747,6 +749,19 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.zones = 'forest,mine,fish';
       canvas.dataset.workerCarry = String(L.workers.filter((w) => w.carry > 0).length);
       canvas.dataset.workerPhases = L.workers.map((w) => w.phase).join(',');
+      // 검증용 — 일꾼별 격자 좌표·나르는 양·화면 좌표 (그림과 같은 보간 포함)
+      canvas.dataset.workerGrid = L.workers
+        .map((w) => `${w.id}:${w.gx.toFixed(2)}:${w.gy.toFixed(2)}:${w.carry}:${w.carryKind ?? ''}:${w.nodeId ?? ''}`)
+        .join(';');
+      canvas.dataset.workerScreen = L.workers
+        .map((w) => {
+          const vp = workerVisualPos(w, S.extra, L.workerSpeed);
+          const wp = isoPoint(vp.x, vp.y);
+          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - 14 - S.cam.y) * S.cam.zoom;
+          return `${w.id}:${sx.toFixed(1)}:${sy.toFixed(1)}`;
+        })
+        .join(';');
       canvas.dataset.promoted = L.promotedIds.join(',');
       canvas.dataset.comments = String(L.simFx.filter((f) => f.kind === 'comment').length);
       canvas.dataset.special = String(L.simGuests.filter((g) => g.special).length);
@@ -1098,7 +1113,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         S.time += dt * S.speed;
         // 보간은 실제 경과를 그대로 쌓는다 — 프레임이 끊겼다고 dt 를 깎으면
         // 분이 바뀔 때 손님이 그만큼 튀어 순간이동처럼 보인다 (표시 위치 스무딩이 최종 방어)
-        S.extra = Math.min(0.98, S.extra + Math.min(0.5, rawDt) * S.speed);
+        // 2027-01-01 — 현실 1초 = 게임 10분(초당 10게임분)이라 게임 분으로 환산해 쌓는다
+        S.extra = Math.min(0.98, S.extra + Math.min(0.5, rawDt) * S.speed * GAME_MINUTES_PER_REAL_SECOND);
       }
       // 시계 분이 바뀌면 보간 초기화
       if (L.minute !== S.minute) {

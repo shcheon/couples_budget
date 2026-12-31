@@ -12,18 +12,21 @@
  *  - `reset()`: 저장을 지우고 초기 상태(GDD §3-2)로 되돌린다
  *
  * Phase 5 — 게임 시계:
- *  - 재생 중이면(requestAnimationFrame) 현실 경과 × 배속으로 게임 분을 쌓아 1게임분마다 진행
- *    (1x 현실 1초 = 게임 1분, 현실 10초 = 게임 10분 · GDD §2)
+ *  - 재생 중이면(requestAnimationFrame) 현실 경과 × 10 으로 게임 분을 쌓아 1게임분마다 진행
+ *    (현실 1초 = 게임 10분 — 하루 1,200게임분 = 현실 120초 · GDD §2)
  *  - 02:00 에 닿으면 `advanceClock` 이 시계를 멈추고(`paused = true`) 하루 정산이 열린다
  *  - 앱·메뉴를 벗어나면(화면 숨김 · pagehide · 화면 전환으로 언마운트) 자동 일시정지하고
  *    멈춘 시점을 바로 저장한다 — 보고 있지 않을 때 시간이 흘러 손해 보는 일 없음 (GDD §2)
+ *  - **돌아오면 자동으로 이어서 재생**한다(`visibilitychange` visible · `pageshow` · `focus`).
+ *    02:00 정산 정지와 사용자가 직접 멈춘 수동 일시정지(`time.manualPaused`)는 그대로 둔다
+ *    — 자동 일시정지와 수동 일시정지를 구분하기 위해 `manualPaused` 를 함께 저장한다
  *
  * Phase 6 — 손님 시뮬레이션:
  *  - 1게임분마다 `advanceWorld` 로 시계와 손님(배 · 대기줄 · 매출 · 리뷰)을 함께 진행한다
  *    (배속 1x/2x/4x 는 게임 분으로 흐르고, 일시정지면 아무것도 움직이지 않는다)
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { gameMinutesForRealMs } from './clock';
+import { gameMinutesForRealMs, isDayEnd } from './clock';
 import { createInitialSave, makeNextSave, SCHEMA_VERSION } from './initialState';
 import { advanceWorld } from './world';
 import {
@@ -50,10 +53,10 @@ export interface IslandGame {
 
 /**
  * 시계가 한 번에 건너뛸 수 있는 최대 현실 경과 (ms).
- * 1초를 허용하면 프레임이 끊긴 뒤 2게임분이 한 번에 진행돼 손님이 순간이동한다 —
- * 한 프레임에 최대 1게임분만 진행되게 묶는다 (끊긴 만큼 게임이 살짝 느려질 뿐).
+ * 현실 1초 = 게임 10분(100ms/게임분)이라 100ms 로 묶으면 한 프레임에 최대 1게임분만 진행된다 —
+ * 프레임이 끊긴 뒤 여러 게임분이 한 번에 진행돼 손님이·일꾼이 순간이동하는 일을 막는다 (끊긴 만큼 게임은 살짝 느려질 뿐).
  */
-const MAX_FRAME_MS = 250;
+const MAX_FRAME_MS = 100;
 
 export function useIslandGame(): IslandGame {
   // 처음 한 번만 localStorage 에서 읽는다 (없거나 깨졌으면 초기 상태로 복구)
@@ -100,12 +103,20 @@ export function useIslandGame(): IslandGame {
     engine.saveImmediate(fresh);
   }, [engine]);
 
-  /** Phase 11 — Supabase 백업이 더 최신일 때 그 저장으로 갈아탄다 */
+  /**
+   * Phase 11 — Supabase 백업이 더 최신일 때 그 저장으로 갈아탄다.
+   * 자동 일시정지 상태로 저장된 백업을 채택했으면(수동 일시정지·02:00 정산이 아니면) 바로 이어서 재생한다.
+   */
   const replace = useCallback(
     (next: IslandSave) => {
-      latestRef.current = next;
-      setSave(next);
-      engine.saveImmediate(next);
+      let target = next;
+      const t = next.state.time;
+      if (t.paused && !isDayEnd(t.minute) && !t.manualPaused && !isHidden()) {
+        target = { ...next, state: { ...next.state, time: { ...t, paused: false } } };
+      }
+      latestRef.current = target;
+      setSave(target);
+      engine.saveImmediate(target);
     },
     [engine],
   );
@@ -127,6 +138,23 @@ export function useIslandGame(): IslandGame {
     [engine],
   );
 
+  /**
+   * 화면으로 돌아왔을 때 이어서 재생한다 — **자동 일시정지로 멈춘 경우만**.
+   *  - 02:00 하루 정산 정지(`isDayEnd`)는 그대로 둔다
+   *  - 사용자가 직접 멈춘 수동 일시정지(`time.manualPaused`)도 그대로 둔다
+   */
+  const resumeIfAutoPaused = useCallback(() => {
+    const cur = latestRef.current;
+    const t = cur.state.time;
+    if (!t.paused || isDayEnd(t.minute) || t.manualPaused) return;
+    if (isHidden()) return;
+    const nextState: IslandState = { ...cur.state, time: { ...t, paused: false } };
+    const next = makeNextSave(cur, nextState);
+    latestRef.current = next;
+    setSave(next);
+    engine.requestSave(next);
+  }, [engine]);
+
   // 게임 시계 — 재생 중이면 매 프레임(gameMinutesForRealMs) 쌓아 1게임분마다 상태를 진행한다
   useEffect(() => {
     let raf = 0;
@@ -139,7 +167,23 @@ export function useIslandGame(): IslandGame {
       last = now;
       const cur = latestRef.current;
       const time = cur.state.time;
-      if (time.paused || isHidden()) {
+      if (isHidden()) {
+        accum = 0;
+        return;
+      }
+      // 옛 저장이 02:00 정지 상태로 남아 있으면 수동 일시정지가 아닌 한 바로 다음 날 06:00 으로 넘긴다
+      if (time.paused && isDayEnd(time.minute) && !time.manualPaused) {
+        const rolled = advanceWorld(cur.state, 1);
+        if (rolled !== cur.state) {
+          const next = makeNextSave(cur, rolled);
+          latestRef.current = next;
+          setSave(next);
+          engine.requestSave(next);
+        }
+        accum = 0;
+        return;
+      }
+      if (time.paused) {
         accum = 0;
         return;
       }
@@ -173,18 +217,29 @@ export function useIslandGame(): IslandGame {
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') pauseAndSave(true);
+      else resumeIfAutoPaused();
     };
     const onPageHide = () => {
       pauseAndSave(true);
     };
+    const onPageShow = () => {
+      resumeIfAutoPaused();
+    };
+    const onFocus = () => {
+      resumeIfAutoPaused();
+    };
 
     document.addEventListener('visibilitychange', onVisibilityChange);
     window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
+    window.addEventListener('focus', onFocus);
 
     return () => {
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVisibilityChange);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
+      window.removeEventListener('focus', onFocus);
       engine.flush(latestRef.current);
       engine.dispose();
       // 화면 전환(언마운트)으로 섬을 벗어나면 자동 일시정지 + 저장.
@@ -196,7 +251,7 @@ export function useIslandGame(): IslandGame {
         pauseAndSave(false);
       }, 0);
     };
-  }, [engine, pauseAndSave]);
+  }, [engine, pauseAndSave, resumeIfAutoPaused]);
 
   return { save, state: save.state, update, reset, replace };
 }

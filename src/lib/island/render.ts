@@ -44,7 +44,7 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
-import { workerVisualPos } from './gather';
+import { RESOURCE_INFO, workerVisualPos } from './gather';
 import type {
   ArchipelagoState,
   Building,
@@ -4742,7 +4742,7 @@ function drawReactionBubble(
   ctx.restore();
 }
 
-/** 코인 팝업 — `+25G` 가 위로 떠오르며 사라진다 */
+/** 코인 팝업 — `+25G` 가 위로 떠오르며 사라진다 (자원 납품 팝업은 자원 색으로 칠한다) */
 function drawCoinPopup(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -4750,6 +4750,7 @@ function drawCoinPopup(
   text: string,
   k: number,
   alpha: number,
+  color = '#f08a12',
 ) {
   const rise = k * 18;
   const scale = k < 0.18 ? 0.7 + 0.5 * (k / 0.18) : 1.05 - 0.05 * Math.min(1, (k - 0.18) / 0.2);
@@ -4764,7 +4765,7 @@ function drawCoinPopup(
   ctx.lineWidth = 3.6;
   ctx.strokeStyle = 'rgba(255, 252, 235, 0.95)';
   ctx.strokeText(text, 0, 0);
-  ctx.fillStyle = '#f08a12';
+  ctx.fillStyle = color;
   ctx.fillText(text, 0, 0);
   ctx.restore();
 }
@@ -4800,7 +4801,8 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       drawCommentBubble(ctx, p.x, p.y - 38 - k * 9, text, fx.sat ?? 0, fx.appealDir ?? 'same', scale, alpha);
     } else {
       const alpha = k > 0.62 ? Math.max(0, (1 - k) / 0.38) : 1;
-      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha);
+      const popColor = fx.res ? RESOURCE_INFO[fx.res].color : undefined;
+      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor);
     }
   }
   ctx.restore();

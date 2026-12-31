@@ -200,6 +200,8 @@ function normalizeTime(raw: unknown, init: TimeState): TimeState {
     minute: num(r.minute, init.minute, { min: DAY_START_MINUTE, max: DAY_END_MINUTE, int: true }),
     speed,
     paused: bool(r.paused, init.paused),
+    // 수동 일시정지 표시(옛 저장에는 없다) — 자동 일시정지와 구분해 돌아왔을 때 재생 여부를 정한다
+    ...(r.manualPaused === true ? { manualPaused: true } : {}),
     lighting: isLighting(r.lighting) ? r.lighting : init.lighting,
   };
 }
@@ -526,10 +528,11 @@ function normalizeFx(value: unknown, index: number): IslandFx | null {
     gy: num(value.gy, 3.62, { min: -8, max: 80 }),
     text: str(value.text, ''),
     born: num(value.born, DAY_START_MINUTE, { min: 0, max: DAY_END_MINUTE, int: true }),
-    ttl: num(value.ttl, 2, { min: 0.5, max: 10 }),
+    ttl: num(value.ttl, 2, { min: 0.5, max: 80 }),
   };
   if (typeof value.sat === 'number' && Number.isFinite(value.sat)) fx.sat = Math.min(10, Math.max(1, Math.round(value.sat)));
   if (value.appealDir === 'up' || value.appealDir === 'down' || value.appealDir === 'same') fx.appealDir = value.appealDir;
+  if (typeof value.res === 'string' && RESOURCE_ORDER.includes(value.res as never)) fx.res = value.res as IslandFx['res'];
   return fx;
 }
 
@@ -904,6 +907,96 @@ function normalizeAppeal(raw: unknown): number {
   return Math.round(v * 100) / 100;
 }
 
+/** 건물 사각형이 다른 건물과 타일로 겹치는가 (ignore 는 빼고 검사) */
+function buildingRectHits(buildings: Building[], x: number, y: number, w: number, h: number, ignore?: Building): boolean {
+  for (const b of buildings) {
+    if (b === ignore) continue;
+    if (x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y) return true;
+  }
+  return false;
+}
+
+/** 건물을 놓을 수 있는 빈 타일 사각형을 찾는다 — prefer → from 주변 나선 순 · 모닥불 옆 1칸은 피한다 */
+function findFreeRectNear(
+  island: IslandGrid,
+  buildings: Building[],
+  nodes: ResourceNode[],
+  w: number,
+  h: number,
+  from: { x: number; y: number },
+  prefer?: { x: number; y: number },
+): { x: number; y: number } | null {
+  const campfires = buildings.filter((b) => b.kind === 'campfire');
+  const fits = (x: number, y: number): boolean => {
+    if (x < 0 || y < 0 || x + w > island.width || y + h > island.height) return false;
+    for (let j = 0; j < h; j += 1) {
+      for (let i = 0; i < w; i += 1) {
+        if (island.tiles[y + j]?.[x + i] === 'water') return false;
+      }
+    }
+    if (buildingRectHits(buildings, x, y, w, h)) return false;
+    for (const n of nodes) {
+      if (n.x >= x && n.x < x + w && n.y >= y && n.y < y + h) return false;
+    }
+    for (const cf of campfires) {
+      // 모닥불 타일과 그 주변 1칸(3×3)에는 건물이 겹쳐 그려지므로 비워 둔다
+      if (x < cf.x + cf.w + 1 && x + w > cf.x - 1 && y < cf.y + cf.h + 1 && y + h > cf.y - 1) return false;
+    }
+    return true;
+  };
+  if (prefer && fits(prefer.x, prefer.y)) return prefer;
+  let best: { x: number; y: number } | null = null;
+  let bestD = Infinity;
+  for (let y = 0; y <= island.height - h; y += 1) {
+    for (let x = 0; x <= island.width - w; x += 1) {
+      if (!fits(x, y)) continue;
+      const d = Math.hypot(x - from.x, y - from.y);
+      if (d < bestD) { bestD = d; best = { x, y }; }
+    }
+  }
+  return best;
+}
+
+/**
+ * 저장을 읽을 때 건물 겹침을 정리한다.
+ *  - 옛 시작 배치의 저장고(10,11)는 모닥불(9,12) 바로 옆이라 건물 상자가 모닥불 위로 겹쳐 그려졌다 —
+ *    현재 시작 자리(13,11)로 옮긴다 (이미 다른 것이 있으면 모닥불과 1칸 이상 띈 가까운 빈 자리)
+ *  - 타일이 겹치는 건물은 뒤쪽 건물을 가까운 빈 자리로 옮긴다 (건물은 사라지지 않는다)
+ */
+function repairBuildingOverlaps(buildings: Building[], nodes: ResourceNode[], island: IslandGrid): void {
+  if (buildings.length === 0) return;
+  // ⓪ 옛 시작 저장고 — 모닥불과 겹쳐 보이던 자리에서 새 시작 자리로
+  const starter = buildings.find((b) => b.id === 'bld-warehouse' && b.kind === 'warehouse');
+  if (starter && starter.x === 10 && starter.y === 11 && starter.w === 2 && starter.h === 2) {
+    const rest = buildings.filter((b) => b !== starter);
+    const spot = findFreeRectNear(island, rest, nodes, starter.w, starter.h, { x: starter.x, y: starter.y }, { x: 13, y: 11 });
+    if (spot) { starter.x = spot.x; starter.y = spot.y; }
+  }
+  // ① 타일·모닥불 주변과 겹치는 건물 — 뒤에 있는 건물부터 가까운 빈 자리로 옮긴다
+  for (let i = 0; i < buildings.length; i += 1) {
+    const b = buildings[i];
+    const others = buildings.filter((_, j) => j !== i);
+    let bad = false;
+    if (b.x < 0 || b.y < 0 || b.x + b.w > island.width || b.y + b.h > island.height) bad = true;
+    for (let j = 0; j < b.h && !bad; j += 1) {
+      for (let k = 0; k < b.w && !bad; k += 1) {
+        if (island.tiles[b.y + j]?.[b.x + k] === 'water') bad = true;
+      }
+    }
+    if (!bad && buildingRectHits(others, b.x, b.y, b.w, b.h)) bad = true;
+    if (!bad && nodes.some((n) => n.x >= b.x && n.x < b.x + b.w && n.y >= b.y && n.y < b.y + b.h)) bad = true;
+    if (!bad) {
+      for (const cf of others) {
+        if (cf.kind !== 'campfire') continue;
+        if (b.x < cf.x + cf.w + 1 && b.x + b.w > cf.x - 1 && b.y < cf.y + cf.h + 1 && b.y + b.h > cf.y - 1) bad = true;
+      }
+    }
+    if (!bad) continue;
+    const spot = findFreeRectNear(island, others, nodes, b.w, b.h, { x: b.x, y: b.y });
+    if (spot) { b.x = spot.x; b.y = spot.y; }
+  }
+}
+
 /**
  * 상태 하나를 검사해 빠진 칸을 기본값으로 메운다.
  * 상태 자체가 객체가 아니면 null (읽지 못한 저장으로 본다).
@@ -953,6 +1046,8 @@ export function normalizeState(raw: unknown): IslandState | null {
       have += 1;
     }
   }
+  // 건물 겹침 정리 — 옛 저장의 모닥불·저장고 겹침을 고치고, 타일이 겹치는 건물은 빈 자리로 옮긴다
+  repairBuildingOverlaps(buildings, nodes, island);
   const staff = Array.isArray(raw.staff)
     ? raw.staff.map(normalizeStaff).filter((s): s is StaffMember => s !== null)
     : init.staff;

@@ -6,6 +6,19 @@
 
 ---
 
+## v2.1.79 (2027-01-01) — 일꾼 채취 왕복 복귀 · 1초=게임 10분 · 02:00 자동 다음 날 · 모닥불 겹침 · 나갔다 오면 멈추던 버그 수정
+
+- [Fix] 일꾼이 게이지를 채운 자리에서 계속 캐던 문제 — 게이지 1회가 차면 정량(기본 5 · 운반량 강화 반영)을 한 번에 들고 가장 가까운 저장고로 걸어가 납품(+N 팝업) 후 노드로 복귀하는 왕복을 반복 (gather.ts advanceGather)
+- [Fix] 게임하다 앱·탭을 나갔다 오면 멈춰 있던 문제 — 백그라운드 자동 일시정지와 수동 일시정지(time.manualPaused)를 구분해 돌아오면(visibilitychange visible · pageshow · focus) 이어서 재생 (useIslandGame.ts)
+- [Fix] 새로 고용한 일꾼이 노드 위에 바로 튀어나와 즉시 채취하던 문제 — 저장고 입구 옆에서 나타나 담당 노드까지 걸어간 뒤 채취 (gather.ts hireWorker · workerSpawnTile)
+- [Fix] 모닥불과 건물 겹침 — 모닥불 3×3 안에는 건물을 지을 수 없고, 옛 저장의 모닥불 옆 저장고는 불러올 때 새 자리로 정리 (build.ts checkRect · storage.ts normalizeState)
+- [Change] 시간 흐름을 현실 1초 = 게임 10분으로 — 하루(06:00→02:00)는 현실 120초 (clock.ts REAL_MS_PER_GAME_MINUTE · GAME_MINUTES_PER_REAL_SECOND)
+- [Change] 02:00 에 닿으면 블로킹 정산 팝업 없이 일일 정산을 처리하고 바로 다음 날 06:00 으로 자동 전환 — 짧은 한 줄 토스트만 표시 (world.ts advanceWorld · rollToNextDay)
+- [Change] 상단 자원 HUD 게임화 — 자원별 고유 색 배지·캡슐(코인 골드 · 목재 브라운 · 돌 슬레이트 · 강철 스틸블루) + 시계·방문객·매력도·일꾼, tabular-nums 정렬 (라이트/다크)
+- [Change] 초기화 버튼 — 인라인 문구 대신 앱 전용 확인 모달(취소/빨간 초기화, 바깥 탭·ESC 닫기) (IslandSheets.tsx PreviewSheet)
+- [Change] 상단 자원 배지·맵 자원 노드를 탭해도 시트·팝업이 뜨지 않음 — 노드별 일꾼 배치·해제는 자원 트레이의 자원 노드 목록에서 (IslandView.tsx · GatherSheet)
+- [Fix] 저장고가 없을 때 일꾼이 자원을 들고 안전하게 대기하고, 저장고를 지으면 출발해 납품 — 헛돌기·NaN 없음
+
 ## v2.1.78 (2027-01-01) — 짓기·강화 버튼 제거 — 항목 자체를 눌러 실행
 
 - [Remove] 건설 목록·소품 배치·자원 탭 텃밭/낚시터/저장고의 짓기·배치 버튼 제거 — 항목 자체를 누르면 배치 모드로 들어감

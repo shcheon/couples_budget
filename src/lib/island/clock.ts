@@ -2,8 +2,8 @@
  * 봉봉 아일랜드 Phase 5 — 게임 시계 · 하루 정산 전환 (GDD §2 · §10-G ①).
  *
  * 확정 규칙:
- *  - 현실 10초 = 게임 10분 → 1x 에서 현실 1초 = 게임 1분
- *  - 하루는 06:00 → 02:00 (게임 20시간 = 1,200게임분 = 1x 현실 20분)
+ *  - 현실 1초 = 게임 10분 (2027-01-01 변경 — 이전 현실 10초 = 게임 10분의 10배 빠른 흐름)
+ *  - 하루는 06:00 → 02:00 (게임 20시간 = 1,200게임분 = 현실 120초(2분))
  *  - 시계 표시는 10분 단위로 뚝딱뚝딱 (`displayMinute`)
  *  - 배속 없음 — 항상 1x, 일시정지만 있다
  *  - 02:00 에 닿으면 시계를 멈추고(`paused = true`) 하루 정산을 연다
@@ -20,10 +20,12 @@ import type { IslandState, Season } from './types';
 export const DAY_START_MINUTE = 6 * 60;
 /** 하루 끝 02:00 — 다음 날 자정 기준 2시 (분, 24:00 을 넘겨 이어서 센다) */
 export const DAY_END_MINUTE = 26 * 60;
-/** 하루 길이 — 06:00 → 02:00 = 게임 1,200분 (1x 현실 20분) */
+/** 하루 길이 — 06:00 → 02:00 = 게임 1,200분 (현실 120초) */
 export const DAY_LENGTH_MINUTES = DAY_END_MINUTE - DAY_START_MINUTE;
-/** 1x 에서 게임 1분이 흐르는 현실 시간 (ms) — 현실 10초 = 게임 10분 */
-export const REAL_MS_PER_GAME_MINUTE = 1000;
+/** 현실 1초에 흐르는 게임 분 — 1초 = 10분 (하루 120초) */
+export const GAME_MINUTES_PER_REAL_SECOND = 10;
+/** 게임 1분이 흐르는 현실 시간 (ms) — 현실 1초 = 게임 10분 (100ms/게임분) */
+export const REAL_MS_PER_GAME_MINUTE = 1000 / GAME_MINUTES_PER_REAL_SECOND;
 /** 시계 표시 단위 (게임 분) — 10분 단위로 뚝딱뚝딱 */
 export const CLOCK_DISPLAY_STEP = 10;
 /** 한 계절의 길이 (일) */
@@ -88,14 +90,20 @@ export function withLightingOverride(state: IslandState, override: IslandState['
   };
 }
 
-/** 재생 / 일시정지 — 02:00 에서는 재생해도 흐르지 않는다 (정산을 먼저 마쳐야 한다) */
+/** 재생 / 일시정지 — 02:00 에서는 재생해도 흐르지 않는다 (정산을 먼저 마쳐야 한다).
+ *  사용자가 직접 누른 일시정지는 `manualPaused` 로 표시해 자동 일시정지(백그라운드 이탈)와 구분한다. */
 export function withPaused(state: IslandState, paused: boolean): IslandState {
   if (isDayEnd(state.time.minute)) {
     if (state.time.paused) return state;
     return { ...state, time: { ...state.time, paused: true } };
   }
   if (state.time.paused === paused) return state;
-  return { ...state, time: { ...state.time, paused } };
+  return {
+    ...state,
+    time: paused
+      ? { ...state.time, paused: true, manualPaused: true }
+      : { ...state.time, paused: false, manualPaused: false },
+  };
 }
 
 export interface SeasonDate {
@@ -135,6 +143,7 @@ export function startNextDay(state: IslandState): IslandState {
       year: next.year,
       minute,
       paused: false,
+      manualPaused: false,
       lighting,
     },
     buildings: state.buildings.map((building) =>

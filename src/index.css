@@ -15685,3 +15685,288 @@ html[data-theme='dark'] .isl-game .isl-node-stats li {
 .isl-game .isl-perk-pips { flex: none; display: flex; gap: 3px; }
 .isl-game .isl-perk-pips i { width: 8px; height: 8px; border-radius: 50%; background: rgba(0,0,0,.15); }
 .isl-game .isl-perk-pips i.is-on { background: #f2b632; }
+
+/* ==========================================================================
+   봉봉 아일랜드 상단 게임 HUD (자원별 고유 색 배지 · 캡슐 · tabular-nums)
+   — v2.1.79: 자원 4종(코인·목재·돌·강철) + 시계·방문객·매력도·일꾼을
+     게임 HUD 같은 반투명 캡슐로 정리. 표시 전용이라 탭해도 아무 시트도 열리지 않는다.
+   ========================================================================== */
+.isl-game {
+  --res-coin: #f59e0b;
+  --res-warmth: #f43f5e;
+  --res-wood: #b45309;
+  --res-stone: #64748b;
+  --res-iron: #475569;
+  --res-iron-hi: #60a5fa;
+  --res-gold: #eab308;
+  --res-veggie: #16a34a;
+  --res-fish: #0284c7;
+}
+.isl-hud .isl-hud-bar.isl-hud-game {
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: calc(env(safe-area-inset-top) + 6px) 8px 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 6px;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  pointer-events: auto; /* 탭은 여기서 흡수 — 캔버스로 새어 나가지 않는다 */
+  font-size: 13px;
+}
+html[data-theme='dark'] .isl-hud .isl-hud-bar.isl-hud-game {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: inherit;
+}
+.isl-hud-game .isl-hud-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 100%;
+  justify-content: stretch;
+}
+.isl-hud-game .isl-hud-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+  height: 32px;
+  padding: 0 8px 0 4px;
+  margin: 0;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, rgba(255, 255, 255, .97), rgba(243, 238, 227, .94));
+  border: 1.5px solid rgba(15, 23, 42, .16);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .95), 0 2px 0 rgba(15, 23, 42, .18), 0 8px 14px -8px rgba(8, 25, 45, .55);
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 900;
+  letter-spacing: -.02em;
+  line-height: 1;
+  white-space: nowrap;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+  -webkit-tap-highlight-color: transparent;
+}
+.isl-hud-game .isl-hud-chip b {
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  text-shadow: none;
+}
+.isl-hud-game .isl-hud-badge {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50% !important;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 34% 28%, #ffffff, #eef2f7 72%);
+  box-shadow: 0 0 0 2px var(--c, #94a3b8), inset 0 -2px 3px rgba(15, 23, 42, .12), 0 1px 2px rgba(15, 23, 42, .28);
+}
+.isl-hud-game .isl-hud-badge svg { width: 15px; height: 15px; display: block; }
+.isl-hud-game .isl-hud-emoji {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50% !important;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  line-height: 1;
+  background: radial-gradient(circle at 34% 28%, #ffffff, #eef2f7 72%);
+  box-shadow: 0 0 0 2px var(--c, #94a3b8), inset 0 -2px 3px rgba(15, 23, 42, .1), 0 1px 2px rgba(15, 23, 42, .25);
+}
+.isl-hud-game .isl-hud-chip.is-res { justify-content: flex-start; gap: 6px; padding-left: 3px; }
+
+/* 자원별 고유 색 — 캡슐 테두리·배경 틴트·숫자 색 */
+.isl-hud-game .isl-hud-chip.is-coin {
+  --c: var(--res-coin);
+  border-color: rgba(245, 158, 11, .68);
+  background: linear-gradient(180deg, #fffdf3, #fdeec8);
+  color: #7c4a03;
+}
+.isl-hud-game .isl-hud-chip.is-wood {
+  --c: var(--res-wood);
+  border-color: rgba(180, 83, 9, .58);
+  background: linear-gradient(180deg, #fef6ec, #f4ddc3);
+  color: #6b3410;
+}
+.isl-hud-game .isl-hud-chip.is-stone {
+  --c: var(--res-stone);
+  border-color: rgba(100, 116, 139, .58);
+  background: linear-gradient(180deg, #f8fafc, #e2e8ef);
+  color: #334155;
+}
+.isl-hud-game .isl-hud-chip.is-steel {
+  --c: var(--res-iron);
+  border-color: rgba(71, 85, 105, .6);
+  background: linear-gradient(180deg, #f2f6fd, #dbe4f3);
+  color: #1e3a5f;
+}
+/* 정보 캡슐 — 시계·방문객·매력도·일꾼 */
+.isl-hud-game .isl-hud-chip.is-clock {
+  --c: #d97706;
+  padding: 0 6px;
+  border-color: rgba(217, 119, 6, .55);
+  background: linear-gradient(180deg, #fffcf3, #fbeccb);
+  color: #9a5b0b;
+  font-size: 13.5px;
+}
+.isl-hud-game .isl-hud-chip.is-clock.is-paused { filter: grayscale(.65); opacity: .85; }
+.isl-hud-game .isl-hud-chip.is-guests {
+  --c: #2563eb;
+  border-color: rgba(37, 99, 235, .5);
+  background: linear-gradient(180deg, #f5f9ff, #dbe8fd);
+  color: #1d4ed8;
+}
+.isl-hud-game .isl-hud-chip.is-appeal {
+  --c: #db2777;
+  border-color: rgba(219, 39, 119, .5);
+  background: linear-gradient(180deg, #fff5fa, #fbdcec);
+  color: #be185d;
+}
+.isl-hud-game .isl-hud-chip.is-workers {
+  --c: #0d9488;
+  border-color: rgba(13, 148, 136, .52);
+  background: linear-gradient(180deg, #f2fdfb, #d3f2ee);
+  color: #0f766e;
+}
+/* 다크 모드 — 어두운 캡슐 + 밝은 숫자·유지된 색 링 */
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip {
+  background: linear-gradient(180deg, rgba(42, 48, 64, .94), rgba(24, 29, 41, .94));
+  border-color: rgba(255, 255, 255, .16);
+  color: #eef2f8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .13), 0 2px 0 rgba(0, 0, 0, .5), 0 10px 18px -10px rgba(0, 0, 0, .8);
+}
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-coin { border-color: rgba(245, 158, 11, .75); color: #ffd479; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-wood { border-color: rgba(217, 119, 6, .75); color: #f3c08a; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-stone { border-color: rgba(148, 163, 184, .7); color: #cbd5e1; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-steel { border-color: rgba(96, 165, 250, .7); color: #9cc6ff; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-clock { border-color: rgba(251, 191, 36, .7); color: #ffd58a; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-guests { border-color: rgba(96, 165, 250, .7); color: #9cc6ff; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-appeal { border-color: rgba(244, 114, 182, .7); color: #ffb3e6; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-workers { border-color: rgba(45, 212, 191, .68); color: #86e8dd; }
+html[data-theme='dark'] .isl-hud-game .isl-hud-badge,
+html[data-theme='dark'] .isl-hud-game .isl-hud-emoji {
+  background: radial-gradient(circle at 34% 28%, #f8fafc, #dbe2ec 78%);
+  box-shadow: 0 0 0 2px var(--c, #94a3b8), inset 0 -2px 3px rgba(15, 23, 42, .16), 0 1px 3px rgba(0, 0, 0, .5);
+}
+/* 넓은 화면 — 두 줄을 가운데로 모은다 */
+@media (min-width: 560px) {
+  .isl-hud-game .isl-hud-row { display: flex; flex-wrap: wrap; justify-content: center; width: auto; max-width: 100%; }
+  .isl-hud-game .isl-hud-chip { flex: 0 0 auto; min-width: 92px; }
+}
+/* 아주 좁은 화면 — 글씨를 살짝 줄여 390px 안에 들어오게 */
+@media (max-width: 360px) {
+  .isl-hud .isl-hud-bar.isl-hud-game { padding-left: 5px; padding-right: 5px; }
+  .isl-hud-game .isl-hud-row { gap: 4px; }
+  .isl-hud-game .isl-hud-chip { font-size: 12px; padding-right: 5px; gap: 4px; }
+  .isl-hud-game .isl-hud-badge { width: 22px; height: 22px; }
+}
+/* 새 HUD 높이에 맞춰 토스트·축제 배너 위치 */
+.isl-game .isl-toast { top: calc(env(safe-area-inset-top) + 92px); bottom: auto; }
+.isl-game .isl-festival { top: calc(env(safe-area-inset-top) + 92px); }
+
+/* ==========================================================================
+   봉봉 아일랜드 초기화 확인 모달 (body 포털 · 라이트/다크)
+   ========================================================================== */
+.isl-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: grid;
+  place-items: center;
+  padding: 22px;
+  background: rgba(8, 15, 28, .58);
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+  animation: islModalFade .16s ease-out;
+}
+.isl-modal {
+  width: min(330px, 100%);
+  padding: 22px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, #fffdf7, #f8efdc);
+  color: #3f2d18;
+  border: 2px solid rgba(169, 116, 63, .45);
+  box-shadow: inset 0 1px 0 #fff, 0 26px 54px -18px rgba(0, 0, 0, .58);
+  animation: islModalPop .18s ease-out;
+}
+html[data-theme='dark'] .isl-modal {
+  background: linear-gradient(180deg, #3b3022, #292117);
+  color: #f4e9d6;
+  border-color: rgba(214, 170, 110, .45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .08), 0 26px 54px -18px rgba(0, 0, 0, .8);
+}
+.isl-modal-ico {
+  width: 52px;
+  height: 52px;
+  border-radius: 50% !important;
+  display: grid;
+  place-items: center;
+  font-size: 26px;
+  line-height: 1;
+  background: rgba(220, 38, 38, .12);
+  box-shadow: 0 0 0 2px rgba(220, 38, 38, .4);
+}
+html[data-theme='dark'] .isl-modal-ico { background: rgba(248, 113, 113, .16); box-shadow: 0 0 0 2px rgba(248, 113, 113, .5); }
+.isl-modal-title { margin: 4px 0 0; font-size: 17px; font-weight: 900; letter-spacing: -.02em; word-break: keep-all; }
+.isl-modal-desc { margin: 0; font-size: 12.5px; font-weight: 600; line-height: 1.55; opacity: .82; word-break: keep-all; }
+.isl-modal-acts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+  margin-top: 10px;
+}
+.isl-modal-acts .isl-btn {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  border-radius: 14px !important;
+  font-size: 14px;
+  font-weight: 900;
+}
+.isl-modal-acts .isl-btn.is-ghost {
+  background: rgba(15, 23, 42, .06);
+  color: inherit;
+  border: 1.5px solid rgba(15, 23, 42, .18);
+  box-shadow: none;
+}
+html[data-theme='dark'] .isl-modal-acts .isl-btn.is-ghost {
+  background: rgba(255, 255, 255, .08);
+  border-color: rgba(255, 255, 255, .2);
+}
+.isl-modal-acts .isl-btn.is-danger {
+  background: linear-gradient(180deg, #ef4444, #dc2626);
+  color: #fff;
+  border: 0;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 0 #991b1b;
+}
+@keyframes islModalFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes islModalPop {
+  from { opacity: 0; transform: translateY(10px) scale(.96); }
+  to { opacity: 1; transform: none; }
+}
+/* 채취 트레이의 자원 노드 목록 */
+.isl-node-list { gap: 5px; }
+.isl-node-list .isl-tap-row { width: 100%; text-align: left; }
+.isl-tap-cost { font-variant-numeric: tabular-nums; }

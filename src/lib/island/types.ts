@@ -338,7 +338,7 @@ export interface TouchState {
   rolls: number;
 }
 
-/** 시간 상태 — 하루 범위 06:00 → 02:00, 현실 10초 = 게임 10분 (GDD §2) */
+/** 시간 상태 — 하루 범위 06:00 → 02:00, 현실 1초 = 게임 10분 (GDD §2) · 02:00 에 닿으면 바로 다음 날 06:00 으로 자동 전환 */
 export interface TimeState {
   season: Season;
   /** 계절 안의 일차 (1 ~ 28) */
@@ -349,6 +349,12 @@ export interface TimeState {
   speed: GameSpeed;
   /** 앱/메뉴를 닫으면 시간이 멈춘다 (GDD §2) */
   paused: boolean;
+  /**
+   * 사용자가 직접 일시정지한 상태인지 — 백그라운드 이탈(`visibilitychange` · `pagehide` · 메뉴 이동)로
+   * 인한 자동 일시정지와 구분한다. 자동 일시정지는 앱으로 돌아오면(`visible` · `pageshow`) 이어서 재생되고,
+   * 이 값이 true 인 수동 일시정지는 돌아와도 그대로 멈춰 있다.
+   */
+  manualPaused?: boolean;
   /** 지금 보이는 조명 — 자동이면 시간대에서, 미리보기 중이면 `settings.lightingOverride` 에서 나온다 */
   lighting: Lighting;
 }
@@ -658,6 +664,8 @@ export interface IslandFx {
   sat?: number;
   /** Phase 13 — comment 말풍선의 매력도 변화 방향 */
   appealDir?: 'up' | 'down' | 'same';
+  /** 자원 납품 팝업(`coin` 종류 재사용)의 자원 종류 — 팝업 색을 자원 색으로 칠한다 */
+  res?: ResourceKind6;
 }
 
 /** Phase 6 — 손님 시뮬레이션 상태 (하루 리셋되는 값 + 누적값) */

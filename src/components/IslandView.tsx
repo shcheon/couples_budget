@@ -103,7 +103,7 @@ import type {
  * Phase 4 — 상단 바(날짜·시계·배속), 자원 바(코인·자재·온기·평판), 섬 크기 배지, 카페·건설·직원·
  * 마케팅·확장 시트가 `useIslandGame()` 의 실제 `IslandState` 에서 값을 읽는다.
  *
- * Phase 5 — 게임 시계가 흐른다: 현실 10초 = 게임 10분(1x 현실 1초 = 게임 1분), 하루 06:00 → 02:00,
+ * Phase 5 — 게임 시계가 흐른다: 현실 1초 = 게임 10분, 하루 06:00 → 02:00(현실 120초), 02:00 에 닿으면 바로 다음 날로 자동 전환,
  * 표시는 10분 단위. 상단 바의 재생/일시정지 · 1x/2x/4x 배속이 실제로 동작하고 `time.paused` ·
  * `time.speed` 로 저장된다. 앱/메뉴를 벗어나면 자동 일시정지하고 멈춘 시점을 저장한다.
  * 조명은 시각에서 자동으로 정해진다(아침 06:00~08:50 · 낮 09:00~16:50 · 저녁 17:00~19:50 ·
@@ -138,18 +138,19 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
   // 재생/스탑 버튼 없음 — 항상 재생 (02:00 정산 정지만 내부 처리)
+  // 사용자가 직접 멈춘 수동 일시정지(manualPaused)는 건드리지 않고, 자동 일시정지로 멈춘 저장만 이어서 재생한다
   useEffect(() => {
-    if (state.time.paused && !isDayEnd(state.time.minute)) update((c) => withPaused(c, false));
+    if (state.time.paused && !isDayEnd(state.time.minute) && !state.time.manualPaused) update((c) => withPaused(c, false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const { time, resources } = state;
   // 도크 모드 상태 (화면 상태만) — 아이콘 탭으로 도크 안에서 전환
   const [dock, setDock] = useState<DockKind>(null);
   const [confirmDemolish, setConfirmDemolish] = useState(false);
-  /** 02:00 하루 정산을 자동으로 한 번만 열기 위한 기억 (같은 날 중복 열림 방지) */
-  const settledKeyRef = useRef<string | null>(null);
   // Phase 9 — 실제 계절 축제 배너: 평소엔 D-day 가 늘 뜨고, 닫으면 그 날만 숨긴다
   const dayKey = `${time.year}-${time.season}-${time.day}`;
+  /** 날짜 자동 전환("02:00 → 다음 날 06:00") 을 한 번만 토스트로 알리기 위한 기억 */
+  const dayKeyRef = useRef<string>(dayKey);
   const [festivalPreview, setFestivalPreview] = useState(false);
   /** 축제 당일 중앙 타이틀 — 그날 한 번, 잠깐 떴다 사라진다 (팝업 아님) */
   const [festivalTitleKey, setFestivalTitleKey] = useState<string | null>(null);
@@ -205,9 +206,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   );
 
   // Esc 로도 닫는다 (엔딩 → 도크 트레이 → 축제 배너 미리보기 순)
+  // 초기화 확인 모달이 열려 있으면 Esc 는 모달만 닫는다 (뒤의 설정 트레이는 그대로)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
+      if (document.querySelector('[data-reset-modal]')) return;
       if (ending) setEnding(null);
       else if (dock) { setDock(null); setNodeId(null); setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
       else if (festivalPreview) setFestivalPreview(false);
@@ -399,17 +402,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setSelectedWorkerId((cur) => (cur === id ? null : id));
   }, []);
 
-  /** Phase 14 — 맵의 자원 노드를 톡 탭하면 그 노드 전용 시트를 연다 (일꾼 배치/해제 · 최단 보관소 거리) */
-  const handleNodeTap = useCallback((id: string) => {
-    setTool(null);
-    setEditMode(false);
-    setSelectedId(null);
-    setSelectedWorkerId(null);
-
-    setConfirmDemolish(false);
-    setNodeId(id);
-    setDock('node');
-  }, []);
+  /**
+   * 맵의 자원 노드는 톡 탭해도 시트를 열지 않는다 (자원 확인·일꾼 배치는 아래 `자원` 트레이에서).
+   * 노드별 일꾼 배치·해제는 채취 트레이의 자원 노드 목록에서 노드를 누르면 열린다.
+   */
+  const handleNodeTap = useCallback((_id: string) => {}, []);
 
   /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 */
   const handleAssignNode = useCallback(
@@ -475,6 +472,15 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const handleOpenGather = useCallback(() => {
     setNodeId(null);
     setDock('gather');
+  }, []);
+
+  /** 채취 트레이의 자원 노드 목록 → 그 노드 시트 열기 (일꾼 배치·해제) */
+  const handleOpenNodeFromGather = useCallback((id: string) => {
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
+    setNodeId(id);
+    setDock('node');
   }, []);
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
@@ -981,18 +987,34 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
 
 
-  // 02:00 에 닿으면 시계가 멈추고 하루 정산 트레이가 자동으로 열린다 (하루에 한 번)
-  // Phase 11 — 정산 때 한 번 더 Supabase 백업 (GDD §10-G ⑦)
+  // 02:00 에 닿으면 하루 정산을 내부에서 끝내고 **바로 다음 날 06:00 으로 자동 전환**된다 (world.ts)
+  // 화면은 막지 않고 짧은 한 줄 토스트로 날짜 전환만 알린다 — 정산 때 한 번 더 Supabase 백업 (GDD §10-G ⑦)
   useEffect(() => {
-    if (!isDayEnd(time.minute)) return;
-    const key = `${time.year}-${time.season}-${time.day}`;
-    if (settledKeyRef.current === key) return;
-    settledKeyRef.current = key;
-    setDock('settle');
+    if (dayKeyRef.current === dayKey) return;
+    dayKeyRef.current = dayKey;
     audio.playSfx('notify');
     void backup.backupNow('settle');
+    const discarded = state.opsLog.find(
+      (entry) =>
+        entry.kind === 'freshDiscard' &&
+        entry.at.year === time.year &&
+        entry.at.season === time.season &&
+        entry.at.day === time.day,
+    );
+    if (discarded) {
+      const target = state.buildings.find((b) => b.id === discarded.shopId);
+      const item = shopStockItem(target?.kind, discarded.grade);
+      showToast(
+        t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', {
+          grade: t(item.name),
+          qty: discarded.qty,
+        }),
+      );
+    } else {
+      showToast(t('새 날 시작 · 06:00 · 식자재 시세가 바뀌었어요'));
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [time.minute, time.year, time.season, time.day]);
+  }, [dayKey]);
 
   // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터·오늘 손님 리셋 · 시계 재개
   // Phase 8 — 하루가 바뀌면 식자재 시세 갱신 · 프리미엄/특산 신선도 -1(0 이면 폐기) · 평판 재계산
@@ -1153,38 +1175,82 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         ) : null}
       </div>
 
-      {/* 상단 상태바 — 화면 폭 꽉 채운 한 줄, 아이콘+숫자만 */}
+      {/* 상단 게임 HUD — 보기 전용(탭해도 아무 시트·팝업이 열리지 않는다)
+          자원마다 고유 색 배지 · 반투명 캡슐 · 숫자 고정폭(tabular-nums)으로 한눈에 들어오게 */}
       <header className="isl-hud">
-        <div className="isl-hud-bar" role="status">
-          <span className="isl-hud-seg is-res" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
-            <CoinIcon /><b>{compactNumber(resources.coin, lang)}</b>
-          </span>
-          <span className="isl-hud-seg is-res" aria-label={`${t('목재')} ${formatNumber(resources.wood)}`} title={t('목재')}>
-            <WoodIcon /><b>{compactNumber(resources.wood, lang)}</b>
-          </span>
-          <span className="isl-hud-seg is-res" aria-label={`${t('돌')} ${formatNumber(resources.stone)}`} title={t('돌')}>
-            <StoneIcon /><b>{compactNumber(resources.stone, lang)}</b>
-          </span>
-          <span className="isl-hud-seg is-res" aria-label={`${t('강철')} ${formatNumber(resources.steel)}`} title={t('강철')}>
-            <SteelIcon /><b>{compactNumber(resources.steel, lang)}</b>
-          </span>
-          {/* 자원 4종(1줄) / 시간·방문객·매력도(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
-          <span className="isl-hud-break" aria-hidden="true" />
-          <span className={time.paused ? 'isl-hud-seg isl-clock is-paused' : 'isl-hud-seg isl-clock'}>
-            <b>{clockLabel}</b>
-          </span>
-          <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.guests.length}${t('명')}`} title={t('방문객')}>
-            <span aria-hidden="true">👥</span><b>{state.sim.guests.length}</b>
-          </span>
-          {/* Phase 13 — 섬 매력도 ✨ (관광객 10점 만족도 ≥6 → ↑ · <6 → ↓) */}
-          <span
-            className="isl-hud-seg isl-hud-appeal"
-            aria-label={`${t('매력도')} ${appealValue}`}
-            title={`${t('매력도')} ${appealValue} · ${t('관광객 만족도 6점 이상이면 매력도가 올라가요')}`}
-            data-appeal={appealValue}
-          >
-            <span aria-hidden="true">✨</span><b>{appealValue}</b>
-          </span>
+        <div className="isl-hud-bar isl-hud-game" role="status">
+          <div className="isl-hud-row isl-hud-res-row">
+            <span
+              className="isl-hud-chip is-res is-coin"
+              data-hud-res="coin"
+              aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}
+              title={t('코인')}
+            >
+              <span className="isl-hud-badge" aria-hidden="true"><CoinIcon /></span>
+              <b>{compactNumber(resources.coin, lang)}</b>
+            </span>
+            <span
+              className="isl-hud-chip is-res is-wood"
+              data-hud-res="wood"
+              aria-label={`${t('목재')} ${formatNumber(resources.wood)}`}
+              title={t('목재')}
+            >
+              <span className="isl-hud-badge" aria-hidden="true"><WoodIcon /></span>
+              <b>{compactNumber(resources.wood, lang)}</b>
+            </span>
+            <span
+              className="isl-hud-chip is-res is-stone"
+              data-hud-res="stone"
+              aria-label={`${t('돌')} ${formatNumber(resources.stone)}`}
+              title={t('돌')}
+            >
+              <span className="isl-hud-badge" aria-hidden="true"><StoneIcon /></span>
+              <b>{compactNumber(resources.stone, lang)}</b>
+            </span>
+            <span
+              className="isl-hud-chip is-res is-steel"
+              data-hud-res="steel"
+              aria-label={`${t('강철')} ${formatNumber(resources.steel)}`}
+              title={t('강철')}
+            >
+              <span className="isl-hud-badge" aria-hidden="true"><SteelIcon /></span>
+              <b>{compactNumber(resources.steel, lang)}</b>
+            </span>
+          </div>
+          <div className="isl-hud-row isl-hud-info-row">
+            <span className={time.paused ? 'isl-hud-chip is-clock is-paused' : 'isl-hud-chip is-clock'} data-hud-info="clock">
+              <b>{clockLabel}</b>
+            </span>
+            <span
+              className="isl-hud-chip is-guests"
+              data-hud-info="guests"
+              aria-label={`${t('방문객')} ${state.sim.guests.length}${t('명')}`}
+              title={t('방문객')}
+            >
+              <span className="isl-hud-emoji" aria-hidden="true">👥</span>
+              <b>{state.sim.guests.length}</b>
+            </span>
+            {/* Phase 13 — 섬 매력도 ✨ (관광객 10점 만족도 ≥6 → ↑ · <6 → ↓) */}
+            <span
+              className="isl-hud-chip is-appeal isl-hud-appeal"
+              data-hud-info="appeal"
+              aria-label={`${t('매력도')} ${appealValue}`}
+              title={`${t('매력도')} ${appealValue} · ${t('관광객 만족도 6점 이상이면 매력도가 올라가요')}`}
+              data-appeal={appealValue}
+            >
+              <span className="isl-hud-emoji" aria-hidden="true">✨</span>
+              <b>{appealValue}</b>
+            </span>
+            <span
+              className="isl-hud-chip is-workers"
+              data-hud-res="workers"
+              aria-label={`${t('일꾼')} ${state.gather.workers.length}`}
+              title={t('일꾼')}
+            >
+              <span className="isl-hud-emoji" aria-hidden="true">👷</span>
+              <b>{state.gather.workers.length}</b>
+            </span>
+          </div>
         </div>
       </header>
 
@@ -1253,6 +1319,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
             onFireWorker={handleFireWorker}
+            onOpenNode={handleOpenNodeFromGather}
           />
         ) : null}
         {dock === 'node' && nodeId ? (
@@ -1356,8 +1423,8 @@ function SettingsIcon() {
 function CoinIcon() {
   return (
     <svg className="isl-ico is-coin" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <circle cx="10" cy="10" r="8.4" fill="#ffc53d" stroke="#e09a13" strokeWidth="1.3" />
-      <circle cx="10" cy="10" r="5.5" fill="none" stroke="#e7a81e" strokeWidth="1.1" />
+      <circle cx="10" cy="10" r="8.4" fill="#f59e0b" stroke="#b45309" strokeWidth="1.3" />
+      <circle cx="10" cy="10" r="5.5" fill="none" stroke="#fcd34d" strokeWidth="1.1" />
       <path
         d="M10 6.9v6.2M8.1 8.4h3.3a1.35 1.35 0 0 1 0 2.7H8.1"
         fill="none"
@@ -1373,10 +1440,10 @@ function CoinIcon() {
 function WoodIcon() {
   return (
     <svg className="isl-ico is-wood" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <rect x="2.8" y="6.6" width="11.6" height="6.8" rx="3.2" fill="#b67943" stroke="#8f5a2c" strokeWidth="1.1" />
-      <path d="M6 8.4h4.6M6 11.6h3.2" stroke="#8f5a2c" strokeWidth="0.9" strokeLinecap="round" />
-      <ellipse cx="14.6" cy="10" rx="2.5" ry="3.4" fill="#ecc18c" stroke="#8f5a2c" strokeWidth="1.1" />
-      <ellipse cx="14.6" cy="10" rx="1.1" ry="1.6" fill="none" stroke="#c28e55" strokeWidth="0.9" />
+      <rect x="2.8" y="6.6" width="11.6" height="6.8" rx="3.2" fill="#b45309" stroke="#7c3a0a" strokeWidth="1.1" />
+      <path d="M6 8.4h4.6M6 11.6h3.2" stroke="#f3c68f" strokeWidth="0.9" strokeLinecap="round" />
+      <ellipse cx="14.6" cy="10" rx="2.5" ry="3.4" fill="#f3c68f" stroke="#7c3a0a" strokeWidth="1.1" />
+      <ellipse cx="14.6" cy="10" rx="1.1" ry="1.6" fill="none" stroke="#b45309" strokeWidth="0.9" />
     </svg>
   );
 }
@@ -1384,8 +1451,8 @@ function WoodIcon() {
 function StoneIcon() {
   return (
     <svg className="isl-ico is-stone" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M3 14.5 5.5 7 11 4l5.5 3.5L17 14.5 12 16.5H6.5Z" fill="#9aa7b4" stroke="#6e7d8c" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M5.5 7 10 10l6.5-2.5M10 10v6.5" fill="none" stroke="#c3cedb" strokeWidth="1" strokeLinejoin="round" />
+      <path d="M3 14.5 5.5 7 11 4l5.5 3.5L17 14.5 12 16.5H6.5Z" fill="#64748b" stroke="#334155" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M5.5 7 10 10l6.5-2.5M10 10v6.5" fill="none" stroke="#cbd5e1" strokeWidth="1" strokeLinejoin="round" />
     </svg>
   );
 }
@@ -1393,9 +1460,9 @@ function StoneIcon() {
 function SteelIcon() {
   return (
     <svg className="isl-ico is-steel" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M4 13.5 7 8h6l3 5.5Z" fill="#7d8ea3" stroke="#54687e" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M4 13.5h12l-1.6 3H5.6Z" fill="#a9bccd" stroke="#54687e" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M7 8l1.6 5.5M13 8l-1.6 5.5" stroke="#d7e3ef" strokeWidth="1" />
+      <path d="M4 13.5 7 8h6l3 5.5Z" fill="#475569" stroke="#1e293b" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M4 13.5h12l-1.6 3H5.6Z" fill="#60a5fa" stroke="#1e293b" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M7 8l1.6 5.5M13 8l-1.6 5.5" stroke="#dbeafe" strokeWidth="1" />
     </svg>
   );
 }

@@ -103,7 +103,7 @@ const CAFE_SHOP = SHOPS.find((shop) => shop.id === 'takeout-cafe')!;
 
 /** 테이크아웃 카페 기본 단가 25G (GDD §8-12 #9 · §10-G) */
 export const CAFE_BASE_PRICE = CAFE_SHOP.price;
-/** 처리시간 4초(1x) = 게임 4분 (GDD §8-12 #9 — 1x 현실 1초 = 게임 1분) */
+/** 처리시간 4게임분 (GDD §8-12 #9 — 현실 1초 = 게임 10분이라 현실 0.4초) */
 export const CAFE_SERVICE_MINUTES = CAFE_SHOP.sec ?? 4;
 /** 수용 인원 Lv.1 3명 (GDD §8-12 #9 · 레벨당 +1명 §10-G ⑤) */
 export const CAFE_BASE_CAPACITY = CAFE_SHOP.capacity;
@@ -188,8 +188,8 @@ export const BOAT_LEAVE_MINUTES = 9;
 /** 반응 말풍선을 띄우고 서 있는 시간 (게임 분) */
 export const REACT_MINUTES = 2;
 /** 연출이 떠 있는 시간 (게임 분) */
-export const FX_BUBBLE_TTL = 2.5;
-export const FX_COIN_TTL = 2;
+export const FX_BUBBLE_TTL = 20;
+export const FX_COIN_TTL = 16;
 /** 대만족(😍) 서비스 팁 기본 비율 — 서비스 스킬(+2%/Lv · 주력 ×1.5)이 shopOps.tipRateFor 에서 더한다 */
 export const TIP_RATE = 0.2;
 /** 평판은 최근 25개 리뷰 슬라이딩 평균 (GDD §6-5 · §10-F ⑥) */
