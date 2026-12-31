@@ -76,15 +76,21 @@ export default function SidePanel({
   }, []);
 
   useEffect(() => {
-    // 한 프레임 뒤에 열어야 닫힌 위치에서 시작해 미끄러지는 모습이 보인다.
-    const frame = window.requestAnimationFrame(() => setOpen(true));
-    const focusTimer = window.setTimeout(() => closeRef.current?.focus({ preventScroll: true }), 160);
+    // 닫힌 위치가 한 번 그려진 뒤에 열어야 미끄러지는 모습이 보인다.
+    // rAF 한 번이면 그리기 전에 열림 상태가 돼 패널이 툭 튀어나온다 — 두 번 건너뛴다.
+    let inner = 0;
+    const frame = window.requestAnimationFrame(() => {
+      inner = window.requestAnimationFrame(() => setOpen(true));
+    });
+    // 미끄러지는 도중에 포커스를 주면 iOS 가 화면을 끌어당겨 덜컹거린다 — 다 열린 뒤에 준다.
+    const focusTimer = window.setTimeout(() => closeRef.current?.focus({ preventScroll: true }), 300);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') requestClose();
     };
     document.addEventListener('keydown', onKeyDown);
     return () => {
       window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(inner);
       window.clearTimeout(focusTimer);
       document.removeEventListener('keydown', onKeyDown);
     };
