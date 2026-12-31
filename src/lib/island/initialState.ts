@@ -162,23 +162,9 @@ function buildStartGrid(): IslandGrid {
 /** 시작 배치 (Phase 14 — 24×24) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */
 function buildStartBuildings(): Building[] {
   const buildings: Building[] = [
-    {
-      id: CAFE_BUILDING_ID,
-      kind: 'takeout-cafe',
-      name: '테이크아웃 카페',
-      x: 11,
-      y: 9,
-      w: 1,
-      h: 2,
-      todaySales: 0,
-      waiting: 0,
-    },
     { id: 'bld-tent', kind: 'tent', name: '텐트', x: 7, y: 10, w: 2, h: 2 },
     { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
     { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 11, y: 23, w: 2, h: 1 },
-    // Phase 13 — 시작 자원 보관함(철거 불가) · 마케팅 사무실
-    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 14, y: 13, w: 2, h: 2 },
-    { id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: 15, y: 8, w: 2, h: 2 },
   ];
   // 부두가 덮은 (11,23)·(12,23) 을 뺀 돌길 11칸 — 부두에서 카페 앞까지
   for (const [x, y] of START_PATH) {

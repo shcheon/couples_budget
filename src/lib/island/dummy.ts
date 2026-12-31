@@ -55,7 +55,7 @@ export interface DummyShop {
 export const SHOPS: DummyShop[] = [
   {
     id: 'takeout-cafe', emoji: '🥤', name: '테이크아웃 카페', size: '1×2',
-    coin: 400, price: 25, sec: 4, capacity: 3, capacityKey: '{n}명', skill: ['speed'], owned: true,
+    coin: 400, price: 25, sec: 4, capacity: 3, capacityKey: '{n}명', skill: ['speed'],
     stockUse: 1, category: 'cafe',
   },
   {

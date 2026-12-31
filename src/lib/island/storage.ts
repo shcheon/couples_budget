@@ -33,9 +33,7 @@ import {
   createInitialNodes,
   createInitialSave,
   createInitialState,
-  MARKETING_OFFICE_BUILDING_ID,
   SCHEMA_VERSION,
-  WAREHOUSE_BUILDING_ID,
 } from './initialState';
 import type {
   ArchipelagoState,
@@ -1304,14 +1302,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     /* ② 보관함 · 마케팅 사무실 건물 보충 */
     const island = isRec(next.island) ? next.island : { width: 16, height: 16, tiles: [] };
     const buildings: Rec[] = Array.isArray(next.buildings) ? next.buildings.filter(isRec).map((b) => ({ ...b })) : [];
-    if (!buildings.some((b) => b.kind === 'warehouse')) {
-      const spot = migrationFreeSpot(island, buildings, [], 2, 2) ?? { x: 10, y: 9 };
-      buildings.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2 });
-    }
-    if (!buildings.some((b) => b.kind === 'marketing-office')) {
-      const spot = migrationFreeSpot(island, buildings, [], 2, 2) ?? { x: 11, y: 4 };
-      buildings.push({ id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: spot.x, y: spot.y, w: 2, h: 2 });
-    }
     next.buildings = buildings;
 
     /* ③ 자원 6종 노드 보충 (없는 종류만 3개씩 — 나무·돌은 기존 것 유지) */
@@ -1540,10 +1530,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     const rawH = num(islandNow.height, newH, { min: 4, max: 80, int: true });
     const buildingsNow: Rec[] = Array.isArray(next.buildings) ? next.buildings.filter(isRec).map((b) => ({ ...b })) : [];
     let nodesNow: Rec[] = Array.isArray(next.nodes) ? next.nodes.filter(isRec).map((n) => ({ ...n })) : [];
-    if (!buildingsNow.some((b) => b.kind === 'warehouse')) {
-      const spot = migrationFreeSpot(islandNow, buildingsNow, nodesNow, 2, 2) ?? { x: 10, y: 9 };
-      buildingsNow.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2 });
-    }
 
     /* ③ 새 외곽 구역에 자원 클러스터 안전 보충 (확장한 경우 · 기존 노드는 그대로 유지) */
     if (expanded) {
