@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.78",
+  "date": "2027-01-01",
+  "title": "짓기·강화 버튼 제거 — 항목 자체를 눌러 실행",
+  "items": [
+    "[Remove] 건설 목록·소품 배치·자원 탭 텃밭/낚시터/저장고의 짓기·배치 버튼 제거 — 항목 자체를 누르면 배치 모드로 들어감",
+    "[Remove] 채취 강화·봉봉 스타 특전의 강화 버튼 제거 — 항목 자체를 누르면 값이 오르고, 비용은 항목 오른쪽에 표시"
+  ]
+},
+{
   "version": "v2.1.77",
   "date": "2027-01-01",
   "title": "일꾼 자원 지시 — 텍스트 없이 바로 이동·머리 위 자원 말풍선",

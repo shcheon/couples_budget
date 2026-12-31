@@ -316,29 +316,26 @@ export function BuildSheet({
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
           return (
-            <li key={shop.id} className="isl-build-card" data-shop={shop.id} data-built={builtCount}>
-              <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
-              <div className="isl-build-mid">
-                <div className="isl-build-top">
-                  <b className="isl-build-name">{t(shop.name)}</b>
-                  <span className="isl-size-pill">{shop.size}</span>
-                </div>
-                <div className="isl-build-cost">
-                  <CostChips shop={shop} owned={owned} />
-                </div>
-              </div>
-              {owned ? (
-                <span className="isl-own-pill">{t('영업 중')}</span>
-              ) : (
-                <button
-                  type="button"
-                  className="isl-mini-btn is-pick"
-                  data-kind={shop.id}
-                  onClick={() => onPickBuild(shop.id as BuildingKind)}
-                >
-                  {t('짓기')}
-                </button>
-              )}
+            <li key={shop.id} data-shop={shop.id} data-built={builtCount}>
+              <button
+                type="button"
+                className="isl-build-card isl-tap-row"
+                data-kind={shop.id}
+                disabled={owned}
+                onClick={() => onPickBuild(shop.id as BuildingKind)}
+              >
+                <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
+                <span className="isl-build-mid">
+                  <span className="isl-build-top">
+                    <b className="isl-build-name">{t(shop.name)}</b>
+                    <span className="isl-size-pill">{shop.size}</span>
+                  </span>
+                  <span className="isl-build-cost">
+                    <CostChips shop={shop} owned={owned} />
+                  </span>
+                </span>
+                {owned ? <span className="isl-own-pill">{t('영업 중')}</span> : null}
+              </button>
             </li>
           );
         })}
@@ -354,27 +351,21 @@ export function BuildSheet({
       </button>
       <ul className="isl-land-list">
         {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'warehouse' && (spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock'))).map((spec) => (
-          <li key={spec.kind} className="isl-land-card">
-            <span className="isl-shop-emoji" aria-hidden="true">{spec.emoji}</span>
-            <div className="isl-build-mid">
-              <div className="isl-build-top">
-                <b className="isl-build-name">{t(spec.name)}</b>
-                <span className="isl-size-pill">{spec.w}×{spec.h}</span>
-              </div>
-              <div className="isl-build-cost">
-                {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
-                {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
-                {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
-                {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
-              </div>
-            </div>
-            <button
-              type="button"
-              className="isl-mini-btn is-pick"
-              data-kind={spec.kind}
-              onClick={() => onPickBuild(spec.kind)}
-            >
-              {t('배치')}
+          <li key={spec.kind}>
+            <button type="button" className="isl-land-card isl-tap-row" data-kind={spec.kind} onClick={() => onPickBuild(spec.kind)}>
+              <span className="isl-shop-emoji" aria-hidden="true">{spec.emoji}</span>
+              <span className="isl-build-mid">
+                <span className="isl-build-top">
+                  <b className="isl-build-name">{t(spec.name)}</b>
+                  <span className="isl-size-pill">{spec.w}×{spec.h}</span>
+                </span>
+                <span className="isl-build-cost">
+                  {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
+                  {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
+                  {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
+                  {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
+                </span>
+              </span>
             </button>
           </li>
         ))}
@@ -867,19 +858,18 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
             const built = state.buildings.filter((b) => b.kind === spec.kind).length;
             const afford = state.resources.coin >= (spec.cost.coin ?? 0) && state.resources.wood >= (spec.cost.wood ?? 0) && state.resources.stone >= (spec.cost.stone ?? 0);
             return (
-              <li key={spec.kind} className="isl-res-row" data-gather-build={spec.kind}>
-                <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
-                <div className="isl-res-mid">
-                  <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : spec.kind === 'fishing-spot' ? '낚시터 만들기' : '저장고 건설')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
-                  <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
-                </div>
+              <li key={spec.kind} data-gather-build={spec.kind}>
                 <button
                   type="button"
-                  className={afford ? 'isl-mini-btn is-pick' : 'isl-mini-btn is-pick is-off'}
+                  className={afford ? 'isl-res-row isl-tap-row' : 'isl-res-row isl-tap-row is-off'}
                   data-kind={spec.kind}
                   onClick={() => onPickBuild(spec.kind)}
                 >
-                  {t('짓기')}
+                  <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
+                  <span className="isl-res-mid">
+                    <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : spec.kind === 'fishing-spot' ? '낚시터 만들기' : '저장고 건설')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
+                    <small>🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}{spec.kind === 'fishing-spot' ? ` · ${t('해안에만')}` : ''}</small>
+                  </span>
                 </button>
               </li>
             );
@@ -900,25 +890,22 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
             const cost = upgradeCostFor(g, row.key);
             const lv = upgradeLevel(g, row.key);
             return (
-              <li key={row.key} className="isl-res-row" data-upgrade={row.key}>
-                <span className="isl-res-ico" aria-hidden="true">{row.icon}</span>
-                <div className="isl-res-mid">
-                  <b className="isl-res-name">{row.label} <small>Lv.{lv}</small></b>
-                  <small>{row.value}</small>
-                </div>
-                {cost !== null ? (
-                  <button
-                    type="button"
-                    className={state.resources.coin >= cost ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                    data-upgrade-btn={row.key}
-                    data-cost={cost}
-                    onClick={() => onUpgrade(row.key)}
-                  >
-                    {t('강화 · {cost}G', { cost: fmt(cost) })}
-                  </button>
-                ) : (
-                  <span className="isl-mini-btn is-toggle is-on">{t('최고 레벨')}</span>
-                )}
+              <li key={row.key} data-upgrade={row.key}>
+                <button
+                  type="button"
+                  className={cost !== null && state.resources.coin >= cost ? 'isl-res-row isl-tap-row' : 'isl-res-row isl-tap-row is-off'}
+                  data-upgrade-btn={row.key}
+                  data-cost={cost ?? ''}
+                  disabled={cost === null}
+                  onClick={() => onUpgrade(row.key)}
+                >
+                  <span className="isl-res-ico" aria-hidden="true">{row.icon}</span>
+                  <span className="isl-res-mid">
+                    <b className="isl-res-name">{row.label} <small>Lv.{lv}</small></b>
+                    <small>{row.value}</small>
+                  </span>
+                  <span className="isl-tap-cost">{cost !== null ? `🪙${fmt(cost)}` : t('최고 레벨')}</span>
+                </button>
               </li>
             );
           })}
