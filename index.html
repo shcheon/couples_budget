@@ -53,7 +53,11 @@
     <link rel="manifest" href="./manifest.json" />
     <link rel="preconnect" href="https://kerajdixknoosmqlbmgi.supabase.co" crossorigin />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <!-- black-translucent — 페이지가 상태바 아래까지 꽉 차게 그려진다 (default 면 상태바 영역이
+         분리돼 연분홍 theme-color 띠가 블러처럼 보였다). 상단 여백은 CSS 의
+         env(safe-area-inset-top) 패딩이 노치·다이나믹 아일랜드를 피해 준다.
+         상태바 글자는 흰색 고정이라, 라이트 모드에선 index.css 의 standalone 상단 그라데이션으로 읽히게 한다. -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="리치봉봉" />
     <title>리치봉봉</title>
     <!-- 언어 — 저장된 값(rb_lang)을 화면을 그리기 전에 <html lang> 에 붙인다.

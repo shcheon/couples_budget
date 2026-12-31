@@ -866,6 +866,25 @@ body::before {
     linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
 }
 
+/* 홈화면 앱(standalone) 상단 — black-translucent 라 페이지가 상태바 아래까지 꽉 찬다.
+   상태바 글자·아이콘은 흰색 고정이라, 라이트 모드 파스텔 바탕 위에선 안 읽힌다.
+   상태바 영역에만 옅은 그라데이션을 깔아 읽히게 한다 (블러·띠 아님, 아래로 사라짐).
+   다크 모드는 바탕이 어두워 더 옅게만. */
+@media (display-mode: standalone) {
+  body::after {
+    content: '';
+    position: fixed;
+    top: 0; left: 0; right: 0;
+    height: calc(env(safe-area-inset-top) + 14px);
+    background: linear-gradient(180deg, rgba(74, 44, 84, 0.30) 0%, rgba(74, 44, 84, 0) 100%);
+    pointer-events: none;
+    z-index: 90;
+  }
+  html[data-theme='dark'] body::after {
+    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 100%);
+  }
+}
+
 body.is-locked {
   overflow: hidden;
   overscroll-behavior: none;

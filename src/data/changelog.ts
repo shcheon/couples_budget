@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.26",
+  "date": "2026-12-31",
+  "title": "아이폰 상단 블러 띠 제거 — 페이지가 화면 제일 위까지 꽉 차게",
+  "items": [
+    "[Fix] index.html apple-mobile-web-app-status-bar-style default→black-translucent — 홈화면 앱에서 상태바 영역이 분리돼 연분홍 theme-color 띠가 블러처럼 보이던 것 제거, 페이지 배경이 화면 제일 상단까지 이어짐",
+    "[Fix] src/index.css — 상단 여백은 기존 env(safe-area-inset-top) 패딩(머리·메뉴 단추·드로어·로그인·동의·게임 HUD 등)으로 노치·다이나믹 아일랜드 회피 유지, standalone 라이트 모드는 상태바 흰 글자가 파스텔 바탕에서 읽히도록 상단에만 옅은 그라데이션(다크는 더 옅게)"
+  ]
+},
+{
   "version": "v2.1.25",
   "date": "2026-12-31",
   "title": "봉봉 아일랜드 상단 한 줄 상태바 · 비 자연스럽게 · 축제 시작 연출",
