@@ -9,7 +9,7 @@ import {
   type Pt,
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
-import { workerVisualPos } from '../lib/island/gather';
+import { workerDisplayPos } from '../lib/island/gather';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
 import type {
@@ -454,7 +454,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
+          const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
           const wp = isoPoint(vp.x, vp.y);
           // 일꾼 그림의 걷기·채취 흔들림(bob)과 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
           const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
@@ -532,7 +532,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           L.workers.forEach((wk, wi) => {
             const age = S.reduce ? 0.35 : (elapsed - wi * 130) / totalMs;
             if (age < 0 || age > 1) return;
-            const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
+            const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
             const wp = isoPoint(vp.x, vp.y);
             const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
             const bob =
@@ -624,7 +624,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           delete canvas.dataset.orderFx;
         } else {
           canvas.dataset.orderFx = S.orderFxRun.icon;
-          const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
+          const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
           const wp = isoPoint(vp.x, vp.y);
           const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
           const bob = wk.phase === 'toNode' || wk.phase === 'toWarehouse' ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4 : 0;
@@ -982,7 +982,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           let workerHit: GatherWorker | undefined;
           let workerDist = 34; // 화면 px — 손가락으로 누르기 넉넉하게
           for (const wk of L.workers) {
-            const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
+            const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
             const wp = isoPoint(vp.x, vp.y);
             const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
             const sy = centerY(S.h) + (wp.y - 14 - S.cam.y) * S.cam.zoom;

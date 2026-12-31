@@ -33,6 +33,8 @@ import {
   gatherMinutes,
   idleWorkers,
   MAX_WORKERS,
+  NODE_CAPACITY,
+  nodeRemaining,
   NODE_KIND_EMOJI,
   NODE_KIND_LABEL,
   NODE_KIND_RESOURCE,
@@ -969,7 +971,7 @@ export function NodeSheet({
     <IslandSheet
       id="islNodeTitle"
       title={`${NODE_KIND_EMOJI[node.kind]} ${t(NODE_KIND_LABEL[node.kind])} #${nodeNo} · ${t(info.name)}`}
-      sub={t('일꾼을 배치하면 이 노드에서 끝없이 캐고 자원이 바로 쌓여요')}
+      sub={t('일꾼을 배치하면 이 노드에서 캐고 자원이 바로 쌓여요 · 잔량만큼만 캘 수 있어요')}
       className="isl-node"
       onClose={onClose}
       headRight={
@@ -988,6 +990,11 @@ export function NodeSheet({
           <span aria-hidden="true">👷</span>
           <b>{t('배치 {a}명', { a: assigned })}</b>
           <small>{t('유휴 {b}명 · 일하는 일꾼 {c}/{max}명', { b: idle, c: working, max: MAX_WORKERS })}</small>
+        </li>
+        <li data-node-stat="remaining" data-node-remaining={nodeRemaining(node)}>
+          <span aria-hidden="true">📦</span>
+          <b>{t('잔량 {n} / {max}', { n: fmt(nodeRemaining(node)), max: fmt(NODE_CAPACITY) })}</b>
+          <small>{nodeRemaining(node) > 0 ? t('다 캐면 일꾼은 유휴가 돼요') : t('다 캤어요')}</small>
         </li>
         <li data-node-stat="speed" data-per-worker={perWorker} data-per-minute={totalPerMinute}>
           <span aria-hidden="true">⛏️</span>
@@ -1046,7 +1053,7 @@ export function NodeSheet({
             : t('모든 일꾼이 일하고 있어요 — 일꾼을 고용하면 이 노드에 바로 배치돼요')}
       </p>
       <p className="isl-note">
-        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 캐온 자원은 바로 쌓여요')}
+        <span aria-hidden="true">📦</span> {t('이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 바로 쌓여요', { max: fmt(NODE_CAPACITY) })}
       </p>
 
       {workersHere.length > 0 ? (

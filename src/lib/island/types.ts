@@ -115,6 +115,8 @@ export interface ResourceNode {
   variant: string;
   /** (예전 Phase 7 재생 일차 — Phase 13 부터는 쓰지 않고 0 으로 둔다) */
   readyOnDay: number;
+  /** 캘 수 있는 잔량 — 노드마다 100,000 한정 (없으면 가득 찬 것으로 본다) */
+  remaining?: number;
   /** Phase 13 — 퀵 탭 보너스 쿨다운이 끝나는 절대 게임 분 (없으면 바로 가능) */
   tapReadyAt?: number;
 }
