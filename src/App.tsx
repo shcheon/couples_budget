@@ -385,7 +385,7 @@ export default function App() {
       const open = viewRef.current === 'trip' && state?.rbTripDetail === true;
       tripDetailOpenRef.current = open;
       setTripDetailOpen(open);
-      window.requestAnimationFrame(() => window.scrollTo(0, 0));
+      window.requestAnimationFrame(() => document.querySelector('.app')?.scrollTo(0, 0));
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
@@ -404,11 +404,11 @@ export default function App() {
       firstScrollResetRef.current = false;
       return;
     }
-    window.scrollTo(0, 0);
+    document.querySelector('.app')?.scrollTo(0, 0);
     // 사이드 패널에서 메뉴를 고르면 패널이 사라지며 스크롤 잠금이 풀리는데,
     // 잠금 해제(scrollLock)가 저장해 둔 옛 위치로 되돌리는 일이 이 효과보다
     // 늦게 일어나 새 화면이 아래쪽에서 열렸다. 다음 프레임에 한 번 더 올린다.
-    const frame = window.requestAnimationFrame(() => window.scrollTo(0, 0));
+    const frame = window.requestAnimationFrame(() => document.querySelector('.app')?.scrollTo(0, 0));
     return () => window.cancelAnimationFrame(frame);
   }, [view, currentLedgerId, viewScrollReset]);
   const [period, setPeriod] = useState<string>(readPeriod);
