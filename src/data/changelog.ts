@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.28",
+  "date": "2026-12-31",
+  "title": "봉봉 아일랜드 더블탭 축소 제거",
+  "items": [
+    "[Fix] 게임 화면 두 번 터치(더블클릭) 시 카메라가 초기화되며 축소되던 기능 제거 — 핀치 줌·드래그 이동은 그대로"
+  ]
+},
+{
   "version": "v2.1.27",
   "date": "2026-12-31",
   "title": "봉봉 아일랜드 비 곧게 일자로만",

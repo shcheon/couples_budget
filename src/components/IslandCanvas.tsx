@@ -679,11 +679,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       if (S.reduce) paint();
     };
 
-    const onDblClick = () => {
-      resetCam();
-      if (S.reduce) paint();
-    };
-
     const onTouch = (e: TouchEvent) => {
       if (e.touches.length >= 2) e.preventDefault();
     };
@@ -694,7 +689,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
     canvas.addEventListener('pointerup', endPointer);
     canvas.addEventListener('pointercancel', endPointer);
     canvas.addEventListener('wheel', onWheel, { passive: false });
-    canvas.addEventListener('dblclick', onDblClick);
     canvas.addEventListener('touchstart', onTouch, { passive: false });
     canvas.addEventListener('touchmove', onTouch, { passive: false });
     canvas.addEventListener('contextmenu', onContext);
@@ -754,7 +748,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.removeEventListener('pointerup', endPointer);
       canvas.removeEventListener('pointercancel', endPointer);
       canvas.removeEventListener('wheel', onWheel);
-      canvas.removeEventListener('dblclick', onDblClick);
       canvas.removeEventListener('touchstart', onTouch);
       canvas.removeEventListener('touchmove', onTouch);
       canvas.removeEventListener('contextmenu', onContext);
