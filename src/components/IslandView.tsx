@@ -72,6 +72,7 @@ import {
   fireWorker,
   hireWorker,
   moveWorkerToNode,
+  nodeRemaining,
   removeWorkerFromNode,
   RESOURCE_NODE_KIND,
   RESOURCE_INFO,
@@ -757,7 +758,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               .filter((b) => b.kind === (resource === 'veggie' ? 'vegetable-garden' : 'fishing-spot'))
               .map((b) => ({ id: b.id, x: b.x + b.w / 2, y: b.y + b.h / 2 }))
           : state.nodes
-              .filter((n) => n.kind === RESOURCE_NODE_KIND[resource])
+              .filter((n) => n.kind === RESOURCE_NODE_KIND[resource] && nodeRemaining(n) > 0)
               .map((n) => ({ id: n.id, x: n.x + 0.5, y: n.y + 0.5 }));
       if (!worker || targets.length === 0) {
         if (resource === 'veggie') showToast(t('먼저 자원 탭에서 텃밭을 지어 주세요'));

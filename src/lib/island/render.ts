@@ -44,7 +44,7 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
-import { workerVisualPos } from './gather';
+import { workerDisplayPos } from './gather';
 import type {
   ArchipelagoState,
   Building,
@@ -1034,7 +1034,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
       const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
-      const { x: gx, y: gy } = workerVisualPos(worker, v.extraMinutes, v.workerSpeed);
+      const { x: gx, y: gy } = workerDisplayPos(worker, v.extraMinutes, v.workerSpeed, v.time, `${v.island.width}x${v.island.height}`, v.reduceMotion);
       const w = iso(gx, gy);
       if (!inView(w.x, w.y, 50)) continue;
       const dir = worker.tx - gx - (worker.ty - gy);
@@ -1260,9 +1260,18 @@ function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number)
   const x = p.x;
   const mineral = p.resourceKind === 'rock' || p.resourceKind === 'iron' || p.resourceKind === 'gold';
   const y = p.y - (p.kind === 'pine' || p.kind === 'palm' || p.kind === 'roundTree' ? 52 : mineral ? 42 : 34) + bob;
+  // 잔량 표시 — 100,000 한정, 만 단위로 줄여 배지 옆에 붙인다
+  const remain = p.nodeRemaining;
+  const remainText = remain === undefined ? '' : remain >= 10000
+    ? `${(remain / 10000).toFixed(remain % 10000 === 0 ? 0 : 1)}만`
+    : remain.toLocaleString('en-US');
   ctx.save();
+  ctx.font = 'bold 10px sans-serif';
+  const textW = remainText ? ctx.measureText(remainText).width : 0;
+  const r = mineral ? 12.5 : 10;
+  const w = r * 2 + (remainText ? textW + 7 : 0);
   ctx.beginPath();
-  ctx.arc(x, y, mineral ? 12.5 : 10, 0, Math.PI * 2);
+  ctx.roundRect(x - w / 2, y - r, w, r * 2, r);
   ctx.fillStyle = p.resourceKind === 'gold' ? 'rgba(255,244,196,0.98)' : p.resourceKind === 'iron' ? 'rgba(232,232,234,0.98)' : 'rgba(255,252,240,0.95)';
   ctx.fill();
   ctx.strokeStyle = p.resourceKind === 'gold' ? '#d99a16' : p.resourceKind === 'iron' ? '#4a4d52' : mineral ? '#767676' : 'rgba(120,90,40,0.55)';
@@ -1271,7 +1280,12 @@ function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number)
   ctx.font = mineral ? '15px sans-serif' : '12px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(emoji, x, y + 0.5);
+  ctx.fillText(emoji, x - w / 2 + r, y + 0.5);
+  if (remainText) {
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillStyle = remain === 0 ? '#b23a3a' : '#5a4632';
+    ctx.fillText(remainText, x - w / 2 + r * 2 + textW / 2 + 1, y + 0.5);
+  }
   ctx.restore();
 }
 
@@ -1416,7 +1430,7 @@ let guestDisplayClock = -1;
 let guestDisplayGrid = '';
 
 function guestFrameDt(v: IslandViewState): number {
-  const clock = v.weatherTime ?? v.time;
+  const clock = v.time;
   const grid = `${v.island.width}x${v.island.height}`;
   if (grid !== guestDisplayGrid) {
     // 땅 구매·확장으로 좌표가 통째로 밀린 프레임 — 섬과 함께 스냅한다
@@ -3977,7 +3991,7 @@ function drawNightSky(ctx: CanvasRenderingContext2D, w: number, h: number, t: nu
  */
 function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   const { width: w, height: h } = v;
-  const t = v.weatherTime ?? v.time;
+  const t = v.time;
   const season = v.season;
   const weather = v.weather;
   if (w <= 0 || h <= 0) return;

@@ -288,6 +288,7 @@ function normalizeNode(value: unknown, index: number): ResourceNode | null {
     y: num(value.y, 0, { min: 0, max: 80, int: true }),
     variant: str(value.variant, kind === 'tree' ? 'round' : kind),
     readyOnDay: 0,
+    remaining: num(value.remaining, 100000, { min: 0, max: 100000, int: true }),
     ...(typeof value.tapReadyAt === 'number' && Number.isFinite(value.tapReadyAt)
       ? { tapReadyAt: Math.max(0, Math.round(value.tapReadyAt)) }
       : {}),
