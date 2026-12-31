@@ -15,7 +15,6 @@
  */
 import { SHOPS } from './dummy';
 import { roundCostMult } from './catalog';
-import { WAREHOUSE_BUILDING_ID } from './initialState';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
 import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
@@ -42,7 +41,6 @@ export interface BuildSpec {
 /** GDD 에 없는 조경·길 6종 건설 비용 (Phase 7 기본값 · Phase 14 자원 보관소 추가) */
 export const LANDSCAPE_SPECS: BuildSpec[] = [
   // Phase 14 — 자원 보관소(Resource Depot): 추가로 지을 수 있는 다중 보관소 (최단 거리 납품 · 공유 용량 +100칸)
-  { kind: 'warehouse', name: '저장고', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
   { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
   // 부두 — 초반 기본 건물 아님. 지어야 관광객 배가 들어온다 (남쪽 해안에 하나만)
   { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: { coin: 200, wood: 15 }, category: 'landscape' },
@@ -244,7 +242,7 @@ export interface DemolishResult {
  *  - 테이크아웃 카페 · 부두 · 군도 구조물 · 시작 자원 보관함(bld-warehouse)은 항상 보호 (마케팅 사무실은 철거 가능)
  *  - 추가로 지은 자원 보관소는 철거할 수 있지만, 보관소가 마지막 1채만 남으면 보호 (최소 1채 유지)
  */
-export function isDemolitionProtected(state: IslandState, building: Building): boolean {
+export function isDemolitionProtected(_state: IslandState, building: Building): boolean {
   if (
     building.kind === 'takeout-cafe' ||
     building.kind === 'dock' ||
@@ -252,11 +250,6 @@ export function isDemolitionProtected(state: IslandState, building: Building): b
     building.kind === 'shuttle-stop'
   ) {
     return true;
-  }
-  if (building.kind === 'warehouse') {
-    if (building.id === WAREHOUSE_BUILDING_ID) return true;
-    const depots = state.buildings.filter((b) => b.kind === 'warehouse');
-    return depots.length <= 1;
   }
   return false;
 }

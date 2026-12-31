@@ -30,22 +30,19 @@ import {
 } from '../lib/island/marketing';
 import {
   carryCap,
-  depotBuildings,
-  freeSpaceIn,
   gatherMinutes,
   idleWorkers,
   MAX_WORKERS,
   NODE_KIND_EMOJI,
   NODE_KIND_LABEL,
   NODE_KIND_RESOURCE,
-  nodeDepotInfo,
   RESOURCE_INFO,
   RESOURCE_ORDER,
-  totalStored,
-  totalWarehouseCap,
   workerCountAtNode,
+  upgradeCostFor,
+  upgradeLevel,
   workerHireCost,
-  workersByFocus,
+  workerSpeed,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
@@ -213,7 +210,7 @@ export function BuildingSheet({ building, onClose, demolish }: { building: Build
         <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요')}</p>
       ) : null}
       {building.kind === 'fishing-spot' ? (
-        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 저장고에 넣어요')}</p>
+        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 바로 골드로 바꿔요')}</p>
       ) : null}
       {building.kind === 'dock' ? (
         <p className="isl-note">{t('관광객 배가 이 부두로 들어와요')}</p>
@@ -803,26 +800,16 @@ export function MarketingOfficeSheet({
    ========================================================================== */
 
 interface GatherActions {
-  onSell: (resource: (typeof RESOURCE_ORDER)[number], qty: number | 'all') => void;
-  onConvertIngredient: (resource: (typeof RESOURCE_ORDER)[number]) => void;
-  onConvertMaterial: (resource: (typeof RESOURCE_ORDER)[number]) => void;
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
   onSetFocus: (workerId: string, resource: (typeof RESOURCE_ORDER)[number]) => void;
-  /** Phase 14 — 노드별 배치 현황에서 그 노드 시트 열기 · 일꾼 배치 해제 */
-  onSelectNode: (nodeId: string) => void;
   onUnassign: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, initialWorkerId, demolish }: SheetProps & GatherActions & { initialWorkerId?: string | null; demolish?: DemolishProps }) {
+export function GatherSheet({ state, onClose, onToast, onUpgrade, onHireWorker, onSetFocus, onUnassign, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
   const { t } = useI18n();
-  void onToast; void onSell; void onConvertIngredient; void onConvertMaterial; void onUpgrade; void onSelectNode;
+  void onToast;
   const g = state.gather;
-  const cap = totalWarehouseCap(state);
-  const total = totalStored(g);
-  const free = freeSpaceIn(state);
-  const focusCounts = workersByFocus(g);
-  const depots = depotBuildings(state).length;
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
   const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
@@ -830,41 +817,13 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   return (
     <IslandSheet
       id="islGatherTitle"
-      title={t('저장고')}
+      title={t('자원')}
       className="isl-gather"
       onClose={onClose}
-      headRight={demolish ? <DemolishButton {...demolish} /> : undefined}
     >
-      <div className="isl-gather-bar" role="img" aria-label={t('저장고')}>
-        <i style={{ width: `${cap > 0 ? Math.min(100, Math.round((total / cap) * 100)) : 0}%` }} data-full={free <= 0 ? '1' : '0'} />
-      </div>
-      {/* Phase 14 — 다중 자원 보관소: 개수 · 공유 용량 합산 */}
-      <p className="isl-note isl-depot-summary" data-depots={depots}>
-        <span aria-hidden="true">📦</span>{' '}
-        {t('일꾼이 캐온 자원을 여기에 반납해요 · 반납 지점 {n}곳', { n: depots })}
-      </p>
-
-      <ul className="isl-res-list">
-        {RESOURCE_ORDER.filter((kind) => kind !== 'veggie').map((kind) => {
-          const info = RESOURCE_INFO[kind];
-          const workersHere = focusCounts[kind] ?? 0;
-          return (
-            <li key={kind} className="isl-res-row" data-resource={kind}>
-              <span className="isl-res-ico" aria-hidden="true">{info.emoji}</span>
-              <div className="isl-res-mid">
-                <b className="isl-res-name">
-                  {t(info.name)}
-                  {workersHere > 0 ? <small className="isl-res-workers"> · {t('일꾼 {n}명', { n: workersHere })}</small> : null}
-                </b>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-
       <section className="isl-card isl-gather-workers">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('일꾼')} <small>{t('{n}/{max}명', { n: g.workers.length, max: 8 })}</small></h4>
+          <h4 className="isl-sec-title">{t('인력 고용')} <small>{t('{n}/{max}명', { n: g.workers.length, max: 8 })}</small></h4>
           {nextHire !== null ? (
             <button
               type="button"
@@ -873,7 +832,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
               data-cost={nextHire}
               onClick={() => onHireWorker()}
             >
-              {t('일꾼 증원 · {cost}G', { cost: fmt(nextHire) })}
+              {t('인력 고용 · {cost}G', { cost: fmt(nextHire) })}
             </button>
           ) : (
             <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
@@ -931,9 +890,47 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
       </section>
 
 
+      <section className="isl-card isl-gather-upgrades">
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('채취 강화')}</h4>
+        </div>
+        <ul className="isl-res-list">
+          {([
+            { key: 'carry' as const, icon: '🎒', label: t('채취량 증가'), value: t('1회 {n}개', { n: carryCap(g) }) },
+            { key: 'speed' as const, icon: '⏱️', label: t('채취시간 단축'), value: t('{n}게임분', { n: gatherMinutes(g) }) },
+            { key: 'workerSpeed' as const, icon: '🏃', label: t('인부 속도 증가'), value: t('속도 {n}', { n: workerSpeed(g).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') }) },
+          ]).map((row) => {
+            const cost = upgradeCostFor(g, row.key);
+            const lv = upgradeLevel(g, row.key);
+            return (
+              <li key={row.key} className="isl-res-row" data-upgrade={row.key}>
+                <span className="isl-res-ico" aria-hidden="true">{row.icon}</span>
+                <div className="isl-res-mid">
+                  <b className="isl-res-name">{row.label} <small>Lv.{lv}</small></b>
+                  <small>{row.value}</small>
+                </div>
+                {cost !== null ? (
+                  <button
+                    type="button"
+                    className={state.resources.coin >= cost ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                    data-upgrade-btn={row.key}
+                    data-cost={cost}
+                    onClick={() => onUpgrade(row.key)}
+                  >
+                    {t('강화 · {cost}G', { cost: fmt(cost) })}
+                  </button>
+                ) : (
+                  <span className="isl-mini-btn is-toggle is-on">{t('최고 레벨')}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
       <p className="isl-note">
         <span aria-hidden="true">💡</span>
-        {t('일꾼을 선택해 캘 자원을 지정하면 그 자원의 가장 가까운 노드에 배치돼 · 노드를 탭하면 노드 전용 시트가 열려요')}
+        {t('인력을 고용하고 일꾼을 선택해 캘 자원을 지정하면 캐온 자원이 바로 쌓여요')}
       </p>
     </IslandSheet>
   );
@@ -972,22 +969,22 @@ export function NodeSheet({
   const idle = idleWorkers(g).length;
   const resource = NODE_KIND_RESOURCE[node.kind];
   const info = RESOURCE_INFO[resource];
-  const depotInfo = nodeDepotInfo(state, node);
+  const cycleMinutes = gatherMinutes(g);
+  const perWorker = cycleMinutes > 0 ? carryCap(g) / cycleMinutes : 0;
   const assigned = workerCountAtNode(g, node.id);
   const working = g.workers.length - idle;
   const otherAssigned = working - assigned;
   const nextHire = workerHireCost(g.workers.length);
-  const cap = totalWarehouseCap(state);
-  const stored = totalStored(g);
   const nodeNo = Number(node.id.replace(/\D/g, '')) || 1;
   const workersHere = g.workers.filter((w) => w.nodeId === node.id);
-  const perWorkerStr = depotInfo.perWorkerPerMinute.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  const perWorkerStr = perWorker.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
+  const totalPerMinute = Math.round(perWorker * assigned * 100) / 100;
 
   return (
     <IslandSheet
       id="islNodeTitle"
       title={`${NODE_KIND_EMOJI[node.kind]} ${t(NODE_KIND_LABEL[node.kind])} #${nodeNo} · ${t(info.name)}`}
-      sub={t('일꾼을 배치하면 이 노드에서 끝없이 캐서 가장 가까운 저장고로 나릅니다')}
+      sub={t('일꾼을 배치하면 이 노드에서 끝없이 캐고 자원이 바로 쌓여요')}
       className="isl-node"
       onClose={onClose}
       headRight={
@@ -1007,21 +1004,10 @@ export function NodeSheet({
           <b>{t('배치 {a}명', { a: assigned })}</b>
           <small>{t('유휴 {b}명 · 일하는 일꾼 {c}/{max}명', { b: idle, c: working, max: MAX_WORKERS })}</small>
         </li>
-        <li data-node-stat="speed" data-per-worker={depotInfo.perWorkerPerMinute} data-per-minute={depotInfo.totalPerMinute}>
+        <li data-node-stat="speed" data-per-worker={perWorker} data-per-minute={totalPerMinute}>
           <span aria-hidden="true">⛏️</span>
           <b>{t('채취 {m}게임분 주기 · 1회 {c}개', { m: gatherMinutes(g), c: carryCap(g) })}</b>
-          <small>{t('일꾼 1명당 +{a}/분 · 지금 {n}명 +{b}/분', { a: perWorkerStr, n: assigned, b: depotInfo.totalPerMinute })}</small>
-        </li>
-        <li
-          data-node-stat="depot"
-          data-depot-id={depotInfo.depotId ?? ''}
-          data-depot-tiles={depotInfo.tiles}
-          data-depot-roundtrip={depotInfo.roundTripMinutes}
-          data-depots={depotInfo.depots}
-        >
-          <span aria-hidden="true">📦</span>
-          <b>{t('가장 가까운 저장고까지 {n}칸 · 왕복 {m}게임분', { n: depotInfo.tiles, m: depotInfo.roundTripMinutes })}</b>
-          <small>{t('저장고 {n}곳 중 최단 거리 · 공유 저장 {a}/{cap}칸', { n: depotInfo.depots, a: fmt(stored), cap: fmt(cap) })}</small>
+          <small>{t('일꾼 1명당 +{a}/분 · 지금 {n}명 +{b}/분', { a: perWorkerStr, n: assigned, b: totalPerMinute })}</small>
         </li>
       </ul>
 
@@ -1062,20 +1048,20 @@ export function NodeSheet({
           <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
         )}
         <button type="button" className="isl-btn is-ghost" data-open-gather="1" onClick={onOpenGather}>
-          📦 {t('채취 트레이 열기')}
+          ⛏️ {t('자원 탭 열기')}
         </button>
       </div>
 
       <p className="isl-note isl-node-hint">
         <span aria-hidden="true">💡</span>{' '}
         {idle > 0
-          ? t('유휴 일꾼 {n}명이 저장고에서 기다려요 — [일꾼 배치]를 누르면 이 노드로 출발해요', { n: idle })
+          ? t('유휴 일꾼 {n}명이 기다리고 있어요 — [일꾼 배치]를 누르면 이 노드로 출발해요', { n: idle })
           : otherAssigned > 0
             ? t('유휴 일꾼이 없어요 — 다른 노드에서 1명 데려오거나 여기에 바로 고용해 보세요')
             : t('모든 일꾼이 일하고 있어요 — 일꾼을 고용하면 이 노드에 바로 배치돼요')}
       </p>
       <p className="isl-note">
-        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 저장고를 더 가까이 지으면 왕복 거리가 줄어요')}
+        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 캐온 자원은 바로 쌓여요')}
       </p>
 
       {workersHere.length > 0 ? (
@@ -1088,7 +1074,7 @@ export function NodeSheet({
                 {w.phase === 'gather'
                   ? `⛏️ ${t('캐는 중')}`
                   : w.phase === 'toWarehouse' || w.phase === 'deposit'
-                    ? `📦 ${t('나르는 중')}`
+                    ? `⛏️ ${t('캐는 중')}`
                     : w.phase === 'toNode'
                       ? `🚶 ${t('가는 중')}`
                       : `💤 ${t('유휴')}`}

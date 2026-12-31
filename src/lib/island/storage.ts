@@ -888,7 +888,7 @@ function normalizeGather(raw: unknown): GatherState {
     store: normalizeStore(raw.store, init.store),
     gatherSpeedLv: num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     carryLv: num(raw.carryLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
-    warehouseLv: num(raw.warehouseLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    workerSpeedLv: num(raw.workerSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     shopSpeedLv: num(raw.shopSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     shopRevenueLv: num(raw.shopRevenueLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     marketingLv: num(raw.marketingLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
@@ -919,7 +919,7 @@ export function normalizeState(raw: unknown): IslandState | null {
   const buildings = (Array.isArray(raw.buildings)
     ? raw.buildings.map(normalizeBuilding).filter((b): b is Building => b !== null)
     : init.buildings
-  ).filter((b) => b.kind !== 'tent'); // 텐트는 맵에서 제거 — 옛 저장에 남은 텐트도 불러올 때 사라진다
+  ).filter((b) => b.kind !== 'tent' && b.kind !== 'warehouse'); // 텐트·저장고는 맵에서 제거 — 옛 저장에 남아 있어도 불러올 때 사라진다
   // 자원 보관함은 초반 기본 건물이 아니다 — 없어도 보충하지 않는다 (건설로 지어야 반납 가능, 그 전엔 일꾼이 들고 대기)
   const nodes = (Array.isArray(raw.nodes)
     ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)

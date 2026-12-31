@@ -1,10 +1,10 @@
 /** 강화 효과 배율 — 일꾼 속도 외 가게·마케팅·배 운송 강화 (레벨은 GatherState에 저장) */
 import type { GatherState } from './types';
 
-export type UpgradeKey = 'speed' | 'carry' | 'warehouse' | 'shopSpeed' | 'shopRevenue' | 'marketing' | 'boat';
+export type UpgradeKey = 'speed' | 'carry' | 'workerSpeed' | 'shopSpeed' | 'shopRevenue' | 'marketing' | 'boat';
 
-export const UPGRADE_FIELD: Record<UpgradeKey, 'gatherSpeedLv'|'carryLv'|'warehouseLv'|'shopSpeedLv'|'shopRevenueLv'|'marketingLv'|'boatLv'> = {
-  speed: 'gatherSpeedLv', carry: 'carryLv', warehouse: 'warehouseLv',
+export const UPGRADE_FIELD: Record<UpgradeKey, 'gatherSpeedLv'|'carryLv'|'workerSpeedLv'|'shopSpeedLv'|'shopRevenueLv'|'marketingLv'|'boatLv'> = {
+  speed: 'gatherSpeedLv', carry: 'carryLv', workerSpeed: 'workerSpeedLv',
   shopSpeed: 'shopSpeedLv', shopRevenue: 'shopRevenueLv', marketing: 'marketingLv', boat: 'boatLv',
 };
 
