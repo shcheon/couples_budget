@@ -1228,6 +1228,10 @@ export const en: Record<string, string> = {
   "마케팅 사무실은 철거할 수 없어요": "The Marketing Office can't be demolished",
   "군도 구조물은 철거할 수 없어요": "Archipelago structures can't be demolished",
   "부두는 철거할 수 없어요": "The dock can't be demolished",
+  "땅 사기": "Buy land",
+  "제거": "Remove",
+  "카테고리로 돌아가기": "Back to categories",
+  "제거 모드 · 제거할 돌길·소품을 탭하세요": "Remove mode · tap a stone path or prop to remove",
   "철거 모드 · 철거할 건물·소품을 탭하세요": "Demolish mode · tap a building or prop to remove",
   "최고 레벨이에요": "Already at max level",
 
