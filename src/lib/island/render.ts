@@ -1251,16 +1251,17 @@ function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number)
   if (!emoji) return;
   const bob = Math.sin(t * 2 + p.seed) * 1.5;
   const x = p.x;
-  const y = p.y - (p.kind === 'pine' || p.kind === 'palm' || p.kind === 'roundTree' ? 52 : 34) + bob;
+  const mineral = p.resourceKind === 'rock' || p.resourceKind === 'iron' || p.resourceKind === 'gold';
+  const y = p.y - (p.kind === 'pine' || p.kind === 'palm' || p.kind === 'roundTree' ? 52 : mineral ? 42 : 34) + bob;
   ctx.save();
   ctx.beginPath();
-  ctx.arc(x, y, 10, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(255,252,240,0.95)';
+  ctx.arc(x, y, mineral ? 12.5 : 10, 0, Math.PI * 2);
+  ctx.fillStyle = p.resourceKind === 'gold' ? 'rgba(255,244,196,0.98)' : p.resourceKind === 'iron' ? 'rgba(226,238,255,0.98)' : 'rgba(255,252,240,0.95)';
   ctx.fill();
-  ctx.strokeStyle = 'rgba(120,90,40,0.55)';
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = p.resourceKind === 'gold' ? '#d99a16' : p.resourceKind === 'iron' ? '#4f74a8' : mineral ? '#7d7466' : 'rgba(120,90,40,0.55)';
+  ctx.lineWidth = mineral ? 2.2 : 1.4;
   ctx.stroke();
-  ctx.font = '12px sans-serif';
+  ctx.font = mineral ? '15px sans-serif' : '12px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(emoji, x, y + 0.5);
@@ -3368,6 +3369,23 @@ function drawRock(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     groundShadow(ctx, x, y + 2, 10 * s, 4.5 * s, 0.18);
   }
   const ore = p.variant === 'iron' ? 'iron' : p.variant === 'gold' ? 'gold' : null;
+  const mineral = !!p.resourceKind && (p.resourceKind === 'rock' || p.resourceKind === 'iron' || p.resourceKind === 'gold');
+  if (mineral && !water) {
+    // 지도에서 바로 보이게 — 자원색 바닥 링이 천천히 맥동한다
+    const pulse = 1 + Math.sin(t * 2.6 + p.seed) * 0.08;
+    ctx.save();
+    ctx.strokeStyle = ore === 'gold' ? 'rgba(217,154,22,0.85)' : ore === 'iron' ? 'rgba(79,116,168,0.85)' : 'rgba(125,116,102,0.8)';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2.5 * s, 15 * s * pulse, 6.5 * s * pulse, 0, 0, TAU);
+    ctx.stroke();
+    ctx.strokeStyle = ore === 'gold' ? 'rgba(255,214,92,0.45)' : ore === 'iron' ? 'rgba(140,180,230,0.45)' : 'rgba(190,182,168,0.45)';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y + 2.5 * s, 13 * s * pulse, 5.4 * s * pulse, 0, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
   ctx.fillStyle = ore === 'gold' ? '#9a8a72' : ore === 'iron' ? '#8d94a0' : '#a9a49b';
   ctx.beginPath();
   ctx.moveTo(x - 10 * s, y + 1);
@@ -3377,15 +3395,20 @@ function drawRock(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.quadraticCurveTo(x, y + 4 * s, x - 10 * s, y + 1);
   ctx.closePath();
   ctx.fill();
+  if (mineral) {
+    ctx.strokeStyle = ore === 'gold' ? '#8a6a2f' : ore === 'iron' ? '#4c5d75' : '#6f695f';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
   ctx.fillStyle = ore === 'gold' ? '#c4b294' : ore === 'iron' ? '#b7bfc9' : '#cfcac1';
   ctx.beginPath();
   ctx.ellipse(x - 2 * s, y - 5.5 * s, 5.5 * s, 2.6 * s, -0.25, 0, TAU);
   ctx.fill();
-  // 광석 결 — 철광석은 푸른 금속 조각, 금광석은 금빛 덩어리가 박혀 번쩍인다
-  if (ore) {
+  // 광석 결 — 돌은 밝은 결정, 철광석은 푸른 금속 조각, 금광석은 금빛 덩어리가 박혀 번쩍인다
+  if (mineral) {
     const flecks: [number, number, number][] = [[-5, -4, 2.1], [0.5, -6.5, 2.5], [4.5, -2.5, 1.9], [-1.5, -1, 1.6], [6.5, -5, 1.4]];
     for (const [fx, fy, fr] of flecks) {
-      ctx.fillStyle = ore === 'gold' ? '#f6c945' : '#6f84a8';
+      ctx.fillStyle = ore === 'gold' ? '#f6c945' : ore === 'iron' ? '#5f83b5' : '#e8e2d4';
       ctx.beginPath();
       ctx.ellipse(x + fx * s, y + fy * s, fr * s, fr * 0.72 * s, -0.3, 0, TAU);
       ctx.fill();
@@ -3394,9 +3417,9 @@ function drawRock(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.arc(x + (fx - fr * 0.35) * s, y + (fy - fr * 0.3) * s, fr * 0.32 * s, 0, TAU);
       ctx.fill();
     }
-    if (ore === 'gold') {
+    {
       const tw = 0.55 + 0.45 * Math.sin(t * 3.2 + p.seed);
-      ctx.strokeStyle = `rgba(255, 224, 130, ${tw.toFixed(2)})`;
+      ctx.strokeStyle = ore === 'gold' ? `rgba(255, 224, 130, ${tw.toFixed(2)})` : ore === 'iron' ? `rgba(170, 205, 255, ${tw.toFixed(2)})` : `rgba(255, 255, 255, ${tw.toFixed(2)})`;
       ctx.lineWidth = 1.3;
       const sxp = x + 2 * s;
       const syp = y - 9 * s;

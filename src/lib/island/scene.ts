@@ -682,7 +682,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
           nodeId: n.id,
           resourceKind: n.kind,
           variant: n.kind === 'rock' ? 'rock' : n.kind,
-          scale: 1.0 + ((seed % 10) / 100),
+          scale: 1.45 + ((seed % 10) / 100),
           seed,
         }),
       );

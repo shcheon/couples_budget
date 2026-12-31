@@ -74,9 +74,7 @@ import {
   removeWorkerFromNode,
   RESOURCE_NODE_KIND,
   RESOURCE_INFO,
-  setWorkerFocus,
   transferWorkerToNode,
-  unassignWorker,
   upgradeGather,
   workerHireCost,
   workerSpeed,
@@ -114,10 +112,10 @@ import type {
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
-/** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (한국어에서만 · 다른 언어는 쉼표 숫자 그대로) */
-function compactNumber(value: number, lang: string): string {
+/** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (정확한 값은 aria-label/title) */
+function compactNumber(value: number): string {
   const v = Math.round(value);
-  if (lang === 'ko' && Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1).replace(/\.0$/, '')}만`;
+  if (Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1).replace(/\.0$/, '')}만`;
   return formatNumber(v);
 }
 
@@ -134,7 +132,7 @@ type ToolState = CanvasTool | null;
 const TOAST_MS = 2400;
 
 export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void }) {
-  const { t, lang } = useI18n();
+  const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
   // 재생/스탑 버튼 없음 — 항상 재생 (02:00 정산 정지만 내부 처리)
@@ -271,6 +269,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   const protectedText = useCallback(
     (kind: BuildingKind) => {
+      if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
+      if (kind === 'marketing-office') return t('마케팅 사무실은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
     },
@@ -509,19 +509,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  /** 채취 트레이 일꾼 줄 [배치 해제] */
-  const handleUnassign = useCallback(
-    (workerId: string) => {
-      const res = unassignWorker(state, workerId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('notify');
-        showToast(t('배치를 해제했어요 · 유휴 일꾼'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
   /** 노드 시트 → 채취 트레이 */
   const handleOpenGather = useCallback(() => {
     setNodeId(null);
@@ -542,7 +529,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       setConfirmDemolish(false);
       setDock(null);
       setTool(null);
-      showToast(t('철거 완료 · 환급 +{n}G', { n: formatNumber(res.refund?.coin ?? 0) }));
+      showToast(t('철거 완료 · 환급 +{n}G', { n: res.refund?.coin ?? 0 }));
     } else if (res.reason === 'protected') {
       showToast(protectedText(selectedBuilding.kind));
     }
@@ -557,15 +544,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     handleDemolish();
   }, [confirmDemolish, handleDemolish]);
 
-  // v2.1.66 — 누를 수 있는 건물은 무조건 철거된다. 군도 다리·셔틀 정류장만 보호 (버튼 자체를 보여 주지 않는다)
+  // Phase 14 — 추가로 지은 자원 보관소는 철거 가능 (시작 보관함 · 마지막 1채는 보호)
   const canDemolishSelected = !!selectedBuilding && !isDemolitionProtected(state, selectedBuilding);
 
-  /** 건물 패널 우측 상단 철거 버튼 — 보호 건물은 버튼이 없고, 그 외는 두 번 눌러 철거 */
+  /** 건물 패널 우측 상단 철거 버튼 — 보호 건물은 이유 안내, 그 외는 두 번 눌러 철거 */
   const handlePanelDemolish = useCallback(() => {
     if (!selectedBuilding) return;
-    if (!canDemolishSelected) return;
+    if (!canDemolishSelected) {
+      showToast(protectedText(selectedBuilding.kind));
+      return;
+    }
     handleDemolishIcon();
-  }, [selectedBuilding, canDemolishSelected, handleDemolishIcon]);
+  }, [selectedBuilding, canDemolishSelected, showToast, protectedText, handleDemolishIcon]);
   const demolishProps = { canDemolish: canDemolishSelected, confirm: confirmDemolish, onDemolish: handlePanelDemolish };
   // 철거 확인 상태는 3.5초 지나면 자동으로 풀린다 (한참 뒤 실수로 두 번째 탭 방지)
   useEffect(() => {
@@ -580,7 +570,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (res.ok) {
         update(() => res.state);
         audio.playSfx('coin');
-        showToast(t('{name} +1 · {cost}G', { name: t(material === 'steel' ? '강철' : '유리'), cost: res.price ?? 0 }));
+        showToast(t('{name} +1 · {cost}G', { name: t('강철'), cost: res.price ?? 0 }));
       } else {
         showToast(t('코인이 부족해요'));
       }
@@ -784,26 +774,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       showToast(t('코인이 부족해요'));
     }
   }, [state, update, showToast, t]);
-
-  const handleSetFocus = useCallback(
-    (workerId: string, resource: ResourceKind6): boolean => {
-      const res = setWorkerFocus(state, workerId, resource);
-      if (res.ok && res.focus) {
-        update(() => res.state);
-        audio.playSfx('gather');
-        showToast(t('일꾼이 {name}을(를) 캐러 가요', { name: t(RESOURCE_INFO[res.focus].name) }));
-        return true;
-      }
-      if (resource === 'veggie') {
-        showToast(t('먼저 자원 탭에서 텃밭을 지어 주세요'));
-      }
-      if (resource === 'fish') {
-        showToast(t('먼저 자원 탭에서 낚시터를 지어 주세요'));
-      }
-      return false;
-    },
-    [state, update, showToast, t],
-  );
 
   /** 머리 위 말풍선 자원 버튼 — 바로 보내지 않고, 지도에서 캘 대상을 지목하는 단계로 넘어간다 */
   const handleBubbleAssign = useCallback(
@@ -1207,24 +1177,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       <header className="isl-hud">
         <div className="isl-hud-bar" role="status">
           <span className="isl-hud-seg is-res" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
-            <CoinIcon /><b>{compactNumber(resources.coin, lang)}</b>
+            <CoinIcon /><b>{compactNumber(resources.coin)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('목재')} ${formatNumber(resources.wood)}`} title={t('목재')}>
-            <WoodIcon /><b>{compactNumber(resources.wood, lang)}</b>
+            <WoodIcon /><b>{compactNumber(resources.wood)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('돌')} ${formatNumber(resources.stone)}`} title={t('돌')}>
-            <StoneIcon /><b>{compactNumber(resources.stone, lang)}</b>
+            <StoneIcon /><b>{compactNumber(resources.stone)}</b>
           </span>
           <span className="isl-hud-seg is-res" aria-label={`${t('강철')} ${formatNumber(resources.steel)}`} title={t('강철')}>
-            <SteelIcon /><b>{compactNumber(resources.steel, lang)}</b>
+            <SteelIcon /><b>{compactNumber(resources.steel)}</b>
           </span>
-          <span className="isl-hud-seg is-res" aria-label={`${t('유리')} ${formatNumber(resources.glass)}`} title={t('유리')}>
-            <GlassIcon /><b>{compactNumber(resources.glass, lang)}</b>
-          </span>
-          <span className="isl-hud-seg is-res" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
-            <WarmIcon /><b>{compactNumber(resources.warmth, lang)}</b>
-          </span>
-          {/* 자원 6종(1줄) / 시간·방문객·매력도(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
+          {/* 자원 4종(1줄) / 시간·방문객·매력도(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
           <span className="isl-hud-break" aria-hidden="true" />
           <span className={time.paused ? 'isl-hud-seg isl-clock is-paused' : 'isl-hud-seg isl-clock'}>
             <b>{clockLabel}</b>
@@ -1315,9 +1279,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onPickBuild={pickBuild}
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
-            onSetFocus={handleSetFocus}
-            onUnassign={handleUnassign}
-            initialWorkerId={selectedWorkerId}
           />
         ) : null}
         {dock === 'node' && nodeId ? (
@@ -1465,33 +1426,7 @@ function SteelIcon() {
   );
 }
 
-function GlassIcon() {
-  return (
-    <svg className="isl-ico is-glass" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <rect x="4" y="4" width="12" height="12" fill="#bfe6f2" fillOpacity=".75" stroke="#6db3c9" strokeWidth="1.2" />
-      <path d="M4 10h12M10 4v12" stroke="#8fc9dc" strokeWidth="1" />
-      <path d="M6 14.5 12.5 6" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity=".85" />
-    </svg>
-  );
-}
 
-function WarmIcon() {
-  return (
-    <svg className="isl-ico is-warm" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path
-        d="M9 2.4c.7 3.9 2.2 5.4 6.1 6.1-3.9.7-5.4 2.2-6.1 6.1-.7-3.9-2.2-5.4-6.1-6.1C6.8 7.8 8.3 6.3 9 2.4Z"
-        fill="#ff9a3d"
-        stroke="#e9791c"
-        strokeWidth="0.9"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M15.2 12.4c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5Z"
-        fill="#ffc46b"
-      />
-    </svg>
-  );
-}
 
 /* ---------- 하단 액션 아이콘 (24×24, 선은 currentColor) ---------- */
 

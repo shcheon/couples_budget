@@ -353,13 +353,12 @@ export interface TimeState {
   lighting: Lighting;
 }
 
-/** 자원 — 코인 · 자재 4종 · 온기 · 평판 (GDD §4 · §10-G ②) */
+/** 자원 — 코인 · 자재 3종 · 온기 · 평판 */
 export interface ResourcesState {
   coin: number;
   wood: number;
   stone: number;
   steel: number;
-  glass: number;
   warmth: number;
   /** 섬 전체 평판 (★1.0 ~ 5.0) */
   reputation: number;

@@ -4,7 +4,7 @@
  *   applyResourceDelta(state, delta) — 순수 함수. 새 상태를 돌려주고 원래 상태는 건드리지 않는다.
  *
  * 규칙:
- *  - 코인 · 목재 · 돌 · 강철 · 유리 · 온기는 **0 하한** — 파산·빚·게임오버 없음 (GDD §10-B)
+ *  - 코인 · 목재 · 돌 · 강철 · 온기는 **0 하한** — 파산·빚·게임오버 없음 (GDD §10-B)
  *  - 섬 전체 평판은 **★1.0 ~ ★5.0** 으로 클램프
  *  - 재화는 정수로 맞춘다 (소수점 버림) — 평판만 소수점을 남긴다
  *  - 빼는 양이 가진 양보다 커도 0 에서 멈춘다 (음수 불가)
@@ -19,7 +19,6 @@ export interface ResourceDelta {
   wood?: number;
   stone?: number;
   steel?: number;
-  glass?: number;
   warmth?: number;
   /** 섬 전체 평판 변화 (±) */
   reputation?: number;
@@ -37,7 +36,7 @@ function addClamped(current: number, delta: number | undefined, min: number, max
   return Number.isFinite(clamped) ? clamped : min;
 }
 
-/** 자원 하나를 클램프 규칙으로 더한다 — 코인 등 6종은 0 하한, 평판은 1.0~5.0 */
+/** 자원 하나를 클램프 규칙으로 더한다 — 코인 등 5종은 0 하한, 평판은 1.0~5.0 */
 export function addResource(current: number, delta: number | undefined, kind: keyof ResourcesState): number {
   if (kind === 'reputation') {
     // 평판은 소수 둘째 자리에서 반올림해 들뜬 오차를 막는다
@@ -54,7 +53,6 @@ export function applyResourceDeltaToResources(resources: ResourcesState, delta: 
     wood: addResource(resources.wood, delta.wood, 'wood'),
     stone: addResource(resources.stone, delta.stone, 'stone'),
     steel: addResource(resources.steel, delta.steel, 'steel'),
-    glass: addResource(resources.glass, delta.glass, 'glass'),
     warmth: addResource(resources.warmth, delta.warmth, 'warmth'),
     reputation: addResource(resources.reputation, delta.reputation, 'reputation'),
   };
@@ -62,7 +60,7 @@ export function applyResourceDeltaToResources(resources: ResourcesState, delta: 
 
 /**
  * 게임 상태의 자원을 증감한 새 상태를 돌려준다 (순수 함수).
- * 코인·목재·돌·강철·유리·온기는 0 아래로 내려가지 않고, 평판은 ★1.0~★5.0 을 벗어나지 않는다.
+ * 코인·목재·돌·강철·온기는 0 아래로 내려가지 않고, 평판은 ★1.0~★5.0 을 벗어나지 않는다.
  */
 export function applyResourceDelta(state: IslandState, delta: ResourceDelta): IslandState {
   const next = applyResourceDeltaToResources(state.resources, delta);
@@ -71,7 +69,6 @@ export function applyResourceDelta(state: IslandState, delta: ResourceDelta): Is
     next.wood === state.resources.wood &&
     next.stone === state.resources.stone &&
     next.steel === state.resources.steel &&
-    next.glass === state.resources.glass &&
     next.warmth === state.resources.warmth &&
     next.reputation === state.resources.reputation;
   if (same) return state;
