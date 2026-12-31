@@ -217,6 +217,8 @@ interface State {
   /** 말풍선이 붙은 일꾼 id · 등장 시각 — 선택이 바뀌면 팝 애니메이션 재생 */
   bubbleWorkerId: string | null;
   bubbleBorn: number;
+  /** 말풍선 아이콘을 눌렀을 때 그 자리에서 떴다가 페이드아웃되는 이미지 */
+  assignFx: { icon: string; x: number; y: number; born: number } | null;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -272,6 +274,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       lastCafeSig: '',
       bubbleWorkerId: null,
       bubbleBorn: 0,
+      assignFx: null,
     };
     stateRef.current = S;
 
@@ -470,6 +473,22 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         S.bubbleWorkerId = null;
         delete canvas.dataset.workerBubble;
       }
+      // 누른 말풍선 아이콘 — 그 자리에서 크게 떴다가 위로 떠오르며 페이드아웃
+      if (S.assignFx) {
+        const age = (performance.now() - S.assignFx.born) / 750;
+        if (age >= 1) {
+          S.assignFx = null;
+        } else {
+          const pop = age < 0.25 ? 0.6 + (age / 0.25) * 0.55 : 1.15 - (age - 0.25) * 0.2;
+          ctx.save();
+          ctx.globalAlpha = age < 0.35 ? 1 : 1 - (age - 0.35) / 0.65;
+          ctx.font = `${Math.round(34 * pop)}px sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(S.assignFx.icon, S.assignFx.x, S.assignFx.y - age * 26);
+          ctx.restore();
+        }
+      }
       S.frames += 1;
 
       // 지금 가장 크게 섞여 있는 시간대
@@ -656,11 +675,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         pinch = null;
         tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, multi: false };
         // 말풍선 위에서 시작한 터치는 화면 드래그로 끌지 않는다 (아이콘 탭 전용)
+        // 말풍선은 움직이는 일꾼을 따라가므로 판정을 넉넉하게 잡는다
         if (liveRef.current.selectedWorkerId && canvas.dataset.workerBubble) {
           const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
           const rect = canvas.getBoundingClientRect();
           const px = e.clientX - rect.left; const py = e.clientY - rect.top;
-          if (px >= bx && px <= bx + bw && py >= by && py <= by + 44) tap.bubble = true;
+          if (px >= bx - 10 && px <= bx + bw + 10 && py >= by - 12 && py <= by + 56) tap.bubble = true;
         }
         canvas.classList.add('is-dragging');
         panStarted = false;
@@ -809,13 +829,20 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const d = Math.hypot(tapPx - sx, tapPy - sy);
             if (d < workerDist) { workerDist = d; workerHit = wk; }
           }
+          // 말풍선 아이콘 탭 — 자원 지시만 하고 끝낸다. 큰 패널(노드·보관함)이
+          // 뒤에서 열리지 않게, 말풍선에서 시작한 탭은 빗나가도 여기로 흡수한다.
           if (L.selectedWorkerId && L.onWorkerAssign && canvas.dataset.workerBubble) {
             const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
             const px = e.clientX - rect.left;
             const py = e.clientY - rect.top;
-            if (px >= bx && px <= bx + bw && py >= by && py <= by + 44) {
+            const inBubble = px >= bx - 10 && px <= bx + bw + 10 && py >= by - 12 && py <= by + 56;
+            if (inBubble || wasTap.bubble) {
               const kinds = ['wood','stone','iron','gold','veggie','fish'];
+              const icons = ['🪵','🪨','⛏️','🪙','🥕','🐟'];
               const idx = Math.min(5, Math.max(0, Math.floor((px - bx - 6) / 34)));
+              // 누른 이미지가 그 자리에서 떴다가 페이드아웃
+              S.assignFx = { icon: icons[idx], x: bx + 6 + idx * 34 + 17, y: by + 23, born: performance.now() };
+              if (S.reduce) paint();
               L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
               tap = null; drag = null;
               canvas.classList.remove('is-dragging');
