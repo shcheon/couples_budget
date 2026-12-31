@@ -95,6 +95,10 @@ export interface PropDef {
   /** Phase 13 — 일꾼: 위상 · 실고 있는 자원 */
   workerPhase?: string;
   carryKind?: string;
+  /** 배에 타고 있는 승객 수 (입항·정박 중 표시) */
+  passengers?: number;
+  /** 배가 이동 중인지 (물살 자국 표시) */
+  boatMoving?: boolean;
 }
 
 /** 저녁에 따뜻하게 빛나는 자리 (world) */
@@ -238,6 +242,7 @@ export function buildingProp(b: Building): PropDef | null {
     case 'shuttle-stop': return propAt('shuttleStop', b.x + 0.5, b.y + 0.55, { buildingId: b.id, seed: hash2(b.x, b.y, 43) % 1000 });
     case 'warehouse': return boxProp('warehouse', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: 26 },
       { variant: 'warehouse', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 47) % 1000 });
+    case 'vegetable-garden': return propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, { buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000 });
     default: return null;
   }
 }
@@ -471,7 +476,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
-  // 4-2) Phase 14 — 구역(숲·광산·텃밭·낚시터) 바닥 힌트: 구역 안 육지 타일을 은은한 색으로 덧칠
+  // 4-2) Phase 14 — 구역(숲·광산·낚시터) 바닥 힌트: 구역 안 육지 타일을 은은한 색으로 덧칠
   const zonePaths: ZonePathDef[] = [];
   {
     const rects = zoneRects(W, H);
@@ -626,6 +631,13 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         lights.push({ x: p.x, y: p.y - 22, r: 34, color: '255, 210, 130', alpha: 0.4 });
         break;
       }
+      case 'vegetable-garden': {
+        // 텃밭 건물 — 일꾼이 밭을 일구고 수확하면 골드가 쌓인다
+        props.push(propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
+          buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000,
+        }));
+        break;
+      }
       case 'warehouse': {
         // Phase 13 — 자원 보관함 (창고 건물)
         props.push(
@@ -642,7 +654,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
-  // 7) 자원 노드 6종 — 나무·돌·철광석·금광석·텃밭 채소·해안 물고기 (Phase 13: 고갈 없음)
+  // 7) 자원 노드 — 나무·돌·철광석·금광석·해안 물고기 (텃밭은 건설 건물)
   for (const n of nodes) {
     const c = tileCenter(n.x, n.y);
     const seed = hash2(n.x, n.y, 21) % 1000;

@@ -110,7 +110,8 @@ export function dockAnchors(island: IslandGrid, buildings: Building[]): {
   // 하선 자리 — 부두의 바다 쪽 끝 타일 한가운데
   const dockEnd = { x: dx + dw - 0.5, y: dy + dh - 0.5 };
   const boatDock = { x: dx + dw / 2, y: dy + dh + 0.8 };
-  const boatFar = { x: boatDock.x + 12, y: boatDock.y + 5.5 };
+  // 바다 쪽에서 화면 안으로 들어오는 지점 — 너무 멀면 입항 애니메이션이 화면 밖에서 끝나 버린다
+  const boatFar = { x: boatDock.x + 7, y: boatDock.y + 2 };
   const dockTile = { x: dx + dw - 1, y: dy + dh - 1 };
   return { dock, dockEnd, boatDock, boatFar, dockTile };
 }

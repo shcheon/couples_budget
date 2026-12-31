@@ -69,6 +69,7 @@ export type BuildingKind =
   | 'bridge'
   | 'shuttle-stop'
   | 'warehouse'
+  | 'vegetable-garden'
   | 'marketing-office';
 
 /** 가게 건물 종류 (손님이 이용하는 19종 가게·시설 — GDD §8-7 · §8-12) */
@@ -140,7 +141,7 @@ export interface GatherWorker {
   /** 지금 실고 있는 자원과 양 (보관함으로 돌아갈 때) */
   carryKind: ResourceKind6 | null;
   carry: number;
-  /** Phase 14 — 고정 배치된 자원 노드 id (null 이면 유휴 — 가장 가까운 보관소에서 대기) */
+  /** 고정 배치된 자원 노드 id 또는 텃밭 건물 id (null 이면 유휴 — 가장 가까운 보관소에서 대기) */
   nodeId: string | null;
 }
 

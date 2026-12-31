@@ -43,6 +43,7 @@ export interface BuildSpec {
 export const LANDSCAPE_SPECS: BuildSpec[] = [
   // Phase 14 — 자원 보관소(Resource Depot): 추가로 지을 수 있는 다중 보관소 (최단 거리 납품 · 공유 용량 +100칸)
   { kind: 'warehouse', name: '자원 보관소', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
+  { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
   { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5, glass: 5 }, category: 'landscape' },
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
   { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },

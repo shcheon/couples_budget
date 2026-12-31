@@ -4,7 +4,6 @@
  * 섬을 넓히면 RTS 처럼 구역이 한눈에 보이도록 비율로 나눈다:
  *  - 북서쪽 (🌲 숲)        : 목재(나무) 자원 노드 군락
  *  - 북동쪽 (⛰️ 광산)      : 돌 · 철광석 · 금광석 광맥 군락
- *  - 서쪽·남서쪽 (🥬 텃밭) : 채소 자판 군락
  *  - 남동쪽·동쪽 (🐟 낚시터): 해안 물고기 자리 군락
  *  - 나머지(중앙·남쪽 해안) : 상가·부두 구역 (부두 · 돌길 · 테이크아웃 카페 · 텐트/모닥불 · 마케팅 사무실 · 자원 보관함)
  *
@@ -13,9 +12,9 @@
  */
 import type { ResourceKind6 } from './types';
 
-export type ZoneId = 'forest' | 'mine' | 'veggie' | 'fish' | 'town';
+export type ZoneId = 'forest' | 'mine' | 'fish' | 'town';
 
-/** 네 구역(상가 구역은 나머지 전체) — 좌표는 타일 포함 범위 */
+/** 세 구역(상가 구역은 나머지 전체) — 좌표는 타일 포함 범위 */
 export interface ZoneRect {
   x0: number;
   y0: number;
@@ -53,14 +52,6 @@ export const ZONE_INFO: Record<Exclude<ZoneId, 'town'>, ZoneInfo> = {
     tintAlt: 'rgba(100, 94, 88, 0.26)',
     resource: 'stone',
   },
-  veggie: {
-    id: 'veggie',
-    name: '텃밭',
-    emoji: '🥬',
-    tint: 'rgba(150, 102, 56, 0.24)',
-    tintAlt: 'rgba(128, 84, 46, 0.26)',
-    resource: 'veggie',
-  },
   fish: {
     id: 'fish',
     name: '낚시터',
@@ -72,14 +63,14 @@ export const ZONE_INFO: Record<Exclude<ZoneId, 'town'>, ZoneInfo> = {
 };
 
 /** 구역 순서 (표시·판정 공용) */
-export const ZONE_ORDER: Exclude<ZoneId, 'town'>[] = ['forest', 'mine', 'veggie', 'fish'];
+export const ZONE_ORDER: Exclude<ZoneId, 'town'>[] = ['forest', 'mine', 'fish'];
 
 /**
- * 섬 크기에서 네 구역 사각형을 계산한다.
+ * 섬 크기에서 세 구역 사각형을 계산한다.
  * 구역은 **섬 중앙 기준 고정 오프셋**이라, 섬을 확장(센터 유지 + 사방 확장)해도
  * 구역 · 노드 군락 · 팻말이 함께 같은 자리에 머문다 (바깥 새 땅은 잔디로 남는다).
- *  - 24×24 기준: 숲 0~7,0~7 · 광산 15~23,0~9 · 텃밭 0~7,13~23 · 낚시터 15~23,13~23
- *  - 30×30 기준: 숲 3~10,3~10 · 광산 18~26,3~12 · 텃밭 3~10,16~26 · 낚시터 18~26,16~26
+ *  - 24×24 기준: 숲 0~7,0~7 · 광산 15~23,0~9 · 낚시터 15~23,13~23
+ *  - 30×30 기준: 숲 3~10,3~10 · 광산 18~26,3~12 · 낚시터 18~26,16~26
  */
 export function zoneRects(width: number, height: number): Record<Exclude<ZoneId, 'town'>, ZoneRect> {
   const w = Math.max(8, Math.floor(width));
@@ -97,7 +88,6 @@ export function zoneRects(width: number, height: number): Record<Exclude<ZoneId,
   return {
     forest: rect(cx - 12, cy - 12, cx - 5, cy - 5),
     mine: rect(cx + 3, cy - 12, cx + 11, cy - 3),
-    veggie: rect(cx - 12, cy + 1, cx - 5, cy + 11),
     fish: rect(cx + 3, cy + 1, cx + 11, cy + 11),
   };
 }
@@ -119,21 +109,20 @@ export function zoneLabelAnchor(rect: ZoneRect): { x: number; y: number } {
 
 /**
  * 새 게임 · v9→v10 마이그레이션 뒤 목표로 하는 자원 노드 수 (24×24 기준):
- *  나무 6 · 돌 4 · 철광석 4 · 금광석 4 · 텃밭 채소 5 · 해안 물고기 5 = 28개.
+ *  나무 6 · 돌 4 · 철광석 4 · 금광석 4 · 해안 물고기 5 = 23개. 텃밭은 자원이 아니라 건설 건물이다.
  */
 export const NODE_TARGETS: Record<ResourceKind6, number> = {
   wood: 6,
   stone: 4,
   iron: 4,
   gold: 4,
-  veggie: 5,
+  veggie: 0,
   fish: 5,
 };
 
 /** 구역별 노드 종류 — 마이그레이션 보충과 테스트가 함께 쓴다 */
-export const ZONE_NODE_KINDS: Record<Exclude<ZoneId, 'town'>, ('tree' | 'rock' | 'iron' | 'gold' | 'veggie' | 'fish')[]> = {
+export const ZONE_NODE_KINDS: Record<Exclude<ZoneId, 'town'>, ('tree' | 'rock' | 'iron' | 'gold' | 'fish')[]> = {
   forest: ['tree'],
   mine: ['rock', 'iron', 'gold'],
-  veggie: ['veggie'],
   fish: ['fish'],
 };

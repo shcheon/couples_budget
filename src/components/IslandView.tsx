@@ -776,6 +776,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         update(() => res.state);
         audio.playSfx('gather');
         showToast(t('일꾼이 {name}을(를) 캐러 가요', { name: t(RESOURCE_INFO[res.focus].name) }));
+      } else if (resource === 'veggie') {
+        showToast(t('먼저 건설에서 텃밭을 지어 주세요'));
       }
     },
     [state, update, showToast, t],

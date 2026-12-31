@@ -183,8 +183,8 @@ export function transportInfo(state: Pick<IslandState, 'island'>): TransportInfo
 export const WALK_TILES_PER_MINUTE = PATH_TILES_PER_MINUTE;
 export { GRASS_TILES_PER_MINUTE, PATH_TILES_PER_MINUTE };
 /** 배 도착·출발 연출 길이 (게임 분) */
-export const BOAT_ARRIVE_MINUTES = 2;
-export const BOAT_LEAVE_MINUTES = 2;
+export const BOAT_ARRIVE_MINUTES = 6;
+export const BOAT_LEAVE_MINUTES = 5;
 /** 반응 말풍선을 띄우고 서 있는 시간 (게임 분) */
 export const REACT_MINUTES = 2;
 /** 연출이 떠 있는 시간 (게임 분) */
@@ -795,7 +795,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     marketingChanged = true;
   }
 
-  /* ② 배 진행 — arrive(2분) → docked(손님 수 + 1분, 한 명씩 하선) → leave(2분) */
+  /* ② 배 진행 — arrive(6분, 바다에서 들어와 정박) → docked(손님 수 + 1분, 한 명씩 하선) → leave(5분) */
   const leavingBoatIds = new Set<number>();
   const queueLenOf = (shopId: string) => guests.filter((g) => g.phase === 'queue' && g.shopId === shopId).length;
   for (const boat of boats) {

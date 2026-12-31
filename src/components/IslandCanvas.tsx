@@ -567,7 +567,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.assignedNodes = String(new Set(L.workers.map((w) => w.nodeId).filter(Boolean)).size);
       canvas.dataset.idleWorkers = String(L.workers.filter((w) => !w.nodeId).length);
       canvas.dataset.selectedNode = L.selectedNodeId ?? '';
-      canvas.dataset.zones = 'forest,mine,veggie,fish';
+      canvas.dataset.zones = 'forest,mine,fish';
       canvas.dataset.workerCarry = String(L.workers.filter((w) => w.carry > 0).length);
       canvas.dataset.workerPhases = L.workers.map((w) => w.phase).join(',');
       canvas.dataset.promoted = L.promotedIds.join(',');
