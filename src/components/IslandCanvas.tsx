@@ -61,6 +61,8 @@ export interface CanvasTool {
 export interface CanvasBuildFxProp {
   id: number;
   buildingId: string;
+  mode?: 'build' | 'demolish';
+  building?: Building;
   x: number;
   y: number;
   w: number;
@@ -144,6 +146,7 @@ const TAP_MS = 500;
 const ZOOM_MAX = 2.4;
 /** 건설 연출 길이 (ms) */
 const BUILD_FX_MS = 650;
+const DEMOLISH_FX_MS = 1150;
 
 /** 섬 전체가 화면 안에 들어오는 줌 — 섬이 커질수록 작아진다 (48×48이면 약 0.19) */
 function fitZoom(cw: number, ch: number, gw: number, gh: number) {
@@ -353,9 +356,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           S.fxDoneId = -1;
         }
       }
-      let buildFx: { id: number; buildingId: string; x: number; y: number; w: number; h: number; progress: number } | null = null;
+      let buildFx: (CanvasBuildFxProp & { progress: number }) | null = null;
       if (L.buildFx && S.fxRun && S.fxRun.id === L.buildFx.id) {
-        const progress = (performance.now() - S.fxRun.start) / BUILD_FX_MS;
+        const progress = (performance.now() - S.fxRun.start) / (L.buildFx.mode === 'demolish' ? DEMOLISH_FX_MS : BUILD_FX_MS);
         if (progress < 1) {
           buildFx = { ...L.buildFx, progress: Math.max(0, progress) };
         }
@@ -792,7 +795,20 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
           const touchHit = L.touchEvents.length > 0 ? hitTouchEvent(L.touchEvents, w.x, w.y) : null;
           const trashHit = hitTrash(L.trash, w.x, w.y);
-          const workerHit = L.workers.find((wk) => Math.hypot(wk.gx - (tx + 0.5), wk.gy - (ty + 0.5)) < 0.9);
+          // 일꾼 우선 선택 — 몸통은 땅 지점보다 위에 그려지므로 화면 좌표(몸통 중심)로 판정한다.
+          // 타일 기준으로 잡으면 보관함 앞에 선 일꾼을 눌러도 뒤 타일(보관함)이 잡힌다.
+          const tapPx = e.clientX - rect.left;
+          const tapPy = e.clientY - rect.top;
+          let workerHit: GatherWorker | undefined;
+          let workerDist = 34; // 화면 px — 손가락으로 누르기 넉넉하게
+          for (const wk of L.workers) {
+            const vp = workerVisualPos(wk, S.extra);
+            const wp = isoPoint(vp.x, vp.y);
+            const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+            const sy = centerY(S.h) + (wp.y - 14 - S.cam.y) * S.cam.zoom;
+            const d = Math.hypot(tapPx - sx, tapPy - sy);
+            if (d < workerDist) { workerDist = d; workerHit = wk; }
+          }
           if (L.selectedWorkerId && L.onWorkerAssign && canvas.dataset.workerBubble) {
             const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
             const px = e.clientX - rect.left;

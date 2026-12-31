@@ -13513,6 +13513,12 @@ html[data-theme='dark'] .isl-act-ico.is-expand { color: #ffc861; background: rgb
   letter-spacing: -0.01em;
 }
 .isl-sheet-headr { flex: none; display: inline-flex; align-items: center; gap: 8px; }
+/* 건물 패널 우측 상단 철거 이미지 버튼 — 모든 건물 동일 */
+.isl-demolish-btn { flex: none; height: 34px; min-width: 38px; padding: 0 8px; border-radius: 12px; border: 1.5px solid rgba(190, 60, 50, .45); background: rgba(255, 240, 236, .92); color: #c0392b; display: inline-flex; align-items: center; justify-content: center; gap: 5px; cursor: pointer; font: inherit; font-size: 12px; font-weight: 800; }
+.isl-demolish-btn svg { width: 21px; height: 21px; }
+.isl-demolish-btn:active { transform: scale(.94); }
+.isl-demolish-btn.is-confirm { background: #dc2626; border-color: #dc2626; color: #fff; }
+.isl-demolish-btn.is-protected { opacity: .45; }
 .isl-sheet-body { padding-top: 8px; }
 
 .isl-rating {

@@ -870,6 +870,7 @@ export const en: Record<string, string> = {
   "편집 모드 · 옮기거나 철거할 건물·소품을 탭하세요": "Edit mode · tap a building or prop to move or demolish",
   "이동": "Move",
   "철거": "Demolish",
+  "철거하면 건설 비용 일부를 돌려받아요": "Demolishing refunds part of the build cost",
   "완료": "Done",
   "조경 · 길": "Landscaping · Paths",
   "돌길": "Stone path",

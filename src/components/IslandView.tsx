@@ -3,6 +3,7 @@ import { useI18n } from '../lib/i18n';
 import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
 import {
   BuildSheet,
+  BuildingSheet,
   GatherSheet,
   MarketingOfficeSheet,
   NodeSheet,
@@ -58,6 +59,7 @@ import {
   buyRecovery,
   cleanTrash,
   hireStaff,
+  isShopKind,
   skillUpStaff,
   soldOutShopIds,
   TRASH_CLEAN_COIN,
@@ -481,9 +483,10 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       const b = res.building;
       update(() => res.state);
       audio.playSfx('demolish');
-      setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+      setBuildFx({ id: fxIdRef.current++, buildingId: b.id, mode: 'demolish', building: b, x: b.x, y: b.y, w: b.w, h: b.h });
       setSelectedId(null);
       setConfirmDemolish(false);
+      setDock(null);
       setTool(null);
       showToast(t('철거 완료 · 환급 +{n}G', { n: res.refund?.coin ?? 0 }));
     } else if (res.reason === 'protected') {
@@ -502,6 +505,17 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   // Phase 14 — 추가로 지은 자원 보관소는 철거 가능 (시작 보관함 · 마지막 1채는 보호)
   const canDemolishSelected = !!selectedBuilding && !isDemolitionProtected(state, selectedBuilding);
+
+  /** 건물 패널 우측 상단 철거 버튼 — 보호 건물은 이유 안내, 그 외는 두 번 눌러 철거 */
+  const handlePanelDemolish = useCallback(() => {
+    if (!selectedBuilding) return;
+    if (!canDemolishSelected) {
+      showToast(protectedText(selectedBuilding.kind));
+      return;
+    }
+    handleDemolishIcon();
+  }, [selectedBuilding, canDemolishSelected, showToast, protectedText, handleDemolishIcon]);
+  const demolishProps = { canDemolish: canDemolishSelected, confirm: confirmDemolish, onDemolish: handlePanelDemolish };
 
   const handleBuyMaterial = useCallback(
     (material: MaterialKey) => {
@@ -767,17 +781,19 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  const handleWarehouseTap = useCallback((_id: string) => {
+  const handleWarehouseTap = useCallback((id: string) => {
     setTool(null);
     setEditMode(false);
-    setSelectedId(null);
+    setConfirmDemolish(false);
+    setSelectedId(id);
     setDock('gather');
   }, []);
 
-  const handleMarketingTap = useCallback((_id: string) => {
+  const handleMarketingTap = useCallback((id: string) => {
     setTool(null);
     setEditMode(false);
-    setSelectedId(null);
+    setConfirmDemolish(false);
+    setSelectedId(id);
     setDock('marketing-office');
   }, []);
 
@@ -1221,6 +1237,13 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           </div>
         ) : null}
 
+        {!dock && !tool && selectedBuilding && !isShopKind(selectedBuilding.kind) && selectedBuilding.kind !== 'warehouse' && selectedBuilding.kind !== 'marketing-office' ? (
+          <BuildingSheet
+            building={selectedBuilding}
+            onClose={() => { setSelectedId(null); setConfirmDemolish(false); }}
+            demolish={demolishProps}
+          />
+        ) : null}
         {dock === 'build' ? (
           <BuildSheet
             state={state}
@@ -1247,6 +1270,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onSelectNode={handleSelectNode}
             onUnassign={handleUnassign}
             initialWorkerId={selectedWorkerId}
+            demolish={selectedBuilding?.kind === 'warehouse' ? demolishProps : undefined}
             onSetJob={(id, job) => {
               const res = setWorkerJob(state, id, job);
               if (res.ok) {
@@ -1276,6 +1300,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onToast={showToast}
             onStart={handleStartCampaign}
             onPromoteShop={handlePromoteShop}
+            demolish={selectedBuilding?.kind === 'marketing-office' ? demolishProps : undefined}
           />
         ) : null}
         {dock === 'shop' ? (
@@ -1295,6 +1320,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onToggleRobot={handleToggleRobot}
             onBuyAutoOrder={handleBuyAutoOrder}
             onToggleAutoOrder={handleToggleAutoOrder}
+            demolish={demolishProps}
           />
         ) : null}
         {dock === 'settle' ? (

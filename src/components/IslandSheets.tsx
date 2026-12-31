@@ -166,6 +166,57 @@ function IslandSheet({ id, title, sub, className, onClose, headRight, children }
   );
 }
 
+/* ---------- 건물 패널 우측 상단 철거 버튼 (모든 건물 동일) ---------- */
+
+export interface DemolishProps {
+  /** 철거 가능 여부 — 보호 건물은 눌러도 이유만 안내 */
+  canDemolish: boolean;
+  /** 첫 탭 뒤 확인 상태 */
+  confirm: boolean;
+  onDemolish: () => void;
+}
+
+/** 철거 이미지 버튼 — 패널 우측 상단, 한 번 누르면 확인 상태로 바뀌고 다시 누르면 철거 */
+export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishProps) {
+  const { t } = useI18n();
+  const label = confirm && canDemolish ? t('정말 철거할까요?') : t('철거');
+  return (
+    <button
+      type="button"
+      className={`isl-demolish-btn${confirm && canDemolish ? ' is-confirm' : ''}${canDemolish ? '' : ' is-protected'}`}
+      aria-label={label}
+      title={label}
+      onClick={onDemolish}
+    >
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <path d="M4 20h16" />
+        <path d="M6 20v-6l4-3v9" />
+        <path d="M14 20v-9l4 3v6" />
+        <path d="M17.5 2.5 14 8" />
+        <circle cx="18.6" cy="2.2" r="1.4" fill="currentColor" stroke="none" />
+        <path d="m9 14 2 2M11 14l-2 2" />
+      </svg>
+      {confirm && canDemolish ? <span>{label}</span> : null}
+    </button>
+  );
+}
+
+/** 건물(가게·사무실·보관함 아닌 배치 항목) 패널 — 이름과 우측 상단 철거 버튼 */
+export function BuildingSheet({ building, onClose, demolish }: { building: Building; onClose: () => void; demolish: DemolishProps }) {
+  const { t } = useI18n();
+  return (
+    <IslandSheet
+      id="islBuildingTitle"
+      title={t(building.name)}
+      className="isl-building"
+      onClose={onClose}
+      headRight={<DemolishButton {...demolish} />}
+    >
+      <p className="isl-note">{t('철거하면 건설 비용 일부를 돌려받아요')}</p>
+    </IslandSheet>
+  );
+}
+
 /* ---------- 건물 비용 칩 (건설·확장 공용) ---------- */
 
 function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
@@ -545,7 +596,8 @@ export function MarketingOfficeSheet({
   onToast,
   onStart,
   onPromoteShop,
-}: SheetProps & { onStart: (id: CampaignId) => void; onPromoteShop: (shopId: string) => void }) {
+  demolish,
+}: SheetProps & { onStart: (id: CampaignId) => void; onPromoteShop: (shopId: string) => void; demolish?: DemolishProps }) {
   const { t } = useI18n();
   const [tab, setTab] = useState<'shop' | 'island'>('shop');
   const ready = readinessFor(state);
@@ -563,6 +615,7 @@ export function MarketingOfficeSheet({
       sub={t('가게 하나를 집중 홍보하거나, 섬 전체에 광고를 돌려요')}
       className="isl-mkt"
       onClose={onClose}
+      headRight={demolish ? <DemolishButton {...demolish} /> : undefined}
     >
       <div className="isl-mkt-tabs" role="tablist" aria-label={t('마케팅 사무실')}>
         <button
@@ -752,7 +805,7 @@ interface GatherActions {
   onSetJob?: (workerId: string, job: WorkerJob) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, onSetJob, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
+export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, onSetJob, initialWorkerId, demolish }: SheetProps & GatherActions & { initialWorkerId?: string | null; demolish?: DemolishProps }) {
   const { t } = useI18n();
   void onToast; void onSell; void onConvertIngredient; void onConvertMaterial; void onUpgrade; void onSelectNode;
   const g = state.gather;
@@ -773,7 +826,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
       sub={t('보관 중인 자원 · {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}
       className="isl-gather"
       onClose={onClose}
-      headRight={<span className="isl-rating" data-gather-total={total} data-gather-cap={cap}>📦 {fmt(total)}/{fmt(cap)}</span>}
+      headRight={<><span className="isl-rating" data-gather-total={total} data-gather-cap={cap}>📦 {fmt(total)}/{fmt(cap)}</span>{demolish ? <DemolishButton {...demolish} /> : null}</>}
     >
       <div className="isl-gather-bar" role="img" aria-label={t('보관함 {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}>
         <i style={{ width: `${cap > 0 ? Math.min(100, Math.round((total / cap) * 100)) : 0}%` }} data-full={free <= 0 ? '1' : '0'} />
@@ -1104,12 +1157,14 @@ export function ShopSheet({
   onToggleRobot,
   onBuyAutoOrder,
   onToggleAutoOrder,
+  demolish,
 }: SheetProps &
   StaffActions &
   AutomationActions & {
     shopId: string;
     onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
     onRecovery: (key: RecoveryKey) => void;
+    demolish?: DemolishProps;
   }) {
   const { t } = useI18n();
   const [reviewsOpen, setReviewsOpen] = useState(false);
@@ -1150,9 +1205,12 @@ export function ShopSheet({
       className="isl-shop"
       onClose={onClose}
       headRight={
-        <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
-          ★ {formatRating(rating)}
-        </span>
+        <>
+          <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
+            ★ {formatRating(rating)}
+          </span>
+          {demolish ? <DemolishButton {...demolish} /> : null}
+        </>
       }
     >
       {/* 대기 · 오늘 매출 */}
