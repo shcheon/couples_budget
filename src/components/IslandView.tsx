@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool, type CanvasUpgradeFxProp } from './IslandCanvas';
+import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool, type CanvasOrderFxProp, type CanvasUpgradeFxProp } from './IslandCanvas';
 import {
   BuildSheet,
   BuildingSheet,
@@ -69,6 +69,7 @@ import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marke
 import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   assignWorkerToNode,
+  fireWorker,
   hireWorker,
   moveWorkerToNode,
   removeWorkerFromNode,
@@ -170,8 +171,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [nodeId, setNodeId] = useState<string | null>(null);
   /** v2.1.50 — 맵에서 탭한 일꾼 (채취 패널에서 선택) */
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
-  /** 말풍선에서 자원을 고른 뒤 지도에서 캘 대상을 지목하는 중 */
-  const [gatherTarget, setGatherTarget] = useState<{ workerId: string; resource: ResourceKind6 } | null>(null);
+  /** 자원 지시 직후 일꾼 머리 위 자원 이미지 말풍선 */
+  const [orderFx, setOrderFx] = useState<CanvasOrderFxProp | null>(null);
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -208,14 +209,13 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (ending) setEnding(null);
-      else if (gatherTarget) setGatherTarget(null);
-      else if (dock) { setDock(null); setNodeId(null); setSelectedId(null); setSelectedWorkerId(null); setGatherTarget(null); setConfirmDemolish(false); }
+      else if (dock) { setDock(null); setNodeId(null); setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
       else if (festivalPreview) setFestivalPreview(false);
-      else { setSelectedId(null); setSelectedWorkerId(null); setGatherTarget(null); setConfirmDemolish(false); }
+      else { setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [ending, dock, festivalPreview, gatherTarget]);
+  }, [ending, dock, festivalPreview ]);
 
   // 축제일(21~22일)이 되면 중앙에 이벤트 시작 타이틀을 한 번 띄운다 (미리보기도 같은 연출)
   useEffect(() => {
@@ -236,7 +236,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     // 패널을 닫으면 선택·철거 확인·일꾼 말풍선도 함께 닫는다 (말풍선만 남는 상태 방지)
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
   }, []);
   /** 같은 도크 아이콘 다시 탭하면 트레이 접기 */
@@ -244,7 +244,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     if (kind !== 'node') setNodeId(null);
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setDock((cur) => (cur === kind ? null : kind));
   }, []);
@@ -284,7 +284,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setEditMode(false);
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setTool({ type: 'place', kind, w: spec.w, h: spec.h });
   }, []);
@@ -294,7 +294,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setEditMode(true);
   }, []);
@@ -370,38 +370,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   );
 
   const handleBuildingTap = useCallback((id: string) => {
-    // 대상 지목 중이면 텃밭·낚시터 건물을 눌러 그곳을 작업 대상으로 지정한다
-    if (gatherTarget) {
-      const building = state.buildings.find((b) => b.id === id);
-      const matches =
-        (gatherTarget.resource === 'veggie' && building?.kind === 'vegetable-garden') ||
-        (gatherTarget.resource === 'fish' && building?.kind === 'fishing-spot');
-      if (matches) {
-        const res = moveWorkerToNode(state, gatherTarget.workerId, id);
-        if (res.ok) {
-          update(() => res.state);
-          audio.playSfx('gather');
-          showToast(t('일꾼이 {name}을(를) 캐러 가요', { name: t(RESOURCE_INFO[gatherTarget.resource].name) }));
-        }
-        setGatherTarget(null);
-        setSelectedWorkerId(null);
-      } else {
-        showToast(t('빛나는 대상을 눌러 주세요'));
-      }
-      return;
-    }
     setTool(null);
     setConfirmDemolish(false);
     setDock(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setSelectedId(id);
-  }, [gatherTarget, state, update, showToast, t]);
+  }, []);
 
   const handleBackgroundTap = useCallback(() => {
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setNodeId(null);
     setDock((cur) => (cur === 'shop' || cur === 'node' || cur === 'gather' || cur === 'marketing-office' ? null : cur));
@@ -415,38 +395,21 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setConfirmDemolish(false);
     setNodeId(null);
     setDock(null);
-    setGatherTarget(null);
+
     setSelectedWorkerId((cur) => (cur === id ? null : id));
   }, []);
 
   /** Phase 14 — 맵의 자원 노드를 톡 탭하면 그 노드 전용 시트를 연다 (일꾼 배치/해제 · 최단 보관소 거리) */
   const handleNodeTap = useCallback((id: string) => {
-    // 대상 지목 중이면 누른 그 노드를 작업 대상으로 지정한다 (가장 가까운 노드 자동 지정 아님)
-    if (gatherTarget) {
-      const node = state.nodes.find((n) => n.id === id);
-      if (node && node.kind === RESOURCE_NODE_KIND[gatherTarget.resource]) {
-        const res = moveWorkerToNode(state, gatherTarget.workerId, id);
-        if (res.ok) {
-          update(() => res.state);
-          audio.playSfx('gather');
-          showToast(t('일꾼이 {name}을(를) 캐러 가요', { name: t(RESOURCE_INFO[gatherTarget.resource].name) }));
-        }
-        setGatherTarget(null);
-        setSelectedWorkerId(null);
-      } else {
-        showToast(t('빛나는 대상을 눌러 주세요'));
-      }
-      return;
-    }
     setTool(null);
     setEditMode(false);
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setNodeId(id);
     setDock('node');
-  }, [gatherTarget, state, update, showToast, t]);
+  }, []);
 
   /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 */
   const handleAssignNode = useCallback(
@@ -579,7 +542,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setEditMode(false);
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setTool({ type: 'land', kind: 'land', w: 1, h: 1 });
   }, []);
@@ -589,7 +552,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setEditMode(false);
     setSelectedId(null);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setConfirmDemolish(false);
     setTool({ type: 'landDelete', kind: 'landDelete', w: 1, h: 1 });
   }, []);
@@ -600,7 +563,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       setEditMode(false);
       setConfirmDemolish(false);
       setSelectedWorkerId(null);
-      setGatherTarget(null);
+
       setSelectedId(id);
       setShopId(id);
       // Phase 13 — 마케팅 사무실은 onMarketingTap → 'marketing-office' 패널로 열리고, 여기는 가게(5종+) 전용
@@ -771,28 +734,48 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     }
   }, [state, update, showToast, t]);
 
-  /** 머리 위 말풍선 자원 버튼 — 바로 보내지 않고, 지도에서 캘 대상을 지목하는 단계로 넘어간다 */
+  const handleFireWorker = useCallback(
+    (workerId: string) => {
+      const res = fireWorker(state, workerId);
+      if (!res.ok) return;
+      update(() => res.state);
+      if (selectedWorkerId === workerId) setSelectedWorkerId(null);
+      showToast(t('해고했어요'));
+    },
+    [state, update, showToast, t, selectedWorkerId],
+  );
+
+  /** 머리 위 말풍선 자원 버튼 — 안내 텍스트 없이 가장 가까운 대상으로 바로 보내고, 머리 위에 자원 이미지만 잠깐 띄운다 */
   const handleBubbleAssign = useCallback(
     (workerId: string, kind: string) => {
       const resource = kind as ResourceKind6;
       setDock(null);
-      const hasTarget =
-        resource === 'veggie'
-          ? state.buildings.some((b) => b.kind === 'vegetable-garden')
-          : resource === 'fish'
-            ? state.buildings.some((b) => b.kind === 'fishing-spot')
-            : state.nodes.some((n) => n.kind === RESOURCE_NODE_KIND[resource]);
-      if (!hasTarget) {
+      const worker = state.gather.workers.find((w) => w.id === workerId);
+      const targets =
+        resource === 'veggie' || resource === 'fish'
+          ? state.buildings
+              .filter((b) => b.kind === (resource === 'veggie' ? 'vegetable-garden' : 'fishing-spot'))
+              .map((b) => ({ id: b.id, x: b.x + b.w / 2, y: b.y + b.h / 2 }))
+          : state.nodes
+              .filter((n) => n.kind === RESOURCE_NODE_KIND[resource])
+              .map((n) => ({ id: n.id, x: n.x + 0.5, y: n.y + 0.5 }));
+      if (!worker || targets.length === 0) {
         if (resource === 'veggie') showToast(t('먼저 자원 탭에서 텃밭을 지어 주세요'));
         else if (resource === 'fish') showToast(t('먼저 자원 탭에서 낚시터를 지어 주세요'));
         else showToast(t('캘 대상이 없어요'));
         return;
       }
-      setSelectedWorkerId(workerId);
-      setGatherTarget({ workerId, resource });
-      showToast(t('지도에서 캘 {name}을(를) 눌러 주세요', { name: t(RESOURCE_INFO[resource].name) }));
+      const nearest = targets.reduce((best, cur) =>
+        (cur.x - worker.gx) ** 2 + (cur.y - worker.gy) ** 2 < (best.x - worker.gx) ** 2 + (best.y - worker.gy) ** 2 ? cur : best,
+      );
+      const res = moveWorkerToNode(state, workerId, nearest.id);
+      if (!res.ok) return;
+      update(() => res.state);
+      audio.playSfx('gather');
+      setSelectedWorkerId(null);
+      setOrderFx({ id: fxIdRef.current++, workerId, icon: RESOURCE_INFO[resource].emoji });
     },
-    [state, showToast, t],
+    [state, update, showToast, t],
   );
 
   const handleMarketingTap = useCallback((id: string) => {
@@ -800,7 +783,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setEditMode(false);
     setConfirmDemolish(false);
     setSelectedWorkerId(null);
-    setGatherTarget(null);
+
     setSelectedId(id);
     setDock('marketing-office');
   }, []);
@@ -1128,13 +1111,13 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           selectedId={selectedId}
           buildFx={buildFx}
           upgradeFx={upgradeFx}
+          orderFx={orderFx}
           checkPlace={checkPlace}
           onTileTap={handleTileTap}
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
           onWorkerTap={handleWorkerTap}
-          selectedWorkerId={dock === null && !tool && !gatherTarget ? selectedWorkerId : null}
-          gatherTargetResource={gatherTarget?.resource ?? null}
+          selectedWorkerId={dock === null && !tool ? selectedWorkerId : null}
           onWorkerAssign={handleBubbleAssign}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
@@ -1220,14 +1203,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           />
         ) : null}
 
-        {gatherTarget ? (
-          <div className="isl-tool-banner" role="status" data-tool="gather-target">
-            <span>{RESOURCE_INFO[gatherTarget.resource].emoji} {t('지도에서 캘 {name}을(를) 눌러 주세요', { name: t(RESOURCE_INFO[gatherTarget.resource].name) })}</span>
-            <button type="button" className="isl-tool-cancel" onClick={() => setGatherTarget(null)}>
-              {t('취소')}
-            </button>
-          </div>
-        ) : tool ? (
+        {tool ? (
           <div className="isl-tool-banner" role="status" data-tool={tool.type}>
             <span>
               {tool.type === 'land'
@@ -1276,6 +1252,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onPickBuild={pickBuild}
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
+            onFireWorker={handleFireWorker}
           />
         ) : null}
         {dock === 'node' && nodeId ? (

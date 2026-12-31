@@ -804,9 +804,10 @@ interface GatherActions {
   onPickBuild: (kind: BuildingKind) => void;
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
+  onFireWorker: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker, onFireWorker }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
@@ -844,6 +845,11 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
                 <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
                 <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
                 <span className="isl-worker-focus">{w.nodeId ? `${info.emoji} ${t(info.name)}` : `💤 ${t('유휴')}`}</span>
+                {g.workers.length > 1 ? (
+                  <button type="button" className="isl-mini-btn" data-fire-worker={w.id} onClick={() => onFireWorker(w.id)}>
+                    {t('해고')}
+                  </button>
+                ) : null}
               </li>
             );
           })}

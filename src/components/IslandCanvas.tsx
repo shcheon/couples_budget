@@ -64,6 +64,13 @@ export interface CanvasUpgradeFxProp {
   icon: string;
 }
 
+export interface CanvasOrderFxProp {
+  id: number;
+  workerId: string;
+  /** 캐러 가는 자원 이미지 (이모지) */
+  icon: string;
+}
+
 export interface CanvasBuildFxProp {
   id: number;
   buildingId: string;
@@ -103,6 +110,8 @@ interface IslandCanvasProps {
   buildFx: CanvasBuildFxProp | null;
   /** 인력 강화 직후 — 모든 일꾼 머리 위 이모지 말풍선 + 황금 기운 오라 */
   upgradeFx?: CanvasUpgradeFxProp | null;
+  /** 자원 지시 직후 — 그 일꾼 머리 위 자원 이미지 말풍선이 잠깐 떴다 사라진다 */
+  orderFx?: CanvasOrderFxProp | null;
   checkPlace: (x: number, y: number) => boolean;
   onTileTap: (x: number, y: number) => void;
   onBuildingTap: (id: string) => void;
@@ -110,8 +119,6 @@ interface IslandCanvasProps {
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
   onWorkerAssign?: (workerId: string, kind: string) => void;
-  /** 대상 지목 중인 자원 — 맞는 노드·건물이 빛나고 탭하면 그 대상으로 지정된다 */
-  gatherTargetResource?: string | null;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
   trash: TrashItem[];
@@ -228,8 +235,8 @@ interface State {
   /** 말풍선이 붙은 일꾼 id · 등장 시각 — 선택이 바뀌면 팝 애니메이션 재생 */
   bubbleWorkerId: string | null;
   bubbleBorn: number;
-  /** 말풍선 아이콘을 눌렀을 때 그 자리에서 떴다가 페이드아웃되는 이미지 */
-  assignFx: { icon: string; x: number; y: number; born: number } | null;
+  /** 자원 지시 말풍선 연출 — prop id 가 바뀌면 시작 */
+  orderFxRun: { id: number; workerId: string; icon: string; born: number } | null;
   /** 인력 강화 연출 — prop id 가 바뀌면 시작 */
   upgradeFxRun: { id: number; icon: string; born: number } | null;
 }
@@ -287,7 +294,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       lastCafeSig: '',
       bubbleWorkerId: null,
       bubbleBorn: 0,
-      assignFx: null,
+      orderFxRun: null,
       upgradeFxRun: null,
     };
     stateRef.current = S;
@@ -432,46 +439,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
       });
-      // 대상 지목 모드 — 캘 수 있는 대상만 맥동 링 + 자원 아이콘으로 빛난다
-      if (L.gatherTargetResource) {
-        const nodeKind: Record<string, string> = { wood: 'tree', stone: 'rock', iron: 'iron', gold: 'gold' };
-        const icons: Record<string, string> = { wood: '🪵', stone: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥬', fish: '🐟' };
-        const targets: { x: number; y: number }[] = [];
-        if (nodeKind[L.gatherTargetResource]) {
-          for (const n of L.nodes) if (n.kind === nodeKind[L.gatherTargetResource]) targets.push({ x: n.x + 0.5, y: n.y + 0.5 });
-        } else {
-          const kind = L.gatherTargetResource === 'veggie' ? 'vegetable-garden' : 'fishing-spot';
-          for (const b of L.buildings) if (b.kind === kind) targets.push({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-        }
-        const pulse = S.reduce ? 0 : Math.sin(S.time * 5) * 0.12;
-        for (const target of targets) {
-          const wp = isoPoint(target.x, target.y);
-          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
-          const sy = centerY(S.h) + (wp.y - S.cam.y) * S.cam.zoom;
-          const rx = Math.max(20, 42 * S.cam.zoom) * (1 + pulse);
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 193, 37, 0.95)';
-          ctx.lineWidth = 3;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy + 2, rx, rx * 0.48, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
-          ctx.lineWidth = 1.4;
-          ctx.beginPath();
-          ctx.ellipse(sx, sy + 2, rx * 0.82, rx * 0.4, 0, 0, Math.PI * 2);
-          ctx.stroke();
-          ctx.font = '20px sans-serif';
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(icons[L.gatherTargetResource] ?? '🎯', sx, sy - Math.max(24, 44 * S.cam.zoom) - (S.reduce ? 0 : Math.sin(S.time * 5) * 3));
-          ctx.restore();
-        }
-        canvas.dataset.gatherTarget = L.gatherTargetResource;
-        canvas.dataset.gatherTargets = String(targets.length);
-      } else {
-        delete canvas.dataset.gatherTarget;
-        delete canvas.dataset.gatherTargets;
-      }
       // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시.
       // 일꾼 그림과 같은 표시 위치(보간 포함)를 써서 머리 위에 붙어 실시간으로 따라간다.
       if (L.selectedWorkerId) {
@@ -636,19 +603,47 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           });
         }
       }
-      // 누른 말풍선 아이콘 — 그 자리에서 크게 떴다가 위로 떠오르며 페이드아웃
-      if (S.assignFx) {
-        const age = (performance.now() - S.assignFx.born) / 750;
-        if (age >= 1) {
-          S.assignFx = null;
+      // 자원 지시 말풍선 — 캐러 가는 자원 이미지가 일꾼 머리 위에 잠깐 떴다 사라진다
+      if (L.orderFx && (!S.orderFxRun || S.orderFxRun.id !== L.orderFx.id)) {
+        S.orderFxRun = { id: L.orderFx.id, workerId: L.orderFx.workerId, icon: L.orderFx.icon, born: performance.now() };
+      }
+      if (S.orderFxRun) {
+        const totalMs = S.reduce ? 900 : 1500;
+        const age = (performance.now() - S.orderFxRun.born) / totalMs;
+        const wk = L.workers.find((w) => w.id === S.orderFxRun!.workerId);
+        if (age >= 1 || !wk) {
+          S.orderFxRun = null;
+          delete canvas.dataset.orderFx;
         } else {
-          const pop = age < 0.25 ? 0.6 + (age / 0.25) * 0.55 : 1.15 - (age - 0.25) * 0.2;
+          canvas.dataset.orderFx = S.orderFxRun.icon;
+          const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
+          const wp = isoPoint(vp.x, vp.y);
+          const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
+          const bob = wk.phase === 'toNode' || wk.phase === 'toWarehouse' ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4 : 0;
+          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
+          const fade = S.reduce ? 0.95 : Math.min(1, age / 0.14) * (age > 0.68 ? Math.max(0, 1 - (age - 0.68) / 0.32) : 1);
+          const pop = S.reduce ? 1 : age < 0.18 ? 0.55 + (age / 0.18) * 0.55 : 1.1 - Math.min(0.1, (age - 0.18) * 0.2);
+          const bw = 40 * pop;
+          const bh = 36 * pop;
+          const tipY = sy - 34 * Math.max(0.55, S.cam.zoom) - (S.reduce ? 0 : Math.min(1, age / 0.35) * 8);
+          const bx = clamp(sx - bw / 2, 6, Math.max(6, S.w - bw - 6));
+          const by = Math.max(6, tipY - bh - 9);
+          const tailX = clamp(sx, bx + 12, bx + bw - 12);
           ctx.save();
-          ctx.globalAlpha = age < 0.35 ? 1 : 1 - (age - 0.35) / 0.65;
-          ctx.font = `${Math.round(34 * pop)}px sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'middle';
-          ctx.fillText(S.assignFx.icon, S.assignFx.x, S.assignFx.y - age * 26);
+          ctx.globalAlpha = fade;
+          ctx.fillStyle = 'rgba(255,255,255,0.97)';
+          ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(bx, by, bw, bh, 13 * pop);
+          ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(tailX - 6, by + bh - 1); ctx.lineTo(tailX + 6, by + bh - 1); ctx.lineTo(tailX, tipY);
+          ctx.closePath(); ctx.fill();
+          ctx.font = `${Math.round(21 * pop)}px sans-serif`;
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(S.orderFxRun.icon, bx + bw / 2, by + bh / 2 + 1);
           ctx.restore();
         }
       }
@@ -997,11 +992,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             if (inBubble || wasTap.bubble) {
               if (inBubble) {
                 const kinds = ['wood','stone','iron','gold','veggie','fish'];
-                const icons = ['🪵','🪨','⛏️','🪙','🥬','🐟'];
                 const idx = Math.min(5, Math.max(0, Math.floor((px - bx - 6) / 34)));
-                // 누른 이미지가 그 자리에서 떴다가 페이드아웃
-                S.assignFx = { icon: icons[idx], x: bx + 6 + idx * 34 + 17, y: by + 23, born: performance.now() };
-                if (S.reduce) paint();
                 L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
               }
               tap = null; drag = null;
@@ -1022,19 +1013,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               }
             }
           }
-          if (L.gatherTargetResource) {
-            // 지목 모드에서는 일꾼·가게보다 대상 판정이 먼저다 — 노드/건물을 눌러 그 대상으로 지정
-            const hit = hitTest(
-              { island: L.island, buildings: L.buildings, nodes: L.nodes },
-              w.x,
-              w.y,
-              true,
-              false,
-            );
-            if (hit?.type === 'node') L.onNodeTap(hit.id);
-            else if (hit) L.onBuildingTap(hit.id);
-            else L.onBackgroundTap();
-          } else if (workerHit && L.onWorkerTap) {
+          if (workerHit && L.onWorkerTap) {
             L.onWorkerTap(workerHit.id);
           } else if (touchHit !== null) {
             L.onTouchTap(touchHit);
