@@ -13343,8 +13343,7 @@ html[data-theme='dark'] .isl {
 .isl-res {
   flex: none;
   height: 36px;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
@@ -13470,8 +13469,7 @@ html[data-theme='dark'] .isl-size { background: rgba(31, 34, 46, 0.88); border-c
 /* ④ 하단 액션 바 64px — 버튼 높이 56px 이상 */
 .isl-actions {
   flex: none;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  display: flex;
   gap: 6px;
   padding: 4px 10px calc(4px + env(safe-area-inset-bottom));
   background: var(--card);
@@ -13479,6 +13477,7 @@ html[data-theme='dark'] .isl-size { background: rgba(31, 34, 46, 0.88); border-c
   box-shadow: 0 -8px 24px -18px rgba(23, 37, 63, 0.45);
 }
 .isl-action {
+  flex: 1 1 0;
   min-width: 0;
   height: 56px;
   min-height: 56px;
@@ -14735,7 +14734,7 @@ html[data-theme='dark'] .isl-hud-pill { background: rgba(31,34,46,.9); border-co
 .isl-tray-head h3 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
 .isl-tray-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 14px 14px; }
 .isl-dock .isl-actions {
-  grid-template-columns: repeat(5, minmax(0,1fr)); padding: 6px; border-radius: 22px;
+  padding: 6px; border-radius: 22px;
   background: rgba(255,255,255,.92); border: 1px solid rgba(23,37,63,.14);
   box-shadow: 0 16px 36px -16px rgba(10,40,70,.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }

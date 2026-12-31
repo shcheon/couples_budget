@@ -56,7 +56,7 @@ export function advanceClock(state: IslandState, gameMinutes: number): IslandSta
   if (gameMinutes <= 0 || state.time.paused || isDayEnd(state.time.minute)) return state;
   const nextMinute = Math.min(DAY_END_MINUTE, state.time.minute + gameMinutes);
   const reachedEnd = isDayEnd(nextMinute);
-  const lighting = effectiveLighting(nextMinute, state.settings.lightingOverride);
+  const lighting = effectiveLighting(nextMinute, null);
   if (nextMinute === state.time.minute && lighting === state.time.lighting) return state;
   return {
     ...state,
@@ -71,7 +71,7 @@ export function advanceClock(state: IslandState, gameMinutes: number): IslandSta
 
 /** 시간 조회를 진행한 새 상태 — 시각이 바뀌면 그 시간대 조명으로 (`time.lighting`) */
 export function withEffectiveLighting(state: IslandState): IslandState {
-  const lighting = effectiveLighting(state.time.minute, state.settings.lightingOverride);
+  const lighting = effectiveLighting(state.time.minute, null);
   if (state.time.lighting === lighting) return state;
   return { ...state, time: { ...state.time, lighting } };
 }
@@ -125,7 +125,7 @@ export function nextSeasonDay(season: Season, day: number, year: number): Season
 export function startNextDay(state: IslandState): IslandState {
   const next = nextSeasonDay(state.time.season, state.time.day, state.time.year);
   const minute = DAY_START_MINUTE;
-  const lighting = effectiveLighting(minute, state.settings.lightingOverride);
+  const lighting = effectiveLighting(minute, null);
   return {
     ...state,
     time: {

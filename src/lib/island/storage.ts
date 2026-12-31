@@ -836,7 +836,7 @@ export function normalizeState(raw: unknown): IslandState | null {
   const archipelago = normalizeArchipelago(raw.archipelago);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
-  time.lighting = effectiveLighting(time.minute, settings.lightingOverride);
+  time.lighting = effectiveLighting(time.minute, null);
 
   const state: IslandState = {
     time,

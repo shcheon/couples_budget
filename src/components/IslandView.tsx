@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import { IconEye } from './Icons';
 import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
 import {
   BuildSheet,
-  ExpandSheet,
   MarketingSheet,
   MissionSheet,
   PreviewSheet,
@@ -34,7 +32,6 @@ import { useIslandCloudBackup, type BackupNotice } from '../lib/island/useIsland
 import {
   displayMinute,
   isDayEnd,
-  withLightingOverride,
   withPaused,
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
@@ -87,8 +84,6 @@ import type {
   BuildingKind,
   CampaignId,
   IngredientGrade,
-  Lighting,
-  LightingOverride,
   PerkId,
   RecoveryKey,
   SkillAxis,
@@ -808,19 +803,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   }, []);
 
 
-  // 조명 — 자동(시간대) 또는 낮/저녁 미리보기 오버라이드 (settings.lightingOverride 저장)
-  const changeLighting = useCallback(
-    (next: LightingOverride | null) => {
-      update((current) => withLightingOverride(current, next));
-    },
-    [update],
-  );
-
-  // 조명 아이콘 한 개를 탭할 때마다 자동 → 낮 → 저녁 → 자동 순환
-  const cycleLighting = useCallback(() => {
-    const cur = state.settings.lightingOverride;
-    changeLighting(cur === null ? 'day' : cur === 'day' ? 'evening' : null);
-  }, [state.settings.lightingOverride, changeLighting]);
 
   // 02:00 에 닿으면 시계가 멈추고 하루 정산 트레이가 자동으로 열린다 (하루에 한 번)
   // Phase 11 — 정산 때 한 번 더 Supabase 백업 (GDD §10-G ⑦)
@@ -870,7 +852,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   }, [reset, showToast, t]);
 
   const lighting = time.lighting;
-  const lightingOverride = state.settings.lightingOverride;
   // Phase 6 — 가게 안에 손님이 있으면 창문을 밝히고 김을 낸다
   const cafeBusy = state.sim.guests.some((guest) => guest.phase === 'inside');
   // Phase 10 — 19종 가게 창문 불빛 · 펜션 숙박 팀 · 비시즌 휴업 · 청소 로봇 · 군도 · 교통 단계
@@ -912,7 +893,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'staff' as const, label: t('직원'), icon: <StaffIcon />, cls: 'is-staff' },
     { kind: 'marketing' as const, label: t('마케팅'), icon: <MarketingIcon />, cls: 'is-marketing' },
-    { kind: 'expand' as const, label: t('확장'), icon: <ExpandIcon />, cls: 'is-expand' },
   ];
 
   return (
@@ -1035,33 +1015,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <button
             type="button"
             className="isl-hud-icon-btn"
-            aria-label={`${t('조명 전환')} · ${lightingOverride === null ? t('시간대 자동 조명') : t(lightingOverride === 'day' ? '낮' : '저녁')}`}
-            title={t('조명 전환')}
-            onClick={cycleLighting}
-          >
-            {lightingOverride === 'day' ? <SunIcon /> : lightingOverride === 'evening' ? <MoonIcon /> : <BandIcon band={lighting} />}
-          </button>
-          <button
-            type="button"
-            className="isl-hud-icon-btn"
             aria-label={t('나가기')}
             title={t('나가기')}
             onClick={onOpenMenu}
           >
             <ExitIcon />
           </button>
-          {!tool && !editMode ? (
-            <button
-              type="button"
-              className={dock === 'preview' ? 'isl-hud-icon-btn is-on' : 'isl-hud-icon-btn'}
-              aria-label={t('미리보기')}
-              aria-pressed={dock === 'preview'}
-              title={t('미리보기')}
-              onClick={() => toggleDock('preview')}
-            >
-              <IconEye />
-            </button>
-          ) : null}
         </div>
       </header>
 
@@ -1156,6 +1115,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             onPickBuild={pickBuild}
             onBuyMaterial={handleBuyMaterial}
             onEditMode={startEditMode}
+            onExpand={handleExpand}
+            onStartLand={startLandMode}
+            onStartLandDelete={startLandDeleteMode}
           />
         ) : null}
         {dock === 'staff' ? (
@@ -1176,9 +1138,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         ) : null}
         {dock === 'mission' ? (
           <MissionSheet state={state} onClose={closeDock} onToast={showToast} onClaim={handleClaimMission} />
-        ) : null}
-        {dock === 'expand' ? (
-          <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} onStartLand={startLandMode} onStartLandDelete={startLandDeleteMode} />
         ) : null}
         {dock === 'shop' ? (
           <ShopSheet
@@ -1244,52 +1203,6 @@ function ExitIcon() {
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
       <path d="M14 4h5v16h-5" />
       <path d="M3 12h11M10 7l5 5-5 5" />
-    </svg>
-  );
-}
-
-/* ---------- 시간대 조명 아이콘 ---------- */
-
-function BandIcon({ band }: { band: Lighting }) {
-  if (band === 'evening') return <SunsetIcon />;
-  if (band === 'night') return <MoonIcon />;
-  if (band === 'dawn') return <DawnIcon />;
-  return <SunIcon />;
-}
-
-function SunsetIcon() {
-  return (
-    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <path d="M3.4 10.4a4.6 4.6 0 0 1 9.2 0" fill="currentColor" fillOpacity=".22" />
-      <path d="M1.8 12.6h12.4M5.2 3.4l-.8-1.5M10.8 3.4l.8-1.5M8 2.2V1" />
-    </svg>
-  );
-}
-
-function DawnIcon() {
-  return (
-    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M8 2.2l1.1 2.2 2.4.35-1.75 1.7.4 2.4L8 7.7l-2.15 1.15.4-2.4-1.75-1.7 2.4-.35L8 2.2Z" fill="currentColor" fillOpacity=".22" />
-      <path d="M2.4 12.4h11.2M4.4 14.2h7.2" />
-    </svg>
-  );
-}
-
-/* ---------- 조명 토글 아이콘 (16×16, 선은 currentColor) ---------- */
-
-function SunIcon() {
-  return (
-    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
-      <circle cx="8" cy="8" r="3.1" fill="currentColor" fillOpacity=".22" />
-      <path d="M8 1.6v1.7M8 12.7v1.7M1.6 8h1.7M12.7 8h1.7M3.5 3.5l1.2 1.2M11.3 11.3l1.2 1.2M12.5 3.5l-1.2 1.2M4.7 11.3l-1.2 1.2" />
-    </svg>
-  );
-}
-
-function MoonIcon() {
-  return (
-    <svg className="isl-light-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M13.2 9.6A5.6 5.6 0 0 1 6.4 2.8a5.7 5.7 0 1 0 6.8 6.8Z" fill="currentColor" fillOpacity=".2" />
     </svg>
   );
 }
@@ -1415,11 +1328,3 @@ function MarketingIcon() {
   );
 }
 
-function ExpandIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M9.5 4.5H4.5v5M14.5 4.5h5v5M14.5 19.5h5v-5M9.5 19.5H4.5v-5" />
-      <path d="M4.5 4.5l5.6 5.6M19.5 4.5l-5.6 5.6M19.5 19.5l-5.6-5.6M4.5 19.5l5.6-5.6" />
-    </svg>
-  );
-}

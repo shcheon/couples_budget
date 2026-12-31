@@ -202,10 +202,16 @@ export function BuildSheet({
   onPickBuild,
   onBuyMaterial,
   onEditMode,
+  onExpand,
+  onStartLand,
+  onStartLandDelete,
 }: SheetProps & {
   onPickBuild: (kind: BuildingKind) => void;
   onBuyMaterial: (material: MaterialKey) => void;
   onEditMode: () => void;
+  onExpand: () => void;
+  onStartLand: () => void;
+  onStartLandDelete: () => void;
 }) {
   const { t } = useI18n();
   void onToast;
@@ -225,6 +231,8 @@ export function BuildSheet({
       className="isl-build"
       onClose={onClose}
     >
+      <h4 className="isl-sec-title">🏝️ {t('확장')}</h4>
+      <ExpandSection state={state} onToast={onToast} onExpand={onExpand} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
       <div className="isl-tabs" role="tablist" aria-label={t('막 고르기')}>
         {([1, 2, 3] as const).map((key) => (
           <button
@@ -797,14 +805,13 @@ export function MissionSheet({ state, onClose, onClaim }: SheetProps & { onClaim
    ④ 확장 시트 — 현재 섬 레벨·크기 → 다음 단계 비용·조건 (state.island · state.resources)
    ========================================================================== */
 
-export function ExpandSheet({
+function ExpandSection({
   state,
-  onClose,
   onToast,
   onExpand,
   onStartLand,
   onStartLandDelete,
-}: SheetProps & { onExpand: () => void; onStartLand: () => void; onStartLandDelete: () => void }) {
+}: { state: IslandState; onToast: (text: string) => void; onExpand: () => void; onStartLand: () => void; onStartLandDelete: () => void }) {
   const { t } = useI18n();
   const island = state.island;
   const res = state.resources;
@@ -823,13 +830,7 @@ export function ExpandSheet({
   void onToast;
 
   return (
-    <IslandSheet
-      id="islExpandTitle"
-      title={`🏝️ ${t('확장')}`}
-      sub={t('섬을 넓히면 새 가게와 풍경이 열려요')}
-      className="isl-expand"
-      onClose={onClose}
-    >
+    <>
       <div className="isl-exp-compare">
         <div className="isl-exp-side is-cur">
           <span className="isl-exp-tag">{t('지금')}</span>
@@ -929,7 +930,7 @@ export function ExpandSheet({
           </li>
         ))}
       </ol>
-    </IslandSheet>
+    </>
   );
 }
 
