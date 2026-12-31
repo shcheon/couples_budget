@@ -1104,4 +1104,6 @@ export const en: Record<string, string> = {
   "서버에서 불러오기": "Load from server",
   "지금 백업": "Back up now",
   "60초마다 · 메뉴를 닫을 때 · 하루 정산 때 자동으로 백업해요": "Auto-backs up every 60 seconds, when leaving the menu, and at the daily settle",
+  "다리": "Bridge",
+  "셔틀 정류장": "Shuttle stop",
 };

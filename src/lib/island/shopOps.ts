@@ -476,6 +476,9 @@ export function levelPriceMult(level: number): number {
 
 export const SATISFACTION_MIN = 0.05;
 export const SATISFACTION_MAX = 0.98;
+/** Phase 12 — 만족 시 대만족 비중: 기본 60% (만족 확률 45%) → 최대 95% (98%) */
+export const LOVE_SHARE_BASE = 0.6;
+export const LOVE_SHARE_MAX = 0.95;
 /** 대기줄 4명부터 -4%p/명 (최대 -24%p) */
 export const QUEUE_PENALTY_FROM = 4;
 export const QUEUE_PENALTY_PER = 0.04;
@@ -571,10 +574,24 @@ export function satisfactionBreakdown(
   };
 }
 
-/** 주사위 하나(0~1)로 반응 가르기 — 만족 60/30/10 · 실패 70/30 (GDD §10-G ④) */
+/**
+ * Phase 12 — 만족했을 때의 대만족(😍) 비율. GDD §10-G ④ 는 "60%/30%/10% 분할을 기본으로" 이며,
+ * 시설·스킬·식자재로 만족 확률이 높아질수록 대만족 비중이 60% → 95% 로 커진다:
+ *   loveShare = 60% + 35% × clamp((chance − 0.45) / (0.98 − 0.45), 0, 1)
+ * 만족했을 때는 보통·별로 없이 나머지가 모두 보통이고, 만족 실패는 그대로 보통 70% · 별로 30%.
+ * 이 보정이 없으면 😍(5)·😐(3)·😤(1) 평균이 만족 확률 98% 에서도 ★3.87 을 넘지 못해
+ * GDD 의 러시 문턱 ★4.5+ 와 엔딩 ★4.7+ 에 도달할 수 없다 (Phase 12 검수에서 확인).
+ */
+export function loveShareFor(chance: number): number {
+  const t = Math.min(1, Math.max(0, (chance - LEVEL_SATISFACTION[0]) / (SATISFACTION_MAX - LEVEL_SATISFACTION[0])));
+  return LOVE_SHARE_BASE + (LOVE_SHARE_MAX - LOVE_SHARE_BASE) * t;
+}
+
+/** 주사위 하나(0~1)로 반응 가르기 — 만족 시 대만족 loveShare · 나머지 보통, 실패 70/30 (GDD §10-G ④) */
 export function rollMood(roll: number, chance: number): ReviewMood {
-  const love = chance * 0.6;
-  const ok = chance * 0.3 + (1 - chance) * 0.7;
+  const share = loveShareFor(chance);
+  const love = chance * share;
+  const ok = chance * (1 - share) + (1 - chance) * 0.7;
   if (roll < love) return 'love';
   if (roll < love + ok) return 'ok';
   return 'bad';
@@ -694,12 +711,21 @@ export function rootCauseSummary(state: IslandState, shopId: string): CauseShare
 
 export const REPUTATION_WINDOW = 25;
 
+/**
+ * Phase 12 — 리뷰 창이 차기 전 평판 보정 (초기 평판 ★3.0 을 창 크기만큼 채워 넣는다).
+ * 리뷰 1~2건만으로 평판이 ★1.0/★5.0 으로 튀어 첫날부터 러시·급감이 요동치던 문제를 막는다.
+ * 리뷰가 25개가 되면 보정이 사라지고 순수한 최근 25개 슬라이딩 평균이 된다.
+ */
+export const REPUTATION_PRIOR = 3.0;
+
 /** 최근 25개 리뷰 슬라이딩 평균 — 리뷰가 없으면 fallback */
 export function recentAverageRating(reviews: ReviewEntry[], shopId: string | null, fallback: number): number {
   const list = reviews.filter((review) => shopId === null || review.shopId === shopId).slice(0, REPUTATION_WINDOW);
   if (list.length === 0) return fallback;
   const sum = list.reduce((acc, review) => acc + review.rating, 0);
-  const avg = sum / list.length;
+  const n = list.length;
+  const avg =
+    n >= REPUTATION_WINDOW ? sum / n : (sum + REPUTATION_PRIOR * (REPUTATION_WINDOW - n)) / REPUTATION_WINDOW;
   return Math.round(Math.min(REPUTATION_MAX, Math.max(REPUTATION_MIN, avg)) * 100) / 100;
 }
 

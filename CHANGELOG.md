@@ -6,6 +6,15 @@
 
 ---
 
+## v2.1.24 (2026-12-31) — 봉봉 아일랜드 Phase 12 검수·밸런스
+
+- [Perf] src/lib/island/render.ts — 48×48+ 큰 섬 렌더 최적화: 정적 레이어 오프스크린 캐시 — 바다 배경 그라디언트(seaLayer, 화면 크기·dpr 이 바뀔 때만 재래스터)와 물속 그림자+섬 바닥(절벽·모래·잔디 체커·돌길·꽃, baseLayer — 씬/카메라/줌/화면 크기가 바뀔 때만 재래스터, 평소 drawImage 한 장) · 씬 키 참조 단축(LAST_ISLAND/LAST_BUILDINGS/LAST_NODES — 상태 배열 참조가 같으면 sceneKey 문자열 재생성 생략) · 그림 순서와 결과는 그대로. 헤드리스 소프트웨어 래스터 실측 Lv.7 48×48(건물 192채·손님 48명·밤 연출·4x): 모바일 390×844 2x rAF 평균 60.35→28.6~29.2ms (3회 측정) · p95 66.7→50ms · 16.6→35fps, PC 1280×800 32.0→19.6~20.3ms · 51fps, 초기 12×12 60fps 유지, 힙 13MB · 콘솔 오류 0
+- [Fix] src/lib/island/shopOps.ts — 평판 보정(REPUTATION_PRIOR ★3.0): recentAverageRating 이 리뷰 25개 미만일 때 모자란 수만큼 초기 평판을 채워 `(리뷰 합 + 3.0 × (25 − n)) / 25` 로 계산(리뷰 1건 ★1 → 2.92 · ★5 → 3.08, 25개가 차면 순수 최근 25개 슬라이딩 평균) — 첫 리뷰 1~2건으로 평판이 ★1.0/★5.0 으로 튀어 Day 1부터 러시·급감이 요동치던 문제 수정(GDD §10-G ④)
+- [Fix] src/lib/island/shopOps.ts — 만족도 곡선(loveShareFor): rollMood 의 대만족 비율을 60%(만족 확률 45%) → 95%(98%) 로 확대(만족 시 나머지는 보통·별로 없음, 만족 실패 시 보통 70%·별로 30% 유지) — 😍5·😐3·😤1 고정 분할의 기대 평점 상한 ★3.87 때문에 도달 불가였던 러시(★4.5+)·엔딩(★4.7)이 가능해짐(★3.21 → ★3.89 → ★4.63 → ★4.85), GDD §10-G ④
+- [Fix] src/lib/island/missions.ts — 0원 루프 안전장치(소규모 재정비 모드): reliefModeActive · RELIEF_COIN_THRESHOLD(8G) — 코인이 기본 식자재 1칸 값에도 못 미치고 쓸 수 있는 식자재가 0칸이면 다음 30분 터치 주사위를 확정으로 띄워 최소 10G(표류 상자)로 다시 일어설 씨앗을 보장(GDD §10-B · §10-G ⑥)
+- [Fix] src/lib/i18n/{en,ja,zh}.ts — 누락 번역 2키 추가: 다리(Bridge · 橋 · 桥) · 셔틀 정류장(Shuttle stop · シャトル乗り場 · 摆渡车站) — 화면에서 쓰는 한국어 키 330개 전수 검사 누락 0
+- [Docs] docs/BONGBONG_ISLAND_GDD.md(v3.17) · docs/BONGBONG_ISLAND_STATUS.md — Phase 12 검수·밸런스 결과: Day 1 / Day 1~7 자동 플레이 시뮬레이션(미션 7/7 · 코인 500→약 6,000G · 평판 요동 없음) · 저장 손상 복구 · v1~v7→v8 연쇄 마이그레이션 · 뉴게임+ 백업 · 오프라인 · 모바일 390×844 라이트/다크/ko·en·ja·zh · PC 1280×800(앱 공통 최대 560px 중앙 칼럼) · Lv.7 48×48 스트레스, 실기기 미검증 항목 표 정리. 버전 v2.1.24
+
 ## v2.1.23 (2026-12-31) — 봉봉 아일랜드 Phase 11 사운드·연출·백업
 
 - [Feat] src/lib/island/audio.ts 신규 — Web Audio API 코드 합성(외부 MP3 0): 잔잔한 섬 BGM(Cmaj7→Am7→Fmaj7→G6 · 72 BPM 8분음표, 게임 배속 1x/2x/4x와 무관하게 항상 1x 고정) · 환경음(파도·바람·새·귀뚜라미·비 — 시간대·날씨·계절 연동 ambientMixFor) · 효과음 10종(coin·place·demolish·levelup·gather·clean·touchReward·boatHorn·notify·ending) · 첫 사용자 제스처에서 AudioContext unlock(iOS Safari 대응) · visibilitychange/화면 이탈 자동 suspend · prefers-reduced-motion이면 생물 소리 중지. settings.sound 확장(enabled·bgm·sfx·ambient·volume·bgmVolume·sfxVolume·ambientVolume), schema_version 8 + v7→v8 마이그레이션

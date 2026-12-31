@@ -184,6 +184,26 @@ export const TOUCH_REWARD = {
   crate: { coinMin: 10, coinMax: 10, warmth: 0, wood: 3, stone: 2 },
 } as const;
 
+/**
+ * Phase 12 — 0원 루프 안전장치 ("소규모 재정비 모드", GDD §10-B).
+ * 코인이 기본 식자재 1칸 값(8G)에도 못 미치고, 쓸 수 있는 식자재 재고도 바닥이면
+ * 매출·구매가 모두 막혀 0원에 갇힌다. 이때는 다음 30분 터치 주사위를 확정으로 띄워
+ * (조개·낚시·황금 갈매기·표류 상자 — 최소 10G) 다시 일어설 씨앗을 보장한다.
+ */
+export const RELIEF_COIN_THRESHOLD = 8;
+
+export function reliefModeActive(state: Pick<IslandState, 'resources' | 'inventory'>): boolean {
+  if (state.resources.coin >= RELIEF_COIN_THRESHOLD) return false;
+  for (const shop of Object.values(state.inventory.shops)) {
+    for (const lot of shop.lots) {
+      if (lot.qty <= 0) continue;
+      const expired = lot.freshDaysLeft !== null && lot.freshDaysLeft <= 0;
+      if (!expired) return false;
+    }
+  }
+  return true;
+}
+
 export function createInitialTouch(minute: number = 6 * 60): TouchState {
   return { events: [], nextAtMinute: minute + TOUCH_INTERVAL_MINUTES, nextId: 1, rolls: 0 };
 }
@@ -298,7 +318,9 @@ export function advanceMinuteEvents(state: IslandState, minute: number): IslandS
       const seed = (((dayIndex + 17) * 2246822519 + (rolls + 1) * 3266489917) >>> 0) >>> 0;
       const rng = mulberry32(seed);
       const roll = rng();
-      if (roll < TOUCH_CHANCE && events.length < TOUCH_MAX) {
+      // Phase 12 — 0원 루프(코인 < 8G · 식자재 0칸)면 주사위를 확정으로 (소규모 재정비 모드)
+      const relief = reliefModeActive(next);
+      if ((roll < TOUCH_CHANCE || relief) && events.length < TOUCH_MAX) {
         const created = makeTouchEvent({ ...next, touch: { ...touch, events, nextId } }, rng, nextAtMinute);
         if (created) {
           events = [...events, created];

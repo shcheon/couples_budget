@@ -155,6 +155,85 @@ export interface IslandViewState {
 let SCENE: SceneData | null = null;
 let SCENE_KEY = '';
 
+/* ---------- Phase 12 — 정적 레이어 오프스크린 캐시 (성능) ----------
+ * 큰 섬(48×48+)에 건물·손님이 많으면 매 프레임 다시 래스터하던
+ *  ① 바다 배경 그라디언트 두 겹(화면 크기만 바뀌면 다시 그림)
+ *  ② 물속 그림자 + 섬 바닥(절벽·모래·잔디 체커·돌길·꽃)
+ * 을 오프스크린 캔버스에 한 번 그려 두고, 평소 프레임은 비트맵 한 장만 그려 넣는다.
+ * ②는 섬 크기·건물·노드(씬)나 카메라·줌·화면 크기가 바뀔 때만 다시 그린다.
+ * 그림 순서(물속 그림자→물가 거품→섬 바닥)와 결과는 그대로다.
+ */
+function makeOffscreen(w: number, h: number): HTMLCanvasElement | OffscreenCanvas | null {
+  const pw = Math.max(1, Math.round(w));
+  const ph = Math.max(1, Math.round(h));
+  if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
+    const c = document.createElement('canvas');
+    c.width = pw;
+    c.height = ph;
+    return c;
+  }
+  if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(pw, ph);
+  return null;
+}
+
+let SEA_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
+let SEA_KEY = '';
+let BASE_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
+let BASE_KEY = '';
+
+/** 바다 배경 그라디언트(정적) — 화면 크기·dpr 이 바뀔 때만 다시 그린다 */
+function seaLayer(w: number, h: number, dpr: number): HTMLCanvasElement | OffscreenCanvas | null {
+  const key = `${w}x${h}@${dpr}`;
+  if (SEA_CACHE && SEA_KEY === key) return SEA_CACHE;
+  const c = makeOffscreen(w * dpr, h * dpr);
+  if (!c) return null;
+  const g2 = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g2) return null;
+  g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const g = g2.createLinearGradient(w * 0.1, 0, w * 0.35, h);
+  g.addColorStop(0, '#43b6c6');
+  g.addColorStop(0.4, '#279dc5');
+  g.addColorStop(0.78, '#1b89b6');
+  g.addColorStop(1, '#177aa9');
+  g2.fillStyle = g;
+  g2.fillRect(0, 0, w, h);
+  const rg = g2.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
+  rg.addColorStop(0, 'rgba(160, 236, 238, 0.34)');
+  rg.addColorStop(1, 'rgba(160, 236, 238, 0)');
+  g2.fillStyle = rg;
+  g2.fillRect(0, 0, w, h);
+  SEA_CACHE = c;
+  SEA_KEY = key;
+  return c;
+}
+
+/** 물속 그림자 + 섬 바닥(정적) — 씬·카메라·줌·화면 크기가 바뀔 때만 다시 그린다 */
+function baseLayer(S: SceneData, v: IslandViewState, sceneSig: string): HTMLCanvasElement | OffscreenCanvas | null {
+  const key = `${sceneSig}|${v.width}x${v.height}@${v.dpr}|${v.camX.toFixed(2)},${v.camY.toFixed(2)},${v.zoom.toFixed(3)}`;
+  if (BASE_CACHE && BASE_KEY === key) return BASE_CACHE;
+  const c = makeOffscreen(v.width * v.dpr, v.height * v.dpr);
+  if (!c) return null;
+  const g2 = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g2) return null;
+  g2.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+  g2.clearRect(0, 0, v.width, v.height);
+  g2.translate(v.width / 2, v.height / 2 + v.height * 0.02);
+  g2.scale(v.zoom, v.zoom);
+  g2.translate(-v.camX, -v.camY);
+  g2.fillStyle = 'rgba(5, 52, 82, 0.30)';
+  g2.fill(S.shadowPath);
+  drawIslandBase(g2 as CanvasRenderingContext2D, S);
+  BASE_CACHE = c;
+  BASE_KEY = key;
+  return c;
+}
+
+/** Phase 12 — 씬 키 단축 판정: 상태 배열이 그대로면(참조 동일) 문자열을 다시 만들지 않는다 */
+let LAST_ISLAND: IslandGrid | null = null;
+let LAST_BUILDINGS: Building[] | null = null;
+let LAST_NODES: ResourceNode[] | null = null;
+let LAST_RASTER_DAY = -1;
+
 function sceneKey(v: IslandViewState): string {
   const tilesSig = v.island.tiles.map((row) => row.map((t) => t[0]).join('')).join('/');
   const bSig = v.buildings
@@ -237,10 +316,17 @@ function rrPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, 
 
 export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   setGridSize(v.island.width, v.island.height);
-  const key = sceneKey(v);
-  if (!SCENE || key !== SCENE_KEY) {
-    SCENE = buildScene(v.island, v.buildings, v.nodes, v.rasterDay);
-    SCENE_KEY = key;
+  // Phase 12 — 상태 배열이 그대로면(참조 동일) 씬 키 문자열을 다시 만들지 않는다
+  if (!SCENE || v.island !== LAST_ISLAND || v.buildings !== LAST_BUILDINGS || v.nodes !== LAST_NODES || v.rasterDay !== LAST_RASTER_DAY) {
+    const key = sceneKey(v);
+    if (!SCENE || key !== SCENE_KEY) {
+      SCENE = buildScene(v.island, v.buildings, v.nodes, v.rasterDay);
+      SCENE_KEY = key;
+    }
+    LAST_ISLAND = v.island;
+    LAST_BUILDINGS = v.buildings;
+    LAST_NODES = v.nodes;
+    LAST_RASTER_DAY = v.rasterDay;
   }
   const S = SCENE;
   const { width: w, height: h, dpr } = v;
@@ -249,18 +335,35 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   drawSea(ctx, v);
 
+  // 물가 거품(움직임) — 섬 바닥보다 먼저 그려 바닥이 거품 안쪽을 덮게 한다 (원래 순서 그대로)
+  ctx.save();
+  ctx.translate(w / 2, h / 2 + h * 0.02);
+  ctx.scale(v.zoom, v.zoom);
+  ctx.translate(-v.camX, -v.camY);
+  drawShore(ctx, S, v);
+  ctx.restore();
+
+  // 물속 그림자 + 섬 바닥 — Phase 12 정적 레이어 캐시 비트맵 (같은 그림) → 선택 강조 → 오브젝트(앞뒤 정렬) → 고스트
+  const baseImg = baseLayer(S, v, SCENE_KEY);
+  if (baseImg) {
+    ctx.drawImage(baseImg as CanvasImageSource, 0, 0, w, h);
+  } else {
+    ctx.save();
+    ctx.translate(w / 2, h / 2 + h * 0.02);
+    ctx.scale(v.zoom, v.zoom);
+    ctx.translate(-v.camX, -v.camY);
+    ctx.fillStyle = 'rgba(5, 52, 82, 0.30)';
+    ctx.fill(S.shadowPath);
+    drawIslandBase(ctx, S);
+    ctx.restore();
+  }
+
   // 카메라 — 월드 좌표계로 전환
   ctx.save();
   ctx.translate(w / 2, h / 2 + h * 0.02);
   ctx.scale(v.zoom, v.zoom);
   ctx.translate(-v.camX, -v.camY);
 
-  // 물속 그림자 → 물가 거품 → 섬 바닥 → 선택 강조 → 오브젝트(앞뒤 정렬) → 고스트
-  ctx.fillStyle = 'rgba(5, 52, 82, 0.30)';
-  ctx.fill(S.shadowPath);
-
-  drawShore(ctx, S, v);
-  drawIslandBase(ctx, S);
   drawSelection(ctx, v);
   drawProps(ctx, S, v);
   drawGhost(ctx, v);
@@ -410,21 +513,27 @@ function drawBuildFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
 /* ---------- 바다 ---------- */
 
 function drawSea(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  const { width: w, height: h, time: t } = v;
-  const g = ctx.createLinearGradient(w * 0.1, 0, w * 0.35, h);
-  g.addColorStop(0, '#43b6c6');
-  g.addColorStop(0.4, '#279dc5');
-  g.addColorStop(0.78, '#1b89b6');
-  g.addColorStop(1, '#177aa9');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, w, h);
+  const { width: w, height: h, time: t, dpr } = v;
+  const seaBg = seaLayer(w, h, dpr);
+  if (seaBg) {
+    // Phase 12 — 정적 바다 배경은 캐시 비트맵 한 장으로 (같은 그라디언트 두 겹)
+    ctx.drawImage(seaBg as CanvasImageSource, 0, 0, w, h);
+  } else {
+    const g = ctx.createLinearGradient(w * 0.1, 0, w * 0.35, h);
+    g.addColorStop(0, '#43b6c6');
+    g.addColorStop(0.4, '#279dc5');
+    g.addColorStop(0.78, '#1b89b6');
+    g.addColorStop(1, '#177aa9');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, w, h);
 
-  // 햇살이 내려앉은 듯한 밝은 물빛
-  const rg = ctx.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
-  rg.addColorStop(0, 'rgba(160, 236, 238, 0.34)');
-  rg.addColorStop(1, 'rgba(160, 236, 238, 0)');
-  ctx.fillStyle = rg;
-  ctx.fillRect(0, 0, w, h);
+    // 햇살이 내려앉은 듯한 밝은 물빛
+    const rg = ctx.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
+    rg.addColorStop(0, 'rgba(160, 236, 238, 0.34)');
+    rg.addColorStop(1, 'rgba(160, 236, 238, 0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, w, h);
+  }
 
   // 잔잔한 물결 결 — 화면을 천천히 흐른다
   const span = w + 80;
