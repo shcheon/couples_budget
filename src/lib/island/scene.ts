@@ -25,6 +25,9 @@ import {
   type Pt,
 } from './iso';
 import { dockAnchors, shopHeight, shopWindowWorld, baseTerrainAt } from './layout';
+import { SHOPS } from './dummy';
+
+const SHOP_IDS = new Set<string>(SHOPS.map((shop) => shop.id));
 import type { Building, IslandGrid, ResourceNode, TileTerrain } from './types';
 
 export type PropKind =
@@ -48,7 +51,10 @@ export type PropKind =
   | 'bench'
   | 'char'
   | 'stump'
-  | 'trash';
+  | 'trash'
+  | 'bridge'
+  | 'shuttleStop'
+  | 'robot';
 
 export interface PropDef {
   kind: PropKind;
@@ -440,29 +446,33 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   let campfireBuilding: Building | undefined;
 
   for (const b of buildings) {
+    if (SHOP_IDS.has(b.kind)) {
+      // Phase 10 — 19종 가게·시설 공용 (팔레트는 render.ts SHOP_LOOKS)
+      if (b.kind === 'takeout-cafe') cafeBuilding = b;
+      const h = shopHeight(b.kind);
+      props.push(
+        boxProp(
+          'shop',
+          { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h },
+          {
+            variant: b.kind,
+            buildingId: b.id,
+            label: b.name,
+            seed: hash2(b.x, b.y, 11) % 1000,
+          },
+        ),
+      );
+      const win = shopWindowWorld(b);
+      const big = b.w >= 3;
+      lights.push({ x: win.x, y: win.y, r: big ? 96 : 76, color: '255, 200, 116', alpha: 0.42 });
+      lights.push({ x: win.x, y: win.y - 10, r: 24, color: '255, 235, 190', alpha: 0.32 });
+      continue;
+    }
     switch (b.kind) {
-      case 'takeout-cafe':
-      case 'sandwich':
-      case 'bakery':
-      case 'korean':
-      case 'pork': {
-        if (b.kind === 'takeout-cafe') cafeBuilding = b;
-        const h = shopHeight(b.kind);
+      case 'bridge': {
         props.push(
-          boxProp(
-            'shop',
-            { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h },
-            {
-              variant: b.kind,
-              buildingId: b.id,
-              label: b.name,
-              seed: hash2(b.x, b.y, 11) % 1000,
-            },
-          ),
+          propAt('bridge', b.x + 0.5, b.y + 0.5, { buildingId: b.id, seed: hash2(b.x, b.y, 41) % 1000 }),
         );
-        const win = shopWindowWorld(b);
-        lights.push({ x: win.x, y: win.y, r: 76, color: '255, 200, 116', alpha: 0.42 });
-        lights.push({ x: win.x, y: win.y - 10, r: 24, color: '255, 235, 190', alpha: 0.32 });
         break;
       }
       case 'tent': {
@@ -534,6 +544,12 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
           seed: hash2(b.x, b.y, 17) % 1000000,
           count: 6,
         });
+        break;
+      }
+      case 'shuttle-stop': {
+        const p = propAt('shuttleStop', b.x + 0.5, b.y + 0.55, { buildingId: b.id, seed: hash2(b.x, b.y, 43) % 1000 });
+        props.push(p);
+        lights.push({ x: p.x, y: p.y - 22, r: 34, color: '255, 210, 130', alpha: 0.4 });
         break;
       }
       default:

@@ -10,12 +10,16 @@
  * - Supabase 백업은 Phase 11 — 여기에는 없다.
  */
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
+import { createInitialAutomation } from './automation';
+import { ensureArchipelago } from './archipelago';
+import { createInitialMeta, PERK_MAX_LEVEL, PERK_ORDER } from './catalog';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import { createInitialTouch } from './missions';
 import { createInitialMarketing } from './marketing';
 import { createInitialFlow, createInitialWeather, rollWeatherForDay } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
+import { SHOPS } from './dummy';
 import {
   buildIslandTiles,
   createInitialNodes,
@@ -24,11 +28,14 @@ import {
   SCHEMA_VERSION,
 } from './initialState';
 import type {
+  ArchipelagoState,
+  AutomationState,
   Building,
   CampaignId,
   CampaignState,
   FlowState,
   FreshState,
+  GameMeta,
   GameSettings,
   GuestPhase,
   GuestSimState,
@@ -47,6 +54,7 @@ import type {
   Mission,
   MissionReward,
   OpsLogEntry,
+  PerkId,
   RecoveryAction,
   RecoveryState,
   ReputationLogEntry,
@@ -132,6 +140,20 @@ const BUILDING_KINDS: Building['kind'][] = [
   'bakery',
   'korean',
   'pork',
+  'chinese',
+  'drip-coffee',
+  'souvenir',
+  'bathhouse',
+  'sushi',
+  'western',
+  'observatory',
+  'beef',
+  'pension',
+  'onsen',
+  'museum',
+  'pool',
+  'garden',
+  'ski',
   'tent',
   'campfire',
   'dock',
@@ -140,8 +162,10 @@ const BUILDING_KINDS: Building['kind'][] = [
   'bench',
   'tree',
   'flowers',
+  'bridge',
+  'shuttle-stop',
 ];
-const SHOP_KINDS = new Set<Building['kind']>(['takeout-cafe', 'sandwich', 'bakery', 'korean', 'pork']);
+const SHOP_KINDS = new Set<string>(SHOPS.map((shop) => shop.id));
 
 const isBuildingKind = (value: unknown): value is Building['kind'] =>
   typeof value === 'string' && (BUILDING_KINDS as string[]).includes(value);
@@ -267,7 +291,7 @@ function normalizeLot(value: unknown, index: number): StockLot | null {
     grade: value.grade,
     qty: num(value.qty, 0, { min: 0, int: true }),
     freshDaysLeft:
-      fresh === null || fresh === undefined ? null : num(fresh, 0, { min: 0, max: 7, int: true }),
+      fresh === null || fresh === undefined ? null : num(fresh, 0, { min: 0, max: 11, int: true }),
   };
 }
 
@@ -371,7 +395,13 @@ function normalizeSettings(raw: unknown, init: GameSettings): GameSettings {
 /* ---------- Phase 6 — 손님 시뮬레이션 상태 검증 ---------- */
 
 const isGuestPhase = (value: unknown): value is GuestPhase =>
-  value === 'walk' || value === 'queue' || value === 'inside' || value === 'react' || value === 'leave';
+  value === 'walk' ||
+  value === 'queue' ||
+  value === 'inside' ||
+  value === 'react' ||
+  value === 'leave' ||
+  value === 'stay' ||
+  value === 'shuttle';
 
 function normalizeGuest(value: unknown, index: number): IslandGuest | null {
   if (!isRec(value) || !isGuestPhase(value.phase)) return null;
@@ -394,6 +424,20 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
   // Phase 9 — 특별 손님 · 마케팅 손님 표시
   if (value.special === 'critic' || value.special === 'influencer') guest.special = value.special;
   if (value.boosted === true) guest.boosted = true;
+  // Phase 10 — 다중 가게 · 펜션 1박 · 셔틀 · VIP
+  if (typeof value.shopId === 'string' && value.shopId) guest.shopId = value.shopId;
+  if (typeof value.visitsLeft === 'number' && Number.isFinite(value.visitsLeft)) {
+    guest.visitsLeft = num(value.visitsLeft, 0, { min: 0, max: 9, int: true });
+  }
+  if (typeof value.atStop === 'string' && value.atStop) guest.atStop = value.atStop;
+  if (typeof value.destStop === 'string' && value.destStop) guest.destStop = value.destStop;
+  if (typeof value.rideTimer === 'number' && Number.isFinite(value.rideTimer)) {
+    guest.rideTimer = num(value.rideTimer, 0, { min: 0, max: 60, int: true });
+  }
+  if (typeof value.stayStartDay === 'number' && Number.isFinite(value.stayStartDay)) {
+    guest.stayStartDay = num(value.stayStartDay, 0, { min: 0, max: 100000, int: true });
+  }
+  if (value.vip === true) guest.vip = true;
   return guest;
 }
 
@@ -405,7 +449,14 @@ function normalizeBoat(value: unknown, index: number): IslandBoat | null {
   if (!phase) return null;
   const total = num(value.total, 3, { min: 1, max: 150, int: true });
   const duration = num(value.duration, 2, { min: 1, max: 200, int: true });
-  const kind = value.kind === 'occasional' || value.kind === 'cruise' ? value.kind : 'regular';
+  const kind: IslandBoat['kind'] =
+    value.kind === 'occasional' ||
+    value.kind === 'cruise' ||
+    value.kind === 'ferry' ||
+    value.kind === 'seaplane' ||
+    value.kind === 'balloon'
+      ? value.kind
+      : 'regular';
   const specialQueue = Array.isArray(value.specialQueue)
     ? value.specialQueue.filter(isSpecialKind).slice(0, 4)
     : undefined;
@@ -419,6 +470,7 @@ function normalizeBoat(value: unknown, index: number): IslandBoat | null {
     duration,
     ...(specialQueue && specialQueue.length > 0 ? { specialQueue } : {}),
     ...(value.boosted === true ? { boosted: true } : {}),
+    ...(value.vip === true ? { vip: true } : {}),
   };
 }
 
@@ -534,11 +586,12 @@ function normalizeRecovery(raw: unknown, init: RecoveryState): RecoveryState {
 }
 
 function normalizeOpsLogEntry(value: unknown, index: number): OpsLogEntry | null {
-  if (!isRec(value) || value.kind !== 'freshDiscard' || !isGrade(value.grade)) return null;
+  const kinds: OpsLogEntry['kind'][] = ['freshDiscard', 'autoOrder', 'robotClean'];
+  if (!isRec(value) || !kinds.includes(value.kind as OpsLogEntry['kind']) || !isGrade(value.grade)) return null;
   const at = isRec(value.at) ? value.at : {};
   return {
     id: str(value.id, `op-${index + 1}`),
-    kind: 'freshDiscard',
+    kind: value.kind as OpsLogEntry['kind'],
     at: {
       season: isSeason(at.season) ? at.season : 'spring',
       day: num(at.day, 1, { min: 1, max: 28, int: true }),
@@ -648,6 +701,83 @@ function normalizeTouch(raw: unknown, minute: number): TouchState {
   };
 }
 
+
+/* ---------- Phase 10 — 메타(봉봉 스타·특전·회차) · 자동화 · 군도 ---------- */
+
+function normalizeMeta(raw: unknown): GameMeta {
+  const init = createInitialMeta();
+  if (!isRec(raw)) return init;
+  const perksRaw = isRec(raw.perks) ? raw.perks : {};
+  const perks = {} as Record<PerkId, number>;
+  for (const id of PERK_ORDER) {
+    perks[id] = num(perksRaw[id], 0, { min: 0, max: PERK_MAX_LEVEL, int: true });
+  }
+  return {
+    stars: num(raw.stars, 0, { min: 0, max: 9999, int: true }),
+    perks,
+    round: num(raw.round, 1, { min: 1, max: 99, int: true }),
+    endings: num(raw.endings, 0, { min: 0, max: 9999, int: true }),
+    endingSeenRound: num(raw.endingSeenRound, 0, { min: 0, max: 99, int: true }),
+  };
+}
+
+function normalizeAutomation(raw: unknown): AutomationState {
+  const init = createInitialAutomation();
+  if (!isRec(raw)) return init;
+  const ao = isRec(raw.autoOrder) ? raw.autoOrder : {};
+  const rb = isRec(raw.robot) ? raw.robot : {};
+  return {
+    autoOrder: { owned: bool(ao.owned, false), enabled: bool(ao.enabled, false) },
+    robot: {
+      owned: bool(rb.owned, false),
+      enabled: bool(rb.enabled, false),
+      x: num(rb.x, init.robot.x, { min: 0, max: 64 }),
+      y: num(rb.y, init.robot.y, { min: 0, max: 64 }),
+      lastCleanMinute:
+        typeof rb.lastCleanMinute === 'number' && Number.isFinite(rb.lastCleanMinute)
+          ? Math.round(rb.lastCleanMinute)
+          : null,
+    },
+    autoOrderCount: num(raw.autoOrderCount, 0, { min: 0, int: true }),
+    autoOrderSpent: num(raw.autoOrderSpent, 0, { min: 0 }),
+    robotCleaned: num(raw.robotCleaned, 0, { min: 0, int: true }),
+  };
+}
+
+function normalizeArchipelago(raw: unknown): ArchipelagoState | null {
+  if (!isRec(raw)) return null;
+  if (!Array.isArray(raw.islets) || !isRec(raw.stops)) return null;
+  const islets = raw.islets
+    .filter(isRec)
+    .map((it, index) => ({
+      id: str(it.id, `islet-${index + 1}`),
+      x: num(it.x, 1, { min: 0, max: 63, int: true }),
+      y: num(it.y, 1, { min: 0, max: 63, int: true }),
+      w: num(it.w, 4, { min: 1, max: 8, int: true }),
+      h: num(it.h, 4, { min: 1, max: 8, int: true }),
+      bridge: bool(it.bridge, false),
+      shuttle: bool(it.shuttle, false),
+    }));
+  const bridgeIds = Array.isArray(raw.bridgeIds) ? raw.bridgeIds.filter((v): v is string => typeof v === 'string') : [];
+  const main = str(raw.stops.main, '');
+  const islet = str(raw.stops.islet, '');
+  if (!main || !islet) return null;
+  const sh = isRec(raw.shuttle) ? raw.shuttle : {};
+  const phase = sh.phase === 'out' || sh.phase === 'back' ? sh.phase : 'idle';
+  return {
+    islets,
+    bridgeIds,
+    stops: { main, islet },
+    shuttle: {
+      phase,
+      timer: num(sh.timer, 0, { min: 0, max: 60, int: true }),
+      trips: num(sh.trips, 0, { min: 0, int: true }),
+      lastDepartMinute:
+        typeof sh.lastDepartMinute === 'number' && Number.isFinite(sh.lastDepartMinute) ? Math.round(sh.lastDepartMinute) : null,
+    },
+  };
+}
+
 /**
  * 상태 하나를 검사해 빠진 칸을 기본값으로 메운다.
  * 상태 자체가 객체가 아니면 null (읽지 못한 저장으로 본다).
@@ -692,11 +822,14 @@ export function normalizeState(raw: unknown): IslandState | null {
   const weather = normalizeWeather(raw.weather, time, dayIndex);
   const flow = normalizeFlow(raw.flow);
   const touch = normalizeTouch(raw.touch, time.minute);
+  const meta = normalizeMeta(raw.meta);
+  const automation = normalizeAutomation(raw.automation);
+  const archipelago = normalizeArchipelago(raw.archipelago);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, settings.lightingOverride);
 
-  return {
+  const state: IslandState = {
     time,
     resources,
     island,
@@ -717,7 +850,12 @@ export function normalizeState(raw: unknown): IslandState | null {
     marketing,
     flow,
     touch,
+    meta,
+    automation,
+    archipelago,
   };
+  // Phase 10 — 이미 Lv.7 인데 군도 정보가 없는 저장(v6)이면 군도를 만들어 준다
+  return island.level >= 7 ? ensureArchipelago(state) : state;
 }
 
 /* ------------------------------------------------------------------ */
@@ -731,6 +869,7 @@ export function normalizeState(raw: unknown): IslandState | null {
  *  - v4 (Phase 7): 자재 채집 노드(state.nodes) · 돌길 타일을 1×1 stone-path 건물로 추가
  *  - v5 (Phase 8): 가게 운영 — trash · market(오늘 시세) · recovery · opsLog · sim.exitedGuests 추가
  *  - v6 (Phase 9): 마케팅 · 날씨 · 러시/급감 · 30초 터치 이벤트 · sim 특별 손님/바이럴 추가
+ *  - v7 (Phase 10): meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도) 추가
  */
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
@@ -842,6 +981,15 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
       if (typeof sim.viralBoats !== 'number') sim.viralBoats = 0;
       next.sim = sim;
     }
+    return next;
+  },
+  7: (state) => {
+    // Phase 10 — 메타·자동화·군도 보충 (손님·배 새 필드는 normalize 가 기본값으로 메운다)
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    if (!isRec(next.meta)) next.meta = createInitialMeta();
+    if (!isRec(next.automation)) next.automation = createInitialAutomation();
+    if (next.archipelago === undefined) next.archipelago = null;
     return next;
   },
 };

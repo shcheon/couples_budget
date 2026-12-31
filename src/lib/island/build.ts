@@ -15,6 +15,8 @@
  *  돌길 5G·돌 1 / 가로등 40G·목재 2 / 벤치 30G·목재 3 / 나무 20G·목재 1 / 꽃 15G.
  */
 import { EXPANSION, SHOPS } from './dummy';
+import { applyArchipelago, ARCHIPELAGO_LEVEL } from './archipelago';
+import { firstExpandDiscount, roundCostMult, shopUnlockFor } from './catalog';
 import { absoluteDay, baseTerrainAt, inBounds } from './layout';
 import { applyMissionEvent } from './missions';
 import { applyResourceDelta } from './resources';
@@ -55,8 +57,8 @@ function parseSize(size: string | undefined): { w: number; h: number } {
   return { w: Number(m[1]), h: Number(m[2]) };
 }
 
-/** 1막 초반 가게 4종 (샌드위치집 · 베이커리 · 한식집 · 삼겹살집 — 테이크아웃 카페는 시작 기본) */
-export const SHOP_SPECS: BuildSpec[] = SHOPS.filter((shop) => shop.act === 1 && !shop.owned).map((shop) => {
+/** 19종 가게·시설 중 시작 기본(테이크아웃 카페)을 뺀 18종 — 3막 해금 순서대로 (GDD §8-11 · §8-12) */
+export const SHOP_SPECS: BuildSpec[] = SHOPS.filter((shop) => !shop.owned).map((shop) => {
   const { w, h } = parseSize(shop.size);
   return {
     kind: shop.id as BuildingKind,
@@ -96,7 +98,20 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
   };
 }
 
-export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost';
+export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked';
+
+/** Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%) */
+export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost {
+  const mult = roundCostMult(state.meta);
+  if (mult === 1) return cost;
+  return {
+    coin: Math.round((cost.coin ?? 0) * mult),
+    wood: Math.round((cost.wood ?? 0) * mult),
+    stone: Math.round((cost.stone ?? 0) * mult),
+    steel: Math.round((cost.steel ?? 0) * mult),
+    glass: Math.round((cost.glass ?? 0) * mult),
+  };
+}
 
 /**
  * 직사각형(x, y, w, h)을 놓을 수 있는지 겹침·물·경계 검사.
@@ -132,13 +147,14 @@ export function checkRect(
   return null;
 }
 
-/** 놓을 수 있는지 — 자재·코인까지 포함한 최종 판정 (고스트 초록/빨강) */
+/** 놓을 수 있는지 — 해금·자재·코인까지 포함한 최종 판정 (고스트 초록/빨강) */
 export function checkPlacement(state: IslandState, kind: BuildingKind, x: number, y: number): PlacementError | null {
   const spec = specFor(kind);
   if (!spec) return 'bounds';
+  if (spec.category === 'shop' && shopUnlockFor(state, kind).status !== 'open') return 'locked';
   const rect = checkRect(state, x, y, spec.w, spec.h);
   if (rect) return rect;
-  if (!canAfford(state.resources, spec.cost)) return 'cost';
+  if (!canAfford(state.resources, scaledBuildCost(state, spec.cost))) return 'cost';
   return null;
 }
 
@@ -171,7 +187,7 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
   const err = checkPlacement(state, kind, x, y);
   if (err) return { ok: false, state, reason: err };
 
-  let next = applyResourceDelta(state, costDelta(spec.cost, -1));
+  let next = applyResourceDelta(state, costDelta(scaledBuildCost(state, spec.cost), -1));
   const building: Building = {
     id: nextBuildingId(state, kind),
     kind,
@@ -204,7 +220,9 @@ export interface MoveResult {
 export function tryMoveBuilding(state: IslandState, id: string, x: number, y: number): MoveResult {
   const building = state.buildings.find((b) => b.id === id);
   if (!building) return { ok: false, state, reason: 'missing' };
-  if (building.kind === 'dock') return { ok: false, state, reason: 'protected' };
+  if (building.kind === 'dock' || building.kind === 'bridge' || building.kind === 'shuttle-stop') {
+    return { ok: false, state, reason: 'protected' };
+  }
   if (building.x === x && building.y === y) return { ok: false, state, reason: 'same' };
   const err = checkRect(state, x, y, building.w, building.h, id);
   if (err) return { ok: false, state, reason: err };
@@ -231,16 +249,22 @@ export interface DemolishResult {
 export function tryDemolishBuilding(state: IslandState, id: string): DemolishResult {
   const building = state.buildings.find((b) => b.id === id);
   if (!building) return { ok: false, state, reason: 'missing' };
-  if (building.kind === 'takeout-cafe' || building.kind === 'dock') {
+  if (
+    building.kind === 'takeout-cafe' ||
+    building.kind === 'dock' ||
+    building.kind === 'bridge' ||
+    building.kind === 'shuttle-stop'
+  ) {
     return { ok: false, state, building, reason: 'protected' };
   }
   const spec = specFor(building.kind);
+  const paid = spec ? scaledBuildCost(state, spec.cost) : {};
   const refund: BuildCost = {
-    coin: Math.floor((spec?.cost.coin ?? 0) * 0.5),
-    wood: Math.floor((spec?.cost.wood ?? 0) * 0.3),
-    stone: Math.floor((spec?.cost.stone ?? 0) * 0.3),
-    steel: Math.floor((spec?.cost.steel ?? 0) * 0.3),
-    glass: Math.floor((spec?.cost.glass ?? 0) * 0.3),
+    coin: Math.floor((paid.coin ?? 0) * 0.5),
+    wood: Math.floor((paid.wood ?? 0) * 0.3),
+    stone: Math.floor((paid.stone ?? 0) * 0.3),
+    steel: Math.floor((paid.steel ?? 0) * 0.3),
+    glass: Math.floor((paid.glass ?? 0) * 0.3),
   };
   let next = applyResourceDelta(state, refund);
   next = { ...next, buildings: next.buildings.filter((b) => b.id !== id) };
@@ -324,7 +348,19 @@ export function expandIsland(state: IslandState): ExpandResult {
   if (island.level >= EXPANSION.length) return { ok: false, state, reason: 'max' };
   const step = EXPANSION[island.level]; // Lv.level+1 단계 (0-based)
   const { w: newW, h: newH } = parseSize(step.size);
-  const cost: BuildCost = { coin: step.coin, wood: step.wood, stone: step.stone, steel: step.steel, glass: step.glass };
+  const baseCost: BuildCost = { coin: step.coin, wood: step.wood, stone: step.stone, steel: step.steel, glass: step.glass };
+  // Phase 10 — 뉴게임+ 회차 난이도(+10%/회차, 최대 +50%) · ⭐1 첫 삽의 축복(첫 확장 -30%/레벨)
+  const discount = firstExpandDiscount(state.meta, island.level);
+  const scaled = scaledBuildCost(state, baseCost);
+  const cost: BuildCost = discount > 0
+    ? {
+        coin: Math.round((scaled.coin ?? 0) * (1 - discount)),
+        wood: Math.round((scaled.wood ?? 0) * (1 - discount)),
+        stone: Math.round((scaled.stone ?? 0) * (1 - discount)),
+        steel: Math.round((scaled.steel ?? 0) * (1 - discount)),
+        glass: Math.round((scaled.glass ?? 0) * (1 - discount)),
+      }
+    : scaled;
   if (!canAfford(state.resources, cost)) return { ok: false, state, reason: 'cost' };
   if (newW <= island.width || newH <= island.height) return { ok: false, state, reason: 'max' };
 
@@ -366,6 +402,10 @@ export function expandIsland(state: IslandState): ExpandResult {
     nodes,
     sim: shiftedSim,
   };
+  // Phase 10 — Lv.7 확장: 부속 섬 군도(다리·셔틀 정류장·부두 둑)를 만든다
+  if (island.level + 1 === ARCHIPELAGO_LEVEL) {
+    next = applyArchipelago(next, island.width, island.height);
+  }
   // Phase 9 — 7일차(섬 Lv.2 확장) 미션 진행
   next = applyMissionEvent(next, { type: 'expanded', level: island.level + 1 });
   return { ok: true, state: next, level: island.level + 1, size: `${newW}×${newH}` };

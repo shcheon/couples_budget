@@ -90,7 +90,7 @@ export function isWalkableTile(
   if (nodeAtTile(layout.nodes, x, y)) return false;
   const b = buildingAtTile(layout.buildings, x, y);
   if (!b) return true;
-  return b.kind === 'stone-path' || b.kind === 'dock';
+  return b.kind === 'stone-path' || b.kind === 'dock' || b.kind === 'bridge' || b.kind === 'shuttle-stop';
 }
 
 /** 부두 위치 기준점 — 부두가 새 해안으로 옮겨지면 손님·배 좌표도 함께 따라간다 */
@@ -116,11 +116,39 @@ export function dockAnchors(island: IslandGrid, buildings: Building[]): {
   return { dock, dockEnd, boatDock, boatFar, dockTile };
 }
 
-/** 건물 그림 높이 (px) — 히트테스트·창문 불빛 기준 */
+/** 건물 그림 높이 (px) — 히트테스트·창문 불빛 기준 (Phase 10: 19종 가게·시설) */
 export function shopHeight(kind: Building['kind']): number {
   if (kind === 'takeout-cafe') return 34;
-  if (kind === 'sandwich' || kind === 'bakery' || kind === 'korean' || kind === 'pork') return 30;
-  return 0;
+  switch (kind) {
+    case 'sandwich':
+    case 'bakery':
+    case 'korean':
+    case 'pork':
+    case 'chinese':
+    case 'drip-coffee':
+    case 'souvenir':
+    case 'sushi':
+      return 30;
+    case 'bathhouse':
+    case 'western':
+    case 'beef':
+      return 34;
+    case 'observatory':
+      return 44;
+    case 'pension':
+    case 'onsen':
+    case 'museum':
+      return 38;
+    case 'pool':
+    case 'garden':
+    case 'ski':
+      return 40;
+    case 'bridge':
+    case 'shuttle-stop':
+      return 0;
+    default:
+      return 0;
+  }
 }
 
 /** 가게 창구(앞벽 창문) 월드 좌표 — setGridSize 가 지금 섬 크기로 맞춰져 있어야 한다 */
@@ -284,6 +312,46 @@ export function queueLayout(
     slots.push(p);
   }
   while (slots.length < QUEUE_SPOTS) slots.push({ ...slots[slots.length - 1] });
+  return {
+    entrance,
+    windowSpot: { x: entrance.x + 0.5, y: entrance.y + 0.08 },
+    slots,
+  };
+}
+
+/**
+ * Phase 10 — 가게 하나의 대기줄 자리 (수용 인원 ×2 상한만큼) — 입구 앞에서 걷기 쉬운 방향으로
+ * 짧게 이어 붙인다. 다익스트라(queueLayout)보다 싸서 매 게임 분 모든 가게에 쓸 수 있다.
+ */
+export function queueSlotsFor(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  shop: Building,
+  count: number,
+): { entrance: TileXY; windowSpot: Pt; slots: Pt[] } {
+  const entrance = findEntranceTile(layout, shop);
+  const slots: Pt[] = [{ x: entrance.x + 0.5, y: entrance.y + 0.62 }];
+  const dirs: [number, number][] = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+  let dir: [number, number] | null = null;
+  for (const d of dirs) {
+    if (isWalkableTile(layout, entrance.x + d[0], entrance.y + d[1])) {
+      dir = d;
+      break;
+    }
+  }
+  if (dir) {
+    let cx = entrance.x;
+    let cy = entrance.y;
+    while (slots.length < count) {
+      const nx = cx + dir[0];
+      const ny = cy + dir[1];
+      if (!isWalkableTile(layout, nx, ny)) break;
+      cx = nx;
+      cy = ny;
+      slots.push({ x: cx + 0.5, y: cy + 0.5 });
+      if (slots.length > 64) break;
+    }
+  }
+  while (slots.length < count) slots.push({ ...slots[slots.length - 1] });
   return {
     entrance,
     windowSpot: { x: entrance.x + 0.5, y: entrance.y + 0.08 },

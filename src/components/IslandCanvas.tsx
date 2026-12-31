@@ -11,6 +11,7 @@ import {
 import { isShopKind } from '../lib/island/shopOps';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import type {
+  ArchipelagoState,
   Building,
   GameSpeed,
   IslandBoat,
@@ -102,6 +103,14 @@ interface IslandCanvasProps {
   season: Season;
   touchEvents: TouchEventItem[];
   onTouchTap: (id: number) => void;
+  // Phase 10 — 19종 가게 창문 불빛 · 펜션 숙박 · 비시즌 휴업 팻말 · 청소 로봇 · 군도 셔틀 · 교통 단계
+  busyShopIds: string[];
+  stayCounts: Record<string, number>;
+  offSeasonIds: string[];
+  offSeasonLabel: string;
+  robot: { x: number; y: number } | null;
+  archipelago: ArchipelagoState | null;
+  transportStage: string;
 }
 
 const TAP_SLOP = 8;
@@ -323,6 +332,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         weather: L.weather,
         season: L.season,
         touchEvents: L.touchEvents,
+        busyShopIds: L.busyShopIds,
+        stayCounts: L.stayCounts,
+        offSeasonIds: L.offSeasonIds,
+        offSeasonLabel: L.offSeasonLabel,
+        robot: L.robot,
+        archipelago: L.archipelago,
       });
       S.frames += 1;
 
@@ -387,6 +402,24 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // Phase 9 — 날씨 · 계절 · 터치 이벤트 개수/첫 이벤트 화면 좌표
       canvas.dataset.weather = L.weather;
       canvas.dataset.season = L.season;
+      // Phase 10 — 19종 · 펜션 숙박 · 비시즌 휴업 · 청소 로봇 · 군도 · 교통 진화
+      canvas.dataset.stay = String(L.simGuests.filter((g) => g.phase === 'stay').length);
+      canvas.dataset.busyShops = L.busyShopIds.join(',');
+      canvas.dataset.offSeason = L.offSeasonIds.join(',');
+      canvas.dataset.robot = L.robot ? '1' : '0';
+      if (L.robot) {
+        const rw = isoPoint(L.robot.x, L.robot.y);
+        canvas.dataset.robotX = (S.w / 2 + (rw.x - S.cam.x) * S.cam.zoom).toFixed(1);
+        canvas.dataset.robotY = (centerY(S.h) + (rw.y - 6 - S.cam.y) * S.cam.zoom).toFixed(1);
+      } else {
+        delete canvas.dataset.robotX;
+        delete canvas.dataset.robotY;
+      }
+      canvas.dataset.archipelago = L.archipelago ? '1' : '0';
+      canvas.dataset.shuttle = L.archipelago ? L.archipelago.shuttle.phase : 'none';
+      canvas.dataset.shuttleTrips = L.archipelago ? String(L.archipelago.shuttle.trips) : '0';
+      canvas.dataset.transport = L.transportStage;
+      canvas.dataset.boatKinds = String(L.simBoats.length);
       canvas.dataset.special = String(L.simGuests.filter((g) => g.special).length);
       canvas.dataset.touch = String(L.touchEvents.length);
       if (L.touchEvents.length > 0) {

@@ -17,6 +17,8 @@ export const SKILLS: Record<IslandSkill, { emoji: string; name: string }> = {
   service: { emoji: '🎀', name: '서비스' },
 };
 
+export type ShopCategory = 'food' | 'cafe' | 'stay' | 'activity';
+
 export interface DummyShop {
   id: string;
   emoji: string;
@@ -24,7 +26,7 @@ export interface DummyShop {
   name: string;
   act: 1 | 2 | 3;
   size: string;
-  /** 코인 건설 비용 (0 = 시작 기본 제공) */
+  /** 코인 건설 비용 (테이크아웃 카페는 GDD §8-12 400G — 시작 기본 제공) */
   coin: number;
   wood?: number;
   stone?: number;
@@ -42,6 +44,12 @@ export interface DummyShop {
   skill: IslandSkill[];
   /** 시작부터 영업 중인 가게 */
   owned?: boolean;
+  /** Phase 10 — 손님 1명당 소모하는 식자재 칸 수 (GDD §8-12 · 0 이면 식자재 없이 운영) */
+  stockUse: number;
+  /** Phase 10 — 계절 한정 시설의 영업 계절 (없으면 상시) */
+  season?: 'spring' | 'summer' | 'autumn' | 'winter';
+  /** Phase 10 — 다양성 시너지 카테고리 (GDD §8-7: 식당가 7 · 카페 2 · 편의·관광·숙박 6 · 액티비티 4) */
+  category: ShopCategory;
 }
 
 export const ACTS: Record<1 | 2 | 3, { label: string; theme: string; levels: string; unlockLv: number }> = {
@@ -55,83 +63,102 @@ export const SHOPS: DummyShop[] = [
   /* 1막 — 작은 포구 카페·밥집 마을 */
   {
     id: 'takeout-cafe', emoji: '🥤', name: '테이크아웃 카페', act: 1, size: '1×2',
-    coin: 0, price: 25, sec: 4, capacity: 3, capacityKey: '{n}명', skill: ['speed'], owned: true,
+    coin: 400, price: 25, sec: 4, capacity: 3, capacityKey: '{n}명', skill: ['speed'], owned: true,
+    stockUse: 1, category: 'cafe',
   },
   {
     id: 'sandwich', emoji: '🥪', name: '샌드위치집', act: 1, size: '2×2',
     coin: 600, wood: 12, stone: 8, price: 35, sec: 6, capacity: 4, capacityKey: '{n}명', skill: ['speed'],
+    stockUse: 1, category: 'food',
   },
   {
     id: 'bakery', emoji: '🥐', name: '베이커리', act: 1, size: '2×2',
     coin: 800, wood: 15, stone: 10, price: 40, sec: 8, capacity: 4, capacityKey: '{n}명', skill: ['cook'],
+    stockUse: 1, category: 'stay',
   },
   {
     id: 'korean', emoji: '🍚', name: '한식집', act: 1, size: '2×2',
     coin: 900, wood: 15, stone: 10, price: 45, sec: 12, capacity: 5, capacityKey: '{n}명', skill: ['speed'],
+    stockUse: 1, category: 'food',
   },
   {
     id: 'pork', emoji: '🥓', name: '삼겹살집', act: 1, size: '2×2',
     coin: 1200, wood: 20, stone: 15, price: 65, sec: 18, capacity: 4, capacityKey: '{n}명', skill: ['cook'],
+    stockUse: 1, category: 'food',
   },
 
   /* 2막 — 소문난 맛집·힐링 타운 */
   {
     id: 'chinese', emoji: '🥡', name: '중국집', act: 2, size: '2×2',
     coin: 1800, wood: 20, stone: 15, price: 70, sec: 14, capacity: 5, capacityKey: '{n}명', skill: ['speed'],
+    stockUse: 1, category: 'food',
   },
   {
     id: 'drip-coffee', emoji: '☕', name: '드립커피 가게', act: 2, size: '2×2',
     coin: 2200, wood: 18, stone: 12, glass: 8, price: 85, sec: 20, capacity: 3, capacityKey: '{n}명', skill: ['cook'],
+    stockUse: 1, category: 'cafe',
   },
   {
     id: 'souvenir', emoji: '🎁', name: '기념품점', act: 2, size: '2×2',
     coin: 1500, wood: 20, stone: 10, glass: 5, price: 55, sec: 7, capacity: 5, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 1, category: 'stay',
   },
   {
     id: 'bathhouse', emoji: '🛁', name: '목욕탕', act: 2, size: '3×3',
     coin: 3500, wood: 25, stone: 35, steel: 10, price: 60, sec: 15, capacity: 6, capacityKey: '{n}명', skill: ['speed'],
+    stockUse: 1, category: 'stay',
   },
   {
     id: 'sushi', emoji: '🍣', name: '일식집', act: 2, size: '2×2',
     coin: 4500, wood: 25, stone: 20, steel: 10, price: 130, sec: 16, capacity: 3, capacityKey: '{n}명', skill: ['cook'],
+    stockUse: 2, category: 'food',
   },
   {
     id: 'western', emoji: '🍝', name: '양식집', act: 2, size: '3×3',
     coin: 6000, wood: 30, stone: 25, glass: 10, price: 150, sec: 22, capacity: 4, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 1, category: 'food',
   },
   {
     id: 'observatory', emoji: '🔭', name: '전망대', act: 2, size: '3×3',
     coin: 7000, stone: 30, steel: 25, glass: 20, price: 90, sec: 12, capacity: 8, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 0, category: 'stay',
   },
 
   /* 3막 — 사계절 리조트 군도 */
   {
     id: 'beef', emoji: '🥩', name: '소고기집', act: 3, size: '3×3',
     coin: 8000, wood: 40, stone: 30, steel: 15, price: 180, sec: 24, capacity: 4, capacityKey: '{n}명', skill: ['cook', 'service'],
+    stockUse: 2, category: 'food',
   },
   {
     id: 'pension', emoji: '🛏️', name: '펜션', act: 3, size: '3×4',
     coin: 10000, wood: 50, stone: 30, steel: 15, glass: 10, price: 320, stay: true, capacity: 4, capacityKey: '{n}팀', skill: ['service'],
+    stockUse: 1, category: 'stay',
   },
   {
     id: 'onsen', emoji: '♨️', name: '온천', act: 3, size: '3×4',
     coin: 12000, wood: 40, stone: 60, steel: 20, price: 160, sec: 30, capacity: 6, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 1, category: 'stay',
   },
   {
     id: 'museum', emoji: '🏛️', name: '박물관', act: 3, size: '3×4',
     coin: 9500, stone: 45, steel: 20, glass: 25, price: 100, sec: 22, capacity: 10, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 0, category: 'activity',
   },
   {
     id: 'pool', emoji: '🌊', name: '여름 한정 빠지', act: 3, size: '4×4',
     coin: 15000, wood: 60, steel: 25, glass: 15, price: 200, sec: 20, capacity: 12, capacityKey: '{n}명', skill: ['speed', 'service'],
+    stockUse: 0, category: 'activity', season: 'summer',
   },
   {
     id: 'garden', emoji: '🍁', name: '가을 식물원', act: 3, size: '4×4',
     coin: 13000, wood: 40, stone: 30, glass: 40, price: 120, sec: 18, capacity: 10, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 0, category: 'activity', season: 'autumn',
   },
   {
     id: 'ski', emoji: '🎿', name: '겨울 스키장', act: 3, size: '4×4',
     coin: 22000, wood: 50, steel: 50, glass: 20, price: 260, sec: 25, capacity: 14, capacityKey: '{n}명', skill: ['speed', 'service'],
+    stockUse: 0, category: 'activity', season: 'winter',
   },
 ];
 
@@ -215,6 +242,28 @@ export const EXPANSION: DummyExpansion[] = [
   { lv: 5, name: '리조트 본섬', size: '32×32', tiles: 1024, coin: 30000, wood: 800, stone: 700, steel: 200, opens: '유리온실 · 노천 온천 · 폭포 · 펜션가 · 열기구 착륙장' },
   { lv: 6, name: '휴양 아일랜드', size: '38×38', tiles: 1444, coin: 80000, steel: 500, glass: 300, opens: '해변 리조트 · 전망대 · 박물관 · 야경 전망 포인트' },
   { lv: 7, name: '대규모 군도', size: '48×48+', tiles: 2304, coin: 200000, steel: 1200, glass: 800, opens: '본섬 + 다리 건너 부속 섬 2~3개 · 크루즈 항구' },
+];
+
+
+/** Phase 10 — 봉봉 스타 영구 특전 6종 (GDD §10-E · §10-G ⑥). 레벨 0 = 없음 · 1 = GDD 효과 · 2 = 강화(숫자 2배) */
+export interface DummyPerk {
+  id: string;
+  emoji: string;
+  /** i18n 키 (한국어 이름) */
+  name: string;
+  /** 1레벨 효과 설명 (i18n 키) */
+  effect: string;
+  /** 2레벨 강화 설명 (i18n 키) */
+  effect2: string;
+}
+
+export const PERKS: DummyPerk[] = [
+  { id: 'firstDig', emoji: '⛏️', name: '첫 삽의 축복', effect: '시작 코인 +1,000G · 첫 확장 -30%', effect2: '시작 코인 +2,000G · 첫 확장 -60%' },
+  { id: 'goldenRegular', emoji: '🌟', name: '황금 단골', effect: '기본 만족 확률 +5%p', effect2: '기본 만족 확률 +10%p' },
+  { id: 'coldStorage', emoji: '🧊', name: '냉장 보관 기술', effect: '신선도 최상 7일 · 하락 8일 · 폐기 9일', effect2: '신선도 최상 9일 · 하락 10일 · 폐기 11일' },
+  { id: 'masterOwner', emoji: '🎓', name: '마스터 오너', effect: '스킬업 비용 -20%', effect2: '스킬업 비용 -40%' },
+  { id: 'wordOfMouth', emoji: '📣', name: '입소문 체질', effect: '마케팅 효과 +20%', effect2: '마케팅 효과 +40%' },
+  { id: 'islandLegend', emoji: '🏆', name: '섬의 전설', effect: '러시 문턱 ★4.3', effect2: '러시 문턱 ★4.1' },
 ];
 
 /** 계절 축제 배너 더미 (GDD §10-C) — 봄 21~22일 벚꽃야시장, 오늘은 봄 12일이라 D-9 */

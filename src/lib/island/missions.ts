@@ -22,6 +22,7 @@
 import { mulberry32 } from './iso';
 import { absoluteDay } from './layout';
 import { applyResourceDelta } from './resources';
+import { rushThresholdFor } from './catalog';
 import { evaluateFlowMode } from './season';
 import type {
   BuildingKind,
@@ -274,7 +275,7 @@ export function advanceMinuteEvents(state: IslandState, minute: number): IslandS
 
   // ① 러시 모드 / 손님 급감
   const today = absoluteDay(next.time);
-  const flow = evaluateFlowMode(next.flow, next.resources.reputation, today);
+  const flow = evaluateFlowMode(next.flow, next.resources.reputation, today, rushThresholdFor(next.meta));
   if (flow !== next.flow) next = { ...next, flow };
 
   // ② 30초 터치 이벤트 — 굴릴 시각이 됐으면 기존 것부터 정리하고 주사위를 굴린다

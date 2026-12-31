@@ -21,6 +21,15 @@
  * Phase 9+ (마케팅 · 날씨 · 계절 비수기 0.6배 특가 · 특별 손님 · 미식가 팁) 은 여기에 없다.
  */
 import { GRADES, SHOPS, skillUpCost, type DummyShop } from './dummy';
+import {
+  addReputationBonus,
+  baseSatPerkBonus,
+  diversityInfo,
+  freshPurchaseDaysFor,
+  isShopOpen,
+  shopNeedsStock,
+  skillUpDiscountFor,
+} from './catalog';
 import { mulberry32, tileCenter } from './iso';
 import { absoluteDay } from './layout';
 import { applyMissionEvent, resetTouchDay, syncReputationMission } from './missions';
@@ -57,7 +66,8 @@ import type {
 
 /* ---------- 가게 · 등급 기본값 ---------- */
 
-export const SHOP_KINDS: ShopBuildingKind[] = ['takeout-cafe', 'sandwich', 'bakery', 'korean', 'pork'];
+/** 19종 가게·시설 (GDD §8-7 · §8-12) — Phase 10 부터 전부 */
+export const SHOP_KINDS: ShopBuildingKind[] = SHOPS.map((shop) => shop.id) as ShopBuildingKind[];
 
 export function isShopKind(kind: Building['kind']): kind is ShopBuildingKind {
   return (SHOP_KINDS as string[]).includes(kind);
@@ -191,6 +201,11 @@ export function serviceMinutesFor(state: IslandState, building: Building): numbe
   return Math.max(1, Math.round(minutes));
 }
 
+/** Phase 10 — 펜션 체류 정원 (팀) — 수용 4팀 · 레벨당 +1팀 */
+export function stayCapacityFor(building: Building): number {
+  return (shopDef(building.kind)?.capacity ?? 4) + Math.max(0, building.level - 1);
+}
+
 /* ---------- 신선도 · 등급 효과 ---------- */
 
 export function freshStateOf(grade: IngredientGrade, freshDaysLeft: number | null): FreshState {
@@ -260,16 +275,20 @@ export function pickStockLotFromLots(lots: StockLot[]): StockLot | null {
   return usable[0];
 }
 
-/** 가게 재고가 0인가 — 품절 (GDD §8-4) */
+/** 가게 재고가 0인가 — 품절 (GDD §8-4). 식자재 없이 운영되는 시설(소모 0)은 품절이 없다 */
 export function isShopSoldOut(state: IslandState, shopId: string): boolean {
+  const building = state.buildings.find((b) => b.id === shopId);
+  if (!building || !shopNeedsStock(building.kind)) return false;
   return pickStockLot(state, shopId) === null;
 }
 
-/** 품절 상태인 가게 건물 id 목록 — 캔버스 품절 팻말 */
+/** 품절 상태인 가게 건물 id 목록 — 캔버스 품절 팻말 (비시즌 휴업 시설은 빼고) */
 export function soldOutShopIds(state: IslandState): string[] {
   const ids: string[] = [];
   for (const building of state.buildings) {
     if (!isShopKind(building.kind)) continue;
+    if (!isShopOpen(building, state.time.season)) continue;
+    if (!shopNeedsStock(building.kind)) continue;
     if (isShopSoldOut(state, building.id)) ids.push(building.id);
   }
   return ids;
@@ -322,6 +341,27 @@ export function consumeStockOneFromLots(lots: StockLot[]): { lots: StockLot[]; g
     if (lot.qty - 1 > 0) next.push({ ...lot, qty: lot.qty - 1 });
   }
   return { lots: next, grade, fresh, soldOut: false };
+}
+
+/** Phase 10 — 손님 1명에게 n칸(소고기집·일식집 2칸) 소모 — 모자라면 부족으로 실패(품절) */
+export function consumeStockFromLots(
+  lots: StockLot[],
+  qty: number,
+): { lots: StockLot[]; grade: IngredientGrade; fresh: FreshState; ok: boolean } {
+  // 1칸을 여러 번 소모하되, 중간에 떨어지면 원래 lots 를 돌려주고 실패
+  let cur = lots;
+  let grade: IngredientGrade = 'basic';
+  let fresh: FreshState = 'none';
+  for (let k = 0; k < Math.max(1, qty); k += 1) {
+    const taken = consumeStockOneFromLots(cur);
+    if (taken.soldOut) return { lots, grade: 'basic', fresh: 'none', ok: false };
+    cur = taken.lots;
+    if (k === 0) {
+      grade = taken.grade;
+      fresh = taken.fresh;
+    }
+  }
+  return { lots: cur, grade, fresh, ok: true };
 }
 
 export function pickStockLotFromInventory(inventory: InventoryState, shopId: string): StockLot | null {
@@ -456,6 +496,10 @@ export interface SatisfactionBreakdown {
   recovery: number;
   /** Phase 9 — 특별 손님(미식가) 보정 */
   special: number;
+  /** Phase 10 — ⭐2 황금 단골 특전 보정 (+5%p/레벨) */
+  perk: number;
+  /** Phase 10 — 열기구 VIP 손님 보정 (+10%p) */
+  vip: number;
   /** 합산 (클램프 전) */
   raw: number;
   /** 5%~98% 클램프 후 최종 만족 확률 */
@@ -471,10 +515,15 @@ export interface SatisfactionOpts {
   soldOut?: boolean;
   /** Phase 9 — 특별 손님 종류 */
   special?: SpecialGuestKind;
+  /** Phase 10 — 열기구 VIP 손님 */
+  vip?: boolean;
 }
 
 /** Phase 9 — 미식가 만족 보정: 프리미엄·특산 식자재면 +10%p (GDD에 수치가 없어 Phase 9 기본값, 문서화) */
 export const CRITIC_PREF_BONUS = 0.1;
+/** Phase 10 — 열기구 VIP 손님 만족 +10%p · 대만족 팁 +30% (GDD에 수치가 없어 Phase 10 기본값, 문서화) */
+export const VIP_SAT_BONUS = 0.1;
+export const VIP_TIP_BONUS = 0.3;
 
 /** 쓰레기 방치 감점 — 5개부터 -2%p/개 · 최대 -10%p (GDD §10-G ④) */
 export function trashPenaltyFor(trashCount: number): number {
@@ -501,7 +550,10 @@ export function satisfactionBreakdown(
   // Phase 9 — 미식가는 프리미엄·특산 식자재를 좋아한다 (+10%p)
   const special =
     opts.special === 'critic' && (opts.grade === 'premium' || opts.grade === 'rare') ? CRITIC_PREF_BONUS : 0;
-  const raw = base + skill + ingredient + queuePenalty + trashPenalty + recovery + special;
+  // Phase 10 — ⭐2 황금 단골 기본 만족 +5%p/레벨 · 열기구 VIP +10%p (Phase 10 기본값)
+  const perk = baseSatPerkBonus(state.meta);
+  const vip = opts.vip ? VIP_SAT_BONUS : 0;
+  const raw = base + skill + ingredient + queuePenalty + trashPenalty + recovery + special + perk + vip;
   const chance = Math.min(SATISFACTION_MAX, Math.max(SATISFACTION_MIN, raw));
   return {
     base,
@@ -511,6 +563,8 @@ export function satisfactionBreakdown(
     trashPenalty,
     recovery,
     special,
+    perk,
+    vip,
     raw,
     chance,
     soldOut: !!opts.soldOut,
@@ -540,6 +594,10 @@ export interface SaleBreakdown {
   apology: boolean;
   /** Phase 9 — 계절 축제일(21~22일) 매출 ×1.3 적용 여부 */
   festival: boolean;
+  /** Phase 10 — 다양성 시너지 객단가 배율 (1 · 1.05 · 1.1) */
+  diversityMult: number;
+  /** Phase 10 — 열기구 VIP 대만족 팁 보너스 */
+  vipBonus: number;
 }
 
 /** Phase 9 — 미식가 고액 팁 보너스: 프리미엄·특산 대만족 시 판매가의 +50% (GDD에 수치가 없어 Phase 9 기본값, 문서화) */
@@ -552,7 +610,7 @@ export const CRITIC_TIP_BONUS = 0.5;
 export function saleBreakdown(
   state: IslandState,
   building: Building,
-  opts: { mood: ReviewMood; grade: IngredientGrade; fresh: FreshState; special?: SpecialGuestKind },
+  opts: { mood: ReviewMood; grade: IngredientGrade; fresh: FreshState; special?: SpecialGuestKind; vip?: boolean },
 ): SaleBreakdown {
   const gradeMult = gradePriceMult(opts.grade, opts.fresh);
   const today = absoluteDay(state.time);
@@ -560,14 +618,30 @@ export function saleBreakdown(
   const priceMult = apology ? RECOVERY_SPEC.apology.priceMult : 1;
   const festival = isFestivalDay(state.time.day);
   const festivalMult = festival ? FESTIVAL_SALES_MULT : 1;
-  const base = Math.round(shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult * festivalMult);
+  // Phase 10 — 다양성 시너지: 영업 카테고리 3종+ ×1.05 · 4종 ×1.1 (GDD §10-G ④)
+  const diversityMult = diversityInfo(state).priceMult;
+  const base = Math.round(
+    shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult * festivalMult * diversityMult,
+  );
   const tipRate = tipRateFor(state, building);
   const tip = opts.mood === 'love' ? Math.round(base * tipRate) : 0;
   const criticBonus =
     opts.special === 'critic' && opts.mood === 'love' && (opts.grade === 'premium' || opts.grade === 'rare')
       ? Math.round(base * CRITIC_TIP_BONUS)
       : 0;
-  return { base, tip, criticBonus, total: base + tip + criticBonus, gradeMult, tipRate, apology, festival };
+  const vipBonus = opts.vip && opts.mood === 'love' ? Math.round(base * VIP_TIP_BONUS) : 0;
+  return {
+    base,
+    tip,
+    criticBonus,
+    vipBonus,
+    total: base + tip + criticBonus + vipBonus,
+    gradeMult,
+    tipRate,
+    apology,
+    festival,
+    diversityMult,
+  };
 }
 
 /** 악평 원인 분류 (GDD §6-3) — 가장 큰 감점 요소를 하나 고른다 */
@@ -668,9 +742,10 @@ export function buyIngredient(state: IslandState, shopId: string, grade: Ingredi
       ? prevLots.map((lot) => (lot.id === existing.id ? { ...lot, qty: lot.qty + 1 } : lot))
       : [...prevLots, { id: nextLotId(prevLots, shopId, grade), grade, qty: 1, freshDaysLeft: null }];
   } else {
+    // Phase 10 — ⭐3 냉장 보관 기술: 구매일 신선도 칸 수 7 + 2×레벨 (최상 7일·하락 8일·폐기 9일)
     lots = [
       ...prevLots,
-      { id: nextLotId(prevLots, shopId, grade), grade, qty: 1, freshDaysLeft: FRESH_PURCHASE_DAYS },
+      { id: nextLotId(prevLots, shopId, grade), grade, qty: 1, freshDaysLeft: freshPurchaseDaysFor(state.meta) },
     ];
   }
   const inventory: InventoryState = {
@@ -708,7 +783,9 @@ export function skillUpStaff(state: IslandState, staffId: string, axis: SkillAxi
   if (!member) return { ok: false, state, reason: 'missing' };
   const current = member.skills[axis] ?? 1;
   if (current >= 10) return { ok: false, state, reason: 'max' };
-  const cost = skillUpCost(current);
+  // Phase 10 — ⭐4 마스터 오너: 스킬업 비용 -20%/레벨
+  const discount = skillUpDiscountFor(state.meta);
+  const cost = discount > 0 ? Math.round(skillUpCost(current) * (1 - discount)) : skillUpCost(current);
   if (state.resources.coin < cost) return { ok: false, state, reason: 'coin', cost };
   const funded = applyResourceDelta(state, { coin: -cost });
   const level = current + 1;
@@ -881,10 +958,16 @@ export function rollDayChange(state: IslandState): IslandState {
     shops[shopId] = recentAverageRating(state.reviews, shopId, rating);
   }
   const islandRep = recentAverageRating(state.reviews, null, state.resources.reputation);
-  const resources =
+  let resources =
     islandRep === state.resources.reputation
       ? state.resources
       : applyResourceDelta(state, { reputation: Math.round((islandRep - state.resources.reputation) * 100) / 100 }).resources;
+  // Phase 10 — 다양성 시너지: 카테고리 4종 전부 운영 시 하루 평판 +0.1 (GDD §10-G ④)
+  const diversityBonus = diversityInfo(state).reputationBonus;
+  if (diversityBonus > 0) {
+    const boosted = addReputationBonus(resources.reputation, diversityBonus);
+    if (boosted !== resources.reputation) resources = { ...resources, reputation: boosted };
+  }
   const weather: WeatherState = {
     dayIndex,
     today: rollWeatherForDay(dayIndex, state.time.season, state.weather.today),

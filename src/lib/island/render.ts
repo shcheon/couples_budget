@@ -32,7 +32,9 @@ import {
   type PropDef,
 } from './scene';
 import { LIGHTING_BANDS } from './lighting';
+import { shuttleBoatPos } from './archipelago';
 import type {
+  ArchipelagoState,
   Building,
   IslandBoat,
   IslandFx,
@@ -118,6 +120,17 @@ export interface IslandViewState {
   season: Season;
   /** Phase 9 — 30초 터치 이벤트 (반짝이는 조개·낚시·황금 갈매기·표류 상자) */
   touchEvents: TouchEventItem[];
+  /** Phase 10 — 안에 손님이 있어 창문이 밝아지는 가게 건물 id (19종 공용) */
+  busyShopIds?: string[];
+  /** Phase 10 — 펜션 숙박 중인 팀 수 (buildingId → 팀) */
+  stayCounts?: Record<string, number>;
+  /** Phase 10 — 비시즌 휴업 중인 시설 id · 팻말 문구 */
+  offSeasonIds?: string[];
+  offSeasonLabel?: string;
+  /** Phase 10 — 청소 로봇 위치 (격자) */
+  robot?: { x: number; y: number } | null;
+  /** Phase 10 — Lv.7 군도 (셔틀 보트 렌더용) */
+  archipelago?: ArchipelagoState | null;
 }
 
 let SCENE: SceneData | null = null;
@@ -607,9 +620,10 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   const inView = (x: number, y: number, margin = 70) =>
     Math.abs(x - v.camX) <= halfW + margin && Math.abs(y - v.camY) <= halfH + margin;
 
-  // 손님 — inside(가게 안) 는 건물 뒤로 들어간 것이라 그리지 않는다
+  // 손님 — inside(가게 안)·stay(펜션 1박)·셔틀 탑승 중은 그리지 않는다
   for (const g of v.simGuests) {
-    if (g.phase === 'inside') continue;
+    if (g.phase === 'inside' || g.phase === 'stay') continue;
+    if (g.phase === 'shuttle' && g.rideTimer !== undefined) continue;
     const pos = guestVisualPos(g, v.extraMinutes, S);
     const w = iso(pos.x, pos.y);
     if (!inView(w.x, w.y, 60)) continue;
@@ -632,19 +646,56 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     });
   }
 
-  // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리)
+  // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 10: 교통수단별 그림
   for (const boat of v.simBoats) {
     const pos = boatVisualPos(boat, v.extraMinutes, S);
     const w = iso(pos.x, pos.y);
-    if (!inView(w.x, w.y, 120)) continue;
+    if (!inView(w.x, w.y, 140)) continue;
+    const variant =
+      boat.kind === 'ferry' ? 'ferry' : boat.kind === 'seaplane' ? 'seaplane' : boat.kind === 'balloon' ? 'balloon' : boat.kind === 'cruise' ? 'cruise' : 'sim';
     list.push({
       kind: 'boat',
       x: w.x,
       y: w.y,
       depth: w.y / HH + S.depthOffset,
       seed: 1,
-      variant: 'sim',
+      variant,
     });
+  }
+
+  // Phase 10 — Lv.7 군도 셔틀 보트 (본섬 정류장 ↔ 셔틀 섬 정류장)
+  if (v.archipelago && v.archipelago.shuttle) {
+    const mainStop = v.buildings.find((b) => b.id === v.archipelago!.stops.main);
+    const isletStop = v.buildings.find((b) => b.id === v.archipelago!.stops.islet);
+    if (mainStop && isletStop) {
+      const sp = shuttleBoatPos({ main: mainStop, islet: isletStop }, v.archipelago.shuttle, v.extraMinutes);
+      const w = iso(sp.x, sp.y);
+      if (inView(w.x, w.y, 120)) {
+        list.push({
+          kind: 'boat',
+          x: w.x,
+          y: w.y,
+          depth: w.y / HH + S.depthOffset,
+          seed: 1,
+          variant: 'shuttle',
+        });
+      }
+    }
+  }
+
+  // Phase 10 — 청소 로봇
+  if (v.robot) {
+    const w = tileCenter(v.robot.x, v.robot.y);
+    if (inView(w.x, w.y, 40)) {
+      list.push({
+        kind: 'robot',
+        x: w.x,
+        y: w.y + 3,
+        depth: w.y / HH + S.depthOffset + 0.04,
+        seed: 7,
+        variant: 'robot',
+      });
+    }
   }
 
   // Phase 8 — 섬 위 쓰레기 (길 옆 타일 위에 작게)
@@ -734,6 +785,15 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         break;
       case 'trash':
         drawTrash(ctx, p);
+        break;
+      case 'bridge':
+        drawBridge(ctx, p);
+        break;
+      case 'shuttleStop':
+        drawShuttleStop(ctx, p);
+        break;
+      case 'robot':
+        drawRobot(ctx, p, t);
         break;
       default:
         break;
@@ -904,6 +964,62 @@ const SHOP_LOOKS: Record<string, ShopLook> = {
     wall: '#cf9271', wallShade: '#ad7254', trim: '#7c4a30', roof: '#7d4d38', roofEdge: '#5c3626',
     awnA: '#d94b4b', awnB: '#fff4e0', sign: '#4a1f1f',
   },
+  chinese: {
+    wall: '#e2b06e', wallShade: '#c08d4e', trim: '#7a4a20', roof: '#a8322c', roofEdge: '#7d201c',
+    awnA: '#c9302c', awnB: '#ffe9b8', sign: '#5a1712',
+  },
+  'drip-coffee': {
+    wall: '#c9a98a', wallShade: '#a8896b', trim: '#5c3d26', roof: '#6d4a33', roofEdge: '#4c3222',
+    awnA: '#7a5236', awnB: '#f6ecdc', sign: '#38251a',
+  },
+  souvenir: {
+    wall: '#f0d6d0', wallShade: '#d4b3ac', trim: '#8a5460', roof: '#d98aa8', roofEdge: '#b2607f',
+    awnA: '#e26b96', awnB: '#fff6fa', sign: '#5c2c42',
+  },
+  bathhouse: {
+    wall: '#d8d3c2', wallShade: '#b9b3a0', trim: '#5a6b74', roof: '#7c8b95', roofEdge: '#5c6a73',
+    awnA: '#4f93b8', awnB: '#f2fbff', sign: '#26414f',
+  },
+  sushi: {
+    wall: '#e9e1cf', wallShade: '#c9c0ab', trim: '#33414a', roof: '#45535e', roofEdge: '#2c3840',
+    awnA: '#2f6f9e', awnB: '#f7fbff', sign: '#1d2f3c',
+  },
+  western: {
+    wall: '#e8cfb0', wallShade: '#caae8a', trim: '#6a4630', roof: '#9a4f3c', roofEdge: '#733626',
+    awnA: '#a8473f', awnB: '#fbf0df', sign: '#43201a',
+  },
+  observatory: {
+    wall: '#cfd8e4', wallShade: '#a9b5c5', trim: '#3c4c63', roof: '#4f6480', roofEdge: '#364861',
+    awnA: '#3f6ca8', awnB: '#eef5ff', sign: '#1f2c44',
+  },
+  beef: {
+    wall: '#e0bfa0', wallShade: '#c09c7c', trim: '#5a3320', roof: '#6d3a2a', roofEdge: '#4b2418',
+    awnA: '#b03a2e', awnB: '#fdf1e2', sign: '#3d1710',
+  },
+  pension: {
+    wall: '#f3e2cc', wallShade: '#d6c2a6', trim: '#8a6a4a', roof: '#c47a56', roofEdge: '#9c5738',
+    awnA: '#e88a5a', awnB: '#fff8ee', sign: '#4f2e1d',
+  },
+  onsen: {
+    wall: '#d6c7b5', wallShade: '#b5a591', trim: '#5a4636', roof: '#8c6b52', roofEdge: '#684c38',
+    awnA: '#c2603e', awnB: '#fff3e6', sign: '#3a2518',
+  },
+  museum: {
+    wall: '#e6e1d4', wallShade: '#c5beae', trim: '#6a6558', roof: '#8f8a7a', roofEdge: '#6b6658',
+    awnA: '#7b7462', awnB: '#f8f5ec', sign: '#3a362c',
+  },
+  pool: {
+    wall: '#bfe3ec', wallShade: '#96c9d6', trim: '#2f7f99', roof: '#3fa9c9', roofEdge: '#2b7f99',
+    awnA: '#28a3c9', awnB: '#f0fcff', sign: '#134b5e',
+  },
+  garden: {
+    wall: '#e7d4a8', wallShade: '#c8b485', trim: '#7a5a34', roof: '#c98a3c', roofEdge: '#9c6527',
+    awnA: '#d9772f', awnB: '#fff5e2', sign: '#4a3518',
+  },
+  ski: {
+    wall: '#dfe9f2', wallShade: '#bccbd9', trim: '#4f6b85', roof: '#6f94b8', roofEdge: '#4e7195',
+    awnA: '#3f80c2', awnB: '#f4fbff', sign: '#1e3a57',
+  },
 };
 
 function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState) {
@@ -960,8 +1076,11 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   const winH = Math.max(10, h * 0.48);
   ctx.fillStyle = '#5f3a1c';
   ctx.fillRect(winU - 0.08, winV - 0.8, winW + 0.16, winH + 1.6);
-  const busy = p.variant === 'takeout-cafe' && v.cafeBusy;
-  ctx.fillStyle = busy ? '#fff8d8' : '#ffe7ab';
+  const busy =
+    (p.buildingId !== undefined && (v.busyShopIds ?? []).includes(p.buildingId)) ||
+    (p.variant === 'takeout-cafe' && v.cafeBusy);
+  const offSeason = p.buildingId !== undefined && (v.offSeasonIds ?? []).includes(p.buildingId);
+  ctx.fillStyle = offSeason ? '#cfd6dc' : busy ? '#fff8d8' : '#ffe7ab';
   ctx.fillRect(winU, winV, winW, winH);
   // 선반·진열
   ctx.fillStyle = 'rgba(150, 95, 45, 0.42)';
@@ -1057,10 +1176,60 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   ctx.fillText(label, signW / 2, signH / 2 - 1.6, signW - 8);
   ctx.restore();
 
+  // Phase 10 — 펜션 숙박 인원 배지 (숙박 중인 팀)
+  const stayN = p.buildingId ? v.stayCounts?.[p.buildingId] ?? 0 : 0;
+  if (stayN > 0) {
+    const win = propWindowCenter(p);
+    ctx.save();
+    ctx.fillStyle = 'rgba(38, 56, 92, 0.86)';
+    rrPath(ctx, win.x - 26, win.y - 46, 54, 18, 8);
+    ctx.fill();
+    ctx.fillStyle = '#fff7e0';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = '800 10px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+    ctx.fillText(`🛏 ${stayN}팀`, win.x + 1, win.y - 36.5, 50);
+    ctx.restore();
+  }
+
+  // Phase 10 — 비시즌 휴업 팻말 (시즌 한정 시설 — 자리 유지 · 유지비·평판 감점 없음)
+  if (offSeason && p.buildingId) {
+    drawOffSeasonSign(ctx, p, v.offSeasonLabel ?? '시즌 휴업');
+  }
+
   // Phase 8 — 품절 팻말 (가게 앞 작은 판)
   if (p.buildingId && v.soldOutIds.includes(p.buildingId)) {
     drawSoldOutSign(ctx, p, v.soldOutLabel);
   }
+}
+
+/** Phase 10 — 가게 앞에 세우는 '시즌 휴업/준비 중' 팻말 (남색 판) */
+function drawOffSeasonSign(ctx: CanvasRenderingContext2D, p: PropDef, label: string) {
+  const fw = p.fw ?? 1;
+  const fd = p.fd ?? 2;
+  const h = p.h ?? 30;
+  const c = boxCorners(p.x, p.y, fw, fd);
+  const px = c.left.x + 12;
+  const py = c.left.y - h * 0.3;
+  ctx.save();
+  ctx.strokeStyle = '#6b4423';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(px - 5, c.left.y - 2);
+  ctx.lineTo(px - 5, py - 7);
+  ctx.stroke();
+  ctx.fillStyle = '#f2f6fb';
+  rrPath(ctx, px - 34, py - 22, 70, 19, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#4a6b94';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = '#2f4f7a';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.font = '800 9px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+  ctx.fillText(label, px + 1, py - 12, 64);
+  ctx.restore();
 }
 
 /** Phase 8 — 가게 앞에 세우는 작은 품절 팻말 (흰 판 · 붉은 테두리 · '품절') */
@@ -1345,9 +1514,346 @@ function drawDock(ctx: CanvasRenderingContext2D, p: PropDef) {
   ellipseFill(ctx, rope.x, rope.y - deckTop - 1.4, 2.6, 1.3, '#cdb27c');
 }
 
-/* ---------- 돛단배 ---------- */
+/* ---------- 배 (돛단배 · 여객선 · 수상비행기 · 열기구 · 크루즈 · 셔틀) ---------- */
 
 function drawBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  if (p.variant === 'ferry') return drawFerry(ctx, p, t);
+  if (p.variant === 'seaplane') return drawSeaplane(ctx, p, t);
+  if (p.variant === 'balloon') return drawBalloon(ctx, p, t);
+  if (p.variant === 'cruise') return drawCruise(ctx, p, t);
+  if (p.variant === 'shuttle') return drawShuttleBoat(ctx, p, t);
+  return drawSailBoat(ctx, p, t);
+}
+
+/** Phase 10 — 여객선 (12명 · Lv.3): 흰 2층 여객선 몸체 */
+function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const bob = Math.sin(t * 1.2 + 0.4) * 2;
+  const x = p.x;
+  const y = p.y;
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(x, y + 11, 40, 14, 0, 0, TAU);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y + bob);
+  // 선체
+  ctx.beginPath();
+  ctx.moveTo(-38, -6);
+  ctx.lineTo(-26, -15);
+  ctx.lineTo(22, -15);
+  ctx.lineTo(40, -3);
+  ctx.lineTo(32, 10);
+  ctx.lineTo(-8, 13);
+  ctx.lineTo(-30, 7);
+  ctx.closePath();
+  ctx.fillStyle = '#2f6f9a';
+  ctx.fill();
+  // 흰 상갑판 1층
+  ctx.fillStyle = '#f7f3e8';
+  rrPath(ctx, -26, -32, 50, 20, 4);
+  ctx.fill();
+  ctx.fillStyle = '#3a8fc4';
+  ctx.fillRect(-24, -18, 46, 3);
+  // 창문
+  ctx.fillStyle = '#ffe9a8';
+  for (let i = 0; i < 5; i += 1) ctx.fillRect(-21 + i * 9, -28, 5, 5);
+  // 2층 조타실
+  ctx.fillStyle = '#ffffff';
+  rrPath(ctx, -14, -44, 28, 14, 3);
+  ctx.fill();
+  ctx.fillStyle = '#ffe9a8';
+  ctx.fillRect(-10, -40, 20, 5);
+  // 굴뚝
+  ctx.fillStyle = '#d9503f';
+  ctx.fillRect(8, -52, 6, 10);
+  ctx.fillStyle = '#38424c';
+  ctx.fillRect(7, -54, 8, 3);
+  ctx.restore();
+}
+
+/** Phase 10 — 수상비행기 (16명 · Lv.5): 부주 + 프로펠러 */
+function drawSeaplane(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const y = p.y;
+  const bob = Math.sin(t * 1.6) * 1.6;
+  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.ellipse(x, y + 9, 30, 10, 0, 0, TAU);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y + bob);
+  // 부주 (float)
+  ctx.fillStyle = '#e7e2d6';
+  rrPath(ctx, -24, 4, 48, 6, 3);
+  ctx.fill();
+  // 동체
+  ctx.fillStyle = '#f4f7fa';
+  rrPath(ctx, -30, -12, 58, 14, 7);
+  ctx.fill();
+  ctx.strokeStyle = '#8aa2b8';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#3f88c5';
+  ctx.fillRect(-28, -3, 54, 3);
+  // 꼬리
+  ctx.beginPath();
+  ctx.moveTo(-28, -10);
+  ctx.lineTo(-40, -22);
+  ctx.lineTo(-40, -6);
+  ctx.closePath();
+  ctx.fillStyle = '#3f88c5';
+  ctx.fill();
+  // 날개
+  ctx.fillStyle = '#dfe9f2';
+  ctx.beginPath();
+  ctx.moveTo(-6, -12);
+  ctx.lineTo(14, -26);
+  ctx.lineTo(22, -24);
+  ctx.lineTo(4, -10);
+  ctx.closePath();
+  ctx.fill();
+  // 프로펠러
+  const spin = Math.sin(t * 30) * 10;
+  ctx.strokeStyle = '#5a6b7a';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(28, -5);
+  ctx.lineTo(28 + spin, -5 - Math.abs(spin) * 0.4);
+  ctx.stroke();
+  ctx.fillStyle = '#c95040';
+  ctx.beginPath();
+  ctx.arc(28, -5, 2.6, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Phase 10 — 열기구 (VIP 2명 · Lv.5): 하늘에 떠 있는 기구와 바구니 */
+function drawBalloon(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const y = p.y - 64 + Math.sin(t * 1.1) * 4;
+  ctx.save();
+  // 그림자 (물 위)
+  ellipseFill(ctx, p.x, p.y + 8, 18, 6, 'rgba(10, 50, 70, 0.22)');
+  // 기구 몸통
+  const grad = ctx.createLinearGradient(x - 22, y, x + 22, y);
+  grad.addColorStop(0, '#ff8f6b');
+  grad.addColorStop(0.5, '#ffd36b');
+  grad.addColorStop(1, '#6fb6ff');
+  ctx.fillStyle = grad;
+  ctx.beginPath();
+  ctx.ellipse(x, y - 26, 22, 26, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(x, y - 52);
+  ctx.quadraticCurveTo(x - 8, y - 26, x - 2, y - 2);
+  ctx.moveTo(x, y - 52);
+  ctx.quadraticCurveTo(x + 8, y - 26, x + 2, y - 2);
+  ctx.stroke();
+  // 밧줄
+  ctx.strokeStyle = '#6b5535';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 8, y - 2);
+  ctx.lineTo(x - 6, y + 12);
+  ctx.moveTo(x + 8, y - 2);
+  ctx.lineTo(x + 6, y + 12);
+  ctx.stroke();
+  // 바구니
+  ctx.fillStyle = '#a8703f';
+  rrPath(ctx, x - 9, y + 11, 18, 12, 3);
+  ctx.fill();
+  ctx.strokeStyle = '#7a4f28';
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Phase 10 — 대형 크루즈 (60명 · Lv.7): 3층 흰 여객선 */
+function drawCruise(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const bob = Math.sin(t * 0.9 + 0.3) * 2.4;
+  const x = p.x;
+  const y = p.y;
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, y + 15, 58, 18, 0, 0, TAU);
+  ctx.stroke();
+  ctx.save();
+  ctx.translate(x, y + bob);
+  // 선체
+  ctx.beginPath();
+  ctx.moveTo(-56, -4);
+  ctx.lineTo(-40, -18);
+  ctx.lineTo(34, -18);
+  ctx.lineTo(58, -2);
+  ctx.lineTo(46, 14);
+  ctx.lineTo(-14, 18);
+  ctx.lineTo(-44, 10);
+  ctx.closePath();
+  ctx.fillStyle = '#1f4f78';
+  ctx.fill();
+  ctx.fillStyle = '#e8eef5';
+  ctx.fillRect(-40, -12, 76, 6);
+  // 3층 객실
+  ctx.fillStyle = '#fbf9f2';
+  rrPath(ctx, -42, -36, 78, 20, 4);
+  ctx.fill();
+  ctx.fillStyle = '#ffe7a1';
+  for (let i = 0; i < 8; i += 1) ctx.fillRect(-36 + i * 9, -32, 5, 5);
+  ctx.fillStyle = '#f1ede2';
+  rrPath(ctx, -32, -50, 60, 15, 4);
+  ctx.fill();
+  ctx.fillStyle = '#ffe7a1';
+  for (let i = 0; i < 6; i += 1) ctx.fillRect(-26 + i * 9, -46, 5, 5);
+  ctx.fillStyle = '#ffffff';
+  rrPath(ctx, -18, -62, 32, 13, 3);
+  ctx.fill();
+  ctx.fillStyle = '#ffd76b';
+  ctx.fillRect(-13, -58, 22, 4);
+  // 굴뚝
+  ctx.fillStyle = '#2a3a4a';
+  ctx.fillRect(6, -72, 8, 12);
+  ctx.fillStyle = '#e5493c';
+  ctx.fillRect(5, -74, 10, 4);
+  ctx.restore();
+}
+
+/** Phase 10 — 군도 셔틀 보트 (정원 12명) — 작은 초록 보트 */
+function drawShuttleBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const bob = Math.sin(t * 1.8) * 1.4;
+  const x = p.x;
+  const y = p.y;
+  ctx.save();
+  ctx.translate(x, y + bob);
+  ctx.beginPath();
+  ctx.moveTo(-18, -2);
+  ctx.lineTo(-11, -9);
+  ctx.lineTo(10, -9);
+  ctx.lineTo(20, -1);
+  ctx.lineTo(15, 6);
+  ctx.lineTo(-4, 8);
+  ctx.lineTo(-14, 4);
+  ctx.closePath();
+  ctx.fillStyle = '#2f8f6f';
+  ctx.fill();
+  ctx.fillStyle = '#f5f1e2';
+  ctx.fillRect(-12, -14, 20, 7);
+  ctx.fillStyle = '#ffe7a1';
+  ctx.fillRect(-9, -12, 5, 3);
+  ctx.fillRect(-2, -12, 5, 3);
+  ctx.fillStyle = '#ffd76b';
+  ctx.beginPath();
+  ctx.arc(10, -14, 2, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ---------- 다리 · 셔틀 정류장 · 청소 로봇 (Phase 10) ---------- */
+
+function drawBridge(ctx: CanvasRenderingContext2D, p: PropDef) {
+  const c = tileCenter(Math.floor(p.x), Math.floor(p.y));
+  const hw = TILE_W / 2 - 2;
+  const hh = TILE_H / 2 - 1.6;
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(c.x, c.y - hh);
+  ctx.lineTo(c.x + hw, c.y);
+  ctx.lineTo(c.x, c.y + hh);
+  ctx.lineTo(c.x - hw, c.y);
+  ctx.closePath();
+  ctx.fillStyle = '#c08a52';
+  ctx.fill();
+  ctx.strokeStyle = '#7a4f28';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  // 판자 줄
+  ctx.strokeStyle = 'rgba(110, 70, 36, 0.55)';
+  ctx.lineWidth = 1;
+  for (let k = -2; k <= 2; k += 1) {
+    ctx.beginPath();
+    ctx.moveTo(c.x - hw + Math.abs(k) * 6 + 8, c.y + k * 5.2);
+    ctx.lineTo(c.x + hw - Math.abs(k) * 6 - 8, c.y + k * 5.2);
+    ctx.stroke();
+  }
+  // 난간 기둥
+  ctx.fillStyle = '#8f5c30';
+  ctx.fillRect(c.x - hw + 4, c.y - hh + 5, 3, 12);
+  ctx.fillRect(c.x + hw - 7, c.y - hh + 5, 3, 12);
+  ctx.restore();
+}
+
+function drawShuttleStop(ctx: CanvasRenderingContext2D, p: PropDef) {
+  const x = p.x;
+  const y = p.y;
+  ctx.save();
+  groundShadow(ctx, x, y + 1, 11, 4.5, 0.18);
+  // 작은 부두 판
+  ctx.fillStyle = '#b9824e';
+  rrPath(ctx, x - 13, y - 7, 26, 9, 2);
+  ctx.fill();
+  ctx.strokeStyle = '#7a4f28';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 기둥 + 표지판
+  ctx.fillStyle = '#6f4a28';
+  ctx.fillRect(x - 1.5, y - 34, 3, 28);
+  ctx.fillStyle = '#2f8f6f';
+  rrPath(ctx, x - 13, y - 44, 26, 14, 3);
+  ctx.fill();
+  ctx.fillStyle = '#fff8e6';
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y - 40);
+  ctx.lineTo(x - 1, y - 37);
+  ctx.lineTo(x - 6, y - 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 6, y - 40);
+  ctx.lineTo(x + 1, y - 37);
+  ctx.lineTo(x + 6, y - 34);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRobot(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const y = p.y + Math.sin(t * 5) * 0.9;
+  ctx.save();
+  groundShadow(ctx, x, y + 1, 9, 3.5, 0.2);
+  // 바퀴 달린 몸통
+  ctx.fillStyle = '#dfe7ee';
+  rrPath(ctx, x - 8, y - 13, 16, 13, 4);
+  ctx.fill();
+  ctx.strokeStyle = '#9fb1c0';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 눈
+  ctx.fillStyle = '#2f6f9a';
+  ctx.beginPath();
+  ctx.arc(x - 3, y - 8, 1.8, 0, TAU);
+  ctx.arc(x + 3, y - 8, 1.8, 0, TAU);
+  ctx.fill();
+  // 안테나
+  ctx.strokeStyle = '#8aa2b8';
+  ctx.beginPath();
+  ctx.moveTo(x, y - 13);
+  ctx.lineTo(x, y - 18);
+  ctx.stroke();
+  ctx.fillStyle = '#ff6b6b';
+  ctx.beginPath();
+  ctx.arc(x, y - 19, 2, 0, TAU);
+  ctx.fill();
+  // 청소 브러시
+  ctx.fillStyle = '#7fd0c0';
+  ctx.fillRect(x - 13, y - 6, 5, 3);
+  ctx.restore();
+}
+
+function drawSailBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const bob = Math.sin(t * 1.35) * 2.1;
   const tilt = Math.sin(t * 0.9 + 0.5) * 0.035;
   const x = p.x;

@@ -12,6 +12,8 @@
  * 낸 매출은 `todayExtraSales` 에 쌓여 '추가 매출'(ROI) 행이 된다.
  */
 import { absoluteDay } from './layout';
+import { marketingPerkMultiplier } from './catalog';
+import { openShopBuildings, shopNeedsStock } from './catalog';
 import { applyResourceDelta } from './resources';
 import type { CampaignId, CampaignState, IslandState, MarketingState } from './types';
 
@@ -210,6 +212,8 @@ export function marketingInflow(state: IslandState): MarketingInflow {
   let mult = 1;
   if (flyer) mult *= FLYER_GUEST_MULT;
   if (sns) mult *= snsGuestMult(state);
+  // Phase 10 — ⭐5 입소문 체질: 마케팅 효과 +20%/레벨
+  if (flyer || sns) mult *= marketingPerkMultiplier(state.meta);
   return { mult, flyer, sns };
 }
 
@@ -228,16 +232,23 @@ export interface ReadinessWarning {
 }
 
 export function readinessFor(state: IslandState): ReadinessWarning {
-  const cafe = state.buildings.find((b) => b.kind === 'takeout-cafe');
-  const stock = cafe ? (state.inventory.shops[cafe.id]?.lots ?? []).reduce((sum, lot) => sum + lot.qty, 0) : 0;
-  const staff = cafe ? state.staff.filter((m) => m.shopId === cafe.id).length : 0;
+  // Phase 10 — 영업 중인 가게 전체(식자재 쓰는 가게)의 재고·직원 합 · 섬 레벨에 따라 늘어나는 교통수단까지 어림
+  const shops = openShopBuildings(state);
+  let stock = 0;
+  for (const b of shops) {
+    if (!shopNeedsStock(b.kind)) continue;
+    stock += (state.inventory.shops[b.id]?.lots ?? []).reduce((sum, lot) => sum + lot.qty, 0);
+  }
+  const staff = shops.reduce((sum, b) => sum + state.staff.filter((m) => m.shopId === b.id).length, 0);
   const inflow = marketingInflow(state).mult;
   const regularLeft = Math.max(0, 3 - state.sim.nextRegularIndex);
   let occasionalLeft = 0;
   if (state.sim.nextOccasionalMinute !== null) {
     occasionalLeft = Math.max(0, Math.floor((20 * 60 - state.sim.nextOccasionalMinute) / 90) + 1);
   }
-  const expectedGuests = Math.round((regularLeft * 3 + occasionalLeft * 3) * inflow);
+  const level = state.island.level;
+  const transportGuests = (level >= 3 ? 24 : 0) + (level >= 5 ? 18 : 0);
+  const expectedGuests = Math.round((regularLeft * 3 + occasionalLeft * 3 + transportGuests) * inflow);
   const risky = expectedGuests > stock || expectedGuests > staff * 12;
   return { stock, staff, expectedGuests, risky };
 }

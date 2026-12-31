@@ -12,6 +12,8 @@
  *
  * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts · guests.ts 에 따로 둔다.
  */
+import { createInitialAutomation } from './automation';
+import { createInitialMeta, startCoinFor } from './catalog';
 import { createInitialSim } from './guests';
 import { createInitialTouch } from './missions';
 import { createInitialMarketing } from './marketing';
@@ -19,6 +21,7 @@ import { createInitialWeather, createInitialFlow } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
 import type {
   Building,
+  GameMeta,
   GameSettings,
   InventoryState,
   IslandGrid,
@@ -37,8 +40,10 @@ import type {
 /** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다
  * (v3 = Phase 6 손님 시뮬레이션 · v4 = Phase 7 건설·배치·확장: nodes · 돌길 건물 · 새 BuildingKind
  *  · v5 = Phase 8 가게 운영: trash · market · recovery · opsLog · 리뷰 cause · sim.exitedGuests
- *  · v6 = Phase 9 마케팅·미션·축제·날씨: weather · marketing · flow · touch · sim 특별 손님/바이럴) */
-export const SCHEMA_VERSION = 6;
+ *  · v6 = Phase 9 마케팅·미션·축제·날씨: weather · marketing · flow · touch · sim 특별 손님/바이럴
+ *  · v7 = Phase 10 후반 콘텐츠: meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도)
+ *         · 손님 다중 가게(shopId·visitsLeft) · 펜션 1박(stay) · 셔틀 · 새 교통수단) */
+export const SCHEMA_VERSION = 7;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -249,12 +254,15 @@ function buildStartMissions(): Mission[] {
   ];
 }
 
-/** 새 게임 상태 — 매번 새 객체를 만든다 (이전 상태와 섞이지 않게) */
-export function createInitialState(): IslandState {
+/** 새 게임 상태 — 매번 새 객체를 만든다 (이전 상태와 섞이지 않게).
+ * Phase 10 — `meta` 를 넘기면 뉴게임+ 의 별·특전·회차를 계승한다 (⭐1 첫 삽의 축복: 시작 코인 +1,000G/레벨) */
+export function createInitialState(meta?: GameMeta): IslandState {
   const time = { ...START_TIME };
+  const gameMeta: GameMeta = meta ? { ...meta, perks: { ...meta.perks } } : createInitialMeta();
+  const startCoin = startCoinFor(gameMeta);
   return {
     time,
-    resources: { ...START_RESOURCES },
+    resources: { ...START_RESOURCES, coin: startCoin },
     island: buildStartGrid(),
     buildings: buildStartBuildings(),
     nodes: createInitialNodes(),
@@ -273,6 +281,9 @@ export function createInitialState(): IslandState {
     marketing: createInitialMarketing(),
     flow: createInitialFlow(),
     touch: createInitialTouch(START_TIME.minute),
+    meta: gameMeta,
+    automation: createInitialAutomation(),
+    archipelago: null,
   };
 }
 

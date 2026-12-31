@@ -199,14 +199,20 @@ export function flowInflowMult(flow: FlowState, today: number): number {
  *  - 효과가 끝난 날이 지나면 mode 'none' 으로 돌아가고, 그 뒤 3일은 재진입 쿨다운
  *  - 쿨다운이 끝났고 mode 가 없을 때 평판 ★4.5+ → rush · ★2.5 이하 → slump (2일간)
  */
-export function evaluateFlowMode(flow: FlowState, reputation: number, today: number): FlowState {
+export function evaluateFlowMode(
+  flow: FlowState,
+  reputation: number,
+  today: number,
+  rushThreshold: number = RUSH_THRESHOLD,
+): FlowState {
   let next = flow;
   if (next.mode !== 'none' && today > next.activeUntilDay) {
     next = { ...next, mode: 'none' };
   }
   if (next.mode === 'none' && today >= next.cooldownUntilDay) {
     let mode: 'none' | 'rush' | 'slump' = 'none';
-    if (reputation >= RUSH_THRESHOLD) mode = 'rush';
+    // Phase 10 — ⭐6 섬의 전설: 러시 문턱 완화 (기본 ★4.5 · Lv.1 ★4.3 · Lv.2 ★4.1)
+    if (reputation >= rushThreshold) mode = 'rush';
     else if (reputation <= SLUMP_THRESHOLD) mode = 'slump';
     if (mode !== 'none') {
       const activeUntilDay = today + FLOW_DURATION_DAYS - 1;

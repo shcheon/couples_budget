@@ -44,6 +44,20 @@ export type BuildingKind =
   | 'bakery'
   | 'korean'
   | 'pork'
+  | 'chinese'
+  | 'drip-coffee'
+  | 'souvenir'
+  | 'bathhouse'
+  | 'sushi'
+  | 'western'
+  | 'observatory'
+  | 'beef'
+  | 'pension'
+  | 'onsen'
+  | 'museum'
+  | 'pool'
+  | 'garden'
+  | 'ski'
   | 'tent'
   | 'campfire'
   | 'dock'
@@ -51,10 +65,31 @@ export type BuildingKind =
   | 'lamp'
   | 'bench'
   | 'tree'
-  | 'flowers';
+  | 'flowers'
+  | 'bridge'
+  | 'shuttle-stop';
 
-/** 가게 건물 종류 (손님이 이용하는 가게) */
-export type ShopBuildingKind = 'takeout-cafe' | 'sandwich' | 'bakery' | 'korean' | 'pork';
+/** 가게 건물 종류 (손님이 이용하는 19종 가게·시설 — GDD §8-7 · §8-12) */
+export type ShopBuildingKind =
+  | 'takeout-cafe'
+  | 'sandwich'
+  | 'bakery'
+  | 'korean'
+  | 'pork'
+  | 'chinese'
+  | 'drip-coffee'
+  | 'souvenir'
+  | 'bathhouse'
+  | 'sushi'
+  | 'western'
+  | 'observatory'
+  | 'beef'
+  | 'pension'
+  | 'onsen'
+  | 'museum'
+  | 'pool'
+  | 'garden'
+  | 'ski';
 
 /** Phase 7 — 자재 채집 노드 종류 (나무 → 목재 3 · 바위 → 돌 3, GDD §10-G ②) */
 export type ResourceNodeKind = 'tree' | 'rock';
@@ -80,6 +115,51 @@ export type ReviewMood = 'love' | 'ok' | 'bad';
  *  queue 대기줄 · soldout 품절 · trash 쓰레기 · ingredient 식자재 · skill 직원 스킬 · other 기타
  */
 export type ReviewCause = 'queue' | 'soldout' | 'trash' | 'ingredient' | 'skill' | 'other';
+
+/** Phase 10 — 뉴게임+ 봉봉 스타 특전 6종 (GDD §10-E · §10-G ⑥): ⭐1 첫 삽 · ⭐2 황금 단골 · ⭐3 냉장 보관 · ⭐4 마스터 오너 · ⭐5 입소문 · ⭐6 섬의 전설 */
+export type PerkId = 'firstDig' | 'goldenRegular' | 'coldStorage' | 'masterOwner' | 'wordOfMouth' | 'islandLegend';
+
+/** Phase 10 — 영구 메타 진행 (뉴게임+ 로 이어지는 별·특전·회차) */
+export interface GameMeta {
+  /** 누적 봉봉 스타 (⭐) — 엔딩 달성마다 +1, 특전 강화에 소비 */
+  stars: number;
+  /** 특전 6종 레벨 (0 = 없음 · 1 = GDD 효과 · 2 = 강화) */
+  perks: Record<PerkId, number>;
+  /** 뉴게임+ 회차 (1 = 1회차. 회차마다 건설·확장 비용 +10%, 최대 +50%) */
+  round: number;
+  /** 엔딩 달성 누적 횟수 */
+  endings: number;
+  /** 이번 회차의 엔딩 연출을 이미 봤는지 — 본 회차 번호 (0 = 아직 안 봄) */
+  endingSeenRound: number;
+}
+
+/** Phase 10 — Lv.3 자동화 도우미 (GDD §8-9 · §8-10 · §10-G ④) */
+export interface AutomationState {
+  /** 자동 발주 도우미 — 3,000G · Lv.3 해금 · 재고 20% 이하 발주 */
+  autoOrder: { owned: boolean; enabled: boolean };
+  /** 청소 로봇 — 2,500G · Lv.3 해금 · 쓰레기 1개/게임 10분 자동 소거 */
+  robot: { owned: boolean; enabled: boolean; x: number; y: number; lastCleanMinute: number | null };
+  autoOrderCount: number;
+  autoOrderSpent: number;
+  robotCleaned: number;
+}
+
+/** Phase 10 — Lv.7 군도 셔틀 보트 (GDD §10-G ③: 30게임분 간격 · 정원 12명 · 무료) */
+export interface ShuttleState {
+  phase: 'idle' | 'out' | 'back';
+  timer: number;
+  trips: number;
+  lastDepartMinute: number | null;
+}
+
+/** Phase 10 — Lv.7 군도 (부속 섬 · 다리 · 셔틀 보트 정류장) */
+export interface ArchipelagoState {
+  islets: { id: string; x: number; y: number; w: number; h: number; bridge: boolean; shuttle: boolean }[];
+  bridgeIds: string[];
+  /** main = 본섬 정류장 건물 id · islet = 셔틀 섬 정류장 건물 id */
+  stops: { main: string; islet: string };
+  shuttle: ShuttleState;
+}
 
 /** Phase 8 — 신선도 상태 (프리미엄 · 특산만): 최상 / 하락(6일차) / 폐기(7일차) / 유통기한 없음 */
 export type FreshState = 'none' | 'best' | 'degraded' | 'expired';
@@ -348,7 +428,7 @@ export interface RecoveryState {
 /** Phase 8 — 신선도 폐기 같은 운영 알림 로그 (최신이 앞) */
 export interface OpsLogEntry {
   id: string;
-  kind: 'freshDiscard';
+  kind: 'freshDiscard' | 'autoOrder' | 'robotClean';
   at: { season: Season; day: number; year: number; minute: number };
   shopId: string;
   grade: IngredientGrade;
@@ -398,7 +478,7 @@ export interface GameSettings {
  *  react(반응 말풍선) → leave(부두로 돌아가 사라짐)
  * 대기줄이 상한(수용의 2배)을 넘어선 손님은 리뷰 없이 leave 로 빠진다.
  */
-export type GuestPhase = 'walk' | 'queue' | 'inside' | 'react' | 'leave';
+export type GuestPhase = 'walk' | 'queue' | 'inside' | 'react' | 'leave' | 'stay' | 'shuttle';
 
 /** 손님 한 명 — 위치는 격자 좌표(연속값), 이동은 게임 분 단위 */
 export interface IslandGuest {
@@ -430,13 +510,29 @@ export interface IslandGuest {
   special?: SpecialGuestKind;
   /** Phase 9 — 마케팅·바이럴로 늘어난 배에서 온 손님 (정산 '추가 매출' 집계) */
   boosted?: boolean;
+  /** Phase 10 — 지금 향하거나 이용 중인 가게 건물 id (다중 가게 배분) — null 이면 아직 안 정함 */
+  shopId?: string;
+  /** Phase 10 — 남은 추가 방문 횟수 (일반 2~4곳 방문 · 펜션 아침 재방문 1곳) */
+  visitsLeft?: number;
+  /** Phase 10 — 셔틀 정류장 대기 중 (지금 있는 정류장 건물 id) */
+  atStop?: string;
+  /** Phase 10 — 셔틀 타고 갈 정류장 건물 id */
+  destStop?: string;
+  /** Phase 10 — 셔틀 탑승 중 남은 게임 분 (undefined 면 대기) */
+  rideTimer?: number;
+  /** Phase 10 — 펜션 1박 시작 절대 일차 (아침 리뷰 판정 기준) */
+  stayStartDay?: number;
+  /** Phase 10 — 열기구 VIP 손님 */
+  vip?: boolean;
 }
 
-/** Phase 6 — 부두에 들어오고 나가는 돛단배 한 척 */
+/** Phase 6 — 부두에 들어오고 나가는 배 한 척 (Phase 10: 여객선·수상비행기·열기구 추가) */
 export interface IslandBoat {
   id: number;
-  /** Phase 9 — cruise: 페스티벌·크루즈 제휴로 입항하는 대형 크루즈 (60명) */
-  kind: 'regular' | 'occasional' | 'cruise';
+  /** Phase 9 — cruise: 페스티벌·크루즈 제휴로 입항하는 대형 크루즈 (60명) · Phase 10: ferry 12명 · seaplane 16명 · balloon VIP 2명 */
+  kind: 'regular' | 'occasional' | 'cruise' | 'ferry' | 'seaplane' | 'balloon';
+  /** Phase 10 — 열기구 VIP 손님 표시 */
+  vip?: boolean;
   /** 아직 배에서 내리지 않은 손님 수 */
   remaining: number;
   /** 배에 타고 있던 손님 수 (정원) */
@@ -526,6 +622,12 @@ export interface IslandState {
   flow: FlowState;
   /** Phase 9 — 30초 터치 이벤트 (GDD §10-F ④) */
   touch: TouchState;
+  /** Phase 10 — 봉봉 스타 · 특전 · 뉴게임+ 회차 (GDD §10-E) */
+  meta: GameMeta;
+  /** Phase 10 — 자동 발주 도우미 · 청소 로봇 (GDD §8-9 · §8-10 · §10-G ④) */
+  automation: AutomationState;
+  /** Phase 10 — Lv.7 군도 (부속 섬 · 다리 · 셔틀 보트). null 이면 아직 군도 아님 */
+  archipelago: ArchipelagoState | null;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */
