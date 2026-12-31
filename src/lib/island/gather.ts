@@ -668,8 +668,7 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       const done = w.route.length === 0 || moveAlongRoute(w, w.route, WORKER_SPEED);
       if (done) {
         w.phase = 'gather';
-        // 직업 보너스 — 맞는 자원이면 채취 시간 절반 (최소 1게임분) · 운반량 +1
-        w.timer = jobBonus(w) ? Math.max(1, Math.ceil(gatherMins / 2)) : gatherMins;
+        w.timer = gatherMins;
         w.tx = w.gx;
         w.ty = w.gy;
         w.route = [];
@@ -695,7 +694,7 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       w.timer = 0;
       w.carryKind = target.resource;
       w.focus = target.resource;
-      w.carry = carryMax + (jobBonus(w) ? 1 : 0);
+      w.carry = carryMax;
       w.phase = 'toWarehouse';
       if (entrances.length === 0) {
         // 보관함이 없으면 캐온 자원을 든 채 노드 옆에서 기다린다
@@ -1063,26 +1062,6 @@ export interface FocusResult {
   workerId?: string;
   nodeId?: string;
   reason?: 'missing' | 'no-node';
-}
-
-/** v2.1.50 — 일꾼 직업 (맞는 자원 채취 보너스: 채취 시간 절반 · 운반량 +1) */
-export const WORKER_JOBS = [
-  { id: 'lumberjack', name: '나무꾼', emoji: '🪓', resources: ['wood'] },
-  { id: 'fisher', name: '어부', emoji: '🎣', resources: ['fish'] },
-  { id: 'gatherer', name: '채집가', emoji: '🧺', resources: ['veggie'] },
-  { id: 'miner', name: '광부', emoji: '⛏️', resources: ['stone', 'iron', 'gold'] },
-] as const;
-export type WorkerJob = (typeof WORKER_JOBS)[number]['id'];
-export function jobBonus(w: Pick<GatherWorker, 'job' | 'focus'>): boolean {
-  const job = WORKER_JOBS.find((j) => j.id === w.job);
-  return !!job && (job.resources as readonly string[]).includes(w.focus);
-}
-export function setWorkerJob(state: IslandState, workerId: string, job: WorkerJob): FocusResult {
-  const g = state.gather;
-  const idx = g.workers.findIndex((w) => w.id === workerId);
-  if (idx < 0) return { ok: false, state, reason: 'missing' };
-  const workers = g.workers.map((w, i) => (i === idx ? { ...w, job } : w));
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, focus: g.workers[idx].focus };
 }
 
 /** 일꾼 한 명의 담당 자원을 바꾼다 — 그 자원에서 가장 가까운 노드로 고정 배치 (채취 패널 '캘 자원 지정') */

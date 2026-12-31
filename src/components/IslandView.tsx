@@ -78,7 +78,6 @@ import {
   RESOURCE_INFO,
   sellResource,
   setWorkerFocus,
-  setWorkerJob,
   transferWorkerToNode,
   unassignWorker,
   upgradeGather,
@@ -253,7 +252,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   // Phase 7 — 건물 kind → 번역된 간판 이름 (가게 간판 그리기) · Phase 13 보관함·마케팅 사무실
   const labels = useMemo(() => {
-    const out: Record<string, string> = { warehouse: t('자원 보관함'), marketingOffice: t('마케팅 사무실'), 'marketing-office': t('마케팅 사무실') };
+    const out: Record<string, string> = { warehouse: t('저장고'), marketingOffice: t('마케팅 사무실'), 'marketing-office': t('마케팅 사무실') };
     for (const shop of SHOPS) out[shop.id] = t(shop.name);
     return out;
   }, [t]);
@@ -273,7 +272,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const protectedText = useCallback(
     (kind: BuildingKind) => {
       if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
-      if (kind === 'warehouse') return t('기본 자원 보관함과 마지막 보관소는 철거할 수 없어요');
+      if (kind === 'warehouse') return t('기본 저장고와 마지막 저장고는 철거할 수 없어요');
       if (kind === 'marketing-office') return t('마케팅 사무실은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
@@ -1396,13 +1395,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onUnassign={handleUnassign}
             initialWorkerId={selectedWorkerId}
             demolish={selectedBuilding?.kind === 'warehouse' ? demolishProps : undefined}
-            onSetJob={(id, job) => {
-              const res = setWorkerJob(state, id, job);
-              if (res.ok) {
-                update(() => res.state);
-                showToast(t('직업 전향 완료'));
-              }
-            }}
           />
         ) : null}
         {dock === 'node' && nodeId ? (

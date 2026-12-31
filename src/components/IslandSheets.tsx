@@ -31,7 +31,6 @@ import {
 import {
   carryCap,
   depotBuildings,
-  depotCapacityBonus,
   freeSpaceIn,
   gatherMinutes,
   idleWorkers,
@@ -47,8 +46,6 @@ import {
   workerCountAtNode,
   workerHireCost,
   workersByFocus,
-  WORKER_JOBS,
-  type WorkerJob,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
@@ -216,7 +213,7 @@ export function BuildingSheet({ building, onClose, demolish }: { building: Build
         <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요')}</p>
       ) : null}
       {building.kind === 'fishing-spot' ? (
-        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 보관함에 넣어요')}</p>
+        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 저장고에 넣어요')}</p>
       ) : null}
       {building.kind === 'dock' ? (
         <p className="isl-note">{t('관광객 배가 이 부두로 들어와요')}</p>
@@ -815,10 +812,9 @@ interface GatherActions {
   /** Phase 14 — 노드별 배치 현황에서 그 노드 시트 열기 · 일꾼 배치 해제 */
   onSelectNode: (nodeId: string) => void;
   onUnassign: (workerId: string) => void;
-  onSetJob?: (workerId: string, job: WorkerJob) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, onSetJob, initialWorkerId, demolish }: SheetProps & GatherActions & { initialWorkerId?: string | null; demolish?: DemolishProps }) {
+export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, initialWorkerId, demolish }: SheetProps & GatherActions & { initialWorkerId?: string | null; demolish?: DemolishProps }) {
   const { t } = useI18n();
   void onToast; void onSell; void onConvertIngredient; void onConvertMaterial; void onUpgrade; void onSelectNode;
   const g = state.gather;
@@ -827,7 +823,6 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   const free = freeSpaceIn(state);
   const focusCounts = workersByFocus(g);
   const depots = depotBuildings(state).length;
-  const depotBonus = depotCapacityBonus(state);
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
   const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
@@ -835,36 +830,32 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   return (
     <IslandSheet
       id="islGatherTitle"
-      title={t('자원 보관함')}
-      sub={t('보관 중인 자원 · {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}
+      title={t('저장고')}
       className="isl-gather"
       onClose={onClose}
-      headRight={<><span className="isl-rating" data-gather-total={total} data-gather-cap={cap}>📦 {fmt(total)}/{fmt(cap)}</span>{demolish ? <DemolishButton {...demolish} /> : null}</>}
+      headRight={demolish ? <DemolishButton {...demolish} /> : undefined}
     >
-      <div className="isl-gather-bar" role="img" aria-label={t('보관함 {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}>
+      <div className="isl-gather-bar" role="img" aria-label={t('저장고')}>
         <i style={{ width: `${cap > 0 ? Math.min(100, Math.round((total / cap) * 100)) : 0}%` }} data-full={free <= 0 ? '1' : '0'} />
       </div>
       {/* Phase 14 — 다중 자원 보관소: 개수 · 공유 용량 합산 */}
-      <p className="isl-note isl-depot-summary" data-depots={depots} data-depot-bonus={depotBonus} data-gather-cap={cap}>
+      <p className="isl-note isl-depot-summary" data-depots={depots}>
         <span aria-hidden="true">📦</span>{' '}
         {t('일꾼이 캐온 자원을 여기에 반납해요 · 반납 지점 {n}곳', { n: depots })}
-        {depotBonus > 0 ? <b className="isl-depot-bonus"> · {t('보너스 +{n}칸', { n: depotBonus })}</b> : null}
       </p>
 
       <ul className="isl-res-list">
         {RESOURCE_ORDER.filter((kind) => kind !== 'veggie').map((kind) => {
           const info = RESOURCE_INFO[kind];
-          const count = g.store[kind] ?? 0;
           const workersHere = focusCounts[kind] ?? 0;
           return (
-            <li key={kind} className="isl-res-row" data-resource={kind} data-count={count}>
+            <li key={kind} className="isl-res-row" data-resource={kind}>
               <span className="isl-res-ico" aria-hidden="true">{info.emoji}</span>
               <div className="isl-res-mid">
                 <b className="isl-res-name">
-                  {t(info.name)} <em className="isl-res-count">{fmt(count)}</em>
+                  {t(info.name)}
                   {workersHere > 0 ? <small className="isl-res-workers"> · {t('일꾼 {n}명', { n: workersHere })}</small> : null}
                 </b>
-                <small className="isl-res-price">{t('1개 {n}G', { n: info.price })}</small>
               </div>
             </li>
           );
@@ -935,22 +926,6 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
                 </button>
               ))}
             </div>
-            <span className="isl-worker-assign-label">{t('직업 전향 · 맞는 자원 채취 보너스')}</span>
-            <div className="isl-worker-res-row">
-              {WORKER_JOBS.map((job) => (
-                <button
-                  key={job.id}
-                  type="button"
-                  className={selectedWorker.job === job.id ? 'isl-worker-res is-on' : 'isl-worker-res'}
-                  aria-pressed={selectedWorker.job === job.id}
-                  title={t(job.name)}
-                  data-job={job.id}
-                  onClick={() => onSetJob?.(selectedWorker.id, job.id)}
-                >
-                  <span aria-hidden="true">{job.emoji}</span><small>{t(job.name)}</small>
-                </button>
-              ))}
-            </div>
           </div>
         ) : null}
       </section>
@@ -966,7 +941,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
 
 /* ==========================================================================
    ③-3 자원 노드 시트 (Phase 14) — 노드를 톡 탭하면 열리는 노드 전용 패널
-   배치된 일꾼 수 · 유휴/전체 일꾼 · 채취 속도/예상 분당 수확량 · 가장 가까운 보관소까지 거리·왕복 시간
+   배치된 일꾼 수 · 유휴/전체 일꾼 · 채취 속도/예상 분당 수확량 · 가장 가까운 저장고까지 거리·왕복 시간
    [+ 일꾼 배치] / [− 일꾼 빼기] / 다른 노드에서 데려오기 / 여기에 고용  (퀵 +1 은 v2.1.47 결정으로 없음)
    ========================================================================== */
 
@@ -1012,7 +987,7 @@ export function NodeSheet({
     <IslandSheet
       id="islNodeTitle"
       title={`${NODE_KIND_EMOJI[node.kind]} ${t(NODE_KIND_LABEL[node.kind])} #${nodeNo} · ${t(info.name)}`}
-      sub={t('일꾼을 배치하면 이 노드에서 끝없이 캐서 가장 가까운 보관소로 나릅니다')}
+      sub={t('일꾼을 배치하면 이 노드에서 끝없이 캐서 가장 가까운 저장고로 나릅니다')}
       className="isl-node"
       onClose={onClose}
       headRight={
@@ -1045,8 +1020,8 @@ export function NodeSheet({
           data-depots={depotInfo.depots}
         >
           <span aria-hidden="true">📦</span>
-          <b>{t('가장 가까운 보관소까지 {n}칸 · 왕복 {m}게임분', { n: depotInfo.tiles, m: depotInfo.roundTripMinutes })}</b>
-          <small>{t('보관소 {n}곳 중 최단 거리 · 공유 보관 {a}/{cap}칸', { n: depotInfo.depots, a: fmt(stored), cap: fmt(cap) })}</small>
+          <b>{t('가장 가까운 저장고까지 {n}칸 · 왕복 {m}게임분', { n: depotInfo.tiles, m: depotInfo.roundTripMinutes })}</b>
+          <small>{t('저장고 {n}곳 중 최단 거리 · 공유 저장 {a}/{cap}칸', { n: depotInfo.depots, a: fmt(stored), cap: fmt(cap) })}</small>
         </li>
       </ul>
 
@@ -1094,13 +1069,13 @@ export function NodeSheet({
       <p className="isl-note isl-node-hint">
         <span aria-hidden="true">💡</span>{' '}
         {idle > 0
-          ? t('유휴 일꾼 {n}명이 보관소에서 기다려요 — [일꾼 배치]를 누르면 이 노드로 출발해요', { n: idle })
+          ? t('유휴 일꾼 {n}명이 저장고에서 기다려요 — [일꾼 배치]를 누르면 이 노드로 출발해요', { n: idle })
           : otherAssigned > 0
             ? t('유휴 일꾼이 없어요 — 다른 노드에서 1명 데려오거나 여기에 바로 고용해 보세요')
             : t('모든 일꾼이 일하고 있어요 — 일꾼을 고용하면 이 노드에 바로 배치돼요')}
       </p>
       <p className="isl-note">
-        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 보관소를 더 가까이 지으면 왕복 거리가 줄어요')}
+        <span aria-hidden="true">♻️</span> {t('이 노드는 고갈되지 않아요 · 저장고를 더 가까이 지으면 왕복 거리가 줄어요')}
       </p>
 
       {workersHere.length > 0 ? (
