@@ -711,6 +711,15 @@ export function unassignWorker(state: IslandState, workerId: string): AssignResu
   return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: cur.nodeId ?? '', workerId };
 }
 
+/** 일꾼 해고 — 마지막 1명은 남긴다 (전부 없으면 채취가 막힌다) */
+export function fireWorker(state: IslandState, workerId: string): AssignResult {
+  const g = state.gather;
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur || g.workers.length <= 1) return { ok: false, state, nodeId: '', reason: 'missing' };
+  const workers = g.workers.filter((w) => w.id !== workerId);
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: cur.nodeId ?? '', workerId };
+}
+
 export interface HireWorkerResult {
   ok: boolean;
   state: IslandState;
