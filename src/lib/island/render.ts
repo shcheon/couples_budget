@@ -167,6 +167,7 @@ export interface IslandViewState {
   demolishIcon?: { confirm: boolean; label: string } | null;
   /** Phase 13 — 일꾼 (노드 ↔ 보관함 왕복 채취) */
   workers?: GatherWorker[];
+  workerSpeed?: number;
   selectedNodeId?: string | null;
   /** Phase 13 — 마케팅 사무실 가게별 홍보 중인 가게 id · 배지 문구 */
   promotedIds?: string[];
@@ -1030,7 +1031,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
       const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
-      const { x: gx, y: gy } = workerVisualPos(worker, v.extraMinutes);
+      const { x: gx, y: gy } = workerVisualPos(worker, v.extraMinutes, v.workerSpeed);
       const w = iso(gx, gy);
       if (!inView(w.x, w.y, 50)) continue;
       const dir = worker.tx - gx - (worker.ty - gy);

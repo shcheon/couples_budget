@@ -75,8 +75,7 @@ interface IslandCanvasProps {
   ariaLabel: string;
   /** Phase 8 — 가게(5종) 탭 → 그 가게 관리 시트 */
   onShopTap?: (id: string) => void;
-  /** Phase 13 — 자원 보관함 탭 → 채취 트레이 · 마케팅 사무실 탭 → 마케팅 사무실 트레이 */
-  onWarehouseTap?: (id: string) => void;
+  /** 마케팅 사무실 탭 → 마케팅 사무실 트레이 */
   onMarketingTap?: (id: string) => void;
   minute: number;
   speed: GameSpeed;
@@ -136,6 +135,7 @@ interface IslandCanvasProps {
   onDemolishTap?: () => void;
   /** Phase 13 — 일꾼 · 홍보 배지 · 한줄평 번역 */
   workers: GatherWorker[];
+  workerSpeed?: number;
   /** Phase 14 — 자원 노드 시트를 연 노드 id (강조) */
   selectedNodeId?: string | null;
   promotedIds: string[];
@@ -413,6 +413,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         highlightKind: L.highlightKind,
         demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
         workers: L.workers,
+        workerSpeed: L.workerSpeed,
         selectedNodeId: L.selectedNodeId ?? null,
         promotedIds: L.promotedIds,
         promotedLabel: L.promotedLabel,
@@ -467,7 +468,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const vp = workerVisualPos(wk, S.extra);
+          const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
           const wp = isoPoint(vp.x, vp.y);
           // 일꾼 그림의 걷기·채취 흔들림(bob)과 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
           const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
@@ -636,7 +637,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.boatTotals = L.simBoats.map((b) => b.total).join(',');
       canvas.dataset.workers = String(L.workers.length);
       // Phase 14 — 자원 보관소 수 · 배치된 노드 수(일꾼 배지) · 선택 노드 · 구역
-      canvas.dataset.depots = String(L.buildings.filter((b) => b.kind === 'warehouse').length);
+      canvas.dataset.depots = '0';
       canvas.dataset.assignedNodes = String(new Set(L.workers.map((w) => w.nodeId).filter(Boolean)).size);
       canvas.dataset.idleWorkers = String(L.workers.filter((w) => !w.nodeId).length);
       canvas.dataset.selectedNode = L.selectedNodeId ?? '';
@@ -870,7 +871,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           let workerHit: GatherWorker | undefined;
           let workerDist = 34; // 화면 px — 손가락으로 누르기 넉넉하게
           for (const wk of L.workers) {
-            const vp = workerVisualPos(wk, S.extra);
+            const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
             const wp = isoPoint(vp.x, vp.y);
             const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
             const sy = centerY(S.h) + (wp.y - 14 - S.cam.y) * S.cam.zoom;
@@ -945,7 +946,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               } else {
                 const building = L.buildings.find((b) => b.id === hit.id);
                 if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
-                else if (building && !L.editMode && building.kind === 'warehouse') L.onWarehouseTap?.(building.id);
                 else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
                 else L.onBuildingTap(hit.id);
               }

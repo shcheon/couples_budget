@@ -152,8 +152,10 @@ export interface GatherState {
   gatherSpeedLv: number;
   /** 운반량 확장 Lv.1~5 — 한 번에 나르는 양 */
   carryLv: number;
-  /** 보관함 확장 Lv.1~5 — 최대 보관량 */
-  warehouseLv: number;
+  /** 인부 속도 강화 Lv.1~5 — 이동 속도 */
+  workerSpeedLv?: number;
+  /** 옛 저장 호환용 — 저장고 기능 제거로 더 이상 쓰지 않음 */
+  warehouseLv?: number;
   /** 강화: 가게 처리 속도 Lv.1~5 (없으면 1) */
   shopSpeedLv?: number;
   /** 강화: 가게 수익 Lv.1~5 (없으면 1) */

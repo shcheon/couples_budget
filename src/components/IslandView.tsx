@@ -69,19 +69,17 @@ import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marke
 import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   assignWorkerToNode,
-  convertIngredient,
-  convertMaterial,
   hireWorker,
   moveWorkerToNode,
   removeWorkerFromNode,
   RESOURCE_NODE_KIND,
   RESOURCE_INFO,
-  sellResource,
   setWorkerFocus,
   transferWorkerToNode,
   unassignWorker,
   upgradeGather,
   workerHireCost,
+  workerSpeed,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { festivalStatusFor } from '../lib/island/season';
@@ -252,7 +250,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   // Phase 7 — 건물 kind → 번역된 간판 이름 (가게 간판 그리기) · Phase 13 보관함·마케팅 사무실
   const labels = useMemo(() => {
-    const out: Record<string, string> = { warehouse: t('저장고'), marketingOffice: t('마케팅 사무실'), 'marketing-office': t('마케팅 사무실') };
+    const out: Record<string, string> = { marketingOffice: t('마케팅 사무실'), 'marketing-office': t('마케팅 사무실') };
     for (const shop of SHOPS) out[shop.id] = t(shop.name);
     return out;
   }, [t]);
@@ -272,7 +270,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const protectedText = useCallback(
     (kind: BuildingKind) => {
       if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
-      if (kind === 'warehouse') return t('기본 저장고와 마지막 저장고는 철거할 수 없어요');
       if (kind === 'marketing-office') return t('마케팅 사무실은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
@@ -525,15 +522,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  /** 채취 트레이 → 노드 시트 */
-  const handleSelectNode = useCallback((id: string) => {
-    setTool(null);
-    setEditMode(false);
-    setSelectedId(null);
-    setNodeId(id);
-    setDock('node');
-  }, []);
-
   /** 노드 시트 → 채취 트레이 */
   const handleOpenGather = useCallback(() => {
     setNodeId(null);
@@ -768,58 +756,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  const handleSell = useCallback(
-    (resource: ResourceKind6, qty: number | 'all') => {
-      const res = sellResource(state, resource, qty);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('coin');
-        showToast(t('{name} {n}개 판매 · +{coin}G', { name: t(RESOURCE_INFO[resource].name), n: res.qty, coin: formatNumber(res.coin) }));
-      } else {
-        showToast(t('팔 자원이 없어요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleConvertIngredient = useCallback(
-    (resource: ResourceKind6) => {
-      const res = convertIngredient(state, resource);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('place');
-        const target = state.buildings.find((b) => b.id === res.shopId);
-        const item = shopStockItem(target?.kind, res.grade ?? 'basic');
-        showToast(t('{name} {n}개 → {shop} {item} 1칸', {
-          name: t(RESOURCE_INFO[resource].name),
-          n: res.qty,
-          shop: t(target?.name ?? '테이크아웃 카페'),
-          item: t(item.name),
-        }));
-      } else if (res.reason === 'capacity') {
-        showToast(t('식자재 재고가 가득 찼어요'));
-      } else if (res.reason === 'empty') {
-        showToast(t('자원이 {n}개 있어야 바꿀 수 있어요', { n: 3 }));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleConvertMaterial = useCallback(
-    (resource: ResourceKind6) => {
-      const res = convertMaterial(state, resource);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('place');
-        const matName = res.material === 'wood' ? '목재' : res.material === 'stone' ? '돌' : '강철';
-        showToast(t('{name} {n}개 → {mat}(으)로', { name: t(RESOURCE_INFO[resource].name), n: res.qty, mat: t(matName) }));
-      } else {
-        showToast(t('바꿀 자원이 없어요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
   const handleUpgradeGather = useCallback(
     (which: UpgradeKey) => {
       const res = upgradeGather(state, which);
@@ -841,7 +777,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     if (res.ok) {
       update(() => res.state);
       audio.playSfx('coin');
-      showToast(t('일꾼 증원 완료 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
+      showToast(t('인력 고용 완료 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
     } else if (res.reason === 'max') {
       showToast(t('일꾼 가득 찼어요'));
     } else {
@@ -892,16 +828,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     },
     [state, showToast, t],
   );
-
-  const handleWarehouseTap = useCallback((id: string) => {
-    setTool(null);
-    setEditMode(false);
-    setConfirmDemolish(false);
-    setSelectedWorkerId(null);
-    setGatherTarget(null);
-    setSelectedId(id);
-    setDock('gather');
-  }, []);
 
   const handleMarketingTap = useCallback((id: string) => {
     setTool(null);
@@ -1193,7 +1119,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
-    { kind: 'gather' as const, label: t('채취'), icon: <GatherIcon />, cls: 'is-gather' },
+    { kind: 'gather' as const, label: t('자원'), icon: <GatherIcon />, cls: 'is-gather' },
     { kind: 'preview' as const, label: t('설정'), icon: <SettingsIcon />, cls: 'is-settings' },
   ];
 
@@ -1264,11 +1190,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}
           workers={state.gather.workers}
+          workerSpeed={workerSpeed(state.gather)}
           selectedNodeId={dock === 'node' ? nodeId : null}
           promotedIds={promotedIds}
           promotedLabel={promotedLabel}
           fxLabel={t}
-          onWarehouseTap={handleWarehouseTap}
           onMarketingTap={handleMarketingTap}
         />
         {festivalTitleKey ? (
@@ -1361,7 +1287,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           </div>
         ) : null}
 
-        {!dock && !tool && selectedBuilding && !isShopKind(selectedBuilding.kind) && selectedBuilding.kind !== 'warehouse' && selectedBuilding.kind !== 'marketing-office' ? (
+        {!dock && !tool && selectedBuilding && !isShopKind(selectedBuilding.kind) && selectedBuilding.kind !== 'marketing-office' ? (
           <BuildingSheet
             building={selectedBuilding}
             onClose={() => { setSelectedId(null); setConfirmDemolish(false); }}
@@ -1385,16 +1311,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             state={state}
             onClose={closeDock}
             onToast={showToast}
-            onSell={handleSell}
-            onConvertIngredient={handleConvertIngredient}
-            onConvertMaterial={handleConvertMaterial}
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
             onSetFocus={handleSetFocus}
-            onSelectNode={handleSelectNode}
             onUnassign={handleUnassign}
             initialWorkerId={selectedWorkerId}
-            demolish={selectedBuilding?.kind === 'warehouse' ? demolishProps : undefined}
           />
         ) : null}
         {dock === 'node' && nodeId ? (
