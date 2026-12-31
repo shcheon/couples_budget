@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.55",
+  "date": "2026-12-31",
+  "title": "자원 보관함 반납 지점",
+  "items": [
+    "[Change] 자원 보관함은 일꾼이 캐온 자원을 반납하는 지점으로 정리 — 시작 보관함 복원, 보관함이 없으면 일꾼이 자원을 든 채 대기(보이지 않는 곳에 반납 안 함), 가장 가까운 보관함에 반납"
+  ]
+},
+{
   "version": "v2.1.54",
   "date": "2026-12-31",
   "title": "일꾼 말풍선 따라가기",

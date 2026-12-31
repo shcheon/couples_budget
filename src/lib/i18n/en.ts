@@ -1123,6 +1123,7 @@ export const en: Record<string, string> = {
   "땅에 붙은 바다 칸만 살 수 있어요": "Only sea tiles next to land can be bought",
   "더는 넓힐 수 없어요": "Can't expand any further",
   "자원 보관함": "Resource Warehouse",
+  "일꾼이 캐온 자원을 여기에 반납해요 · 반납 지점 {n}곳": "Workers drop off gathered resources here · {n} drop-off point(s)",
   "마케팅 사무실": "Marketing Office",
   "자원 보관함은 옮길 수만 있어요 · 철거할 수 없어요": "You can move the Resource Warehouse but can't demolish it",
   "마케팅 사무실은 옮길 수만 있어요 · 철거할 수 없어요": "You can move the Marketing Office but can't demolish it",

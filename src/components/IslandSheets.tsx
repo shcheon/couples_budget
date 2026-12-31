@@ -30,7 +30,6 @@ import {
 } from '../lib/island/marketing';
 import {
   carryCap,
-  DEPOT_CAP_BONUS,
   depotBuildings,
   depotCapacityBonus,
   freeSpaceIn,
@@ -782,7 +781,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
       {/* Phase 14 — 다중 자원 보관소: 개수 · 공유 용량 합산 */}
       <p className="isl-note isl-depot-summary" data-depots={depots} data-depot-bonus={depotBonus} data-gather-cap={cap}>
         <span aria-hidden="true">📦</span>{' '}
-        {t('자원 보관소 {n}곳 · 공유 보관 {cap}칸 (추가 보관소 1곳당 +{bonus}칸)', { n: depots, cap: fmt(cap), bonus: DEPOT_CAP_BONUS })}
+        {t('일꾼이 캐온 자원을 여기에 반납해요 · 반납 지점 {n}곳', { n: depots })}
         {depotBonus > 0 ? <b className="isl-depot-bonus"> · {t('보너스 +{n}칸', { n: depotBonus })}</b> : null}
       </p>
 
