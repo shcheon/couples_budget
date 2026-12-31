@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.72",
+  "date": "2027-01-01",
+  "title": "자원 탭 저장고 건설·수확물 반납 코인",
+  "items": [
+    "[Feature] 자원 탭에 저장고 건설 추가 — 텃밭·낚시터 수확물을 일꾼이 저장고에 들고 가 반납하면 코인이 생김 (저장고가 없으면 들고 기다리고, 저장고 패널 기능은 비워 둠)",
+    "[Change] 인력 고용 최대 50명으로 확대",
+    "[Change] 게임 초기화·새 게임 초기 세팅에 모닥불 옆 저장고 포함"
+  ]
+},
+{
   "version": "v2.1.71",
   "date": "2027-01-01",
   "title": "자원 탭에서 텃밭·낚시터 짓기",
