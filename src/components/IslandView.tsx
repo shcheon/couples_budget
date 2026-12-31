@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import { IconEye, IconMenu } from './Icons';
+import { IconEye } from './Icons';
 import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
 import {
   BuildSheet,
@@ -62,7 +62,7 @@ import type {
 } from '../lib/island/types';
 
 /**
- * 봉봉 아일랜드 — Phase 1 화면 뼈대 + Phase 2 섬 화면 + Phase 3 시트·팝업 + Phase 4 데이터구조·저장
+ * 봉봉 아일랜드 — 게임 HUD·하단 도크 화면 (GDD §13-2 v3.16, 팝업·시트 없음) + Phase 4 데이터구조·저장
  * + Phase 5 시간·자원 로직 (`docs/BONGBONG_ISLAND_PHASES.md` · GDD §13-2).
  *
  * Phase 4 — 상단 바(날짜·시계·배속), 자원 바(코인·자재·온기·평판), 섬 크기 배지, 카페·건설·직원·
@@ -74,20 +74,20 @@ import type {
  * 조명은 시각에서 자동으로 정해진다(아침 06:00~08:50 · 낮 09:00~16:50 · 저녁 17:00~19:50 ·
  * 심야 20:00~23:50 · 새벽 00:00~02:00). 우측 위 조명 토글의 첫 버튼은 지금 시간대를 보여 주는
  * 자동 조명이고, 낮/저녁 버튼은 미리보기 오버라이드다 (settings.lightingOverride).
- * 02:00 에 닿으면 시계가 멈추고 실제 그날 데이터로 하루 정산 시트가 열린다 — `다음 날 시작` 은
+ * 02:00 에 닿으면 시계가 멈추고 실제 그날 데이터로 하루 정산 도크 트레이가 열린다 — `다음 날 시작` 은
  * 날짜를 넘기고 06:00 으로 되돌린 뒤 시계를 다시 재생한다.
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
 interface IslandViewProps {
-  /** 상단 바 ☰ — 리치봉봉 사이드 메뉴(서랍)를 연다 */
+  /** 도크 나가기 아이콘 — 리치봉봉 메뉴로 돌아간다 */
   onOpenMenu: () => void;
 }
 
 const SPEEDS: GameSpeed[] = [1, 2, 4];
 
-/** Phase 3 — 열려 있는 바텀시트 (한 번에 하나) */
-type SheetKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | null;
+/** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (팝업·시트 없음) */
+type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | null;
 
 /** Phase 7 — 건설/이동 도구 */
 type ToolState = CanvasTool | null;
@@ -100,8 +100,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { state, update, reset } = useIslandGame();
   const { time, resources, island } = state;
-  // Phase 3 — 시트·팝업 상태 (화면 상태만)
-  const [sheet, setSheet] = useState<SheetKind>(null);
+  // 도크 모드 상태 (화면 상태만) — 아이콘 탭으로 도크 안에서 전환
+  const [dock, setDock] = useState<DockKind>(null);
+  const [confirmDemolish, setConfirmDemolish] = useState(false);
   /** 02:00 하루 정산을 자동으로 한 번만 열기 위한 기억 (같은 날 중복 열림 방지) */
   const settledKeyRef = useRef<string | null>(null);
   const [festival, setFestival] = useState(false);
@@ -129,19 +130,23 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [],
   );
 
-  // 바깥 탭·×·쓸어 닫기 말고 Esc 로도 닫는다 (엔딩 → 시트 → 축제 배너 순)
+  // Esc 로도 닫는다 (엔딩 → 도크 트레이 → 축제 배너 순)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (ending) setEnding(false);
-      else if (sheet) setSheet(null);
+      else if (dock) setDock(null);
       else if (festival) setFestival(false);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [ending, sheet, festival]);
+  }, [ending, dock, festival]);
 
-  const closeSheet = useCallback(() => setSheet(null), []);
+  const closeDock = useCallback(() => setDock(null), []);
+  /** 같은 도크 아이콘 다시 탭하면 트레이 접기 */
+  const toggleDock = useCallback((kind: Exclude<DockKind, null>) => {
+    setDock((cur) => (cur === kind ? null : kind));
+  }, []);
 
   // Phase 7 — 건물 kind → 번역된 간판 이름 (가게 간판 그리기)
   const labels = useMemo(() => {
@@ -166,18 +171,18 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [t],
   );
 
-  // 건설 시트에서 건물·조경 고르기 → 건설 모드 (고스트 미리보기) 들어가기
+  // 건설 트레이에서 건물·조경 고르기 → 건설 모드 (고스트 미리보기) 들어가기
   const pickBuild = useCallback((kind: BuildingKind) => {
     const spec = specFor(kind);
     if (!spec) return;
-    setSheet(null);
+    setDock(null);
     setEditMode(false);
     setSelectedId(null);
     setTool({ type: 'place', kind, w: spec.w, h: spec.h });
   }, []);
 
   const startEditMode = useCallback(() => {
-    setSheet(null);
+    setDock(null);
     setTool(null);
     setSelectedId(null);
     setEditMode(true);
@@ -239,11 +244,15 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const handleBuildingTap = useCallback((id: string) => {
     setTool(null);
+    setConfirmDemolish(false);
+    setDock(null);
     setSelectedId(id);
   }, []);
 
   const handleBackgroundTap = useCallback(() => {
     setSelectedId(null);
+    setConfirmDemolish(false);
+    setDock((cur) => (cur === 'shop' ? null : cur));
   }, []);
 
   const handleNodeTap = useCallback(
@@ -278,6 +287,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       update(() => res.state);
       setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
       setSelectedId(null);
+      setConfirmDemolish(false);
       setTool(null);
       showToast(t('철거 완료 · 환급 +{n}G', { n: res.refund?.coin ?? 0 }));
     } else if (res.reason === 'protected') {
@@ -302,7 +312,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     const res = expandIsland(state);
     if (res.ok && res.level) {
       update(() => res.state);
-      setSheet(null);
+      setDock(null);
       setTool(null);
       setSelectedId(null);
       setEditMode(false);
@@ -314,10 +324,13 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     }
   }, [state, update, showToast, t]);
 
-  const openShopSheet = useCallback((id: string) => {
-    setSelectedId(null);
+  const openShopDock = useCallback((id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setConfirmDemolish(false);
+    setSelectedId(id);
     setShopId(id);
-    setSheet('shop');
+    setDock('shop');
   }, []);
 
   /* ---------- Phase 8 — 가게 운영 핸들러 (직원 · 스킬 · 식자재 · 회복 액션 · 쓰레기) ---------- */
@@ -400,18 +413,18 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
-  // 미리보기 시트에서 고른 팝업 열기 — 시트를 먼저 닫고 정산 시트·축제 배너·엔딩 성적표를 연다
+  // 미리보기 트레이에서 고른 화면 열기 — 트레이를 먼저 닫고 정산 트레이·축제 배너·엔딩 트레이를 연다
   const pickPreview = useCallback((kind: PreviewKind) => {
-    setSheet(null);
-    if (kind === 'settle') setSheet('settle');
+    setDock(null);
+    if (kind === 'settle') setDock('settle');
     else if (kind === 'festival') setFestival(true);
     else setEnding(true);
   }, []);
 
-  // Phase 5 — 재생/일시정지. 02:00 에서는 정산 시트를 다시 연다 (그 전에는 시계가 흐르지 않는다)
+  // Phase 5 — 재생/일시정지. 02:00 에서는 정산 트레이를 다시 연다 (그 전에는 시계가 흐르지 않는다)
   const togglePlay = useCallback(() => {
     if (isDayEnd(time.minute)) {
-      setSheet('settle');
+      setDock('settle');
       return;
     }
     update((current) => withPaused(current, !current.time.paused));
@@ -433,13 +446,13 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [update],
   );
 
-  // 02:00 에 닿으면 시계가 멈추고 하루 정산 시트가 자동으로 열린다 (하루에 한 번)
+  // 02:00 에 닿으면 시계가 멈추고 하루 정산 트레이가 자동으로 열린다 (하루에 한 번)
   useEffect(() => {
     if (!isDayEnd(time.minute)) return;
     const key = `${time.year}-${time.season}-${time.day}`;
     if (settledKeyRef.current === key) return;
     settledKeyRef.current = key;
-    setSheet('settle');
+    setDock('settle');
   }, [time.minute, time.year, time.season, time.day]);
 
   // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터·오늘 손님 리셋 · 시계 재개
@@ -447,7 +460,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const handleNextDay = useCallback(() => {
     const next = startNextDayWorld(state);
     update(() => next);
-    setSheet(null);
+    setDock(null);
     const discarded = next.opsLog.find(
       (entry) =>
         entry.kind === 'freshDiscard' &&
@@ -470,7 +483,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   // 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다
   const handleReset = useCallback(() => {
     reset();
-    setSheet(null);
+    setDock(null);
     showToast(t('새 게임을 시작했어요'));
   }, [reset, showToast, t]);
 
@@ -486,77 +499,22 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const materialTotal = totalMaterials(resources);
   const materialBreakdown = `${t('목재')} ${resources.wood} · ${t('돌')} ${resources.stone} · ${t('강철')} ${resources.steel} · ${t('유리')} ${resources.glass}`;
 
+  const dockIcons = [
+    { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
+    { kind: 'staff' as const, label: t('직원'), icon: <StaffIcon />, cls: 'is-staff' },
+    { kind: 'marketing' as const, label: t('마케팅'), icon: <MarketingIcon />, cls: 'is-marketing' },
+    { kind: 'expand' as const, label: t('확장'), icon: <ExpandIcon />, cls: 'is-expand' },
+  ];
+
   return (
-    <section className={ending ? 'isl is-ending' : 'isl'} aria-label={t('봉봉 아일랜드')}>
-      {/* ① 상단 바 48px — ☰ · 날짜 · 시계 · 배속 (state.time) */}
-      <header className="isl-top">
-        <button
-          className="isl-menu"
-          type="button"
-          aria-label={t('봉봉 아일랜드 메뉴 열기')}
-          aria-haspopup="dialog"
-          onClick={onOpenMenu}
-        >
-          <IconMenu />
-        </button>
-
-        <div className="isl-when">
-          <span className="isl-day">{dateLabel}</span>
-          <span className={time.paused ? 'isl-clock is-paused' : 'isl-clock'}>{clockLabel}</span>
-        </div>
-
-        <div className="isl-speed" role="group" aria-label={t('배속')}>
-          <button
-            type="button"
-            className={time.paused ? 'isl-play is-paused' : 'isl-play'}
-            aria-label={time.paused ? t('재생') : t('일시정지')}
-            aria-pressed={!time.paused}
-            onClick={togglePlay}
-          >
-            {time.paused ? <PlayIcon /> : <PauseIcon />}
-          </button>
-          {SPEEDS.map((speed) => (
-            <button
-              key={speed}
-              type="button"
-              className={time.speed === speed ? 'isl-speed-pill is-on' : 'isl-speed-pill'}
-              aria-pressed={time.speed === speed}
-              aria-label={t('배속 {speed}x', { speed })}
-              onClick={() => changeSpeed(speed)}
-            >
-              {speed}x
-            </button>
-          ))}
-        </div>
-      </header>
-
-      {/* ② 자원 바 36px — 코인 · 자재 · 온기 · 평판 (state.resources) */}
-      <div className="isl-res" role="group" aria-label={t('자원')}>
-        <span className="isl-res-item" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}>
-          <CoinIcon />
-          <b>{formatNumber(resources.coin)}G</b>
-        </span>
-        <span className="isl-res-item" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
-          <WoodIcon />
-          <b>{formatNumber(materialTotal)}</b>
-        </span>
-        <span className="isl-res-item" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`}>
-          <WarmIcon />
-          <b>{formatNumber(resources.warmth)}</b>
-        </span>
-        <span className="isl-res-item" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`}>
-          <StarIcon />
-          <b>{formatRating(resources.reputation)}</b>
-        </span>
-      </div>
-
-      {/* ③ 섬 캔버스 — 12×12 아이소메트릭 섬 (드래그 이동 · 핀치/휠 줌 · 카페 짧은 탭 → 가게 관리) */}
+    <section className="isl isl-game" aria-label={t('봉봉 아일랜드')}>
+      {/* 섬 캔버스 — 항상 전체 화면, 어떤 조작을 해도 가려지지 않는다 */}
       <div className="isl-canvas">
         <IslandCanvas
           lighting={lighting}
           signLabel={t('테이크아웃 카페')}
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
-          onShopTap={openShopSheet}
+          onShopTap={openShopDock}
           minute={time.minute}
           speed={time.speed}
           paused={time.paused}
@@ -583,8 +541,111 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           onNodeTap={handleNodeTap}
           onBackgroundTap={handleBackgroundTap}
         />
+        {festival ? <FestivalBanner onClose={() => setFestival(false)} /> : null}
+      </div>
 
-        {/* Phase 7 — 건설/이동/편집 안내 배너 */}
+      {/* 상단 HUD — 자원 필 · 날짜/배속 필 (섬 위에 떠 있는 게임 표시줄) */}
+      <header className="isl-hud">
+        <div className="isl-hud-row" role="group" aria-label={t('자원')}>
+          <span className="isl-hud-pill" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}>
+            <CoinIcon /><b>{formatNumber(resources.coin)}G</b>
+          </span>
+          <span className="isl-hud-pill" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
+            <WoodIcon /><b>{formatNumber(materialTotal)}</b>
+          </span>
+          <span className="isl-hud-pill" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`}>
+            <WarmIcon /><b>{formatNumber(resources.warmth)}</b>
+          </span>
+          <span className="isl-hud-pill" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`}>
+            <StarIcon /><b>{formatRating(resources.reputation)}</b>
+          </span>
+        </div>
+        <div className="isl-hud-row">
+          <span className="isl-hud-pill isl-when">
+            <span className="isl-day">{dateLabel}</span>
+            <span className={time.paused ? 'isl-clock is-paused' : 'isl-clock'}>{clockLabel}</span>
+            <span className="isl-speed" role="group" aria-label={t('배속')}>
+              <button
+                type="button"
+                className={time.paused ? 'isl-play is-paused' : 'isl-play'}
+                aria-label={time.paused ? t('재생') : t('일시정지')}
+                aria-pressed={!time.paused}
+                onClick={togglePlay}
+              >
+                {time.paused ? <PlayIcon /> : <PauseIcon />}
+              </button>
+              {SPEEDS.map((speed) => (
+                <button
+                  key={speed}
+                  type="button"
+                  className={time.speed === speed ? 'isl-speed-pill is-on' : 'isl-speed-pill'}
+                  aria-pressed={time.speed === speed}
+                  aria-label={t('배속 {speed}x', { speed })}
+                  onClick={() => changeSpeed(speed)}
+                >
+                  {speed}x
+                </button>
+              ))}
+            </span>
+          </span>
+          <span className="isl-hud-pill isl-size-pill-hud" aria-label={`${t('섬 크기')} ${islandSize}`}>{islandSize}</span>
+        </div>
+        {/* 좌측 트래커 — 오늘 방문객 (미션은 Phase 9) */}
+        <div className="isl-quest" role="status">
+          🎯 {t('방문객')} {t('{n}명', { n: state.sim.todayGuests })}
+        </div>
+      </header>
+
+      {/* 우측 미니 버튼 — 조명 · 미리보기 */}
+      <div className="isl-light" role="group" aria-label={t('조명 전환')}>
+        <button
+          type="button"
+          className={lightingOverride === null ? 'isl-light-btn is-auto is-on' : 'isl-light-btn is-auto'}
+          aria-pressed={lightingOverride === null}
+          aria-label={`${t('시간대 자동 조명')} · ${t(BAND_LABEL_KEYS[lighting])}`}
+          onClick={() => changeLighting(null)}
+        >
+          <BandIcon band={lighting} />
+          <span>{t(BAND_LABEL_KEYS[lighting])}</span>
+        </button>
+        <button
+          type="button"
+          className={lightingOverride === 'day' ? 'isl-light-btn is-on' : 'isl-light-btn'}
+          aria-pressed={lightingOverride === 'day'}
+          onClick={() => changeLighting('day')}
+        >
+          <SunIcon />
+          <span>{t('낮')}</span>
+        </button>
+        <button
+          type="button"
+          className={lightingOverride === 'evening' ? 'isl-light-btn is-on' : 'isl-light-btn'}
+          aria-pressed={lightingOverride === 'evening'}
+          onClick={() => changeLighting('evening')}
+        >
+          <MoonIcon />
+          <span>{t('저녁')}</span>
+        </button>
+      </div>
+      {!tool && !editMode ? (
+        <button
+          type="button"
+          className={dock === 'preview' ? 'isl-preview-btn is-on' : 'isl-preview-btn'}
+          aria-label={t('미리보기')}
+          aria-pressed={dock === 'preview'}
+          onClick={() => toggleDock('preview')}
+        >
+          <IconEye />
+          <span>{t('미리보기')}</span>
+        </button>
+      ) : null}
+
+      {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
+
+      {/* 하단 도킹 메뉴 — 상시 고정, 아이콘 탭하면 도크 안에서 패널 전환 */}
+      <div className="isl-dock">
+        {ending ? <EndingScreen onClose={() => setEnding(false)} onToast={showToast} /> : null}
+
         {tool ? (
           <div className="isl-tool-banner" role="status" data-tool={tool.type}>
             <span>
@@ -598,7 +659,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
               {t('취소')}
             </button>
           </div>
-        ) : editMode ? (
+        ) : editMode && !selectedBuilding ? (
           <div className="isl-tool-banner is-edit" role="status">
             <span>{t('편집 모드 · 옮기거나 철거할 건물·소품을 탭하세요')}</span>
             <button type="button" className="isl-tool-cancel" onClick={exitEdit}>
@@ -607,21 +668,39 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </div>
         ) : null}
 
-        {/* Phase 7 — 선택한 건물·소품의 이동·철거 막대 */}
-        {selectedBuilding && !tool ? (
-          <div className="isl-edit-bar" role="dialog" aria-label={t(selectedBuilding.name)}>
+        {selectedBuilding && !tool && dock !== 'shop' ? (
+          <div className="isl-edit-bar" role="group" aria-label={t(selectedBuilding.name)}>
             <b className="isl-edit-name">{t(selectedBuilding.name)}</b>
-            <div className="isl-edit-acts">
-              <button type="button" className="isl-edit-btn" onClick={startMove}>
-                {t('이동')}
-              </button>
-              <button type="button" className="isl-edit-btn is-danger" onClick={handleDemolish}>
-                {t('철거')}
-              </button>
-              <button type="button" className="isl-edit-btn is-ghost" onClick={() => setSelectedId(null)}>
-                {t('닫기')}
-              </button>
-            </div>
+            {confirmDemolish ? (
+              <div className="isl-edit-acts">
+                <span className="isl-edit-confirm">{t('정말 철거할까요?')}</span>
+                <button type="button" className="isl-edit-btn is-danger" onClick={handleDemolish}>
+                  {t('철거')}
+                </button>
+                <button type="button" className="isl-edit-btn is-ghost" onClick={() => setConfirmDemolish(false)}>
+                  {t('취소')}
+                </button>
+              </div>
+            ) : (
+              <div className="isl-edit-acts">
+                <button type="button" className="isl-edit-btn" onClick={startMove}>
+                  {t('이동')}
+                </button>
+                <button type="button" className="isl-edit-btn is-danger" onClick={() => setConfirmDemolish(true)}>
+                  {t('철거')}
+                </button>
+                <button
+                  type="button"
+                  className="isl-edit-btn is-ghost"
+                  onClick={() => {
+                    setSelectedId(null);
+                    if (editMode) exitEdit();
+                  }}
+                >
+                  {t('닫기')}
+                </button>
+              </div>
+            )}
             {selectedBuilding.kind === 'takeout-cafe' ? (
               <small className="isl-edit-note">{t('기본 가게는 철거할 수 없어요')}</small>
             ) : null}
@@ -631,135 +710,83 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </div>
         ) : null}
 
-        {/* 시간대 자동 조명 + 낮/저녁 미리보기 — 캔버스 위 우측 플로팅 */}
-        <div className="isl-light" role="group" aria-label={t('조명 전환')}>
-          <button
-            type="button"
-            className={lightingOverride === null ? 'isl-light-btn is-auto is-on' : 'isl-light-btn is-auto'}
-            aria-pressed={lightingOverride === null}
-            aria-label={`${t('시간대 자동 조명')} · ${t(BAND_LABEL_KEYS[lighting])}`}
-            onClick={() => changeLighting(null)}
-          >
-            <BandIcon band={lighting} />
-            <span>{t(BAND_LABEL_KEYS[lighting])}</span>
-          </button>
-          <button
-            type="button"
-            className={lightingOverride === 'day' ? 'isl-light-btn is-on' : 'isl-light-btn'}
-            aria-pressed={lightingOverride === 'day'}
-            onClick={() => changeLighting('day')}
-          >
-            <SunIcon />
-            <span>{t('낮')}</span>
-          </button>
-          <button
-            type="button"
-            className={lightingOverride === 'evening' ? 'isl-light-btn is-on' : 'isl-light-btn'}
-            aria-pressed={lightingOverride === 'evening'}
-            onClick={() => changeLighting('evening')}
-          >
-            <MoonIcon />
-            <span>{t('저녁')}</span>
-          </button>
-        </div>
-
-        {/* 섬 크기 배지 (state.island) */}
-        <span className="isl-size" aria-label={`${t('섬 크기')} ${islandSize}`}>
-          {islandSize}
-        </span>
-
-        {/* Phase 3 미리보기 — 하루 정산 · 축제 배너 · 엔딩 성적표 + 새 게임(초기화) */}
-        {!tool && !selectedBuilding && !editMode ? (
-          <button
-            type="button"
-            className="isl-preview-btn"
-            aria-label={t('미리보기')}
-            aria-haspopup="dialog"
-            onClick={() => setSheet('preview')}
-          >
-            <IconEye />
-            <span>{t('미리보기')}</span>
-          </button>
+        {dock === 'build' ? (
+          <BuildSheet
+            state={state}
+            onClose={closeDock}
+            onToast={showToast}
+            onPickBuild={pickBuild}
+            onBuyMaterial={handleBuyMaterial}
+            onEditMode={startEditMode}
+          />
+        ) : null}
+        {dock === 'staff' ? (
+          <StaffSheet state={state} onClose={closeDock} onToast={showToast} onHire={handleHire} onSkillUp={handleSkillUp} />
+        ) : null}
+        {dock === 'marketing' ? <MarketingSheet state={state} onClose={closeDock} onToast={showToast} /> : null}
+        {dock === 'expand' ? (
+          <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} />
+        ) : null}
+        {dock === 'shop' ? (
+          <ShopSheet
+            state={state}
+            onClose={() => {
+              closeDock();
+              setSelectedId(null);
+            }}
+            onToast={showToast}
+            shopId={shopId}
+            onHire={handleHire}
+            onSkillUp={handleSkillUp}
+            onBuyIngredient={handleBuyIngredient}
+            onRecovery={handleRecovery}
+          />
+        ) : null}
+        {dock === 'settle' ? (
+          <SettleSheet
+            state={state}
+            isDayEnd={isDayEnd(time.minute)}
+            onClose={closeDock}
+            onNextDay={handleNextDay}
+          />
+        ) : null}
+        {dock === 'preview' ? (
+          <PreviewSheet onClose={closeDock} onPick={pickPreview} onReset={handleReset} />
         ) : null}
 
-        {/* Phase 3 축제 배너 (미리보기로 띄운다) */}
-        {festival ? <FestivalBanner onClose={() => setFestival(false)} /> : null}
+        <nav className="isl-actions" aria-label={t('봉봉 아일랜드 메뉴')}>
+          {dockIcons.map((item) => (
+            <button
+              key={item.kind}
+              className={dock === item.kind || (item.kind === 'build' && !!tool) ? 'isl-action is-on' : 'isl-action'}
+              type="button"
+              aria-pressed={dock === item.kind}
+              onClick={() => toggleDock(item.kind)}
+            >
+              <span className={`isl-act-ico ${item.cls}`} aria-hidden="true">
+                {item.icon}
+              </span>
+              <span className="isl-act-label">{item.label}</span>
+            </button>
+          ))}
+          <button className="isl-action" type="button" onClick={onOpenMenu}>
+            <span className="isl-act-ico is-exit" aria-hidden="true">
+              <ExitIcon />
+            </span>
+            <span className="isl-act-label">{t('나가기')}</span>
+          </button>
+        </nav>
       </div>
-
-      {/* ④ 하단 액션 바 64px — 건설 · 직원 · 마케팅 · 확장 → 바텀시트 */}
-      <nav className="isl-actions" aria-label={t('봉봉 아일랜드 메뉴')}>
-        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('build')}>
-          <span className="isl-act-ico is-build" aria-hidden="true">
-            <BuildIcon />
-          </span>
-          <span className="isl-act-label">{t('건설')}</span>
-        </button>
-        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('staff')}>
-          <span className="isl-act-ico is-staff" aria-hidden="true">
-            <StaffIcon />
-          </span>
-          <span className="isl-act-label">{t('직원')}</span>
-        </button>
-        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('marketing')}>
-          <span className="isl-act-ico is-marketing" aria-hidden="true">
-            <MarketingIcon />
-          </span>
-          <span className="isl-act-label">{t('마케팅')}</span>
-        </button>
-        <button className="isl-action" type="button" aria-haspopup="dialog" onClick={() => setSheet('expand')}>
-          <span className="isl-act-ico is-expand" aria-hidden="true">
-            <ExpandIcon />
-          </span>
-          <span className="isl-act-label">{t('확장')}</span>
-        </button>
-      </nav>
-
-      {/* 바텀시트 (한 번에 하나) — 실제 상태를 넘긴다 */}
-      {sheet === 'build' ? (
-        <BuildSheet
-          state={state}
-          onClose={closeSheet}
-          onToast={showToast}
-          onPickBuild={pickBuild}
-          onBuyMaterial={handleBuyMaterial}
-          onEditMode={startEditMode}
-        />
-      ) : null}
-      {sheet === 'staff' ? (
-        <StaffSheet state={state} onClose={closeSheet} onToast={showToast} onHire={handleHire} onSkillUp={handleSkillUp} />
-      ) : null}
-      {sheet === 'marketing' ? <MarketingSheet state={state} onClose={closeSheet} onToast={showToast} /> : null}
-      {sheet === 'expand' ? (
-        <ExpandSheet state={state} onClose={closeSheet} onToast={showToast} onExpand={handleExpand} />
-      ) : null}
-      {sheet === 'shop' ? (
-        <ShopSheet
-          state={state}
-          onClose={closeSheet}
-          onToast={showToast}
-          shopId={shopId}
-          onHire={handleHire}
-          onSkillUp={handleSkillUp}
-          onBuyIngredient={handleBuyIngredient}
-          onRecovery={handleRecovery}
-        />
-      ) : null}
-      {sheet === 'settle' ? (
-        <SettleSheet
-          state={state}
-          isDayEnd={isDayEnd(time.minute)}
-          onClose={closeSheet}
-          onNextDay={handleNextDay}
-        />
-      ) : null}
-      {sheet === 'preview' ? (
-        <PreviewSheet onClose={closeSheet} onPick={pickPreview} onReset={handleReset} />
-      ) : null}
-
-      {/* Phase 3 — 엔딩 성적표 (전체 화면) · 한 줄 토스트 */}
-      {ending ? <EndingScreen onClose={() => setEnding(false)} onToast={showToast} /> : null}
-      {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
     </section>
+  );
+}
+
+function ExitIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M14 4h5v16h-5" />
+      <path d="M3 12h11M10 7l5 5-5 5" />
+    </svg>
   );
 }
 

@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from 'react';
-import DragSheet from './DragSheet';
 import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
 import {
@@ -52,7 +51,7 @@ import type {
 } from '../lib/island/types';
 
 /**
- * 봉봉 아일랜드 Phase 4 — 시트·팝업 화면 (GDD §13-2).
+ * 봉봉 아일랜드 — 하단 도크 트레이 화면 (GDD §13-2 v3.16, 팝업·시트 없음).
  *
  * Phase 3 에서 더미로 그렸던 시트의 숫자를 이제 실제 `IslandState` 에서 읽는다:
  *  - 건설: 섬 레벨·크기(`state.island`), 이미 지어진 가게(`state.buildings`)
@@ -64,7 +63,7 @@ import type {
  * 액션 단추는 여전히 `onToast` 로 "다음 단계에서 실제로 동작해요" 한 줄만 띄운다
  * (구매·고용·레벨업·건설 로직은 Phase 5 이후).
  *
- * 미리보기 시트에는 '새 게임(초기화)' 항목과 확인 팝업을 둔다 — 확인하면 저장을 지우고
+ * 미리보기 트레이에는 '새 게임(초기화)' 항목과 도크 안 2단계 확인 버튼을 둔다 — 확인하면 저장을 지우고
  * 초기 상태로 돌아간다.
  */
 
@@ -96,55 +95,37 @@ const SKILL_EFFECT: Record<SkillAxis, string> = {
 
 const SHOP_ORDER: string[] = SHOPS.map((shop) => shop.id);
 
-/* ---------- 공용 껍데기 — 기존 .sheet-wrap · .sheet · DragSheet 그대로 ---------- */
+/* ---------- 공용 껍데기 — 하단 도크 트레이 (팝업·시트·모달 아님, GDD §13-2 v3.16) ---------- */
 
 interface IslandSheetProps {
   id: string;
   title: string;
   sub?: string;
-  /** 시트마다 다른 폭·높이 조정용 클래스 */
   className?: string;
   onClose: () => void;
-  /** 제목 줄 오른쪽(닫기 옆)에 두는 것 — 평점 알약 등 */
   headRight?: ReactNode;
   children: ReactNode;
 }
 
+/** 도크 안에서 펼쳐지는 트레이 — 배경을 덮지 않고 섬이 계속 보인다 */
 function IslandSheet({ id, title, sub, className, onClose, headRight, children }: IslandSheetProps) {
   const { t } = useI18n();
   return (
-    <div className="sheet-wrap isl-sheet-wrap">
-      <button className="backdrop" type="button" aria-label={t('닫기')} onClick={onClose} />
-      <DragSheet
-        className={`sheet isl-sheet${className ? ` ${className}` : ''}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={id}
-        onClose={onClose}
-        swipeDownAnywhere
-      >
-        <div className="grip" />
-        <div className="sheet-head isl-sheet-head">
-          <div className="isl-sheet-titles">
-            <h3 id={id}>{title}</h3>
-            {sub ? <p className="isl-sheet-sub">{sub}</p> : null}
-          </div>
-          <div className="isl-sheet-headr">
-            {headRight}
-            <button
-              className="icon-btn sheet-close is-icon"
-              type="button"
-              aria-label={t('닫기')}
-              title={t('닫기')}
-              onClick={onClose}
-            >
-              <IconClose />
-            </button>
-          </div>
+    <section className={`isl-tray${className ? ` ${className}` : ''}`} aria-labelledby={id}>
+      <div className="isl-tray-head">
+        <div className="isl-sheet-titles">
+          <h3 id={id}>{title}</h3>
+          {sub ? <p className="isl-sheet-sub">{sub}</p> : null}
         </div>
-        <div className="sheet-body isl-sheet-body">{children}</div>
-      </DragSheet>
-    </div>
+        <div className="isl-sheet-headr">
+          {headRight}
+          <button className="icon-btn sheet-close is-icon" type="button" aria-label={t('닫기')} title={t('닫기')} onClick={onClose}>
+            <IconClose />
+          </button>
+        </div>
+      </div>
+      <div className="isl-tray-body">{children}</div>
+    </section>
   );
 }
 
@@ -901,7 +882,7 @@ export function ShopSheet({
 }
 
 /* ==========================================================================
-   ⑥ 하루 정산 시트 — 02:00 취침 전 정산 영수증 (Phase 5: 실제 상태를 읽는다)
+   ⑥ 하루 정산 — 02:00 취침 전 정산 영수증 (Phase 5: 실제 상태를 읽는다)
    ========================================================================== */
 
 interface SettleSheetProps {
@@ -990,7 +971,7 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
 export type PreviewKind = 'settle' | 'festival' | 'ending';
 
 const PREVIEWS: { kind: PreviewKind; emoji: string; name: string; desc: string }[] = [
-  { kind: 'settle', emoji: '🧾', name: '하루 정산 시트', desc: '02:00 취침 전에 뜨는 하루 정산' },
+  { kind: 'settle', emoji: '🧾', name: '하루 정산', desc: '02:00 취침 전에 뜨는 하루 정산' },
   { kind: 'festival', emoji: '🌸', name: '축제 배너', desc: '캔버스 위에 뜨는 계절 축제 알림' },
   { kind: 'ending', emoji: '🏆', name: '엔딩 성적표', desc: '엔딩 조건을 채우면 뜨는 성적표' },
 ];
@@ -1007,58 +988,32 @@ export function PreviewSheet({ onClose, onPick, onReset }: PreviewSheetProps) {
   const [confirming, setConfirming] = useState(false);
 
   return (
-    <>
-      <IslandSheet
-        id="islPreviewTitle"
-        title={t('미리보기')}
-        sub={t('Phase 3에서 만든 화면을 먼저 열어 봐요')}
-        className="isl-preview"
-        onClose={onClose}
-      >
-        <ul className="isl-preview-list">
-          {PREVIEWS.map((item) => (
-            <li key={item.kind}>
-              <button type="button" className="isl-preview-item" onClick={() => onPick(item.kind)}>
-                <span className="isl-preview-emoji" aria-hidden="true">{item.emoji}</span>
-                <span className="isl-preview-text">
-                  <b>{t(item.name)}</b>
-                  <small>{t(item.desc)}</small>
-                </span>
-                <span className="isl-preview-go" aria-hidden="true">›</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+    <IslandSheet
+      id="islPreviewTitle"
+      title={t('미리보기')}
+      sub={t('Phase 3에서 만든 화면을 먼저 열어 봐요')}
+      className="isl-preview"
+      onClose={onClose}
+    >
+      <ul className="isl-preview-list">
+        {PREVIEWS.map((item) => (
+          <li key={item.kind}>
+            <button type="button" className="isl-preview-item" onClick={() => onPick(item.kind)}>
+              <span className="isl-preview-emoji" aria-hidden="true">{item.emoji}</span>
+              <span className="isl-preview-text">
+                <b>{t(item.name)}</b>
+                <small>{t(item.desc)}</small>
+              </span>
+              <span className="isl-preview-go" aria-hidden="true">›</span>
+            </button>
+          </li>
+        ))}
+      </ul>
 
-        <div className="isl-reset-block">
-          <button type="button" className="isl-preview-item is-reset" onClick={() => setConfirming(true)}>
-            <span className="isl-preview-emoji" aria-hidden="true">♻️</span>
-            <span className="isl-preview-text">
-              <b>{t('새 게임(초기화)')}</b>
-              <small>{t('저장된 섬을 지우고 처음부터 시작해요')}</small>
-            </span>
-            <span className="isl-preview-go" aria-hidden="true">›</span>
-          </button>
-        </div>
-      </IslandSheet>
-
-      {confirming ? (
-        <div
-          className="isl-confirm-wrap"
-          role="presentation"
-          onClick={(event) => {
-            if (event.target === event.currentTarget) setConfirming(false);
-          }}
-        >
-          <div
-            className="isl-confirm"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="islResetTitle"
-            aria-describedby="islResetDesc"
-          >
-            <h4 id="islResetTitle">{t('새 게임(초기화)')}</h4>
-            <p id="islResetDesc">{t('저장된 섬을 지우고 처음 상태로 돌아가요. 되돌릴 수 없어요.')}</p>
+      <div className="isl-reset-block">
+        {confirming ? (
+          <div className="isl-reset-confirm" role="status">
+            <p>{t('저장된 섬을 지우고 처음 상태로 돌아가요. 되돌릴 수 없어요.')}</p>
             <div className="isl-confirm-acts">
               <button type="button" className="isl-btn is-ghost" onClick={() => setConfirming(false)}>
                 {t('취소')}
@@ -1075,8 +1030,17 @@ export function PreviewSheet({ onClose, onPick, onReset }: PreviewSheetProps) {
               </button>
             </div>
           </div>
-        </div>
-      ) : null}
-    </>
+        ) : (
+          <button type="button" className="isl-preview-item is-reset" onClick={() => setConfirming(true)}>
+            <span className="isl-preview-emoji" aria-hidden="true">♻️</span>
+            <span className="isl-preview-text">
+              <b>{t('새 게임(초기화)')}</b>
+              <small>{t('저장된 섬을 지우고 처음부터 시작해요')}</small>
+            </span>
+            <span className="isl-preview-go" aria-hidden="true">›</span>
+          </button>
+        )}
+      </div>
+    </IslandSheet>
   );
 }

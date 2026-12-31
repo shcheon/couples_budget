@@ -224,6 +224,7 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   drawSelection(ctx, v);
   drawProps(ctx, S, v);
   drawGhost(ctx, v);
+  drawNameplate(ctx, v);
 
   ctx.restore();
 
@@ -265,6 +266,32 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       drawTileOutline(ctx, b.x + i, b.y + j, 'rgba(255, 214, 84, 0.26)', 'rgba(255, 252, 220, 0.95)', 1.8);
     }
   }
+}
+
+/** 선택한 건물 위 이름표 — 팝업 대신 섬 위에 이름·Lv·대기를 띄운다 (GDD §13-2) */
+function drawNameplate(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  if (!v.selectedId) return;
+  const b = v.buildings.find((item) => item.id === v.selectedId);
+  if (!b) return;
+  const c = tileCenter(b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2);
+  const name = v.labels[b.kind] ?? b.name;
+  const label = b.waiting !== undefined ? `${name} Lv.${b.level} · ${b.waiting}` : `${name} Lv.${b.level}`;
+  ctx.save();
+  ctx.font = '700 11px system-ui, sans-serif';
+  const tw = ctx.measureText(label).width + 18;
+  const x = c.x - tw / 2;
+  const y = c.y - 58 - b.h * 8;
+  ctx.fillStyle = 'rgba(25, 31, 40, 0.88)';
+  rrPath(ctx, x, y, tw, 22, 11);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 214, 84, 0.9)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.fillStyle = '#fff7dd';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, c.x, y + 11.5);
+  ctx.restore();
 }
 
 function drawGhost(ctx: CanvasRenderingContext2D, v: IslandViewState) {

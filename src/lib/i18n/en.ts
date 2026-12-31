@@ -525,6 +525,7 @@ export const en: Record<string, string> = {
   "정기수입/지출 목록": "Regular income/expense list",
   "정기수입·정기지출이 없어요.": "No regular income or expenses.",
   "정말 삭제할까요?": "Really delete?",
+  "정말 철거할까요?": "Really demolish it?",
   "정말 이 가계부에서 나가시겠어요? 마지막 멤버가 나가면 가계부 데이터가 모두 삭제됩니다": "Really leave this ledger? When the last member leaves, all ledger data is deleted.",
   "정산": "Settle",
   "정산 항목 추가": "Add settlement item",

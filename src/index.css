@@ -14666,3 +14666,75 @@ html[data-theme='dark'] .isl-edit-bar { background: rgba(31, 34, 46, 0.94); bord
 html[data-theme='dark'] .isl-tool-banner.is-edit { background: rgba(31, 40, 58, 0.95); }
 html[data-theme='dark'] .isl-edit-btn.is-ghost { background: rgba(255, 255, 255, 0.06); color: #d4dceb; box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, 0.16); }
 html[data-theme='dark'] .isl-edit-note { color: #ffb08b; }
+
+/* ==========================================================================
+   봉봉 아일랜드 게임 HUD · 하단 도크 (v2.1.20 · GDD §13-2 v3.16)
+   팝업·시트·모달 없이 섬 전체 화면 + 상단 HUD 필 + 하단 도킹 메뉴.
+   ========================================================================== */
+.isl-game { display: block; }
+.isl-game .isl-canvas { position: absolute; inset: 0; flex: none; }
+.isl-hud {
+  position: absolute; top: calc(env(safe-area-inset-top) + 8px); left: 8px; right: 8px; z-index: 5;
+  display: flex; flex-direction: column; align-items: flex-start; gap: 6px; pointer-events: none;
+}
+.isl-hud-row { display: flex; align-items: center; gap: 6px; max-width: 100%; pointer-events: auto; }
+.isl-hud-pill {
+  height: 32px; padding: 0 11px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px;
+  background: rgba(255,255,255,.9); border: 1px solid rgba(23,37,63,.14); color: #22344d;
+  font-size: 12.5px; font-weight: 800; letter-spacing: -.01em; white-space: nowrap;
+  box-shadow: 0 6px 16px -8px rgba(10,40,70,.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px);
+}
+.isl-hud-pill b { font-variant-numeric: tabular-nums; }
+.isl-hud .isl-when { height: 34px; }
+.isl-quest {
+  padding: 5px 11px; border-radius: 999px; background: rgba(25,31,40,.78); color: #ffe9a8;
+  font-size: 11.5px; font-weight: 800; pointer-events: none;
+}
+html[data-theme='dark'] .isl-hud-pill { background: rgba(31,34,46,.9); border-color: rgba(255,255,255,.16); color: #e2e8f3; }
+.isl-game .isl-light { top: calc(env(safe-area-inset-top) + 86px); right: 8px; z-index: 5; }
+.isl-game .isl-preview-btn { left: auto; right: 8px; bottom: auto; top: calc(env(safe-area-inset-top) + 128px); z-index: 5; }
+.isl-game .isl-preview-btn.is-on { background: #fff1c9; color: #a85a08; }
+.isl-game .isl-festival { top: calc(env(safe-area-inset-top) + 128px); }
+.isl-game .isl-toast { top: auto; bottom: calc(84px + env(safe-area-inset-bottom)); z-index: 30; }
+
+.isl-dock {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 10;
+  display: flex; flex-direction: column; gap: 6px; padding: 0 8px calc(6px + env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+.isl-dock > * { pointer-events: auto; }
+.isl-tray {
+  max-height: 45dvh; display: flex; flex-direction: column; overflow: hidden;
+  border-radius: 20px; background: var(--card); border: 1px solid var(--line-2);
+  box-shadow: 0 18px 40px -18px rgba(10,40,70,.55); animation: islTrayIn .18s ease-out;
+}
+@keyframes islTrayIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.isl-tray-head { flex: none; display: flex; align-items: center; gap: 10px; padding: 12px 14px 4px; }
+.isl-tray-head h3 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: -.02em; }
+.isl-tray-body { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; padding: 8px 14px 14px; }
+.isl-dock .isl-actions {
+  grid-template-columns: repeat(5, minmax(0,1fr)); padding: 6px; border-radius: 22px;
+  background: rgba(255,255,255,.92); border: 1px solid rgba(23,37,63,.14);
+  box-shadow: 0 16px 36px -16px rgba(10,40,70,.6); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
+html[data-theme='dark'] .isl-dock .isl-actions { background: rgba(31,34,46,.94); border-color: rgba(255,255,255,.16); }
+.isl-dock .isl-action { border-color: transparent; background: transparent; }
+.isl-dock .isl-action.is-on { background: var(--terra-soft, rgba(255,92,151,.14)); box-shadow: inset 0 0 0 1.5px rgba(255,92,151,.45); }
+.isl-act-ico.is-exit { color: #5b6b82; background: rgba(91,107,130,.14); }
+html[data-theme='dark'] .isl-act-ico.is-exit { color: #c6ccdb; background: rgba(198,204,219,.16); }
+.isl-dock .isl-tool-banner, .isl-dock .isl-edit-bar { position: static; margin: 0; }
+.isl-edit-confirm { font-size: 12.5px; font-weight: 800; color: #b4542c; align-self: center; }
+.isl-reset-confirm p { margin: 0 0 10px; font-size: 12.5px; font-weight: 700; line-height: 1.45; }
+.isl-ending-tray {
+  position: static; inset: auto; z-index: auto; max-height: 45dvh; border-radius: 20px;
+  padding: 16px; box-shadow: 0 18px 40px -18px rgba(10,40,70,.55);
+}
+/* 건설 카드 가로 스크롤 (도크 트레이 안) */
+.isl-tray .isl-build-list, .isl-tray .isl-land-list {
+  flex-direction: row; overflow-x: auto; padding-bottom: 6px; scroll-snap-type: x mandatory;
+}
+.isl-tray .isl-build-card, .isl-tray .isl-land-card { flex: 0 0 78%; scroll-snap-align: start; }
+@media (min-width: 600px) {
+  .isl-tray .isl-build-card, .isl-tray .isl-land-card { flex-basis: 46%; }
+  .isl-dock { left: 50%; right: auto; width: min(560px, calc(100% - 16px)); transform: translateX(-50%); }
+}

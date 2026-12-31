@@ -3,10 +3,10 @@ import { useI18n } from '../lib/i18n';
 import { ENDING, FESTIVAL } from '../lib/island/dummy';
 
 /**
- * 봉봉 아일랜드 Phase 3 — 시트 밖의 팝업·오버레이 (더미, GDD §13-2 ③).
+ * 봉봉 아일랜드 — 가장자리 배너·엔딩 트레이·토스트 (GDD §13-2 v3.16, 팝업 없음).
  *
  *  - FestivalBanner: 캔버스 위 왼쪽에 뜨는 계절 축제 배너 (🌸 벚꽃야시장 · 21~22일 · D-9)
- *  - EndingScreen: 1회차 엔딩 성적표 전체 화면 (Lv.7 · ★4.8 · 누적 5,214명 · [뉴게임+ 시작])
+ *  - EndingScreen: 1회차 엔딩 성적표 도크 트레이 (Lv.7 · ★4.8 · 누적 5,214명 · [뉴게임+ 시작])
  *  - IslandToast: 자원 바 아래 한 줄 경고·안내 자리 (예: "다음 단계에서 실제로 동작해요")
  *
  * 셋 다 화면 자리만 보여 주는 더미이고, 실제 축제·정산·엔딩 판정은 없다.
@@ -31,12 +31,12 @@ export function FestivalBanner({ onClose }: { onClose: () => void }) {
   );
 }
 
-/* ---------- 엔딩 성적표 (전체 화면) ---------- */
+/* ---------- 엔딩 성적표 (도크 트레이) ---------- */
 
 export function EndingScreen({ onClose, onToast }: { onClose: () => void; onToast: (text: string) => void }) {
   const { t } = useI18n();
   return (
-    <div className="isl-ending" role="dialog" aria-modal="true" aria-labelledby="islEndingTitle">
+    <section className="isl-ending isl-ending-tray" aria-labelledby="islEndingTitle">
       <div className="isl-ending-inner">
         <button type="button" className="isl-ending-x" aria-label={t('닫기')} onClick={onClose}>
           <IconClose />
@@ -85,7 +85,7 @@ export function EndingScreen({ onClose, onToast }: { onClose: () => void; onToas
         </button>
         <p className="isl-ending-note">{t('이 성적표는 미리보기 · 엔딩 조건을 모두 채우면 떠요')}</p>
       </div>
-    </div>
+    </section>
   );
 }
 
