@@ -3,8 +3,7 @@
  *
  * 새 게임을 시작할 때의 상태를 GDD 확정값 그대로 만든다.
  *  - 섬: 24×24 시작 섬 (Phase 14 — 숲·광산·낚시터 3구역 + 중앙 상가·부두 구역)
- *  - 가게: 테이크아웃 전용 카페 1개(Lv.1) · 직원 1명 소속
- *  - 기본 소품: 텐트 · 모닥불 · 나무 부두 · 돌길(부두 → 카페)
+ *  - 기본 세팅: 일꾼 1명 · 텐트 · 모닥불만 (보관함·부두·가게는 전부 건설로 짓는다)
  *  - 식자재: 기본 등급 30칸
  *  - 자원: 코인 `800G` · 목재 20 · 돌 10 · 온기 10
  *  - 시간: 봄 1일 · 06:00 → 재생 중(시계가 흐른다, Phase 5) · 1x · 아침 조명
@@ -117,21 +116,6 @@ export const START_SETTINGS: GameSettings = {
   },
 };
 
-/** 돌길 — 부두 (11~12, 23) 에서 카페 (11, 9) 앞까지 (Phase 14: 24×24 · 11칸) */
-export const START_PATH: [number, number][] = [
-  [11, 22],
-  [11, 21],
-  [11, 20],
-  [11, 19],
-  [11, 18],
-  [11, 17],
-  [11, 16],
-  [11, 15],
-  [11, 14],
-  [11, 13],
-  [11, 12],
-];
-
 /**
  * 섬 지형 — 네 모서리는 물, 나머지는 잔디가 바다까지 이어진다 (모래 테두리 없음).
  * Phase 2 렌더러의 `isValidTile` · `isGrassTile` 과 같은 모양이다.
@@ -152,34 +136,16 @@ export function buildIslandTiles(width: number, height: number): TileTerrain[][]
 
 function buildStartGrid(): IslandGrid {
   const { width, height } = START_ISLAND;
-  const tiles = buildIslandTiles(width, height);
-  for (const [x, y] of START_PATH) {
-    if (y >= 0 && y < height && x >= 0 && x < width) tiles[y][x] = 'path';
-  }
-  return { width, height, tiles };
+  return { width, height, tiles: buildIslandTiles(width, height) };
 }
 
-/** 시작 배치 (Phase 14 — 24×24) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */
+/** 시작 배치 — 일꾼 1명 · 텐트 · 모닥불만. 보관함(반납 지점)도 건설 소품·시설에서 지어야 한다
+ * (짓기 전에는 일꾼이 캐온 자원을 든 채 기다린다 — gather.ts). 시작 자원(목재 20·돌 10·800G)이면 바로 지을 수 있다. */
 function buildStartBuildings(): Building[] {
-  const buildings: Building[] = [
+  return [
     { id: 'bld-tent', kind: 'tent', name: '텐트', x: 7, y: 10, w: 2, h: 2 },
     { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
-    // 자원 보관함 = 일꾼 반납 지점 (스타크래프트 커맨드센터 역할) — 없으면 캐온 자원을 넣을 곳이 없어 시작부터 둔다
-    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 14, y: 13, w: 2, h: 2 },
   ];
-  // 부두가 덮은 (11,23)·(12,23) 을 뺀 돌길 11칸 — 부두에서 카페 앞까지
-  for (const [x, y] of START_PATH) {
-    buildings.push({
-      id: `bld-path-${x}-${y}`,
-      kind: 'stone-path',
-      name: '돌길',
-      x,
-      y,
-      w: 1,
-      h: 1,
-    });
-  }
-  return buildings;
 }
 
 /**
@@ -287,8 +253,8 @@ export function createInitialState(meta?: GameMeta): IslandState {
     meta: gameMeta,
     automation: createInitialAutomation(),
     archipelago: null,
-    // Phase 14 — 시작 일꾼 1명은 시작 보관함 앞(14,13 2×2 남쪽 입구)에서 출발해 가장 가까운 나무 노드에 배치된다
-    gather: createInitialGather({ x: 14.5, y: 15.5 }, nodes),
+    // 시작 일꾼 1명은 모닥불 옆(9,12 남쪽)에서 출발해 가장 가까운 나무 노드에 배치된다
+    gather: createInitialGather({ x: 9.5, y: 13.5 }, nodes),
     appeal: APPEAL_START,
   };
 }

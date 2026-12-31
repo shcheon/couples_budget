@@ -818,6 +818,7 @@ export const en: Record<string, string> = {
   "저장된 섬을 지우고 처음부터 시작해요": "Erase the saved island and start over",
   "저장된 섬을 지우고 처음 상태로 돌아가요. 되돌릴 수 없어요.": "Erases the saved island and returns to the starting state. This cannot be undone.",
   "초기화": "Reset",
+  "정말 초기화할까요? 섬이 일꾼 1명·텐트·모닥불만 있는 처음 상태로 돌아가요": "Reset everything? The island goes back to just 1 worker, a tent, and a campfire",
   "새 게임을 시작했어요": "Started a new game",
   "텐트": "Tent",
   "모닥불": "Campfire",
