@@ -1405,4 +1405,8 @@ export const en: Record<string, string> = {
   "소품 · 시설": "Props · Facilities",
   "일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요": "Assign 🥬 to a worker and they will farm here and earn gold",
   "먼저 건설에서 텃밭을 지어 주세요": "Build a vegetable patch first",
+  "먼저 건설에서 낚시터를 지어 주세요": "Build a fishing spot first",
+  "일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 보관함에 넣어요": "Assign 🐟 to a worker and they will fish here and store the catch",
+  "관광객 배가 이 부두로 들어와요": "Tourist boats arrive at this dock",
+  "부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요": "The dock goes on the south shore (one only); fishing spots go on the coast",
 };

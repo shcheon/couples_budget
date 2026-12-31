@@ -720,11 +720,14 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     flowInflowMult(state.flow, today) *
     // Phase 13 — 섬 매력도: 낮은 매력도면 배가 작고 사람이 적게, 높으면 중간·큰 배로 스케일업
     appealInflowMult(state.appeal);
+  const hasDock = state.buildings.some((b) => b.kind === 'dock');
   const spawnBoat = (
     kind: IslandBoat['kind'],
     baseSize: number,
     extra: { vip?: boolean } = {},
   ) => {
+    // 부두를 짓기 전에는 관광객 배가 들어오지 않는다
+    if (!hasDock) return;
     let size = Math.max(1, Math.round(baseSize * inflowMult * boatTransportMult(state.gather)));
     let boosted = inflow.flyer || inflow.sns || kind === 'cruise';
     if (viralBoats > 0) {

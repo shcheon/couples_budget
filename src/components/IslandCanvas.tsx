@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { demolishIconCenter, renderIsland, type GhostPreview } from '../lib/island/render';
+import { demolishBubbleRect, renderIsland, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
@@ -437,34 +437,42 @@ export default function IslandCanvas(props: IslandCanvasProps) {
                 ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
                 : 0;
           const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
-          const icons = ['🪵','🪨','⛏️','🪙','🥕','🐟'];
+          const icons = ['🪵','🪨','⛏️','🪙','🥬','🐟'];
           const bw = icons.length * 34 + 12;
-          // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다
-          const tipY = sy - 30 * S.cam.zoom - 4;
+          // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
+          // 위 공간이 없으면(상단 HUD에 잘림) 일꾼 아래로 뒤집어 띄운다.
+          const headY = sy - 30 * S.cam.zoom - 4;
+          const flipped = headY - 56 < 92;
+          const tipY = flipped ? sy + 16 * S.cam.zoom + 4 : headY;
           const bx = clamp(sx - bw / 2, 6, Math.max(6, S.w - bw - 6));
-          const by = tipY - 56;
+          const by = flipped ? tipY + 12 : tipY - 56;
+          const tailX = clamp(sx, bx + 16, bx + bw - 16);
           // 등장 팝 — 꼬리 끝을 기준으로 살짝 커지며 떠오른다
           const age = S.reduce ? 1 : Math.min(1, (performance.now() - S.bubbleBorn) / 220);
           const ease = 1 - Math.pow(1 - age, 3);
           const scale = 0.82 + 0.18 * ease + Math.sin(ease * Math.PI) * 0.04;
           ctx.save();
           ctx.globalAlpha = ease;
-          ctx.translate(sx, tipY + (1 - ease) * 8);
+          ctx.translate(tailX, tipY + (flipped ? -1 : 1) * (1 - ease) * 8);
           ctx.scale(scale, scale);
-          ctx.translate(-sx, -tipY);
+          ctx.translate(-tailX, -tipY);
           ctx.fillStyle = 'rgba(255,255,255,0.96)';
           ctx.strokeStyle = 'rgba(0,0,0,0.18)';
           ctx.beginPath();
           ctx.roundRect(bx, by, bw, 44, 14);
           ctx.fill(); ctx.stroke();
           ctx.beginPath();
-          ctx.moveTo(sx - 7, by + 43); ctx.lineTo(sx + 7, by + 43); ctx.lineTo(sx, tipY);
+          if (flipped) {
+            ctx.moveTo(tailX - 7, by + 1); ctx.lineTo(tailX + 7, by + 1); ctx.lineTo(tailX, tipY);
+          } else {
+            ctx.moveTo(tailX - 7, by + 43); ctx.lineTo(tailX + 7, by + 43); ctx.lineTo(tailX, tipY);
+          }
           ctx.closePath(); ctx.fill();
           ctx.font = '22px sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           icons.forEach((ic, i) => ctx.fillText(ic, bx + 6 + i * 34 + 17, by + 23));
           ctx.restore();
-          canvas.dataset.workerBubble = `${bx.toFixed(0)},${by.toFixed(0)},${bw}`;
+          canvas.dataset.workerBubble = `${bx.toFixed(0)},${by.toFixed(0)},${bw},44`;
         } else {
           S.bubbleWorkerId = null;
           delete canvas.dataset.workerBubble;
@@ -676,11 +684,23 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, multi: false };
         // 말풍선 위에서 시작한 터치는 화면 드래그로 끌지 않는다 (아이콘 탭 전용)
         // 말풍선은 움직이는 일꾼을 따라가므로 판정을 넉넉하게 잡는다
-        if (liveRef.current.selectedWorkerId && canvas.dataset.workerBubble) {
-          const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
+        {
           const rect = canvas.getBoundingClientRect();
           const px = e.clientX - rect.left; const py = e.clientY - rect.top;
-          if (px >= bx - 10 && px <= bx + bw + 10 && py >= by - 12 && py <= by + 56) tap.bubble = true;
+          // 말풍선 몸통에서 시작한 터치는 드래그로 끌지 않는다 (꼬리·일꾼 머리까지 넓히면 오지시됨)
+          if (liveRef.current.selectedWorkerId && canvas.dataset.workerBubble) {
+            const [bx, by, bw, bh] = canvas.dataset.workerBubble.split(',').map(Number);
+            if (px >= bx - 6 && px <= bx + bw + 6 && py >= by - 6 && py <= by + bh + 6) tap.bubble = true;
+          }
+          // 철거 말풍선도 마찬가지 — 누른 채 끌면 화면이 끌리지 않는다
+          const L0 = liveRef.current;
+          if (!tap.bubble && !L0.tool && L0.canDemolish && L0.selectedId) {
+            const sel = L0.buildings.find((b) => b.id === L0.selectedId);
+            if (sel) {
+              const r = demolishBubbleRect(sel, S.cam.x, S.cam.y, S.cam.zoom, S.w, S.h, !!L0.demolishConfirm, L0.demolishLabel ?? '');
+              if (Math.abs(px - r.x) <= r.w / 2 + 6 && Math.abs(py - r.y) <= r.h / 2 + 6) tap.bubble = true;
+            }
+          }
         }
         canvas.classList.add('is-dragging');
         panStarted = false;
@@ -788,24 +808,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
 
       if (pointers.size === 0 && isShortTap) {
         const { tx, ty } = tileFromClient(e.clientX, e.clientY);
-        // 선택한 항목 위 철거 아이콘 탭 — 다른 판정보다 먼저
-        if (!L.tool && L.canDemolish && L.selectedId) {
-          const sel = L.buildings.find((b) => b.id === L.selectedId);
-          if (sel) {
-            const rect = canvas.getBoundingClientRect();
-            const c = demolishIconCenter(sel, S.cam.x, S.cam.y, S.cam.zoom, S.w, S.h);
-            const px = e.clientX - rect.left;
-            const py = e.clientY - rect.top;
-            const halfW = L.demolishConfirm ? 56 : 26;
-            if (Math.abs(px - c.x) <= halfW && Math.abs(py - c.y) <= 26) {
-              L.onDemolishTap?.();
-              tap = null;
-              drag = null;
-              canvas.classList.remove('is-dragging');
-              return;
-            }
-          }
-        }
         if (L.tool) {
           // 고스트를 탭한 자리로 맞추고 확정
           updateGhost(e.clientX, e.clientY);
@@ -830,23 +832,39 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             if (d < workerDist) { workerDist = d; workerHit = wk; }
           }
           // 말풍선 아이콘 탭 — 자원 지시만 하고 끝낸다. 큰 패널(노드·보관함)이
-          // 뒤에서 열리지 않게, 말풍선에서 시작한 탭은 빗나가도 여기로 흡수한다.
+          // 뒤에서 열리지 않게, 말풍선에서 시작한 탭은 여기로 흡수한다.
+          // 단, 몸통 밖에서 손을 떼면 지시하지 않고 취소로 흡수한다 (가장자리 자원 오지시 방지).
           if (L.selectedWorkerId && L.onWorkerAssign && canvas.dataset.workerBubble) {
-            const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
+            const [bx, by, bw, bh] = canvas.dataset.workerBubble.split(',').map(Number);
             const px = e.clientX - rect.left;
             const py = e.clientY - rect.top;
-            const inBubble = px >= bx - 10 && px <= bx + bw + 10 && py >= by - 12 && py <= by + 56;
+            const inBubble = px >= bx - 6 && px <= bx + bw + 6 && py >= by - 6 && py <= by + bh + 6;
             if (inBubble || wasTap.bubble) {
-              const kinds = ['wood','stone','iron','gold','veggie','fish'];
-              const icons = ['🪵','🪨','⛏️','🪙','🥕','🐟'];
-              const idx = Math.min(5, Math.max(0, Math.floor((px - bx - 6) / 34)));
-              // 누른 이미지가 그 자리에서 떴다가 페이드아웃
-              S.assignFx = { icon: icons[idx], x: bx + 6 + idx * 34 + 17, y: by + 23, born: performance.now() };
-              if (S.reduce) paint();
-              L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
+              if (inBubble) {
+                const kinds = ['wood','stone','iron','gold','veggie','fish'];
+                const icons = ['🪵','🪨','⛏️','🪙','🥬','🐟'];
+                const idx = Math.min(5, Math.max(0, Math.floor((px - bx - 6) / 34)));
+                // 누른 이미지가 그 자리에서 떴다가 페이드아웃
+                S.assignFx = { icon: icons[idx], x: bx + 6 + idx * 34 + 17, y: by + 23, born: performance.now() };
+                if (S.reduce) paint();
+                L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
+              }
               tap = null; drag = null;
               canvas.classList.remove('is-dragging');
               return;
+            }
+          }
+          // 철거 말풍선 탭 — 그린 사각형과 같은 판정 (확인 상태 넓어진 만큼 전부 눌린다)
+          if (!L.tool && L.canDemolish && L.selectedId) {
+            const sel = L.buildings.find((bb) => bb.id === L.selectedId);
+            if (sel) {
+              const r = demolishBubbleRect(sel, S.cam.x, S.cam.y, S.cam.zoom, S.w, S.h, !!L.demolishConfirm, L.demolishLabel ?? '');
+              if (Math.abs(tapPx - r.x) <= r.w / 2 + 6 && Math.abs(tapPy - r.y) <= r.h / 2 + 6) {
+                L.onDemolishTap?.();
+                tap = null; drag = null;
+                canvas.classList.remove('is-dragging');
+                return;
+              }
             }
           }
           if (workerHit && L.onWorkerTap) {

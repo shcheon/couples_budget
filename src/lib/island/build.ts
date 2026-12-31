@@ -44,6 +44,10 @@ export const LANDSCAPE_SPECS: BuildSpec[] = [
   // Phase 14 — 자원 보관소(Resource Depot): 추가로 지을 수 있는 다중 보관소 (최단 거리 납품 · 공유 용량 +100칸)
   { kind: 'warehouse', name: '자원 보관소', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
   { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
+  // 부두 — 초반 기본 건물 아님. 지어야 관광객 배가 들어온다 (남쪽 해안에 하나만)
+  { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: { coin: 200, wood: 15 }, category: 'landscape' },
+  // 낚시터 — 자원 노드 아님. 해안에 지으면 일꾼이 낚시해 물고기를 보관함에 넣는다
+  { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
   { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5, glass: 5 }, category: 'landscape' },
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
   { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },
@@ -99,7 +103,7 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
   };
 }
 
-export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked';
+export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast';
 
 /** Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%) */
 export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost {
@@ -154,6 +158,27 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
   if (!spec) return 'bounds';
   const rect = checkRect(state, x, y, spec.w, spec.h);
   if (rect) return rect;
+  // 부두는 배가 남쪽 바다에서 들어오므로 남쪽 해안(맨 아래 줄)에 하나만
+  if (kind === 'dock') {
+    if (state.buildings.some((b) => b.kind === 'dock')) return 'coast';
+    if (y + spec.h !== state.island.height) return 'coast';
+  }
+  // 낚시터는 바다와 닿은 해안 타일에만 (섬 가장자리 또는 물 타일 옆)
+  if (kind === 'fishing-spot') {
+    let coastal = false;
+    for (let j = 0; j < spec.h && !coastal; j += 1) {
+      for (let i = 0; i < spec.w && !coastal; i += 1) {
+        const tx = x + i;
+        const ty = y + j;
+        if (tx === 0 || ty === 0 || tx === state.island.width - 1 || ty === state.island.height - 1) coastal = true;
+        else if (
+          state.island.tiles[ty - 1][tx] === 'water' || state.island.tiles[ty + 1][tx] === 'water' ||
+          state.island.tiles[ty][tx - 1] === 'water' || state.island.tiles[ty][tx + 1] === 'water'
+        ) coastal = true;
+      }
+    }
+    if (!coastal) return 'coast';
+  }
   if (!canAfford(state.resources, scaledBuildCost(state, spec.cost))) return 'cost';
   return null;
 }
@@ -216,7 +241,7 @@ export interface DemolishResult {
 
 /**
  * Phase 14 — 철거 보호 판정.
- *  - 테이크아웃 카페 · 부두 · 군도 구조물 · 마케팅 사무실 · 시작 자원 보관함(bld-warehouse)은 항상 보호
+ *  - 테이크아웃 카페 · 부두 · 군도 구조물 · 시작 자원 보관함(bld-warehouse)은 항상 보호 (마케팅 사무실은 철거 가능)
  *  - 추가로 지은 자원 보관소는 철거할 수 있지만, 보관소가 마지막 1채만 남으면 보호 (최소 1채 유지)
  */
 export function isDemolitionProtected(state: IslandState, building: Building): boolean {
@@ -224,8 +249,7 @@ export function isDemolitionProtected(state: IslandState, building: Building): b
     building.kind === 'takeout-cafe' ||
     building.kind === 'dock' ||
     building.kind === 'bridge' ||
-    building.kind === 'shuttle-stop' ||
-    building.kind === 'marketing-office'
+    building.kind === 'shuttle-stop'
   ) {
     return true;
   }
