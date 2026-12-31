@@ -164,6 +164,8 @@ function buildStartBuildings(): Building[] {
   const buildings: Building[] = [
     { id: 'bld-tent', kind: 'tent', name: '텐트', x: 7, y: 10, w: 2, h: 2 },
     { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
+    // 자원 보관함 = 일꾼 반납 지점 (스타크래프트 커맨드센터 역할) — 없으면 캐온 자원을 넣을 곳이 없어 시작부터 둔다
+    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 14, y: 13, w: 2, h: 2 },
     { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 11, y: 23, w: 2, h: 1 },
   ];
   // 부두가 덮은 (11,23)·(12,23) 을 뺀 돌길 11칸 — 부두에서 카페 앞까지

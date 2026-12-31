@@ -535,11 +535,14 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
     };
 
     if (orig.phase === 'deposit') {
+      // 보관함이 없으면 반납할 곳이 없다 — 자원을 든 채 기다린다 (섬 중앙 같은 곳에 몰래 넣지 않음)
+      if (entrances.length === 0) continue;
       depositNow();
       continue;
     }
 
     if (orig.phase === 'idle') {
+      if (entrances.length === 0) continue; // 반납 지점 없음 — 제자리 대기
       if (orig.carry > 0 && orig.carryKind) {
         const w = touch();
         const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
@@ -635,14 +638,23 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       w.focus = NODE_KIND_RESOURCE[node.kind];
       w.carry = carryMax + (jobBonus(w) ? 1 : 0);
       w.phase = 'toWarehouse';
-      // Phase 14 — 지금 섬의 모든 자원 보관소 중 가장 가까운 곳으로 납품
-      const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
-      w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
-      w.wp = 0;
-      w.tx = dep.tile.x + 0.5;
-      w.ty = dep.tile.y + 0.5;
-      if (w.route.length === 0) w.phase = 'deposit';
+      if (entrances.length === 0) {
+        // 보관함이 없으면 캐온 자원을 든 채 노드 옆에서 기다린다
+        w.route = [];
+        w.wp = 0;
+        w.tx = w.gx;
+        w.ty = w.gy;
+      } else {
+        // 가장 가까운 자원 보관함 입구로 가서 반납한다
+        const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
+        w.wp = 0;
+        w.tx = dep.tile.x + 0.5;
+        w.ty = dep.tile.y + 0.5;
+        if (w.route.length === 0) w.phase = 'deposit';
+      }
     } else if (orig.phase === 'toWarehouse') {
+      if (entrances.length === 0) continue; // 보관함이 지어질 때까지 자원을 들고 대기
       const w = touch();
       if (w.route.length === 0) {
         const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
@@ -663,7 +675,7 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
     }
 
     const cur = ww ?? orig;
-    if (cur.phase === 'deposit') depositNow();
+    if (cur.phase === 'deposit' && entrances.length > 0) depositNow();
   }
 
   if (!workers) return state;
