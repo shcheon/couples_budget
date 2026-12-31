@@ -22,12 +22,10 @@
 import { findEntranceTile, findRoute, type Pt, type TileXY } from './layout';
 import { applyResourceDelta } from './resources';
 import { UPGRADE_FIELD, upgradeLevel, type UpgradeKey } from './upgrades';
-import { stockCapacityFor, isShopKind } from './shopOps';
 import type {
   Building,
   GatherState,
   GatherWorker,
-  IngredientGrade,
   IslandState,
   ResourceKind6,
   ResourceNode,
@@ -117,7 +115,7 @@ export const MAX_GATHER_LEVEL = 5;
 export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
   speed: [150, 350, 700, 1400],
   carry: [180, 400, 800, 1600],
-  warehouse: [200, 500, 1000, 2000],
+  workerSpeed: [150, 350, 700, 1400],
   shopSpeed: [300, 700, 1400, 2800],
   shopRevenue: [400, 900, 1800, 3600],
   marketing: [350, 800, 1600, 3200],
@@ -127,36 +125,27 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
 export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
 /** 일꾼 이동 속도 (칸 / 게임 분) */
 export const WORKER_SPEED = 0.8;
+/** 인부 속도 강화 Lv.1~5 (칸 / 게임 분) */
+export const WORKER_SPEEDS = [0.8, 1.0, 1.25, 1.55, 1.9] as const;
+export function workerSpeed(g: Pick<GatherState, 'workerSpeedLv'>): number {
+  return WORKER_SPEEDS[Math.min(5, Math.max(1, Math.round(g.workerSpeedLv ?? 1))) - 1];
+}
 
 /**
  * 일꾼 표시 위치 — 시뮬레이션은 1게임분 단위로 뛰므로, 그 사이(extraMinutes)만큼
  * 목적지 쪽으로 미리 당겨 그린다. 일꾼 그림과 머리 위 말풍선이 같은 좌표를 써야
  * 말풍선이 일꾼에 붙어 실시간으로 따라간다 (v2.1.54).
  */
-export function workerVisualPos(worker: GatherWorker, extraMinutes: number): { x: number; y: number } {
+export function workerVisualPos(worker: GatherWorker, extraMinutes: number, speed = WORKER_SPEED): { x: number; y: number } {
   const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
   if (!moving || extraMinutes <= 0) return { x: worker.gx, y: worker.gy };
   const dx = worker.tx - worker.gx;
   const dy = worker.ty - worker.gy;
   const d = Math.hypot(dx, dy);
   if (d <= 1e-4) return { x: worker.gx, y: worker.gy };
-  const step = Math.min(d, extraMinutes * WORKER_SPEED);
+  const step = Math.min(d, extraMinutes * speed);
   return { x: worker.gx + (dx / d) * step, y: worker.gy + (dy / d) * step };
 }
-/** 식자재 전환 — 자원 3개 → 식자재 1칸 */
-export const CONVERT_INGREDIENT_COST = 3;
-/** 채소 → 기본 식자재 · 물고기 → 로컬 식자재 */
-export const CONVERT_INGREDIENT_GRADE: Partial<Record<ResourceKind6, IngredientGrade>> = {
-  veggie: 'basic',
-  fish: 'local',
-};
-/** 건설 자재 전환 — 목재→목재 · 돌→돌 · 철광석→강철 (1:1) */
-export const CONVERT_MATERIAL_KEY: Partial<Record<ResourceKind6, 'wood' | 'stone' | 'steel'>> = {
-  wood: 'wood',
-  stone: 'stone',
-  iron: 'steel',
-};
-
 export type { UpgradeKey } from './upgrades';
 export { upgradeLevel, shopSpeedMult, shopRevenueMult, marketingEffectMult, boatTransportMult } from './upgrades';
 
@@ -213,7 +202,6 @@ export function createInitialGather(start: Pt = { x: 14.5, y: 15.5 }, nodes: Res
     store: emptyStore(),
     gatherSpeedLv: 1,
     carryLv: 1,
-    warehouseLv: 1,
     workers: [makeWorker(1, 'wood', start.x, start.y, first ? first.id : null)],
     nextWorkerNo: 2,
     totalGathered: emptyStore(),
@@ -221,26 +209,6 @@ export function createInitialGather(start: Pt = { x: 14.5, y: 15.5 }, nodes: Res
 }
 
 const clampLv = (lv: number) => Math.min(MAX_GATHER_LEVEL, Math.max(1, Math.round(lv)));
-
-/** 자원 보관함 최대 용량 */
-export function warehouseCap(g: Pick<GatherState, 'warehouseLv'>): number {
-  return WAREHOUSE_CAPS[clampLv(g.warehouseLv) - 1];
-}
-
-/** 섬에 지어진 자원 보관소(warehouse) 건물 목록 — 시작 보관함 포함 */
-export function depotBuildings(state: Pick<IslandState, 'buildings'>): Building[] {
-  return state.buildings.filter((b) => b.kind === 'warehouse');
-}
-
-/** 추가 보관소 보너스 — 보관소가 n곳이면 (n-1) × 100칸 */
-export function depotCapacityBonus(state: Pick<IslandState, 'buildings'>): number {
-  return Math.max(0, depotBuildings(state).length - 1) * DEPOT_CAP_BONUS;
-}
-
-/** Phase 14 — 공유 자원 보관함 최대 용량: 기본(보관함 확장 Lv) + 추가 보관소 1곳당 +100칸 */
-export function totalWarehouseCap(state: Pick<IslandState, 'buildings' | 'gather'>): number {
-  return warehouseCap(state.gather) + depotCapacityBonus(state);
-}
 
 /** 한 번 왕복에 나르는 양 */
 export function carryCap(g: Pick<GatherState, 'carryLv'>): number {
@@ -255,16 +223,6 @@ export function gatherMinutes(g: Pick<GatherState, 'gatherSpeedLv'>): number {
 /** 보관함에 쌓인 총량 */
 export function totalStored(g: Pick<GatherState, 'store'>): number {
   return RESOURCE_ORDER.reduce((sum, k) => sum + (g.store[k] ?? 0), 0);
-}
-
-/** 남은 보관 공간 */
-export function freeSpace(g: GatherState): number {
-  return Math.max(0, warehouseCap(g) - totalStored(g));
-}
-
-/** Phase 14 — 남은 공유 보관 공간 (추가 보관소 용량 합산) */
-export function freeSpaceIn(state: Pick<IslandState, 'buildings' | 'gather'>): number {
-  return Math.max(0, totalWarehouseCap(state) - totalStored(state.gather));
 }
 
 /** 지금 자원 종류별로 몇 명의 일꾼이 집중하는지 */
@@ -383,100 +341,6 @@ export function nodeStandTile(state: IslandState, node: ResourceNode): TileXY {
   return { x: node.x, y: node.y };
 }
 
-export interface DepotEntrance {
-  building: Building;
-  tile: TileXY;
-}
-
-/** 모든 자원 보관소의 입구 타일 목록 (건물 순서) */
-export function depotEntrances(state: Pick<IslandState, 'island' | 'buildings' | 'nodes'>): DepotEntrance[] {
-  const out: DepotEntrance[] = [];
-  for (const b of state.buildings) {
-    if (b.kind !== 'warehouse') continue;
-    out.push({ building: b, tile: findEntranceTile(state, b) });
-  }
-  return out;
-}
-
-export interface NearestDepot {
-  /** 가장 가까운 보관소 건물 — 보관소가 없으면 null */
-  building: Building | null;
-  /** 그 보관소 입구 타일 */
-  tile: TileXY;
-  /** 입구까지의 거리 (타일 단위 유클리드) */
-  dist: number;
-}
-
-/** 위치에서 가장 가까운 자원 보관소 — 모든 warehouse 중 최단 거리 */
-export function nearestDepotFrom(entrances: DepotEntrance[], from: Pt, fallback: TileXY): NearestDepot {
-  let best: Building | null = null;
-  let bestTile = fallback;
-  let bestD = Infinity;
-  for (const e of entrances) {
-    const d = distTiles(e.tile.x + 0.5, e.tile.y + 0.5, from.x, from.y);
-    if (d < bestD) {
-      bestD = d;
-      best = e.building;
-      bestTile = e.tile;
-    }
-  }
-  return { building: best, tile: bestTile, dist: best ? bestD : 0 };
-}
-
-/** 위치에서 가장 가까운 자원 보관소 (입구 타일 기준) */
-export function nearestDepot(state: IslandState, from: Pt): NearestDepot {
-  const fallback = { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
-  return nearestDepotFrom(depotEntrances(state), from, fallback);
-}
-
-/** 보관소 입구 타일 (첫 번째 보관소 기준 — 옛 호출 호환) */
-export function warehouseStandTile(state: IslandState): TileXY {
-  const list = depotEntrances(state);
-  if (list.length === 0) return { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
-  return list[0].tile;
-}
-
-export interface NodeDepotInfo {
-  /** 가장 가까운 보관소 건물 id — 보관소가 없으면 null */
-  depotId: string | null;
-  /** 가장 가까운 보관소 입구까지 거리 (타일 수 — 정수 반올림) */
-  tiles: number;
-  /** 왕복 이동 시간 (게임 분 — 소수 첫째 자리 반올림) */
-  roundTripMinutes: number;
-  /** 일꾼 1명당 예상 분당 수확량 (개/게임분) */
-  perWorkerPerMinute: number;
-  /** 지금 배치된 일꾼 n명 전체의 예상 분당 수확량 */
-  totalPerMinute: number;
-  /** 보관소 개수 */
-  depots: number;
-}
-
-/**
- * 노드의 가장 가까운 보관소까지 거리 · 왕복 시간 · 예상 분당 수확량 (노드 시트 표시용).
- * 노드 옆에 설 타일에서 보관소 입구 타일까지의 거리를 쓴다 (일꾼은 실제 경로로 걷는다).
- */
-export function nodeDepotInfo(state: IslandState, node: ResourceNode): NodeDepotInfo {
-  const stand = nodeStandTile(state, node);
-  const entrances = depotEntrances(state);
-  const fallback = { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
-  const near = nearestDepotFrom(entrances, { x: stand.x + 0.5, y: stand.y + 0.5 }, fallback);
-  const exact = near.dist;
-  const tiles = Math.max(0, Math.round(exact));
-  const travel = (2 * exact) / WORKER_SPEED;
-  const cycle = gatherMinutes(state.gather) + travel;
-  const perWorker = cycle > 0 ? carryCap(state.gather) / cycle : 0;
-  const assigned = workerCountAtNode(state.gather, node.id);
-  const round1 = (v: number) => Math.round(v * 10) / 10;
-  return {
-    depotId: near.building ? near.building.id : null,
-    tiles,
-    roundTripMinutes: round1(travel),
-    perWorkerPerMinute: Math.round(perWorker * 100) / 100,
-    totalPerMinute: Math.round(perWorker * assigned * 100) / 100,
-    depots: entrances.length,
-  };
-}
-
 function routeTo(state: IslandState, from: Pt, goal: TileXY): Pt[] {
   return findRoute(state, from, goal);
 }
@@ -526,18 +390,33 @@ function cloneWorker(w: GatherWorker): GatherWorker {
 export function advanceGather(state: IslandState, _minute: number): IslandState {
   const g = state.gather;
   if (!g || !Array.isArray(g.workers)) return state;
-  const cap = totalWarehouseCap(state);
   const carryMax = carryCap(g);
   const gatherMins = gatherMinutes(g);
-  const entrances = depotEntrances(state);
-  const fallback = { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
 
   let store = g.store;
   let storeChanged = false;
   let total = g.totalGathered;
   let totalChanged = false;
   let workers: GatherWorker[] | null = null;
-  let coinDelta = 0;
+  const resourceDelta: Partial<Record<'coin' | 'wood' | 'stone' | 'steel', number>> = {};
+  const credit = (kind: ResourceKind6, qty: number) => {
+    if (qty <= 0) return;
+    if (!totalChanged) { total = { ...total }; totalChanged = true; }
+    total[kind] += qty;
+    if (kind === 'wood') resourceDelta.wood = (resourceDelta.wood ?? 0) + qty;
+    else if (kind === 'stone') resourceDelta.stone = (resourceDelta.stone ?? 0) + qty;
+    else if (kind === 'iron') resourceDelta.steel = (resourceDelta.steel ?? 0) + qty;
+    else resourceDelta.coin = (resourceDelta.coin ?? 0) + qty * RESOURCE_INFO[kind].price;
+  };
+  // 저장고 기능 제거 — 옛 저장에 쌓여 있던 자원은 한 번에 바로 반영하고 비운다
+  if (totalStored(g) > 0) {
+    store = { ...store };
+    storeChanged = true;
+    for (const kind of RESOURCE_ORDER) {
+      credit(kind, store[kind] ?? 0);
+      store[kind] = 0;
+    }
+  }
 
   for (let i = 0; i < g.workers.length; i += 1) {
     const orig = g.workers[i];
@@ -550,103 +429,31 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       return ww;
     };
 
-    const depositNow = () => {
+    const depositNow = (keepGathering = false) => {
       const w = touch();
-      // 텃밭 수확물은 자원이 아니라 골드로 쌓인다 — 보관함에 넣지 않고 바로 코인으로 바꾼다
-      if (w.carry > 0 && w.carryKind === 'veggie') {
-        coinDelta += w.carry * RESOURCE_INFO.veggie.price;
-        if (!totalChanged) {
-          total = { ...total };
-          totalChanged = true;
-        }
-        total.veggie += w.carry;
-        w.carry = 0;
-      }
-      const space = Math.max(0, cap - totalStored({ store }));
-      if (space > 0 && w.carry > 0 && w.carryKind) {
-        const deposit = Math.min(w.carry, space);
-        if (!storeChanged) {
-          store = { ...store };
-          storeChanged = true;
-        }
-        store[w.carryKind] += deposit;
-        if (!totalChanged) {
-          total = { ...total };
-          totalChanged = true;
-        }
-        total[w.carryKind] += deposit;
-        w.carry -= deposit;
-      }
-      if (w.carry <= 0) {
-        w.carry = 0;
-        w.carryKind = null;
-        if (w.nodeId && targetOf(state, w.nodeId)) {
-          // 자기 담당 노드로 되돌아간다 (무한 반복)
-          w.phase = 'toNode';
-        } else {
-          w.nodeId = null;
-          w.phase = 'idle';
-        }
-        w.route = [];
-        w.wp = 0;
+      if (w.carry > 0 && w.carryKind) credit(w.carryKind, w.carry);
+      w.carry = 0;
+      w.carryKind = null;
+      w.route = [];
+      w.wp = 0;
+      if (w.nodeId && targetOf(state, w.nodeId)) {
+        w.phase = keepGathering ? 'gather' : 'toNode';
+        w.timer = keepGathering ? gatherMins : 0;
+      } else {
+        w.nodeId = null;
+        w.phase = 'idle';
         w.timer = 0;
       }
     };
 
-    if (orig.phase === 'deposit') {
-      // 보관함이 없으면 반납할 곳이 없다 — 자원을 든 채 기다린다 (섬 중앙 같은 곳에 몰래 넣지 않음)
-      if (entrances.length === 0) continue;
+    if (orig.phase === 'deposit' || orig.phase === 'toWarehouse') {
+      // 저장고 제거 — 옛 저장에서 나르던 자원은 바로 반영한다
       depositNow();
       continue;
     }
 
     if (orig.phase === 'idle') {
-      if (entrances.length === 0) continue; // 반납 지점 없음 — 제자리 대기
-      if (orig.carry > 0 && orig.carryKind) {
-        const w = touch();
-        const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
-        w.phase = 'toWarehouse';
-        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
-        w.wp = 0;
-        w.tx = dep.tile.x + 0.5;
-        w.ty = dep.tile.y + 0.5;
-        if (w.route.length === 0) {
-          w.phase = 'deposit';
-          depositNow();
-        }
-        continue;
-      }
-      const dep = nearestDepotFrom(entrances, { x: orig.gx, y: orig.gy }, fallback);
-      const gx = dep.tile.x + 0.5;
-      const gy = dep.tile.y + 0.5;
-      const there = Math.hypot(orig.gx - gx, orig.gy - gy) < 0.08;
-      if (there) {
-        if (orig.route.length > 0) {
-          const w = touch();
-          w.route = [];
-          w.wp = 0;
-          w.gx = gx;
-          w.gy = gy;
-          w.tx = gx;
-          w.ty = gy;
-        }
-        continue;
-      }
-      const w = touch();
-      if (w.route.length === 0 || w.wp >= w.route.length) {
-        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
-        w.wp = 0;
-      }
-      w.tx = gx;
-      w.ty = gy;
-      if (w.route.length === 0 || moveAlongRoute(w, w.route, WORKER_SPEED)) {
-        w.gx = gx;
-        w.gy = gy;
-        w.tx = gx;
-        w.ty = gy;
-        w.route = [];
-        w.wp = 0;
-      }
+      if (orig.carry > 0 && orig.carryKind) depositNow();
       continue;
     }
 
@@ -665,11 +472,10 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
         w.route = routeTo(state, { x: w.gx, y: w.gy }, targetStandTile(state, target));
         w.wp = 0;
       }
-      const done = w.route.length === 0 || moveAlongRoute(w, w.route, WORKER_SPEED);
+      const done = w.route.length === 0 || moveAlongRoute(w, w.route, workerSpeed(g));
       if (done) {
         w.phase = 'gather';
-        // 직업 보너스 — 맞는 자원이면 채취 시간 절반 (최소 1게임분) · 운반량 +1
-        w.timer = jobBonus(w) ? Math.max(1, Math.ceil(gatherMins / 2)) : gatherMins;
+        w.timer = gatherMins;
         w.tx = w.gx;
         w.ty = w.gy;
         w.route = [];
@@ -695,163 +501,26 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       w.timer = 0;
       w.carryKind = target.resource;
       w.focus = target.resource;
-      w.carry = carryMax + (jobBonus(w) ? 1 : 0);
-      w.phase = 'toWarehouse';
-      if (entrances.length === 0) {
-        // 보관함이 없으면 캐온 자원을 든 채 노드 옆에서 기다린다
-        w.route = [];
-        w.wp = 0;
-        w.tx = w.gx;
-        w.ty = w.gy;
-      } else {
-        // 가장 가까운 자원 보관함 입구로 가서 반납한다
-        const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
-        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
-        w.wp = 0;
-        w.tx = dep.tile.x + 0.5;
-        w.ty = dep.tile.y + 0.5;
-        if (w.route.length === 0) w.phase = 'deposit';
-      }
-    } else if (orig.phase === 'toWarehouse') {
-      if (entrances.length === 0) continue; // 보관함이 지어질 때까지 자원을 들고 대기
-      const w = touch();
-      if (w.route.length === 0) {
-        const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
-        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
-        w.wp = 0;
-        w.tx = dep.tile.x + 0.5;
-        w.ty = dep.tile.y + 0.5;
-        if (w.route.length === 0) w.phase = 'deposit';
-      }
-      if (w.phase === 'toWarehouse') {
-        const done = moveAlongRoute(w, w.route, WORKER_SPEED);
-        if (done) {
-          w.phase = 'deposit';
-          w.tx = w.gx;
-          w.ty = w.gy;
-        }
-      }
+      w.carry = carryMax;
+      // 저장고 없이 캐온 자원을 바로 쌓고 같은 자리에서 계속 캔다
+      depositNow(true);
     }
 
     const cur = ww ?? orig;
-    if (cur.phase === 'deposit' && entrances.length > 0) depositNow();
+    if (cur.phase === 'deposit') depositNow();
   }
 
-  if (!workers) return state;
-  const funded = coinDelta > 0 ? applyResourceDelta(state, { coin: coinDelta }) : state;
+  if (!workers && !storeChanged && Object.keys(resourceDelta).length === 0) return state;
+  const funded = Object.keys(resourceDelta).length > 0 ? applyResourceDelta(state, resourceDelta) : state;
   return {
     ...funded,
     gather: {
       ...g,
       store,
       totalGathered: total,
-      workers,
+      workers: workers ?? g.workers,
     },
   };
-}
-
-/* ---------- 시장 판매 · 식자재/자재 전환 ---------- */
-
-export interface SellResult {
-  ok: boolean;
-  state: IslandState;
-  resource: ResourceKind6;
-  qty: number;
-  coin: number;
-  reason?: 'empty';
-}
-
-/** 보관함의 자원을 시장에 판매 (qty = 개수 또는 'all') */
-export function sellResource(state: IslandState, resource: ResourceKind6, qty: number | 'all'): SellResult {
-  const g = state.gather;
-  const have = g.store[resource] ?? 0;
-  const n = qty === 'all' ? have : Math.max(0, Math.min(have, Math.floor(qty)));
-  if (n <= 0) return { ok: false, state, resource, qty: 0, coin: 0, reason: 'empty' };
-  const coin = n * RESOURCE_INFO[resource].price;
-  const funded = applyResourceDelta(state, { coin });
-  const next: IslandState = {
-    ...funded,
-    gather: {
-      ...g,
-      store: { ...g.store, [resource]: have - n },
-    },
-  };
-  return { ok: true, state: next, resource, qty: n, coin };
-}
-
-export interface ConvertIngredientResult {
-  ok: boolean;
-  state: IslandState;
-  resource: ResourceKind6;
-  qty: number;
-  grade?: IngredientGrade;
-  shopId?: string;
-  reason?: 'invalid' | 'empty' | 'capacity';
-}
-
-/** 식자재를 받을 가게 — 테이크아웃 카페 우선, 그다음 식자재를 쓰는 가게 중 자리가 있는 곳 */
-export function findIngredientTarget(state: IslandState): Building | null {
-  const shops = state.buildings.filter((b) => isShopKind(b.kind));
-  const ordered = [...shops.filter((b) => b.kind === 'takeout-cafe'), ...shops.filter((b) => b.kind !== 'takeout-cafe')];
-  for (const shop of ordered) {
-    const lots = state.inventory.shops[shop.id]?.lots ?? [];
-    const total = lots.reduce((sum, lot) => sum + lot.qty, 0);
-    if (total < stockCapacityFor()) return shop;
-  }
-  return null;
-}
-
-/** 채소/물고기 3개 → 식자재 1칸 (채소 → 기본 · 물고기 → 로컬) */
-export function convertIngredient(state: IslandState, resource: ResourceKind6): ConvertIngredientResult {
-  const grade = CONVERT_INGREDIENT_GRADE[resource];
-  if (!grade) return { ok: false, state, resource, qty: 0, reason: 'invalid' };
-  const g = state.gather;
-  const have = g.store[resource] ?? 0;
-  if (have < CONVERT_INGREDIENT_COST) return { ok: false, state, resource, qty: 0, reason: 'empty' };
-  const target = findIngredientTarget(state);
-  if (!target) return { ok: false, state, resource, qty: 0, reason: 'capacity' };
-
-  const shopStock = state.inventory.shops[target.id]?.lots ?? [];
-  const lots = shopStock.map((lot) => ({ ...lot }));
-  const existing = lots.find((lot) => lot.grade === grade && lot.freshDaysLeft === null);
-  if (existing) {
-    existing.qty += 1;
-  } else {
-    const used = new Set(lots.map((lot) => lot.id));
-    let n = 1;
-    while (used.has(`lot-conv-${grade}-${n}`)) n += 1;
-    lots.push({ id: `lot-conv-${grade}-${n}`, grade, qty: 1, freshDaysLeft: null });
-  }
-  const next: IslandState = {
-    ...state,
-    gather: { ...g, store: { ...g.store, [resource]: have - CONVERT_INGREDIENT_COST } },
-    inventory: { shops: { ...state.inventory.shops, [target.id]: { lots } } },
-  };
-  return { ok: true, state: next, resource, qty: CONVERT_INGREDIENT_COST, grade, shopId: target.id };
-}
-
-export interface ConvertMaterialResult {
-  ok: boolean;
-  state: IslandState;
-  resource: ResourceKind6;
-  qty: number;
-  material?: 'wood' | 'stone' | 'steel';
-  reason?: 'invalid' | 'empty';
-}
-
-/** 목재/돌/철광석 → 건설 자재 1:1 (철광석 → 강철). 보유한 만큼 전부 */
-export function convertMaterial(state: IslandState, resource: ResourceKind6): ConvertMaterialResult {
-  const key = CONVERT_MATERIAL_KEY[resource];
-  if (!key) return { ok: false, state, resource, qty: 0, reason: 'invalid' };
-  const g = state.gather;
-  const have = g.store[resource] ?? 0;
-  if (have <= 0) return { ok: false, state, resource, qty: 0, reason: 'empty' };
-  const funded = applyResourceDelta(state, { [key]: have });
-  const next: IslandState = {
-    ...funded,
-    gather: { ...g, store: { ...g.store, [resource]: 0 } },
-  };
-  return { ok: true, state: next, resource, qty: have, material: key };
 }
 
 /* ---------- 업그레이드 · 일꾼 증원 · 노드별 배치 (Phase 14) ---------- */
@@ -1038,13 +707,8 @@ export function hireWorker(state: IslandState, nodeId?: string | null): HireWork
       if (node) target = { id: node.id, resource: focus, node };
     }
   }
-  const from = target
-    ? target.building
-      ? { x: target.building.x + target.building.w / 2, y: target.building.y + target.building.h / 2 }
-      : { x: target.node!.x + 0.5, y: target.node!.y + 0.5 }
-    : { x: state.island.width / 2, y: state.island.height / 2 };
-  const wh = nearestDepot(state, from).tile;
-  const startPt = { x: wh.x + 0.5, y: wh.y + 0.5 };
+  const startTile = target ? targetStandTile(state, target) : { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
+  const startPt = { x: startTile.x + 0.5, y: startTile.y + 0.5 };
   const no = Math.max(g.nextWorkerNo, g.workers.length + 1);
   const worker = makeWorker(no, target ? target.resource : 'wood', startPt.x, startPt.y, target ? target.id : null);
   const funded = applyResourceDelta(state, { coin: -cost });
@@ -1063,26 +727,6 @@ export interface FocusResult {
   workerId?: string;
   nodeId?: string;
   reason?: 'missing' | 'no-node';
-}
-
-/** v2.1.50 — 일꾼 직업 (맞는 자원 채취 보너스: 채취 시간 절반 · 운반량 +1) */
-export const WORKER_JOBS = [
-  { id: 'lumberjack', name: '나무꾼', emoji: '🪓', resources: ['wood'] },
-  { id: 'fisher', name: '어부', emoji: '🎣', resources: ['fish'] },
-  { id: 'gatherer', name: '채집가', emoji: '🧺', resources: ['veggie'] },
-  { id: 'miner', name: '광부', emoji: '⛏️', resources: ['stone', 'iron', 'gold'] },
-] as const;
-export type WorkerJob = (typeof WORKER_JOBS)[number]['id'];
-export function jobBonus(w: Pick<GatherWorker, 'job' | 'focus'>): boolean {
-  const job = WORKER_JOBS.find((j) => j.id === w.job);
-  return !!job && (job.resources as readonly string[]).includes(w.focus);
-}
-export function setWorkerJob(state: IslandState, workerId: string, job: WorkerJob): FocusResult {
-  const g = state.gather;
-  const idx = g.workers.findIndex((w) => w.id === workerId);
-  if (idx < 0) return { ok: false, state, reason: 'missing' };
-  const workers = g.workers.map((w, i) => (i === idx ? { ...w, job } : w));
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, focus: g.workers[idx].focus };
 }
 
 /** 일꾼 한 명의 담당 자원을 바꾼다 — 그 자원에서 가장 가까운 노드로 고정 배치 (채취 패널 '캘 자원 지정') */

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { demolishBubbleRect, renderIsland, type GhostPreview } from '../lib/island/render';
+import { demolishBubbleRect, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
@@ -75,8 +75,7 @@ interface IslandCanvasProps {
   ariaLabel: string;
   /** Phase 8 — 가게(5종) 탭 → 그 가게 관리 시트 */
   onShopTap?: (id: string) => void;
-  /** Phase 13 — 자원 보관함 탭 → 채취 트레이 · 마케팅 사무실 탭 → 마케팅 사무실 트레이 */
-  onWarehouseTap?: (id: string) => void;
+  /** 마케팅 사무실 탭 → 마케팅 사무실 트레이 */
   onMarketingTap?: (id: string) => void;
   minute: number;
   speed: GameSpeed;
@@ -103,6 +102,8 @@ interface IslandCanvasProps {
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
   onWorkerAssign?: (workerId: string, kind: string) => void;
+  /** 대상 지목 중인 자원 — 맞는 노드·건물이 빛나고 탭하면 그 대상으로 지정된다 */
+  gatherTargetResource?: string | null;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
   trash: TrashItem[];
@@ -134,6 +135,7 @@ interface IslandCanvasProps {
   onDemolishTap?: () => void;
   /** Phase 13 — 일꾼 · 홍보 배지 · 한줄평 번역 */
   workers: GatherWorker[];
+  workerSpeed?: number;
   /** Phase 14 — 자원 노드 시트를 연 노드 id (강조) */
   selectedNodeId?: string | null;
   promotedIds: string[];
@@ -411,11 +413,52 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         highlightKind: L.highlightKind,
         demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
         workers: L.workers,
+        workerSpeed: L.workerSpeed,
         selectedNodeId: L.selectedNodeId ?? null,
         promotedIds: L.promotedIds,
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
       });
+      // 대상 지목 모드 — 캘 수 있는 대상만 맥동 링 + 자원 아이콘으로 빛난다
+      if (L.gatherTargetResource) {
+        const nodeKind: Record<string, string> = { wood: 'tree', stone: 'rock', iron: 'iron', gold: 'gold' };
+        const icons: Record<string, string> = { wood: '🪵', stone: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥬', fish: '🐟' };
+        const targets: { x: number; y: number }[] = [];
+        if (nodeKind[L.gatherTargetResource]) {
+          for (const n of L.nodes) if (n.kind === nodeKind[L.gatherTargetResource]) targets.push({ x: n.x + 0.5, y: n.y + 0.5 });
+        } else {
+          const kind = L.gatherTargetResource === 'veggie' ? 'vegetable-garden' : 'fishing-spot';
+          for (const b of L.buildings) if (b.kind === kind) targets.push({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+        }
+        const pulse = S.reduce ? 0 : Math.sin(S.time * 5) * 0.12;
+        for (const target of targets) {
+          const wp = isoPoint(target.x, target.y);
+          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - S.cam.y) * S.cam.zoom;
+          const rx = Math.max(20, 42 * S.cam.zoom) * (1 + pulse);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 193, 37, 0.95)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, rx, rx * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, rx * 0.82, rx * 0.4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.font = '20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(icons[L.gatherTargetResource] ?? '🎯', sx, sy - Math.max(24, 44 * S.cam.zoom) - (S.reduce ? 0 : Math.sin(S.time * 5) * 3));
+          ctx.restore();
+        }
+        canvas.dataset.gatherTarget = L.gatherTargetResource;
+        canvas.dataset.gatherTargets = String(targets.length);
+      } else {
+        delete canvas.dataset.gatherTarget;
+        delete canvas.dataset.gatherTargets;
+      }
       // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시.
       // 일꾼 그림과 같은 표시 위치(보간 포함)를 써서 머리 위에 붙어 실시간으로 따라간다.
       if (L.selectedWorkerId) {
@@ -425,10 +468,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const vp = workerVisualPos(wk, S.extra);
+          const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
           const wp = isoPoint(vp.x, vp.y);
-          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
-          // 일꾼 그림의 걷기·채취 흔들림(bob)까지 같이 따라간다
+          // 일꾼 그림의 걷기·채취 흔들림(bob)과 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
           const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
           const bob =
             wk.phase === 'gather'
@@ -436,7 +478,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               : wk.phase === 'toNode' || wk.phase === 'toWarehouse'
                 ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
                 : 0;
-          const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
+          const idleOff =
+            wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+              ? { x: 0, y: 0 }
+              : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+          const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
           const icons = ['🪵','🪨','⛏️','🪙','🥬','🐟'];
           const bw = icons.length * 34 + 12;
           // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
@@ -590,7 +637,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.boatTotals = L.simBoats.map((b) => b.total).join(',');
       canvas.dataset.workers = String(L.workers.length);
       // Phase 14 — 자원 보관소 수 · 배치된 노드 수(일꾼 배지) · 선택 노드 · 구역
-      canvas.dataset.depots = String(L.buildings.filter((b) => b.kind === 'warehouse').length);
+      canvas.dataset.depots = '0';
       canvas.dataset.assignedNodes = String(new Set(L.workers.map((w) => w.nodeId).filter(Boolean)).size);
       canvas.dataset.idleWorkers = String(L.workers.filter((w) => !w.nodeId).length);
       canvas.dataset.selectedNode = L.selectedNodeId ?? '';
@@ -824,7 +871,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           let workerHit: GatherWorker | undefined;
           let workerDist = 34; // 화면 px — 손가락으로 누르기 넉넉하게
           for (const wk of L.workers) {
-            const vp = workerVisualPos(wk, S.extra);
+            const vp = workerVisualPos(wk, S.extra, L.workerSpeed);
             const wp = isoPoint(vp.x, vp.y);
             const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
             const sy = centerY(S.h) + (wp.y - 14 - S.cam.y) * S.cam.zoom;
@@ -867,7 +914,19 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               }
             }
           }
-          if (workerHit && L.onWorkerTap) {
+          if (L.gatherTargetResource) {
+            // 지목 모드에서는 일꾼·가게보다 대상 판정이 먼저다 — 노드/건물을 눌러 그 대상으로 지정
+            const hit = hitTest(
+              { island: L.island, buildings: L.buildings, nodes: L.nodes },
+              w.x,
+              w.y,
+              true,
+              false,
+            );
+            if (hit?.type === 'node') L.onNodeTap(hit.id);
+            else if (hit) L.onBuildingTap(hit.id);
+            else L.onBackgroundTap();
+          } else if (workerHit && L.onWorkerTap) {
             L.onWorkerTap(workerHit.id);
           } else if (touchHit !== null) {
             L.onTouchTap(touchHit);
@@ -887,7 +946,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               } else {
                 const building = L.buildings.find((b) => b.id === hit.id);
                 if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
-                else if (building && !L.editMode && building.kind === 'warehouse') L.onWarehouseTap?.(building.id);
                 else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
                 else L.onBuildingTap(hit.id);
               }

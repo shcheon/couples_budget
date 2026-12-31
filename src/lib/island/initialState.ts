@@ -3,7 +3,7 @@
  *
  * 새 게임을 시작할 때의 상태를 GDD 확정값 그대로 만든다.
  *  - 섬: 24×24 시작 섬 (Phase 14 — 숲·광산·낚시터 3구역 + 중앙 상가·부두 구역)
- *  - 기본 세팅: 일꾼 1명 · 텐트 · 모닥불만 (보관함·부두·가게는 전부 건설로 짓는다)
+ *  - 기본 세팅: 일꾼 1명 · 모닥불만 (보관함·부두·가게는 전부 건설로 짓는다)
  *  - 식자재: 기본 등급 30칸
  *  - 자원: 코인 `800G` · 목재 20 · 돌 10 · 온기 10
  *  - 시간: 봄 1일 · 06:00 → 재생 중(시계가 흐른다, Phase 5) · 1x · 아침 조명
@@ -139,13 +139,10 @@ function buildStartGrid(): IslandGrid {
   return { width, height, tiles: buildIslandTiles(width, height) };
 }
 
-/** 시작 배치 — 일꾼 1명 · 텐트 · 모닥불만. 보관함(반납 지점)도 건설 소품·시설에서 지어야 한다
+/** 시작 배치 — 일꾼 1명 · 모닥불만 (텐트 없음). 보관함(반납 지점)도 건설 소품·시설에서 지어야 한다
  * (짓기 전에는 일꾼이 캐온 자원을 든 채 기다린다 — gather.ts). 시작 자원(목재 20·돌 10·800G)이면 바로 지을 수 있다. */
 function buildStartBuildings(): Building[] {
-  return [
-    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 7, y: 10, w: 2, h: 2 },
-    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
-  ];
+  return [{ id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 }];
 }
 
 /**
