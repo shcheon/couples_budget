@@ -42,6 +42,11 @@ import {
   RESOURCE_ORDER,
   totalStored,
   upgradeCostFor,
+  upgradeLevel,
+  shopSpeedMult,
+  shopRevenueMult,
+  marketingEffectMult,
+  boatTransportMult,
   warehouseCap,
   workerHireCost,
   workersByFocus,
@@ -739,10 +744,10 @@ interface GatherActions {
   onConvertMaterial: (resource: (typeof RESOURCE_ORDER)[number]) => void;
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
-  onCycleFocus: (workerId: string) => void;
+  onSetFocus: (workerId: string, resource: (typeof RESOURCE_ORDER)[number]) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onCycleFocus }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
@@ -750,21 +755,24 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   const total = totalStored(g);
   const free = freeSpace(g);
   const focusCounts = workersByFocus(g);
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+  const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
   const ingredientTarget = findIngredientTarget(state);
-  const upgrades: { key: UpgradeKey; name: string; lv: number; desc: string; nextDesc: string }[] = [
+  const pct = (m: number) => `${m >= 1 ? '+' : ''}${Math.round((m - 1) * 100)}%`;
+  const upgrades: { key: UpgradeKey; icon: string; name: string; lv: number; desc: string; nextDesc: string }[] = [
     {
-      key: 'speed',
-      name: '도구 강화',
+      key: 'speed', icon: '⛏️',
+      name: '채취 속도 강화',
       lv: g.gatherSpeedLv,
       desc: t('채취 주기 {n}게임분', { n: gatherMinutes(g) }),
       nextDesc:
         g.gatherSpeedLv >= MAX_GATHER_LEVEL
           ? t('최고')
-          : t('채취 주기 {n}게임분', { n: [8, 7, 6, 5, 4][Math.min(4, g.gatherSpeedLv)] }),
+          : t('채취 주기 {n}게임분', { n: [5, 4, 3, 2, 1][Math.min(4, g.gatherSpeedLv)] }),
     },
     {
-      key: 'carry',
+      key: 'carry', icon: '🎒',
       name: '운반량 확장',
       lv: g.carryLv,
       desc: t('왕복 1회 운반 {n}개', { n: carryCap(g) }),
@@ -774,7 +782,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
           : t('왕복 1회 운반 {n}개', { n: [5, 8, 11, 14, 17][Math.min(4, g.carryLv)] }),
     },
     {
-      key: 'warehouse',
+      key: 'warehouse', icon: '📦',
       name: '보관함 확장',
       lv: g.warehouseLv,
       desc: t('최대 보관 {n}칸', { n: fmt(warehouseCap(g)) }),
@@ -782,6 +790,26 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
         g.warehouseLv >= MAX_GATHER_LEVEL
           ? t('최고')
           : t('최대 보관 {n}칸', { n: fmt([150, 250, 400, 600, 900][Math.min(4, g.warehouseLv)]) }),
+    },
+    {
+      key: 'shopSpeed', icon: '⚡', name: '가게 처리 속도 강화', lv: upgradeLevel(g, 'shopSpeed'),
+      desc: t('처리시간 {n}', { n: pct(shopSpeedMult(g)) }),
+      nextDesc: upgradeLevel(g, 'shopSpeed') >= MAX_GATHER_LEVEL ? t('최고') : t('처리시간 {n}', { n: pct(1 - 0.08 * upgradeLevel(g, 'shopSpeed')) }),
+    },
+    {
+      key: 'shopRevenue', icon: '💰', name: '가게 수익 강화', lv: upgradeLevel(g, 'shopRevenue'),
+      desc: t('수익 {n}', { n: pct(shopRevenueMult(g)) }),
+      nextDesc: upgradeLevel(g, 'shopRevenue') >= MAX_GATHER_LEVEL ? t('최고') : t('수익 {n}', { n: pct(1 + 0.1 * upgradeLevel(g, 'shopRevenue')) }),
+    },
+    {
+      key: 'marketing', icon: '📣', name: '마케팅 효과 강화', lv: upgradeLevel(g, 'marketing'),
+      desc: t('캠페인 유입 {n}', { n: pct(marketingEffectMult(g)) }),
+      nextDesc: upgradeLevel(g, 'marketing') >= MAX_GATHER_LEVEL ? t('최고') : t('캠페인 유입 {n}', { n: pct(1 + 0.25 * upgradeLevel(g, 'marketing')) }),
+    },
+    {
+      key: 'boat', icon: '⛵', name: '배 운송 강화', lv: upgradeLevel(g, 'boat'),
+      desc: t('배 인원 {n}', { n: pct(boatTransportMult(g)) }),
+      nextDesc: upgradeLevel(g, 'boat') >= MAX_GATHER_LEVEL ? t('최고') : t('배 인원 {n}', { n: pct(1 + 0.15 * upgradeLevel(g, 'boat')) }),
     },
   ];
 
@@ -892,29 +920,48 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
         <ul className="isl-worker-list">
           {g.workers.map((w) => {
             const info = RESOURCE_INFO[w.focus];
+            const selected = selectedWorker?.id === w.id;
             return (
-              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus}>
-                <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
-                <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
-                <span className="isl-worker-focus">
-                  {info.emoji} {t(info.name)}
-                </span>
+              <li key={w.id} className={selected ? 'isl-worker-row is-selected' : 'isl-worker-row'} data-worker={w.id} data-focus={w.focus}>
                 <button
                   type="button"
-                  className="isl-mini-btn"
-                  data-cycle-focus={w.id}
-                  aria-label={t('집중 자원 바꾸기')}
-                  title={t('집중 자원 바꾸기')}
-                  onClick={() => onCycleFocus(w.id)}
+                  className="isl-worker-pick"
+                  aria-pressed={selected}
+                  data-select-worker={w.id}
+                  onClick={() => setSelectedWorkerId(w.id)}
                 >
-                  ↻ {t('바꾸기')}
+                  <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
+                  <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                  <span className="isl-worker-focus">{info.emoji} {t(info.name)}</span>
                 </button>
               </li>
             );
           })}
         </ul>
+        {selectedWorker ? (
+          <div className="isl-worker-assign" data-assign-worker={selectedWorker.id}>
+            <span className="isl-worker-assign-label">{t('캘 자원 지정')}</span>
+            <div className="isl-worker-res-row">
+              {RESOURCE_ORDER.map((kind) => (
+                <button
+                  key={kind}
+                  type="button"
+                  className={selectedWorker.focus === kind ? 'isl-worker-res is-on' : 'isl-worker-res'}
+                  aria-pressed={selectedWorker.focus === kind}
+                  aria-label={t(RESOURCE_INFO[kind].name)}
+                  title={t(RESOURCE_INFO[kind].name)}
+                  data-assign-resource={kind}
+                  onClick={() => onSetFocus(selectedWorker.id, kind)}
+                >
+                  <span aria-hidden="true">{RESOURCE_INFO[kind].emoji}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
       </section>
 
+      <h4 className="isl-sec-title">⬆️ {t('강화')}</h4>
       <ul className="isl-upg-list">
         {upgrades.map((u) => {
           const cost = upgradeCostFor(g, u.key);
@@ -922,7 +969,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
           return (
             <li key={u.key} className="isl-upg-row" data-upgrade={u.key} data-lv={u.lv}>
               <div className="isl-upg-mid">
-                <b>{t(u.name)} <small>Lv.{u.lv}</small></b>
+                <b><span aria-hidden="true">{u.icon}</span> {t(u.name)} <small>Lv.{u.lv}</small></b>
                 <small>{u.desc} · {t('다음')} {u.nextDesc}</small>
               </div>
               {cost === null ? (
@@ -945,7 +992,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
 
       <p className="isl-note">
         <span aria-hidden="true">💡</span>
-        {t('노드를 톡 탭하면 보너스 +1 · 일꾼은 노드와 보관함을 왕복하며 자동으로 모아요')}
+        {t('일꾼을 선택해 캘 자원을 지정하면 노드와 보관함을 왕복하며 캐 와요')}
       </p>
     </IslandSheet>
   );

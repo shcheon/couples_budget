@@ -15,6 +15,7 @@ import { absoluteDay } from './layout';
 import { marketingPerkMultiplier, shopDefAny } from './catalog';
 import { openShopBuildings, shopNeedsStock } from './catalog';
 import { applyResourceDelta } from './resources';
+import { marketingEffectMult } from './upgrades';
 import type { CampaignId, CampaignState, IslandState, MarketingState, ShopAdState } from './types';
 
 /* ---------- Phase 13 — 끊임없는 관광객 유입 시간표 (운영 시간 내내 30게임분마다 수시 배) ---------- */
@@ -237,6 +238,8 @@ export function marketingInflow(state: IslandState): MarketingInflow {
   if (sns) mult *= snsGuestMult(state);
   // Phase 10 — ⭐5 입소문 체질: 마케팅 효과 +20%/레벨
   if (flyer || sns) mult *= marketingPerkMultiplier(state.meta);
+  // 강화: 마케팅 효과 — 캠페인으로 늘어난 유입분을 키운다
+  mult = 1 + (mult - 1) * marketingEffectMult(state.gather);
   return { mult, flyer, sns };
 }
 

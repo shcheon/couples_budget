@@ -15,10 +15,9 @@
  */
 import { SHOPS } from './dummy';
 import { roundCostMult } from './catalog';
-import { tapNode } from './gather';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
-import type { Building, BuildingKind, IslandState, ResourceKind6, ResourcesState } from './types';
+import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
 
 export interface BuildCost {
   coin?: number;
@@ -243,24 +242,6 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
 }
 
 /* ---------- 자재 채집 · 부두 상인 고급 자재 ---------- */
-
-export interface GatherResult {
-  ok: boolean;
-  state: IslandState;
-  resource?: ResourceKind6;
-  amount?: number;
-  minutesLeft?: number;
-  reason?: 'missing' | 'depleted' | 'full';
-}
-
-/**
- * Phase 13 — 노드 퀵 탭 보너스 (자동 채취를 막지 않는다).
- * 예전 Phase 7 의 목재 3 / 돌 3 + 일차 재생을 대신해, 6종 자원 각각 +1 을 보관함에 넣고
- * 노드당 20게임분 쿨다운만 둔다 (실제 수급은 일꾼 왕복 채취 — gather.ts).
- */
-export function tryGather(state: IslandState, nodeId: string): GatherResult {
-  return tapNode(state, nodeId);
-}
 
 /** 고급 자재 단가 (GDD §10-G ②) — 강철 12G · 유리 15G */
 export const MATERIAL_PRICES = { steel: 12, glass: 15 } as const;
