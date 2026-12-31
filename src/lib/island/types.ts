@@ -353,9 +353,8 @@ export interface ResourcesState {
   reputation: number;
 }
 
-/** 섬 타일 — Lv.1 12×12 에서 Lv.7 48×48+ 까지 (GDD §3) */
+/** 섬 타일 — 시작 16×16, 땅을 한 칸씩 사서 넓힌다 */
 export interface IslandGrid {
-  level: number;
   width: number;
   height: number;
   /** tiles[y][x] — 0,0 이 좌상단 */

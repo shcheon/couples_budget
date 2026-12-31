@@ -67,55 +67,6 @@ export function offSeasonShopIds(state: IslandState): string[] {
     .map((b) => b.id);
 }
 
-/* ---------- 3막 해금 로드맵 (GDD §8-11 · §10-G ⑤) ---------- */
-
-export type ShopUnlockState = 'owned' | 'open' | 'locked-level' | 'locked-prev';
-
-export interface ShopUnlock {
-  status: ShopUnlockState;
-  /** 잠긴 경우: 필요한 섬 레벨 (막 해금 레벨) */
-  needLevel: number;
-  /** 잠긴 경우(locked-prev): 먼저 지어야 하는 이전 가게 id */
-  prevId: string | null;
-}
-
-
-/** 막 안 순서대로 이전 가게 id (같은 막의 바로 앞 가게 · 막의 첫 가게는 null) */
-export function prevShopInAct(shopId: string): string | null {
-  const shop = shopDefAny(shopId);
-  if (!shop) return null;
-  const actShops = SHOPS.filter((s) => s.act === shop.act);
-  const index = actShops.findIndex((s) => s.id === shopId);
-  if (index <= 0) return null;
-  return actShops[index - 1].id;
-}
-
-/**
- * 가게 하나의 해금 상태.
- *  - owned: 시작부터 영업 중(테이크아웃 카페)
- *  - locked-level: 섬 Lv. 가 막 해금 레벨(1막 1 · 2막 3 · 3막 5)보다 낮다
- *  - locked-prev: 같은 막의 이전 가게를 아직 짓지 않았다
- *  - open: 지금 지을 수 있다 (2호점 이상도 허용)
- */
-export function shopUnlockFor(state: IslandState, shopId: string): ShopUnlock {
-  void state;
-  const shop = shopDefAny(shopId);
-  if (!shop) return { status: 'locked-level', needLevel: 99, prevId: null };
-  if (shop.owned) return { status: 'owned', needLevel: 1, prevId: null };
-  // 섬 레벨·이전 가게 해금 게이트 없음 — 모든 가게 처음부터 건설 가능 (비용만 필요)
-  return { status: 'open', needLevel: 1, prevId: null };
-}
-
-/** 지금 지을 수 있는 다음 가게 (막 안 순서 기준) — 빌드 시트 안내용 */
-export function nextLockedShop(state: IslandState): DummyShop | null {
-  for (const shop of SHOPS) {
-    if (shop.owned) continue;
-    const st = shopUnlockFor(state, shop.id);
-    if (st.status !== 'open') return shop;
-  }
-  return null;
-}
-
 /* ---------- 다양성 시너지 · 도배 방지 (GDD §10-F ③ · §10-G ④) ---------- */
 
 export const DIVERSITY_CATEGORIES: ShopCategory[] = ['food', 'cafe', 'stay', 'activity'];
@@ -202,11 +153,6 @@ export function startCoinFor(meta: GameMeta): number {
 }
 
 /** 첫 확장(Lv.1→2) 비용 할인율 — ⭐1 레벨당 30% (Lv.2 60%) */
-export function firstExpandDiscount(meta: GameMeta, currentLevel: number): number {
-  if (currentLevel !== 1) return 0;
-  return 0.3 * Math.max(0, Math.min(PERK_MAX_LEVEL, meta.perks.firstDig ?? 0));
-}
-
 export function baseSatPerkBonus(meta: GameMeta): number {
   return GOLDEN_REGULAR_BONUS * Math.max(0, Math.min(PERK_MAX_LEVEL, meta.perks.goldenRegular ?? 0));
 }
@@ -259,12 +205,12 @@ export function spendStarOnPerk(state: IslandState, perkId: PerkId): PerkSpendRe
 
 /* ---------- 1회차 엔딩 (GDD §10-E) ---------- */
 
-export const ENDING_LEVEL = 7;
+export const ENDING_SIZE = 52;
 export const ENDING_RATING = 4.7;
 export const ENDING_GUESTS = 5000;
 
 export interface EndingGoal {
-  key: 'level' | 'rating' | 'guests';
+  key: 'size' | 'rating' | 'guests';
   /** i18n 키 */
   label: string;
   done: boolean;
@@ -281,7 +227,7 @@ export interface EndingStatus {
 
 export function endingStatus(state: IslandState): EndingStatus {
   const goals: EndingGoal[] = [
-    { key: 'level', label: 'Lv.7 군도 도달', done: state.island.level >= ENDING_LEVEL, value: state.island.level, target: ENDING_LEVEL },
+    { key: 'size', label: '섬 52×52 도달', done: state.island.width >= ENDING_SIZE && state.island.height >= ENDING_SIZE, value: Math.min(state.island.width, state.island.height), target: ENDING_SIZE },
     { key: 'rating', label: '섬 평판 ★4.7 이상', done: state.resources.reputation >= ENDING_RATING, value: state.resources.reputation, target: ENDING_RATING },
     { key: 'guests', label: '누적 관광객 5,000명', done: state.sim.totalGuests >= ENDING_GUESTS, value: state.sim.totalGuests, target: ENDING_GUESTS },
   ];

@@ -1,7 +1,7 @@
 import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
-import { EXPANSION, PERKS } from '../lib/island/dummy';
-import { ENDING_LEVEL, endingStatus, perkLevel, PERK_MAX_LEVEL } from '../lib/island/catalog';
+import { PERKS } from '../lib/island/dummy';
+import { ENDING_SIZE, endingStatus, perkLevel, PERK_MAX_LEVEL } from '../lib/island/catalog';
 import type { IslandState, PerkId } from '../lib/island/types';
 
 /**
@@ -80,10 +80,9 @@ const PREVIEW_VISITORS = 5214;
 export function EndingScreen({ state, preview, onClose, onToast, onNewGamePlus, onSpendStar }: EndingScreenProps) {
   const { t } = useI18n();
   const status = endingStatus(state);
-  const level = preview ? ENDING_LEVEL : state.island.level;
+  const size = preview ? `${ENDING_SIZE}×${ENDING_SIZE}` : `${state.island.width}×${state.island.height}`;
   const rating = preview ? PREVIEW_RATING : `★${state.resources.reputation.toFixed(1)}`;
   const visitors = preview ? PREVIEW_VISITORS : state.sim.totalGuests;
-  const levelName = EXPANSION[Math.min(EXPANSION.length - 1, Math.max(0, level - 1))].name;
   const goals = preview
     ? status.goals.map((goal) => ({ ...goal, done: true }))
     : status.goals;
@@ -102,14 +101,14 @@ export function EndingScreen({ state, preview, onClose, onToast, onNewGamePlus, 
         <p className="isl-ending-kicker">{preview ? t('1회차 엔딩') : t('엔딩 달성 · {n}회차', { n: round })}</p>
         <h2 id="islEndingTitle">{t('봉봉 섬')}</h2>
         <p className="isl-ending-line">
-          Lv.{level} · {rating} · {t('누적 {n}명', { n: visitors.toLocaleString('ko-KR') })}
+          {size} · {rating} · {t('누적 {n}명', { n: visitors.toLocaleString('ko-KR') })}
         </p>
 
         <div className="isl-ending-tiles">
           <div className="isl-ending-tile">
-            <span>{t('섬 레벨')}</span>
-            <b>Lv.{level}</b>
-            <small>{t(levelName)}</small>
+            <span>{t('섬 크기')}</span>
+            <b>{size}</b>
+            <small>{t('52×52 이상 달성')}</small>
           </div>
           <div className="isl-ending-tile">
             <span>{t('섬 평판')}</span>

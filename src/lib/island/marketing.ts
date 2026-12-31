@@ -306,9 +306,7 @@ export function readinessFor(state: IslandState): ReadinessWarning {
   if (state.sim.nextOccasionalMinute !== null) {
     occasionalLeft = Math.max(0, Math.floor((CONTINUOUS_LAST_MINUTE - state.sim.nextOccasionalMinute) / CONTINUOUS_INTERVAL) + 1);
   }
-  const level = state.island.level;
-  void level;
-  const transportGuests = 24 + 18; // 교통수단 레벨 해금 없음
+  const transportGuests = 24 + 18;
   const expectedGuests = Math.round((regularLeft * 3 + occasionalLeft * 3 + transportGuests) * inflow);
   const risky = expectedGuests > stock || expectedGuests > staff * 12;
   return { stock, staff, expectedGuests, risky };

@@ -1,7 +1,6 @@
 /**
  * 봉봉 아일랜드 Phase 10 — 자동 발주 도우미 · 청소 로봇 (GDD §8-9 · §8-10 · §10-G ④).
  *
- *  - 해금: 섬 Lv.3 (AUTOMATION_UNLOCK_LEVEL)
  *  - 청소 로봇 2,500G: ON 이면 캔버스 위를 돌아다니며 truncate 쓰레기 1개/게임 10분 자동 소거(+온기 1 · opsLog)
  *  - 자동 발주 도우미 3,000G: ON 이면 10게임분마다 재고가 용량의 20% 이하인 가게에 기본 식자재를 자동 발주
  *    (시세 기준가 1.2배 초과면 다음 날 보류 · 재고 5% 이하는 즉시 발주) — 코인 차감 · 50%까지 채운다(Phase 10 기본값)
@@ -19,7 +18,6 @@ import { absoluteDay } from './layout';
 import { DAY_START_MINUTE } from './clock';
 import type { AutomationState, IslandState, OpsLogEntry } from './types';
 
-export const AUTOMATION_UNLOCK_LEVEL = 1; // 해금 게이트 없음 — 처음부터 구매 가능
 export const ROBOT_COST = 2500;
 export const AUTO_ORDER_COST = 3000;
 /** 재고가 용량의 이 비율 이하이면 발주 */

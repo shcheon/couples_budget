@@ -6,7 +6,7 @@
  *  - 가게: 테이크아웃 전용 카페 1개(Lv.1) · 직원 1명 소속
  *  - 기본 소품: 텐트 · 모닥불 · 나무 부두 · 돌길(부두 → 카페)
  *  - 식자재: 기본 등급 30칸
- *  - 자원: 코인 `500G` · 목재 20 · 돌 10 · 온기 10
+ *  - 자원: 코인 `800G` · 목재 20 · 돌 10 · 온기 10
  *  - 시간: 봄 1일 · 06:00 → 재생 중(시계가 흐른다, Phase 5) · 1x · 아침 조명
  *  - 손님 시뮬레이션(Phase 6): 손님·배 없음 · 오늘/누적 방문객 0 · 첫 정기 10:00 · 첫 수시 09:00
  *
@@ -63,8 +63,8 @@ export const SEASON_LABEL_KEYS: Record<Season, string> = {
 
 export const SKILL_AXES: SkillAxis[] = ['cook', 'speed', 'service'];
 
-/** 시작 섬 크기 — Phase 13: Lv.1 16×16 (자원 6존 + 보관함 + 마케팅 사무실이 여유롭게 들어간다) */
-export const START_ISLAND = { level: 1, width: 16, height: 16 } as const;
+/** 시작 섬 크기 — 16×16 (자원 6존 + 보관함 + 마케팅 사무실이 여유롭게 들어간다) */
+export const START_ISLAND = { width: 16, height: 16 } as const;
 
 /** 시작 가게 id — 테이크아웃 카페 (건물 kind 와 같다) */
 export const CAFE_BUILDING_ID = 'bld-takeout-cafe';
@@ -76,8 +76,8 @@ export const MARKETING_OFFICE_BUILDING_ID = 'bld-marketing-office';
 /** 시작 직원의 스킬 Lv.1 (스킬 축별 Lv.1 ~ 10) */
 export const START_SKILL_LEVEL = 1;
 
-/** 시작 코인 500G (GDD §3-2 · §10-G ②) */
-export const START_COIN = 500;
+/** 시작 코인 800G — 초반에 일꾼 1명을 바로 생산(250G)하고도 건설 자금이 남는다 */
+export const START_COIN = 800;
 
 /** 시작 자원 — 목재 20 · 돌 10 · 온기 10 (GDD §10-G ②) */
 export const START_RESOURCES: ResourcesState = {
@@ -146,12 +146,12 @@ export function buildIslandTiles(width: number, height: number): TileTerrain[][]
 }
 
 function buildStartGrid(): IslandGrid {
-  const { level, width, height } = START_ISLAND;
+  const { width, height } = START_ISLAND;
   const tiles = buildIslandTiles(width, height);
   for (const [x, y] of START_PATH) {
     if (y >= 0 && y < height && x >= 0 && x < width) tiles[y][x] = 'path';
   }
-  return { level, width, height, tiles };
+  return { width, height, tiles };
 }
 
 /** 시작 배치 (Phase 13 — 16×16) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */

@@ -15,7 +15,6 @@ import { mulberry32 } from './iso';
 import type { ArchipelagoState, Building, IslandGrid, IslandState, ShuttleState } from './types';
 
 /** 군도 시작 레벨 */
-export const ARCHIPELAGO_LEVEL = 7;
 /** 셔틀 보트 간격 (게임 분) */
 export const SHUTTLE_INTERVAL = 30;
 /** 셔틀 보트 정원 */
@@ -204,7 +203,7 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
 /** 저장을 읽을 때 — 이미 Lv.7 인데 군도 정보가 없으면 새로 만든다 (v6 저장 호환)
  * Phase 13 — Lv.7 이 48×48 → 52×52 로 넓어져(확장 전 44×44) 옛 48×48 저장도 그대로 읽는다 */
 export function ensureArchipelago(state: IslandState): IslandState {
-  if (state.archipelago || state.island.level < ARCHIPELAGO_LEVEL || state.island.width < 48) return state;
+  if (state.archipelago || state.island.width < 48) return state;
   const oldW = state.island.width >= 52 ? 44 : 38;
   const oldH = oldW;
   return applyArchipelago(state, oldW, oldH);

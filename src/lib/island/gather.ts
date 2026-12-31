@@ -3,7 +3,7 @@
  *
  * 사용자 요구(2026-12-31):
  *  - 자원 6종(나무·돌·철광석·금광석·텃밭 채소·해안 물고기)을 Day 1 / Lv.1 부터 레벨 제한 없이 해금
- *  - 일꾼이 노드 ↔ 자원 보관함을 물리적으로 왕복하며 자동 채취·보관 (시작 일꾼 2명)
+ *  - 일꾼이 노드 ↔ 자원 보관함을 물리적으로 왕복하며 자동 채취·보관 (시작 일꾼 1명)
  *  - 보관함 용량(warehouseCap) 안에 6종 자원을 통합 보관 · 보관함이 가득 차면 일꾼이 멈춘다
  *  - 노드 탭 = 퀵 보너스 +1 (자동 채취를 막지 않는다 — 노드를 고갈시키지 않고 20게임분 쿨다운만)
  *  - 시장 판매(코인) · 채소/물고기 → 식자재 전환 · 목재/돌/철광석 → 건설 자재 전환
@@ -70,7 +70,7 @@ export const RESOURCE_NODE_KIND: Record<ResourceKind6, ResourceNodeKind> = {
 /* ---------- 수치 (Phase 13 기본값 — 현황 문서에 기록) ---------- */
 
 /** 시작 일꾼 수 */
-export const START_WORKERS = 2;
+export const START_WORKERS = 1;
 /** 최대 일꾼 수 */
 export const MAX_WORKERS = 8;
 /** 자원 보관함 시작 용량 150칸 · 확장 Lv.1~5 */
@@ -87,7 +87,7 @@ export const GATHER_UPGRADE_COSTS: Record<'speed' | 'carry' | 'warehouse', reado
   carry: [180, 400, 800, 1600],
   warehouse: [200, 500, 1000, 2000],
 };
-/** 일꾼 증원 비용 — 3번째부터 [250, 500, 1000, 2000, 3500, 5000] */
+/** 일꾼 생산 비용 — 2번째부터 [250, 500, 1000, 2000, 3500, 5000] */
 export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
 /** 일꾼 이동 속도 (칸 / 게임 분) */
 export const WORKER_SPEED = 0.8;
@@ -135,15 +135,15 @@ function makeWorker(no: number, focus: ResourceKind6, x: number, y: number): Gat
   };
 }
 
-/** 새 게임의 자원 보관함 상태 — 일꾼 2명(목재 집중 · 돌 집중)이 보관함 앞에서 출발한다 */
+/** 새 게임의 자원 보관함 상태 — 일꾼 1명(목재 집중)이 보관함 앞에서 출발한다. 채취 탭에서 돈을 내고 일꾼을 더 생산할 수 있다 */
 export function createInitialGather(start: Pt = { x: 10.5, y: 11.5 }): GatherState {
   return {
     store: emptyStore(),
     gatherSpeedLv: 1,
     carryLv: 1,
     warehouseLv: 1,
-    workers: [makeWorker(1, 'wood', start.x, start.y), makeWorker(2, 'stone', start.x, start.y)],
-    nextWorkerNo: 3,
+    workers: [makeWorker(1, 'wood', start.x, start.y)],
+    nextWorkerNo: 2,
     totalGathered: emptyStore(),
   };
 }
