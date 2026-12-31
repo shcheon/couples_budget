@@ -218,7 +218,7 @@ function normalizeResources(raw: unknown, init: ResourcesState): ResourcesState 
 
 function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
   const r = isRec(raw) ? raw : {};
-  const level = num(r.level, init.level, { min: 1, max: 7, int: true });
+  // 옛 저장의 island.level 은 무시한다 (레벨 단계 제거)
   const width = num(r.width, init.width, { min: 4, max: 64, int: true });
   const height = num(r.height, init.height, { min: 4, max: 64, int: true });
 
@@ -253,7 +253,7 @@ function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
     : [];
   const originX = num(r.originX, 0, { min: -4096, max: 4096, int: true });
   const originY = num(r.originY, 0, { min: -4096, max: 4096, int: true });
-  return { level, width, height, tiles, reclaimed, reclaimedTiles, originX, originY };
+  return { width, height, tiles, reclaimed, reclaimedTiles, originX, originY };
 }
 
 function normalizeBuilding(value: unknown, index: number): Building | null {
@@ -975,8 +975,8 @@ export function normalizeState(raw: unknown): IslandState | null {
     gather,
     appeal,
   };
-  // Phase 10 — 이미 Lv.7 인데 군도 정보가 없는 저장(v6)이면 군도를 만들어 준다
-  return island.level >= 7 ? ensureArchipelago(state) : state;
+  // 큰 섬인데 군도 정보가 없는 옛 저장이면 군도를 만들어 준다
+  return ensureArchipelago(state);
 }
 
 /* ------------------------------------------------------------------ */

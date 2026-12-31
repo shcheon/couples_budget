@@ -3,7 +3,6 @@ import { useI18n } from '../lib/i18n';
 import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
 import {
   BuildSheet,
-  ExpandSheet,
   GatherSheet,
   MarketingOfficeSheet,
   PreviewSheet,
@@ -12,7 +11,7 @@ import {
   type PreviewKind,
 } from './IslandSheets';
 import { EndingScreen, FestivalTitle, IslandToast } from './IslandOverlays';
-import { SEASON_LABEL_KEYS, createInitialState } from '../lib/island/initialState';
+import { createInitialState } from '../lib/island/initialState';
 import {
   endingStatus,
   nextRoundMeta,
@@ -34,14 +33,13 @@ import {
   withPaused,
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
-import { formatClock, formatNumber, formatRating } from '../lib/island/selectors';
+import { formatClock, formatNumber } from '../lib/island/selectors';
 import {
   buyableLandTiles,
   deletableLandTiles,
   landTileRefund,
   tryDeleteLandTile,
   checkPlacement,
-  expandIsland,
   landTilePrice,
   tryBuyLandTile,
   specFor,
@@ -76,15 +74,7 @@ import {
   upgradeGather,
   type UpgradeKey,
 } from '../lib/island/gather';
-import {
-  activeFlowMode,
-  festivalStatusFor,
-  flowInflowMult,
-  WEATHER_EMOJI,
-  WEATHER_LABEL,
-  weatherInflowMult,
-  seasonInflowMult,
-} from '../lib/island/season';
+import { festivalStatusFor } from '../lib/island/season';
 import { tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
 import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
@@ -126,11 +116,8 @@ function compactNumber(value: number): string {
 /** Phase 11 — 섬 화면 하나가 함께 쓰는 Web Audio 합성기 (모듈 로드만으로는 AudioContext 를 만들지 않는다) */
 const audio = getIslandAudio();
 
-/** 계절 아이콘 — 상단 HUD 2줄 날짜 표시용 (텍스트 대신) */
-const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', autumn: '🍁', winter: '❄️' };
-
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (Phase 13: 건설·채취·확장 + 가게/마케팅 사무실/정산/미리보기) */
-type DockKind = 'build' | 'gather' | 'expand' | 'shop' | 'marketing-office' | 'settle' | 'preview' | null;
+type DockKind = 'build' | 'gather' | 'shop' | 'marketing-office' | 'settle' | 'preview' | null;
 
 /** Phase 7 — 건설 도구 (배치된 항목은 이동 불가, 철거만) */
 type ToolState = CanvasTool | null;
@@ -426,23 +413,6 @@ export default function IslandView() {
     },
     [state, update, showToast, t],
   );
-
-  const handleExpand = useCallback(() => {
-    const res = expandIsland(state);
-    if (res.ok && res.level) {
-      update(() => res.state);
-      audio.playSfx('levelup');
-      setDock(null);
-      setTool(null);
-      setSelectedId(null);
-      setEditMode(false);
-      showToast(t('섬을 Lv.{lv}로 넓혔어요 · {size}', { lv: res.level, size: res.size ?? '' }));
-    } else if (res.reason === 'max') {
-      showToast(t('이미 가장 큰 섬이에요'));
-    } else {
-      showToast(t('코인·자재가 부족해요'));
-    }
-  }, [state, update, showToast, t]);
 
   const startLandMode = useCallback(() => {
     setDock(null);
@@ -974,18 +944,13 @@ export default function IslandView() {
     state.automation.robot.owned && state.automation.robot.enabled
       ? { x: state.automation.robot.x, y: state.automation.robot.y }
       : null;
-  const seasonName = t(SEASON_LABEL_KEYS[time.season]);
-  const dateLabel = t('{season} {day}일', { season: seasonName, day: time.day });
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
   const clockLabel = formatClock(displayMinute(time.minute));
 
   // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 축제
   const weather = state.weather.today;
-  const weatherLabel = t(WEATHER_LABEL[weather]);
   const festivalStatus = festivalStatusFor(time);
   const todayAbs = absoluteDay(time);
-  const flowMode = activeFlowMode(state.flow, todayAbs);
-  const inflowNow = Math.round(weatherInflowMult(weather) * seasonInflowMult(time) * flowInflowMult(state.flow, todayAbs) * 100) / 100;
   // Phase 13 — 매력도 · 홍보 중인 가게
   const appealValue = Math.round(state.appeal * 10) / 10;
   const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
@@ -994,7 +959,6 @@ export default function IslandView() {
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'gather' as const, label: t('채취'), icon: <GatherIcon />, cls: 'is-gather' },
-    { kind: 'expand' as const, label: t('확장'), icon: <ExpandIcon />, cls: 'is-expand' },
     { kind: 'preview' as const, label: t('설정'), icon: <SettingsIcon />, cls: 'is-settings' },
   ];
 
@@ -1093,24 +1057,13 @@ export default function IslandView() {
           <span className="isl-hud-seg is-res" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
             <WarmIcon /><b>{compactNumber(resources.warmth)}</b>
           </span>
-          {/* 자원 6종(1줄) / 상태(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
+          {/* 자원 6종(1줄) / 시간·방문객·매력도(2줄) — 좁은 화면에서 의도한 두 줄로 접힌다 */}
           <span className="isl-hud-break" aria-hidden="true" />
-          <span className="isl-hud-seg" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`} title={t('평판')}>
-            <StarIcon /><b>{formatRating(resources.reputation)}</b>
-          </span>
-          <span className="isl-hud-seg" aria-label={dateLabel} title={dateLabel}>
-            <span aria-hidden="true">{SEASON_EMOJI[time.season]}</span><b>{time.day}</b>
-          </span>
           <span className={time.paused ? 'isl-hud-seg isl-clock is-paused' : 'isl-hud-seg isl-clock'}>
             <b>{clockLabel}</b>
           </span>
-          <span className="isl-hud-seg" aria-label={`${t('날씨')} ${weatherLabel}`} title={`${weatherLabel} ×${inflowNow}`}>
-            <span aria-hidden="true">{WEATHER_EMOJI[weather]}</span>
-            {flowMode === 'rush' ? <b className="isl-flow-num is-rush">×1.8</b>
-              : flowMode === 'slump' ? <b className="isl-flow-num is-slump">×0.4</b> : null}
-          </span>
-          <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.todayGuests}${t('명')}`} title={t('방문객')}>
-            <span aria-hidden="true">👥</span><b>{state.sim.todayGuests}</b>
+          <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.guests.length}${t('명')}`} title={t('방문객')}>
+            <span aria-hidden="true">👥</span><b>{state.sim.guests.length}</b>
           </span>
           {/* Phase 13 — 섬 매력도 ✨ (관광객 10점 만족도 ≥6 → ↑ · <6 → ↓) */}
           <span
@@ -1169,7 +1122,6 @@ export default function IslandView() {
             onPickBuild={pickBuild}
             onBuyMaterial={handleBuyMaterial}
             onEditMode={startEditMode}
-            onExpand={handleExpand}
             onStartLand={startLandMode}
             onStartLandDelete={startLandDeleteMode}
           />
@@ -1194,16 +1146,6 @@ export default function IslandView() {
             onToast={showToast}
             onStart={handleStartCampaign}
             onPromoteShop={handlePromoteShop}
-          />
-        ) : null}
-        {dock === 'expand' ? (
-          <ExpandSheet
-            state={state}
-            onClose={closeDock}
-            onToast={showToast}
-            onExpand={handleExpand}
-            onStartLand={startLandMode}
-            onStartLandDelete={startLandDeleteMode}
           />
         ) : null}
         {dock === 'shop' ? (
@@ -1354,20 +1296,6 @@ function WarmIcon() {
   );
 }
 
-function StarIcon() {
-  return (
-    <svg className="isl-ico is-star" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path
-        d="M10 2.5l2.3 4.7 5.2.8-3.8 3.7.9 5.2L10 14.4l-4.6 2.5.9-5.2L2.5 8l5.2-.8L10 2.5Z"
-        fill="#ff5c97"
-        stroke="#e03879"
-        strokeWidth="0.9"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
 /* ---------- 하단 액션 아이콘 (24×24, 선은 currentColor) ---------- */
 
 function BuildIcon() {
@@ -1379,16 +1307,6 @@ function BuildIcon() {
   );
 }
 
-
-/** Phase 13 — 확장 탭 아이콘 */
-function ExpandIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
-      <path d="M9 9h6v6H9z" fill="currentColor" fillOpacity=".14" />
-    </svg>
-  );
-}
 
 /** Phase 13 — 채취 탭 아이콘 (곡괭이) */
 function GatherIcon() {
