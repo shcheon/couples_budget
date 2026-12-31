@@ -299,7 +299,7 @@ export function BuildSheet({
       className="isl-build"
       onClose={onClose}
       headRight={active ? (
-        <button type="button" className="isl-build-back" onClick={() => setCategory(null)} aria-label={t('카테고리로 돌아가기')}>‹ {t('카테고리')}</button>
+        <button type="button" className="isl-build-back" onClick={() => setCategory(null)} aria-label={t('카테고리로 돌아가기')} title={t('카테고리로 돌아가기')}>‹</button>
       ) : undefined}
     >
       {!active ? (
