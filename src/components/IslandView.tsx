@@ -772,17 +772,31 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   }, [state, update, showToast, t]);
 
   const handleSetFocus = useCallback(
-    (workerId: string, resource: ResourceKind6) => {
+    (workerId: string, resource: ResourceKind6): boolean => {
       const res = setWorkerFocus(state, workerId, resource);
       if (res.ok && res.focus) {
         update(() => res.state);
         audio.playSfx('gather');
         showToast(t('일꾼이 {name}을(를) 캐러 가요', { name: t(RESOURCE_INFO[res.focus].name) }));
-      } else if (resource === 'veggie') {
+        return true;
+      }
+      if (resource === 'veggie') {
         showToast(t('먼저 건설에서 텃밭을 지어 주세요'));
       }
+      return false;
     },
     [state, update, showToast, t],
+  );
+
+  /** 머리 위 말풍선 아이콘 탭 — 자원 지시만 하고 말풍선을 닫는다. 큰 패널은 열지 않는다 */
+  const handleBubbleAssign = useCallback(
+    (workerId: string, kind: string) => {
+      setDock(null);
+      if (handleSetFocus(workerId, kind as ResourceKind6)) {
+        setSelectedWorkerId(null);
+      }
+    },
+    [handleSetFocus],
   );
 
   const handleWarehouseTap = useCallback((id: string) => {
@@ -1129,7 +1143,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onNodeTap={handleNodeTap}
           onWorkerTap={handleWorkerTap}
           selectedWorkerId={selectedWorkerId}
-          onWorkerAssign={(id, kind) => handleSetFocus(id, kind as never)}
+          onWorkerAssign={handleBubbleAssign}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
           season={time.season}
