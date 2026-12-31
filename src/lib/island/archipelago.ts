@@ -1,7 +1,7 @@
 /**
  * 봉봉 아일랜드 Phase 10 — Lv.7 군도 (부속 섬 · 연결 다리 · 셔틀 보트) — GDD §3 · §8-11 · §10-F ⑤ · §10-G ③.
  *
- * Lv.6 38×38 → Lv.7 48×48 로 넓어질 때(expandIsland) 새 바깥 띠를 바다로 바꾸고 그 바다에
+ * Lv.6 → Lv.7 로 넓어질 때(expandIsland · Phase 14: 60×60 → 68×68) 새 바깥 띠를 바다로 바꾸고 그 바다에
  * 부속 섬 3개를 만든다:
  *  - A (북서 · 다리 연결): 4×4 섬 · 2칸짜리 다리(bridge 건물 + 돌길 타일)로 본섬과 이어진다 — 손님이 걸어서 건넌다
  *  - B (북동 · 셔틀 연결): 4×4 섬 · 다리 없음 · 본섬 정류장 ↔ 섬 정류장을 셔틀 보트가 30게임분마다 오간다(정원 12명 · 무료)
@@ -37,7 +37,7 @@ export interface IsletDef {
   shuttle: boolean;
 }
 
-/** Lv.7 48×48 기준 부속 섬 자리 (바다 띠 안) */
+/** Lv.7 기준 부속 섬 자리 (바다 띠 안 — 섬 크기에 상대적으로 따라간다) */
 export function archipelagoIslets(width: number, height: number): IsletDef[] {
   return [
     { id: 'islet-a', x: 1, y: 1, w: 4, h: 4, bridge: true, shuttle: false },
@@ -205,7 +205,8 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
  * Phase 13 — Lv.7 이 48×48 → 52×52 로 넓어져(확장 전 44×44) 옛 48×48 저장도 그대로 읽는다 */
 export function ensureArchipelago(state: IslandState): IslandState {
   if (state.archipelago || state.island.level < ARCHIPELAGO_LEVEL || state.island.width < 48) return state;
-  const oldW = state.island.width >= 52 ? 44 : 38;
+  // Phase 14 — Lv.7 이 68×68 로 넓어져(확장 전 60×60) · 옛 52×52(44) · 48×48(38) 저장도 그대로 읽는다
+  const oldW = state.island.width >= 68 ? 60 : state.island.width >= 52 ? 44 : 38;
   const oldH = oldW;
   return applyArchipelago(state, oldW, oldH);
 }

@@ -6,6 +6,7 @@ import {
   ExpandSheet,
   GatherSheet,
   MarketingOfficeSheet,
+  NodeSheet,
   PreviewSheet,
   SettleSheet,
   ShopSheet,
@@ -38,6 +39,7 @@ import { formatClock, formatNumber, formatRating } from '../lib/island/selectors
 import {
   buyableLandTiles,
   deletableLandTiles,
+  isDemolitionProtected,
   landTileRefund,
   tryDeleteLandTile,
   checkPlacement,
@@ -67,13 +69,18 @@ import {
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
 import { shopStockItem } from '../lib/island/shopStockNames';
 import {
+  assignWorkerToNode,
   convertIngredient,
   convertMaterial,
   cycleWorkerFocus,
   hireWorker,
+  removeWorkerFromNode,
   RESOURCE_INFO,
   sellResource,
+  transferWorkerToNode,
+  unassignWorker,
   upgradeGather,
+  workerHireCost,
   type UpgradeKey,
 } from '../lib/island/gather';
 import {
@@ -130,7 +137,7 @@ const audio = getIslandAudio();
 const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', autumn: '🍁', winter: '❄️' };
 
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (Phase 13: 건설·채취·확장 + 가게/마케팅 사무실/정산/미리보기) */
-type DockKind = 'build' | 'gather' | 'expand' | 'shop' | 'marketing-office' | 'settle' | 'preview' | null;
+type DockKind = 'build' | 'gather' | 'node' | 'expand' | 'shop' | 'marketing-office' | 'settle' | 'preview' | null;
 
 /** Phase 7 — 건설 도구 (배치된 항목은 이동 불가, 철거만) */
 type ToolState = CanvasTool | null;
@@ -170,6 +177,8 @@ export default function IslandView() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
   const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
+  /** Phase 14 — 자원 노드 시트를 연 노드 id */
+  const [nodeId, setNodeId] = useState<string | null>(null);
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -226,9 +235,13 @@ export default function IslandView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dayKey, festivalPreview]);
 
-  const closeDock = useCallback(() => setDock(null), []);
+  const closeDock = useCallback(() => {
+    setDock(null);
+    setNodeId(null);
+  }, []);
   /** 같은 도크 아이콘 다시 탭하면 트레이 접기 */
   const toggleDock = useCallback((kind: Exclude<DockKind, null>) => {
+    if (kind !== 'node') setNodeId(null);
     setDock((cur) => (cur === kind ? null : kind));
   }, []);
 
@@ -253,7 +266,7 @@ export default function IslandView() {
   const protectedText = useCallback(
     (kind: BuildingKind) => {
       if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
-      if (kind === 'warehouse') return t('자원 보관함은 철거할 수 없어요');
+      if (kind === 'warehouse') return t('기본 자원 보관함과 마지막 보관소는 철거할 수 없어요');
       if (kind === 'marketing-office') return t('마케팅 사무실은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
@@ -358,12 +371,24 @@ export default function IslandView() {
   const handleBackgroundTap = useCallback(() => {
     setSelectedId(null);
     setConfirmDemolish(false);
-    setDock((cur) => (cur === 'shop' ? null : cur));
+    setNodeId(null);
+    setDock((cur) => (cur === 'shop' || cur === 'node' ? null : cur));
   }, []);
 
-  const handleNodeTap = useCallback(
-    (nodeId: string) => {
-      const res = tryGather(state, nodeId);
+  /** Phase 14 — 맵의 자원 노드를 톡 탭하면 그 노드 전용 시트를 연다 (일꾼 배치/해제 · 빠른 채집) */
+  const handleNodeTap = useCallback((id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setConfirmDemolish(false);
+    setNodeId(id);
+    setDock('node');
+  }, []);
+
+  /** 노드 시트 [빠른 채집 +1] — 20게임분 쿨다운 */
+  const handleQuickGather = useCallback(
+    (id: string) => {
+      const res = tryGather(state, id);
       if (res.ok && res.resource) {
         update(() => res.state);
         audio.playSfx('gather');
@@ -377,6 +402,94 @@ export default function IslandView() {
     },
     [state, update, showToast, t],
   );
+
+  /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 */
+  const handleAssignNode = useCallback(
+    (id: string) => {
+      const res = assignWorkerToNode(state, id);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('place');
+        showToast(t('일꾼을 이 노드에 배치했어요'));
+      } else if (res.reason === 'no-idle') {
+        showToast(t('유휴 일꾼이 없어요 — 다른 노드에서 데려오거나 고용해 보세요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 노드 시트 [일꾼 빼기] */
+  const handleRemoveNode = useCallback(
+    (id: string) => {
+      const res = removeWorkerFromNode(state, id);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('notify');
+        showToast(t('일꾼을 빼서 유휴로 보냈어요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 노드 시트 [다른 노드에서 1명 데려오기] */
+  const handleTransferNode = useCallback(
+    (id: string) => {
+      const res = transferWorkerToNode(state, id);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('place');
+        showToast(t('다른 노드에서 일꾼 1명을 옮겼어요'));
+      } else {
+        showToast(t('데려올 일꾼이 없어요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 노드 시트 [여기에 일꾼 고용] — 바로 이 노드에 배치 */
+  const handleHireAtNode = useCallback(
+    (id: string) => {
+      const res = hireWorker(state, id);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('coin');
+        showToast(t('일꾼 고용 · {cost}G · 이 노드에 배치', { cost: formatNumber(res.cost ?? 0) }));
+      } else if (res.reason === 'max') {
+        showToast(t('일꾼 가득 찼어요'));
+      } else {
+        showToast(t('코인이 부족해요 · {cost}G 필요', { cost: formatNumber(workerHireCost(state.gather.workers.length) ?? 0) }));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 채취 트레이 일꾼 줄 [배치 해제] */
+  const handleUnassign = useCallback(
+    (workerId: string) => {
+      const res = unassignWorker(state, workerId);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('notify');
+        showToast(t('배치를 해제했어요 · 유휴 일꾼'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 채취 트레이 → 노드 시트 */
+  const handleSelectNode = useCallback((id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setNodeId(id);
+    setDock('node');
+  }, []);
+
+  /** 노드 시트 → 채취 트레이 */
+  const handleOpenGather = useCallback(() => {
+    setNodeId(null);
+    setDock('gather');
+  }, []);
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
 
@@ -406,12 +519,8 @@ export default function IslandView() {
     handleDemolish();
   }, [confirmDemolish, handleDemolish]);
 
-  const canDemolishSelected =
-    !!selectedBuilding &&
-    selectedBuilding.kind !== 'takeout-cafe' &&
-    selectedBuilding.kind !== 'dock' &&
-    selectedBuilding.kind !== 'bridge' &&
-    selectedBuilding.kind !== 'shuttle-stop';
+  // Phase 14 — 추가로 지은 자원 보관소는 철거 가능 (시작 보관함 · 마지막 1채는 보호)
+  const canDemolishSelected = !!selectedBuilding && !isDemolitionProtected(state, selectedBuilding);
 
   const handleBuyMaterial = useCallback(
     (material: MaterialKey) => {
@@ -1061,6 +1170,7 @@ export default function IslandView() {
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}
           workers={state.gather.workers}
+          selectedNodeId={dock === 'node' ? nodeId : null}
           promotedIds={promotedIds}
           promotedLabel={promotedLabel}
           fxLabel={t}
@@ -1185,6 +1295,22 @@ export default function IslandView() {
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
             onCycleFocus={handleCycleFocus}
+            onSelectNode={handleSelectNode}
+            onUnassign={handleUnassign}
+          />
+        ) : null}
+        {dock === 'node' && nodeId ? (
+          <NodeSheet
+            state={state}
+            nodeId={nodeId}
+            onClose={closeDock}
+            onToast={showToast}
+            onAssign={handleAssignNode}
+            onRemove={handleRemoveNode}
+            onTransfer={handleTransferNode}
+            onHireAtNode={handleHireAtNode}
+            onQuickGather={handleQuickGather}
+            onOpenGather={handleOpenGather}
           />
         ) : null}
         {dock === 'marketing-office' ? (

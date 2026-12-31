@@ -128,6 +128,8 @@ interface IslandCanvasProps {
   onDemolishTap?: () => void;
   /** Phase 13 — 일꾼 · 홍보 배지 · 한줄평 번역 */
   workers: GatherWorker[];
+  /** Phase 14 — 자원 노드 시트를 연 노드 id (강조) */
+  selectedNodeId?: string | null;
   promotedIds: string[];
   promotedLabel: string;
   fxLabel: (key: string) => string;
@@ -394,6 +396,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         highlightKind: L.highlightKind,
         demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
         workers: L.workers,
+        selectedNodeId: L.selectedNodeId ?? null,
         promotedIds: L.promotedIds,
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
@@ -423,7 +426,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       }
       const cafeSig = cafe ? `${cafe.id}:${cafe.x},${cafe.y}:${cafe.w},${cafe.h}` : '';
       const ghostSig = S.ghost ? `${S.ghost.x},${S.ghost.y},${S.ghost.valid ? 1 : 0}` : '';
-      const meta = `${S.cam.zoom.toFixed(3)}|${S.cam.x.toFixed(1)}|${S.cam.y.toFixed(1)}|${dominant}|${L.island.width}x${L.island.height}|${L.buildings.length}|${L.nodes.length}|${L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length}|${L.rasterDay}|${cafeSig}|${ghostSig}|${L.selectedId ?? ''}|${L.tool ? L.tool.type : L.editMode ? 'edit' : 'normal'}`;
+      const meta = `${S.cam.zoom.toFixed(3)}|${S.cam.x.toFixed(1)}|${S.cam.y.toFixed(1)}|${dominant}|${L.island.width}x${L.island.height}|${L.buildings.length}|${L.nodes.length}|${L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length}|${L.rasterDay}|${cafeSig}|${ghostSig}|${L.selectedId ?? ''}|${L.selectedNodeId ?? ''}|${L.tool ? L.tool.type : L.editMode ? 'edit' : 'normal'}`;
       if (meta !== S.lastMeta) {
         S.lastMeta = meta;
         canvas.dataset.zoom = S.cam.zoom.toFixed(3);
@@ -490,6 +493,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.boatSizes = L.simBoats.map((b) => b.size ?? (b.total <= 4 ? 'small' : b.total <= 14 ? 'medium' : 'large')).join(',');
       canvas.dataset.boatTotals = L.simBoats.map((b) => b.total).join(',');
       canvas.dataset.workers = String(L.workers.length);
+      // Phase 14 — 자원 보관소 수 · 배치된 노드 수(일꾼 배지) · 선택 노드 · 구역
+      canvas.dataset.depots = String(L.buildings.filter((b) => b.kind === 'warehouse').length);
+      canvas.dataset.assignedNodes = String(new Set(L.workers.map((w) => w.nodeId).filter(Boolean)).size);
+      canvas.dataset.idleWorkers = String(L.workers.filter((w) => !w.nodeId).length);
+      canvas.dataset.selectedNode = L.selectedNodeId ?? '';
+      canvas.dataset.zones = 'forest,mine,veggie,fish';
       canvas.dataset.workerCarry = String(L.workers.filter((w) => w.carry > 0).length);
       canvas.dataset.workerPhases = L.workers.map((w) => w.phase).join(',');
       canvas.dataset.promoted = L.promotedIds.join(',');

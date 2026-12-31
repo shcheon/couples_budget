@@ -117,12 +117,12 @@ export interface ResourceNode {
   tapReadyAt?: number;
 }
 
-/** Phase 13 — 일꾼 한 명 (노드 ↔ 자원 보관함 왕복 채취) */
+/** Phase 13 — 일꾼 한 명 (노드 ↔ 자원 보관함 왕복 채취) — Phase 14: 노드별 고정 배치 · idle(유휴) */
 export interface GatherWorker {
   id: string;
-  /** 집중 채취 자원 6종 */
+  /** 담당 자원 6종 (배치된 노드의 자원) */
   focus: ResourceKind6;
-  phase: 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
+  phase: 'idle' | 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;
   gy: number;
@@ -353,7 +353,7 @@ export interface ResourcesState {
   reputation: number;
 }
 
-/** 섬 타일 — Lv.1 12×12 에서 Lv.7 48×48+ 까지 (GDD §3) */
+/** 섬 타일 — Phase 14: Lv.1 24×24 에서 Lv.7 68×68 까지 (한 칸씩 사면 80×80 까지) */
 export interface IslandGrid {
   level: number;
   width: number;

@@ -53,9 +53,9 @@ export interface DummyShop {
 }
 
 export const ACTS: Record<1 | 2 | 3, { label: string; theme: string; levels: string; unlockLv: number }> = {
-  1: { label: '1막', theme: '작은 포구 카페·밥집 마을', levels: 'Lv.1~2 · 16×16 → 20×20', unlockLv: 1 },
-  2: { label: '2막', theme: '소문난 맛집·힐링 타운', levels: 'Lv.3~4 · 26×26 → 32×32', unlockLv: 3 },
-  3: { label: '3막', theme: '사계절 리조트 군도', levels: 'Lv.5~7 · 38×38 → 52×52', unlockLv: 5 },
+  1: { label: '1막', theme: '작은 포구 카페·밥집 마을', levels: 'Lv.1~2 · 24×24 → 30×30', unlockLv: 1 },
+  2: { label: '2막', theme: '소문난 맛집·힐링 타운', levels: 'Lv.3~4 · 36×36 → 44×44', unlockLv: 3 },
+  3: { label: '3막', theme: '사계절 리조트 군도', levels: 'Lv.5~7 · 52×52 → 68×68', unlockLv: 5 },
 };
 
 /** 19종 가게·시설 — 막 안의 해금 순서대로 (GDD §8-11 · §8-12) */
@@ -233,15 +233,15 @@ export interface DummyExpansion {
   opens?: string;
 }
 
-/** 섬 확장 단계 (GDD §3 · §10-D · §10-G) — Phase 13: 16×16 → 20 → 26 → 32 → 38 → 44 → 52 (Lv.6→7 자재는 조정값 강철 1,200 · 유리 800) */
+/** 섬 확장 단계 (GDD §3 · §10-D · §10-G) — Phase 14: Lv.1 24×24 → 30 → 36 → 44 → 52 → 60 → 68 (Lv.6→7 자재는 조정값 강철 1,200 · 유리 800) */
 export const EXPANSION: DummyExpansion[] = [
-  { lv: 1, name: '시작 섬', size: '16×16', tiles: 256, coin: 0 },
-  { lv: 2, name: '마을 초입', size: '20×20', tiles: 400, coin: 500, wood: 30, stone: 20, opens: '첫 가게 거리 · 텃밭 · 돌길 · 가로등 · 우체통' },
-  { lv: 3, name: '항구 마을', size: '26×26', tiles: 676, coin: 2000, wood: 100, stone: 80, opens: '식당가 · 여객선 취항 · 풍차 · 광장' },
-  { lv: 4, name: '온천·맛집 타운', size: '32×32', tiles: 1024, coin: 8000, wood: 300, stone: 250, steel: 50, opens: '온천 · 목욕탕 · 맛집 거리 · 수상비행기 착륙장' },
-  { lv: 5, name: '리조트 본섬', size: '38×38', tiles: 1444, coin: 30000, wood: 800, stone: 700, steel: 200, opens: '유리온실 · 노천 온천 · 폭포 · 펜션가 · 열기구 착륙장' },
-  { lv: 6, name: '휴양 아일랜드', size: '44×44', tiles: 1936, coin: 80000, steel: 500, glass: 300, opens: '해변 리조트 · 전망대 · 박물관 · 야경 전망 포인트' },
-  { lv: 7, name: '대규모 군도', size: '52×52', tiles: 2704, coin: 200000, steel: 1200, glass: 800, opens: '본섬 + 다리 건너 부속 섬 2~3개 · 크루즈 항구' },
+  { lv: 1, name: '시작 섬', size: '24×24', tiles: 576, coin: 0 },
+  { lv: 2, name: '마을 초입', size: '30×30', tiles: 900, coin: 500, wood: 30, stone: 20, opens: '첫 가게 거리 · 텃밭 · 돌길 · 가로등 · 우체통' },
+  { lv: 3, name: '항구 마을', size: '36×36', tiles: 1296, coin: 2000, wood: 100, stone: 80, opens: '식당가 · 여객선 취항 · 풍차 · 광장' },
+  { lv: 4, name: '온천·맛집 타운', size: '44×44', tiles: 1936, coin: 8000, wood: 300, stone: 250, steel: 50, opens: '온천 · 목욕탕 · 맛집 거리 · 수상비행기 착륙장' },
+  { lv: 5, name: '리조트 본섬', size: '52×52', tiles: 2704, coin: 30000, wood: 800, stone: 700, steel: 200, opens: '유리온실 · 노천 온천 · 폭포 · 펜션가 · 열기구 착륙장' },
+  { lv: 6, name: '휴양 아일랜드', size: '60×60', tiles: 3600, coin: 80000, steel: 500, glass: 300, opens: '해변 리조트 · 전망대 · 박물관 · 야경 전망 포인트' },
+  { lv: 7, name: '대규모 군도', size: '68×68', tiles: 4624, coin: 200000, steel: 1200, glass: 800, opens: '본섬 + 다리 건너 부속 섬 2~3개 · 크루즈 항구' },
 ];
 
 

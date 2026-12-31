@@ -15524,3 +15524,42 @@ html[data-theme='dark'] .isl-game .isl-cost-chip { background: rgba(245,166,35,.
 .isl-game .isl-tray .isl-build-list, .isl-game .isl-tray .isl-land-list { scroll-snap-type: x proximity; }
 /* ⑧ 토스트가 패널 위에 겹치던 것 — 상단 캡슐 아래 중앙으로 */
 .isl-game .isl-toast { top: calc(env(safe-area-inset-top) + 84px); bottom: auto; }
+
+/* ==========================================================================
+   Phase 14 — RTS 자원 채취: 노드 시트 · 노드별 배치 현황 · 다중 자원 보관소
+   ========================================================================== */
+.isl-game .isl-tray.isl-node { max-height: 56dvh; }
+.isl-game .isl-dock .isl-node .isl-node-stats { list-style: none; margin: 4px 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.isl-node-stats li {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 16px;
+  background: var(--paper-2); border: 1.5px solid var(--line-2);
+}
+.isl-node-stats li > span { font-size: 16px; width: 22px; text-align: center; flex: none; }
+.isl-node-stats li > b { font-size: 12.5px; font-weight: 900; }
+.isl-node-stats li > small { flex: 1 0 100%; font-size: 11px; font-weight: 700; color: var(--ink-3); line-height: 1.35; }
+.isl-node-acts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.isl-node-acts .isl-btn { height: 40px; padding: 0 8px; font-size: 12px; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.isl-node-acts .isl-btn.is-ghost { grid-column: 1 / -1; }
+.isl-node-hint { margin-top: 2px; }
+.isl-node-workers { margin-top: 6px; }
+.isl-depot-summary { display: block; margin: 0 0 8px; font-size: 11.5px; line-height: 1.4; }
+.isl-depot-bonus { color: #1f7a55; }
+.isl-node-dir { padding: 9px 10px; margin-bottom: 10px; }
+.isl-node-chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 5px; margin: 2px 0 6px; }
+.isl-node-chip {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 34px; padding: 0 4px; border-radius: 12px; cursor: pointer;
+  border: 1.5px solid rgba(224, 178, 92, .45);
+  background: linear-gradient(180deg, #ffffff, #fff7e6); color: #7a5a1a;
+  font: inherit; font-size: 12px; font-weight: 900; -webkit-tap-highlight-color: transparent;
+}
+.isl-node-chip b { font-size: 11px; font-variant-numeric: tabular-nums; }
+.isl-node-chip.is-active { border-color: #e08a00; background: linear-gradient(180deg, #ffe7a8, #ffd166); color: #4d2f00; box-shadow: 0 3px 0 rgba(224, 138, 0, .4); }
+.isl-node-chip:active { transform: translateY(2px); }
+.isl-node-chip[data-node-workers='0'] b { opacity: .55; }
+.isl-node-dir-note { margin: 0; font-size: 11px; }
+html[data-theme='dark'] .isl-node-stats li { background: linear-gradient(180deg, #333b57, #262c42); border-color: rgba(255, 255, 255, .14); }
+html[data-theme='dark'] .isl-node-chip { background: linear-gradient(180deg, #333b57, #262c42); border-color: rgba(255, 255, 255, .16); color: #ffd58a; }
+html[data-theme='dark'] .isl-node-chip.is-active { background: linear-gradient(180deg, #ffcf66, #f5a623); color: #3a2608; border-color: #ffd58a; }
+html[data-theme='dark'] .isl-depot-bonus { color: #8ee2b6; }

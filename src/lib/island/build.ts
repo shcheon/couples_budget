@@ -8,7 +8,7 @@
  *  - 철거 환급: 건설 코인의 50% · 자재의 30% (소수점 버림)
  *  - 채집: 나무 1그루 목재 3 (재생 1일) · 바위 1개 돌 3 (재생 2일)
  *  - 고급 자재: 강철 12G/개 · 유리 15G/개 (부두 상인, 목재·돌은 구매 불가)
- *  - 섬 확장: Lv.1 12×12 → Lv.2 16×16 … Lv.7 48×48+ — 기존 건물·길·조경은 상대 좌표
+ *  - 섬 확장: Phase 14 — Lv.1 24×24 → Lv.2 30×30 → 36 → 44 → 52 → 60 → Lv.7 68×68 — 기존 건물·길·조경은 상대 좌표
  *    그대로(섬 중앙 유지), 땅은 사방으로 확장, 부두만 새 남쪽 해안 중앙으로 자동 이동
  *
  * GDD 에 수치가 없는 조경·길 5종의 건설 비용은 Phase 7 기본값이다(현황 문서에 기록):
@@ -20,7 +20,7 @@ import { firstExpandDiscount, roundCostMult, shopUnlockFor } from './catalog';
 import { tapNode } from './gather';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
-import { buildIslandTiles } from './initialState';
+import { buildIslandTiles, WAREHOUSE_BUILDING_ID } from './initialState';
 import type { Building, BuildingKind, IslandState, ResourceKind6, ResourcesState } from './types';
 
 export interface BuildCost {
@@ -42,8 +42,10 @@ export interface BuildSpec {
   category: 'shop' | 'landscape';
 }
 
-/** GDD 에 없는 조경·길 5종 건설 비용 (Phase 7 기본값) */
+/** GDD 에 없는 조경·길 6종 건설 비용 (Phase 7 기본값 · Phase 14 자원 보관소 추가) */
 export const LANDSCAPE_SPECS: BuildSpec[] = [
+  // Phase 14 — 자원 보관소(Resource Depot): 추가로 지을 수 있는 다중 보관소 (최단 거리 납품 · 공유 용량 +100칸)
+  { kind: 'warehouse', name: '자원 보관소', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
   { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5, glass: 5 }, category: 'landscape' },
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
   { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },
@@ -215,18 +217,34 @@ export interface DemolishResult {
   reason?: 'protected' | 'missing';
 }
 
-/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 테이크아웃 카페·부두는 안전 규칙으로 보호 */
-export function tryDemolishBuilding(state: IslandState, id: string): DemolishResult {
-  const building = state.buildings.find((b) => b.id === id);
-  if (!building) return { ok: false, state, reason: 'missing' };
+/**
+ * Phase 14 — 철거 보호 판정.
+ *  - 테이크아웃 카페 · 부두 · 군도 구조물 · 마케팅 사무실 · 시작 자원 보관함(bld-warehouse)은 항상 보호
+ *  - 추가로 지은 자원 보관소는 철거할 수 있지만, 보관소가 마지막 1채만 남으면 보호 (최소 1채 유지)
+ */
+export function isDemolitionProtected(state: IslandState, building: Building): boolean {
   if (
     building.kind === 'takeout-cafe' ||
     building.kind === 'dock' ||
     building.kind === 'bridge' ||
     building.kind === 'shuttle-stop' ||
-    building.kind === 'warehouse' ||
     building.kind === 'marketing-office'
   ) {
+    return true;
+  }
+  if (building.kind === 'warehouse') {
+    if (building.id === WAREHOUSE_BUILDING_ID) return true;
+    const depots = state.buildings.filter((b) => b.kind === 'warehouse');
+    return depots.length <= 1;
+  }
+  return false;
+}
+
+/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 테이크아웃 카페·부두는 안전 규칙으로 보호 */
+export function tryDemolishBuilding(state: IslandState, id: string): DemolishResult {
+  const building = state.buildings.find((b) => b.id === id);
+  if (!building) return { ok: false, state, reason: 'missing' };
+  if (isDemolitionProtected(state, building)) {
     return { ok: false, state, building, reason: 'protected' };
   }
   const spec = specFor(building.kind);
@@ -289,8 +307,8 @@ export function tryBuyMaterial(state: IslandState, material: MaterialKey): BuyRe
 
 /* ---------- 한 칸씩 땅 사기 (매립) ---------- */
 
-/** 격자 최대 크기 — 저장 정규화 상한(64)과 같게 둔다 */
-export const MAX_GRID = 64;
+/** 격자 최대 크기 — 저장 정규화 상한(80)과 같게 둔다 (Phase 14: Lv.7 68×68 + 한 칸씩 사기 여유) */
+export const MAX_GRID = 80;
 
 export interface LandTile { x: number; y: number; price: number }
 
