@@ -34,7 +34,6 @@ import {
   createInitialSave,
   createInitialState,
   SCHEMA_VERSION,
-  WAREHOUSE_BUILDING_ID,
 } from './initialState';
 import type {
   ArchipelagoState,
@@ -926,21 +925,7 @@ export function normalizeState(raw: unknown): IslandState | null {
   const buildings = Array.isArray(raw.buildings)
     ? raw.buildings.map(normalizeBuilding).filter((b): b is Building => b !== null)
     : init.buildings;
-  // 자원 보관함은 일꾼 반납 지점 — 하나도 없으면 시작 보관함을 빈 자리에 보충한다
-  if (!buildings.some((b) => b.kind === 'warehouse')) {
-    const spot = (() => {
-      for (let y = 1; y + 1 < island.height; y += 1) {
-        for (let x = 1; x + 1 < island.width; x += 1) {
-          const cells = [[x, y], [x + 1, y], [x, y + 1], [x + 1, y + 1]];
-          if (cells.some(([cx, cy]) => island.tiles[cy]?.[cx] === 'water')) continue;
-          if (buildings.some((b) => x < b.x + b.w && x + 2 > b.x && y < b.y + b.h && y + 2 > b.y)) continue;
-          return { x, y };
-        }
-      }
-      return null;
-    })();
-    if (spot) buildings.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2 });
-  }
+  // 자원 보관함은 초반 기본 건물이 아니다 — 없어도 보충하지 않는다 (건설로 지어야 반납 가능, 그 전엔 일꾼이 들고 대기)
   const nodes = (Array.isArray(raw.nodes)
     ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
     : init.nodes

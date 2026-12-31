@@ -1683,7 +1683,8 @@ export function PreviewSheet({
   onBackToMenu,
 }: PreviewSheetProps) {
   const { t } = useI18n();
-  void onPick; void onReset; void backup; void onBackupNow; void onRestoreRemote; void onConflictChoice;
+  void onPick; void backup; void onBackupNow; void onRestoreRemote; void onConflictChoice;
+  const [confirmReset, setConfirmReset] = useState(false);
 
   return (
     <IslandSheet
@@ -1758,6 +1759,21 @@ export function PreviewSheet({
       <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onBackToMenu}>
         {t('메뉴로 돌아가기')}
       </button>
+      {confirmReset ? (
+        <div className="isl-confirm-acts">
+          <small style={{ gridColumn: '1 / -1' }}>{t('정말 초기화할까요? 섬이 일꾼 1명·텐트·모닥불만 있는 처음 상태로 돌아가요')}</small>
+          <button type="button" className="isl-btn is-danger isl-block-btn" onClick={onReset}>
+            {t('초기화')}
+          </button>
+          <button type="button" className="isl-btn is-ghost isl-block-btn" onClick={() => setConfirmReset(false)}>
+            {t('취소')}
+          </button>
+        </div>
+      ) : (
+        <button type="button" className="isl-btn is-ghost isl-block-btn" onClick={() => setConfirmReset(true)}>
+          {t('초기화')}
+        </button>
+      )}
     </IslandSheet>
   );
 }
