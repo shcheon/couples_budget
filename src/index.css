@@ -15686,3 +15686,25 @@ html[data-theme='dark'] .isl-game .isl-node-stats li {
 .isl-game .isl-perk-pips { flex: none; display: flex; gap: 3px; }
 .isl-game .isl-perk-pips i { width: 8px; height: 8px; border-radius: 50%; background: rgba(0,0,0,.15); }
 .isl-game .isl-perk-pips i.is-on { background: #f2b632; }
+
+/* 패널 우측 상단 버튼 통일 (v2.1.80) — 백버튼·닫기 X 모두 크림 원형, 게임 패널과 같은 결 */
+.isl-game .isl-tray-head .sheet-close,
+.isl-game .isl-build-back {
+  width: 38px; height: 38px; min-width: 38px; min-height: 38px;
+  padding: 0; margin: 0; flex: none;
+  display: inline-grid; place-items: center;
+  border: 2px solid rgba(169,116,63,.35); border-radius: 50%;
+  background: linear-gradient(180deg,#fffef9,#fdf6e3);
+  box-shadow: 0 3px 0 rgba(169,116,63,.3);
+  color: var(--ac-ink); cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.isl-game .isl-tray-head .sheet-close svg { width: 16px; height: 16px; }
+.isl-game .isl-build-back { font-size: 22px; font-weight: 800; line-height: 1; }
+.isl-game .isl-tray-head .sheet-close:active,
+.isl-game .isl-build-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(169,116,63,.3); }
+html[data-theme='dark'] .isl-game .isl-tray-head .sheet-close,
+html[data-theme='dark'] .isl-game .isl-build-back {
+  background: linear-gradient(180deg,#4a3b28,#3a2e1f); color: #f7ead2;
+  border-color: rgba(217,168,119,.4); box-shadow: 0 3px 0 rgba(0,0,0,.35);
+}
