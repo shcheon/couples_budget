@@ -95,6 +95,8 @@ export interface PropDef {
   /** Phase 13 — 일꾼: 위상 · 실고 있는 자원 */
   workerPhase?: string;
   carryKind?: string;
+  /** 채취 진행률 0~1 (머리 위 프로그레스바) */
+  gatherProgress?: number;
   /** 배에 타고 있는 승객 수 (입항·정박 중 표시) */
   passengers?: number;
   /** 배가 이동 중인지 (물살 자국 표시) */
@@ -709,14 +711,16 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
-  // 9) 배 · 주민 캐릭터
-  props.push(
-    propAt('boat', anchors.boatDock.x, anchors.boatDock.y, {
-      variant: 'boat',
-      depth: anchors.boatDock.x + anchors.boatDock.y,
-      seed: 1,
-    }),
-  );
+  // 9) 배 · 주민 캐릭터 — 부두(항구)가 있을 때만 정박 배 소품이 보인다 (없으면 배 자체가 없음)
+  if (anchors.dock) {
+    props.push(
+      propAt('boat', anchors.boatDock.x, anchors.boatDock.y, {
+        variant: 'boat',
+        depth: anchors.boatDock.x + anchors.boatDock.y,
+        seed: 1,
+      }),
+    );
+  }
   if (cafeBuilding) {
     const bx = cafeBuilding.x + cafeBuilding.w + 0.3;
     const by = cafeBuilding.y + cafeBuilding.h - 0.35;
@@ -738,8 +742,10 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     const dockLamp = iso(dockBuilding.x + dockBuilding.w - 0.12, dockBuilding.y + dockBuilding.h - 0.1);
     lights.push({ x: dockLamp.x, y: dockLamp.y - 27, r: 46, color: '255, 198, 110', alpha: 0.52 });
   }
-  const boatW = iso(anchors.boatDock.x, anchors.boatDock.y);
-  lights.push({ x: boatW.x + 16, y: boatW.y - 24, r: 24, color: '255, 196, 110', alpha: 0.26 });
+  if (dockBuilding) {
+    const boatW = iso(anchors.boatDock.x, anchors.boatDock.y);
+    lights.push({ x: boatW.x + 16, y: boatW.y - 24, r: 24, color: '255, 196, 110', alpha: 0.26 });
+  }
 
   return {
     gridW: W,
