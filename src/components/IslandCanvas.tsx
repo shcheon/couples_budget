@@ -9,6 +9,7 @@ import {
   type Pt,
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
+import { workerVisualPos } from '../lib/island/gather';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
 import type {
@@ -210,6 +211,9 @@ interface State {
   fxRun: FxRun | null;
   fxDoneId: number;
   lastCafeSig: string;
+  /** 말풍선이 붙은 일꾼 id · 등장 시각 — 선택이 바뀌면 팝 애니메이션 재생 */
+  bubbleWorkerId: string | null;
+  bubbleBorn: number;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -263,6 +267,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       fxRun: null,
       fxDoneId: -1,
       lastCafeSig: '',
+      bubbleWorkerId: null,
+      bubbleBorn: 0,
     };
     stateRef.current = S;
 
@@ -404,32 +410,62 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
       });
-      // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시
+      // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시.
+      // 일꾼 그림과 같은 표시 위치(보간 포함)를 써서 머리 위에 붙어 실시간으로 따라간다.
       if (L.selectedWorkerId) {
         const wk = L.workers.find((w) => w.id === (L.selectedWorkerId));
         if (wk) {
-          const wp = isoPoint(wk.gx, wk.gy);
+          if (S.bubbleWorkerId !== wk.id) {
+            S.bubbleWorkerId = wk.id;
+            S.bubbleBorn = performance.now();
+          }
+          const vp = workerVisualPos(wk, S.extra);
+          const wp = isoPoint(vp.x, vp.y);
           const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
-          const sy = centerY(S.h) + (wp.y - S.cam.y) * S.cam.zoom;
+          // 일꾼 그림의 걷기·채취 흔들림(bob)까지 같이 따라간다
+          const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
+          const bob =
+            wk.phase === 'gather'
+              ? Math.sin(S.time * 8 + seed) * 1.3
+              : wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+                ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
+                : 0;
+          const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
           const icons = ['🪵','🪨','⛏️','🪙','🥕','🐟'];
           const bw = icons.length * 34 + 12;
-          const bx = sx - bw / 2;
-          const by = sy - 96;
+          // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다
+          const tipY = sy - 30 * S.cam.zoom - 4;
+          const bx = clamp(sx - bw / 2, 6, Math.max(6, S.w - bw - 6));
+          const by = tipY - 56;
+          // 등장 팝 — 꼬리 끝을 기준으로 살짝 커지며 떠오른다
+          const age = S.reduce ? 1 : Math.min(1, (performance.now() - S.bubbleBorn) / 220);
+          const ease = 1 - Math.pow(1 - age, 3);
+          const scale = 0.82 + 0.18 * ease + Math.sin(ease * Math.PI) * 0.04;
           ctx.save();
+          ctx.globalAlpha = ease;
+          ctx.translate(sx, tipY + (1 - ease) * 8);
+          ctx.scale(scale, scale);
+          ctx.translate(-sx, -tipY);
           ctx.fillStyle = 'rgba(255,255,255,0.96)';
           ctx.strokeStyle = 'rgba(0,0,0,0.18)';
           ctx.beginPath();
           ctx.roundRect(bx, by, bw, 44, 14);
           ctx.fill(); ctx.stroke();
           ctx.beginPath();
-          ctx.moveTo(sx - 7, by + 44); ctx.lineTo(sx + 7, by + 44); ctx.lineTo(sx, by + 56);
+          ctx.moveTo(sx - 7, by + 43); ctx.lineTo(sx + 7, by + 43); ctx.lineTo(sx, tipY);
           ctx.closePath(); ctx.fill();
           ctx.font = '22px sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           icons.forEach((ic, i) => ctx.fillText(ic, bx + 6 + i * 34 + 17, by + 23));
           ctx.restore();
           canvas.dataset.workerBubble = `${bx.toFixed(0)},${by.toFixed(0)},${bw}`;
+        } else {
+          S.bubbleWorkerId = null;
+          delete canvas.dataset.workerBubble;
         }
+      } else {
+        S.bubbleWorkerId = null;
+        delete canvas.dataset.workerBubble;
       }
       S.frames += 1;
 
