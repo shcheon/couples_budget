@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
+import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool, type CanvasUpgradeFxProp } from './IslandCanvas';
 import {
   BuildSheet,
   BuildingSheet,
@@ -164,6 +164,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [editMode, setEditMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
+  /** 인력 강화 연출 — 일꾼 머리 위 이모지 말풍선 + 황금 기운 */
+  const [upgradeFx, setUpgradeFx] = useState<CanvasUpgradeFxProp | null>(null);
   const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
   /** Phase 14 — 자원 노드 시트를 연 노드 id */
   const [nodeId, setNodeId] = useState<string | null>(null);
@@ -761,6 +763,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       const res = upgradeGather(state, which);
       if (res.ok) {
         update(() => res.state);
+        // 인력 강화(채취량·채취시간·인부 속도)면 일꾼 전원에게 황금 기운 연출
+        const icon = which === 'carry' ? '🎒' : which === 'speed' ? '⏱️' : which === 'workerSpeed' ? '🏃' : null;
+        if (icon) setUpgradeFx({ id: fxIdRef.current++, icon });
         audio.playSfx('levelup');
         showToast(t('업그레이드 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
       } else if (res.reason === 'max') {
@@ -1161,6 +1166,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           tool={tool}
           selectedId={selectedId}
           buildFx={buildFx}
+          upgradeFx={upgradeFx}
           checkPlace={checkPlace}
           onTileTap={handleTileTap}
           onBuildingTap={handleBuildingTap}
