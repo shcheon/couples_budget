@@ -587,7 +587,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
     const pointers = new Map<number, { x: number; y: number }>();
     let drag: { id: number; x: number; y: number } | null = null;
     let pinch: { dist: number; midX: number; midY: number; zoom: number; camX: number; camY: number } | null = null;
-    let tap: { id: number; x: number; y: number; t: number; moved: boolean; multi: boolean } | null = null;
+    let tap: { id: number; x: number; y: number; t: number; moved: boolean; multi: boolean; bubble?: boolean } | null = null;
     let panStarted = false;
 
     const zoomAt = (px: number, py: number, nextZoom: number) => {
@@ -616,6 +616,13 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
         pinch = null;
         tap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false, multi: false };
+        // 말풍선 위에서 시작한 터치는 화면 드래그로 끌지 않는다 (아이콘 탭 전용)
+        if (liveRef.current.selectedWorkerId && canvas.dataset.workerBubble) {
+          const [bx, by, bw] = canvas.dataset.workerBubble.split(',').map(Number);
+          const rect = canvas.getBoundingClientRect();
+          const px = e.clientX - rect.left; const py = e.clientY - rect.top;
+          if (px >= bx && px <= bx + bw && py >= by && py <= by + 44) tap.bubble = true;
+        }
         canvas.classList.add('is-dragging');
         panStarted = false;
         if (liveRef.current.tool) updateGhost(e.clientX, e.clientY);
@@ -683,7 +690,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         return;
       }
 
-      if (drag && drag.id === e.pointerId) {
+      if (drag && drag.id === e.pointerId && !(tap && tap.id === e.pointerId && tap.bubble)) {
         // 작은 떨림은 무시하고, 임계값을 넘은 뒤부터 손가락을 그대로 따라간다
         if (!panStarted) {
           if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 6) return;

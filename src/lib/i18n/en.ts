@@ -1391,4 +1391,9 @@ export const en: Record<string, string> = {
   "어부": "Fisher",
   "채집가": "Forager",
   "광부": "Miner",
+  "음식점": "Restaurants",
+  "카페": "Cafes",
+  "관광": "Sightseeing",
+  "숙박 · 휴식": "Stay · Rest",
+  "소품 · 시설": "Props · Facilities",
 };

@@ -16,7 +16,6 @@ import {
   isShopOpen,
   shopNeedsStock,
   shopSeason,
-  shopStockUse,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
 import { shopStockItem, shopStockProfile, shopStockSection } from '../lib/island/shopStockNames';
@@ -30,18 +29,13 @@ import {
   SHOP_AD_SALES_MULT,
 } from '../lib/island/marketing';
 import {
-  CONVERT_INGREDIENT_COST,
-  CONVERT_INGREDIENT_GRADE,
-  CONVERT_MATERIAL_KEY,
   carryCap,
   DEPOT_CAP_BONUS,
   depotBuildings,
   depotCapacityBonus,
-  findIngredientTarget,
   freeSpaceIn,
   gatherMinutes,
   idleWorkers,
-  MAX_GATHER_LEVEL,
   MAX_WORKERS,
   NODE_KIND_EMOJI,
   NODE_KIND_LABEL,
@@ -51,17 +45,9 @@ import {
   RESOURCE_ORDER,
   totalStored,
   totalWarehouseCap,
-  upgradeCostFor,
-  upgradeLevel,
-  shopSpeedMult,
-  shopRevenueMult,
-  marketingEffectMult,
-  boatTransportMult,
-  warehouseCap,
   workerCountAtNode,
   workerHireCost,
   workersByFocus,
-  workersByNode,
   WORKER_JOBS,
   type WorkerJob,
   type UpgradeKey,
@@ -241,8 +227,16 @@ export function BuildSheet({
 }) {
   const { t } = useI18n();
   void onToast;
-  // 막 구분 없음 — 돈·자원만 되면 전부 건설 가능. 비용순 정렬로 성장 순서가 보이게 (전략 선택)
-  const shops = [...SHOPS].sort((a, b) => a.coin - b.coin);
+  const [category, setCategory] = useState<string | null>(null);
+  const categories = [
+    { id: 'food', emoji: '🍽️', name: '음식점', ids: ['sandwich','korean','pork','chinese','sushi','western','beef'] },
+    { id: 'cafe', emoji: '☕', name: '카페', ids: ['takeout-cafe','bakery','drip-coffee'] },
+    { id: 'tour', emoji: '🔭', name: '관광', ids: ['souvenir','observatory','museum','pool','garden','ski'] },
+    { id: 'stay', emoji: '🛏️', name: '숙박 · 휴식', ids: ['bathhouse','pension','onsen'] },
+    { id: 'props', emoji: '🌳', name: '소품 · 시설', ids: [] as string[] },
+  ];
+  const active = categories.find((c) => c.id === category);
+  const shops = [...SHOPS].filter((shop) => active?.ids.includes(shop.id)).sort((a, b) => a.coin - b.coin);
 
   return (
     <IslandSheet
@@ -253,13 +247,20 @@ export function BuildSheet({
       onClose={onClose}
     >
       <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
-      <ul className="isl-build-list">
+      {!active ? (
+        <div className="isl-build-categories">
+          {categories.map((c) => (
+            <button key={c.id} type="button" className="isl-build-category" onClick={() => setCategory(c.id)}>
+              <span aria-hidden="true">{c.emoji}</span><b>{t(c.name)}</b>
+            </button>
+          ))}
+        </div>
+      ) : (<>
+      <button type="button" className="isl-mini-btn isl-build-back" onClick={() => setCategory(null)}>‹ {t('카테고리')}</button>
+      {category !== 'props' ? <ul className="isl-build-list">
         {shops.map((shop) => {
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
-          const seasonDef = shopSeason(shop.id);
-          const stockUse = shopStockUse(shop.id);
-          const stockSection = shopStockSection(shop.id);
           return (
             <li key={shop.id} className="isl-build-card" data-shop={shop.id} data-built={builtCount}>
               <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
@@ -267,24 +268,11 @@ export function BuildSheet({
                 <div className="isl-build-top">
                   <b className="isl-build-name">{t(shop.name)}</b>
                   <span className="isl-size-pill">{shop.size}</span>
-                  {seasonDef ? (
-                    <span className="isl-season-pill" data-season={seasonDef}>{
-                      seasonDef === 'summer' ? t('여름 한정') : seasonDef === 'autumn' ? t('가을 한정') : t('겨울 한정')
-                    }</span>
-                  ) : null}
                 </div>
                 <div className="isl-build-cost">
                   <CostChips shop={shop} owned={owned} />
                   {builtCount > 0 && !owned ? <span className="isl-cost-chip is-own">{t('{n}호점')} {builtCount}</span> : null}
                 </div>
-                <p className="isl-build-meta isl-icon-stats">
-                  <span title={t('단가')}>💰{shop.price}G</span>
-                  <span title={shop.stay ? t('1박 체류') : t('처리시간')}>{shop.stay ? '🌙1' : `⏱️${shop.sec ?? 0}`}</span>
-                  <span title={t('수용')}>👥{shop.capacity}</span>
-                  <span title={t('주력')}>{shop.skill.map((key) => SKILLS[key].emoji).join('')}</span>
-                  <span title={t(stockSection.name)} data-stock-ico={shop.id}>{stockSection.emoji}{stockUse}</span>
-                  {!owned && shop.price > 0 ? <span title={t('투자 회수')}>🎯{Math.ceil(shop.coin / shop.price)}{t('명')}</span> : null}
-                </p>
               </div>
               {owned ? (
                 <span className="isl-own-pill">{t('영업 중')}</span>
@@ -301,10 +289,9 @@ export function BuildSheet({
             </li>
           );
         })}
-      </ul>
+      </ul> : null}
 
-      {/* Phase 7 — 조경·길 5종 (자유 배치) */}
-      <h4 className="isl-sec-title">{t('조경 · 길')}</h4>
+      {category === 'props' ? (<>
       <ul className="isl-land-list">
         {LANDSCAPE_SPECS.map((spec) => (
           <li key={spec.kind} className="isl-land-card">
@@ -333,13 +320,15 @@ export function BuildSheet({
           </li>
         ))}
       </ul>
+      </>) : null}
+      </>)}
 
-      <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
+      {!active ? <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
         {t('철거')}
-      </button>
+      </button> : null}
 
       {/* Phase 7 — 부두 상인 고급 자재 구매 (강철 12G · 유리 15G) */}
-      <section className="isl-card isl-merchant">
+      {category === 'props' ? <section className="isl-card isl-merchant">
         <h4 className="isl-sec-title">{t('부두 상인')}</h4>
         <p className="isl-note">{t('강철 12G · 유리 15G로 고급 자재를 사요')}</p>
         <div className="isl-merchant-row">
@@ -363,7 +352,7 @@ export function BuildSheet({
             </div>
           ))}
         </div>
-      </section>
+      </section> : null}
     </IslandSheet>
   );
 }
@@ -766,79 +755,23 @@ interface GatherActions {
 
 export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onSetFocus, onSelectNode, onUnassign, onSetJob, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
   const { t } = useI18n();
-  void onToast;
+  void onToast; void onSell; void onConvertIngredient; void onConvertMaterial; void onUpgrade; void onSelectNode;
   const g = state.gather;
   const cap = totalWarehouseCap(state);
   const total = totalStored(g);
   const free = freeSpaceIn(state);
   const focusCounts = workersByFocus(g);
-  const nodeCounts = workersByNode(g);
   const depots = depotBuildings(state).length;
   const depotBonus = depotCapacityBonus(state);
-  const idle = idleWorkers(g).length;
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
   const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
-  const ingredientTarget = findIngredientTarget(state);
-  const pct = (m: number) => `${m >= 1 ? '+' : ''}${Math.round((m - 1) * 100)}%`;
-  const upgrades: { key: UpgradeKey; icon: string; name: string; lv: number; desc: string; nextDesc: string }[] = [
-    {
-      key: 'speed', icon: '⛏️',
-      name: '채취 속도 강화',
-      lv: g.gatherSpeedLv,
-      desc: t('채취 주기 {n}게임분', { n: gatherMinutes(g) }),
-      nextDesc:
-        g.gatherSpeedLv >= MAX_GATHER_LEVEL
-          ? t('최고')
-          : t('채취 주기 {n}게임분', { n: [5, 4, 3, 2, 1][Math.min(4, g.gatherSpeedLv)] }),
-    },
-    {
-      key: 'carry', icon: '🎒',
-      name: '운반량 확장',
-      lv: g.carryLv,
-      desc: t('왕복 1회 운반 {n}개', { n: carryCap(g) }),
-      nextDesc:
-        g.carryLv >= MAX_GATHER_LEVEL
-          ? t('최고')
-          : t('왕복 1회 운반 {n}개', { n: [5, 8, 11, 14, 17][Math.min(4, g.carryLv)] }),
-    },
-    {
-      key: 'warehouse', icon: '📦',
-      name: '보관함 확장',
-      lv: g.warehouseLv,
-      desc: t('최대 보관 {n}칸', { n: fmt(warehouseCap(g) + depotBonus) }),
-      nextDesc:
-        g.warehouseLv >= MAX_GATHER_LEVEL
-          ? t('최고')
-          : t('최대 보관 {n}칸', { n: fmt([150, 250, 400, 600, 900][Math.min(4, g.warehouseLv)] + depotBonus) }),
-    },
-    {
-      key: 'shopSpeed', icon: '⚡', name: '가게 처리 속도 강화', lv: upgradeLevel(g, 'shopSpeed'),
-      desc: t('처리시간 {n}', { n: pct(shopSpeedMult(g)) }),
-      nextDesc: upgradeLevel(g, 'shopSpeed') >= MAX_GATHER_LEVEL ? t('최고') : t('처리시간 {n}', { n: pct(1 - 0.08 * upgradeLevel(g, 'shopSpeed')) }),
-    },
-    {
-      key: 'shopRevenue', icon: '💰', name: '가게 수익 강화', lv: upgradeLevel(g, 'shopRevenue'),
-      desc: t('수익 {n}', { n: pct(shopRevenueMult(g)) }),
-      nextDesc: upgradeLevel(g, 'shopRevenue') >= MAX_GATHER_LEVEL ? t('최고') : t('수익 {n}', { n: pct(1 + 0.1 * upgradeLevel(g, 'shopRevenue')) }),
-    },
-    {
-      key: 'marketing', icon: '📣', name: '마케팅 효과 강화', lv: upgradeLevel(g, 'marketing'),
-      desc: t('캠페인 유입 {n}', { n: pct(marketingEffectMult(g)) }),
-      nextDesc: upgradeLevel(g, 'marketing') >= MAX_GATHER_LEVEL ? t('최고') : t('캠페인 유입 {n}', { n: pct(1 + 0.25 * upgradeLevel(g, 'marketing')) }),
-    },
-    {
-      key: 'boat', icon: '⛵', name: '배 운송 강화', lv: upgradeLevel(g, 'boat'),
-      desc: t('배 인원 {n}', { n: pct(boatTransportMult(g)) }),
-      nextDesc: upgradeLevel(g, 'boat') >= MAX_GATHER_LEVEL ? t('최고') : t('배 인원 {n}', { n: pct(1 + 0.15 * upgradeLevel(g, 'boat')) }),
-    },
-  ];
 
   return (
     <IslandSheet
       id="islGatherTitle"
       title={t('자원 보관함')}
-      sub={t('일꾼이 모은 자원 6종을 팔거나 식자재·자재로 바꿔요 · {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}
+      sub={t('보관 중인 자원 · {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}
       className="isl-gather"
       onClose={onClose}
       headRight={<span className="isl-rating" data-gather-total={total} data-gather-cap={cap}>📦 {fmt(total)}/{fmt(cap)}</span>}
@@ -852,46 +785,11 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
         {t('자원 보관소 {n}곳 · 공유 보관 {cap}칸 (추가 보관소 1곳당 +{bonus}칸)', { n: depots, cap: fmt(cap), bonus: DEPOT_CAP_BONUS })}
         {depotBonus > 0 ? <b className="isl-depot-bonus"> · {t('보너스 +{n}칸', { n: depotBonus })}</b> : null}
       </p>
-      {/* Phase 14 — 노드별 배치 현황 (노드를 탭하면 그 노드 시트가 열린다) */}
-      <section className="isl-card isl-node-dir">
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('노드별 일꾼 배치')} <small>{t('배치 {a} · 유휴 {b}명', { a: g.workers.length - idle, b: idle })}</small></h4>
-        </div>
-        <div className="isl-node-chips" role="list">
-          {state.nodes.map((node, i) => {
-            const info = RESOURCE_INFO[NODE_KIND_RESOURCE[node.kind]];
-            const n = nodeCounts[node.id] ?? 0;
-            const num = Number(node.id.replace(/\D/g, '')) || i + 1;
-            return (
-              <button
-                key={node.id}
-                type="button"
-                role="listitem"
-                className={n > 0 ? 'isl-node-chip is-active' : 'isl-node-chip'}
-                data-node-chip={node.id}
-                data-node-workers={n}
-                aria-label={`${t(info.name)} ${num} · ${t('일꾼 {n}명', { n })}`}
-                title={`${t(NODE_KIND_LABEL[node.kind])} · ${t('일꾼 {n}명', { n })}`}
-                onClick={() => onSelectNode(node.id)}
-              >
-                <span aria-hidden="true">{NODE_KIND_EMOJI[node.kind]}</span>
-                <b>{n}</b>
-              </button>
-            );
-          })}
-        </div>
-        <p className="isl-note isl-node-dir-note">
-          {t('노드를 탭하면 그 노드에 일꾼을 배치하거나 뺄 수 있어요 · 노드는 고갈되지 않아요 · 노드 {n}개', { n: state.nodes.length })}
-        </p>
-      </section>
 
       <ul className="isl-res-list">
         {RESOURCE_ORDER.map((kind) => {
           const info = RESOURCE_INFO[kind];
           const count = g.store[kind] ?? 0;
-          const grade = CONVERT_INGREDIENT_GRADE[kind];
-          const convItem = grade ? shopStockItem(ingredientTarget?.kind, grade) : null;
-          const matKey = CONVERT_MATERIAL_KEY[kind];
           const workersHere = focusCounts[kind] ?? 0;
           return (
             <li key={kind} className="isl-res-row" data-resource={kind} data-count={count}>
@@ -902,57 +800,6 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
                   {workersHere > 0 ? <small className="isl-res-workers"> · {t('일꾼 {n}명', { n: workersHere })}</small> : null}
                 </b>
                 <small className="isl-res-price">{t('1개 {n}G', { n: info.price })}</small>
-              </div>
-              <div className="isl-res-acts">
-                <button
-                  type="button"
-                  className={count >= 1 ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                  data-sell-one={kind}
-                  disabled={count < 1}
-                  onClick={() => onSell(kind, 1)}
-                >
-                  {t('1개 팔기 · +{n}G', { n: info.price })}
-                </button>
-                <button
-                  type="button"
-                  className={count >= 1 ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                  data-sell-all={kind}
-                  disabled={count < 1}
-                  onClick={() => onSell(kind, 'all')}
-                >
-                  {t('전부 팔기 · +{n}G', { n: fmt(count * info.price) })}
-                </button>
-                {grade ? (
-                  <button
-                    type="button"
-                    className={count >= CONVERT_INGREDIENT_COST ? 'isl-mini-btn is-conv' : 'isl-mini-btn is-conv is-off'}
-                    data-convert-ing={kind}
-                    data-convert-to={ingredientTarget?.kind ?? 'takeout-cafe'}
-                    data-convert-item={convItem?.name ?? ''}
-                    disabled={count < CONVERT_INGREDIENT_COST}
-                    title={t('{shop} 재고로 전환', { shop: t(ingredientTarget?.name ?? '테이크아웃 카페') })}
-                    onClick={() => onConvertIngredient(kind)}
-                  >
-                    {t('{item} 1칸 · {n}개', {
-                      n: CONVERT_INGREDIENT_COST,
-                      item: t(convItem?.name ?? (grade === 'local' ? '로컬' : '기본')),
-                    })}
-                  </button>
-                ) : null}
-                {matKey ? (
-                  <button
-                    type="button"
-                    className={count >= 1 ? 'isl-mini-btn is-conv' : 'isl-mini-btn is-conv is-off'}
-                    data-convert-mat={kind}
-                    disabled={count < 1}
-                    onClick={() => onConvertMaterial(kind)}
-                  >
-                    {t('건설 자재로 · {n}개 → {mat}', {
-                      n: count,
-                      mat: t(matKey === 'wood' ? '목재' : matKey === 'stone' ? '돌' : '강철'),
-                    })}
-                  </button>
-                ) : null}
               </div>
             </li>
           );
@@ -1043,34 +890,6 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
         ) : null}
       </section>
 
-      <h4 className="isl-sec-title">⬆️ {t('강화')}</h4>
-      <ul className="isl-upg-list">
-        {upgrades.map((u) => {
-          const cost = upgradeCostFor(g, u.key);
-          const canBuy = cost !== null && state.resources.coin >= cost;
-          return (
-            <li key={u.key} className="isl-upg-row" data-upgrade={u.key} data-lv={u.lv}>
-              <div className="isl-upg-mid">
-                <b><span aria-hidden="true">{u.icon}</span> {t(u.name)} <small>Lv.{u.lv}</small></b>
-                <small>{u.desc} · {t('다음')} {u.nextDesc}</small>
-              </div>
-              {cost === null ? (
-                <span className="isl-mini-btn is-toggle is-on">{t('최고')}</span>
-              ) : (
-                <button
-                  type="button"
-                  className={canBuy ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                  data-upgrade-btn={u.key}
-                  data-cost={cost}
-                  onClick={() => onUpgrade(u.key)}
-                >
-                  {t('강화 · {cost}G', { cost: fmt(cost) })}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
 
       <p className="isl-note">
         <span aria-hidden="true">💡</span>
@@ -1110,11 +929,11 @@ export function NodeSheet({
   const node = state.nodes.find((n) => n.id === nodeId);
   if (!node) return null;
   const g = state.gather;
+  const idle = idleWorkers(g).length;
   const resource = NODE_KIND_RESOURCE[node.kind];
   const info = RESOURCE_INFO[resource];
   const depotInfo = nodeDepotInfo(state, node);
   const assigned = workerCountAtNode(g, node.id);
-  const idle = idleWorkers(g).length;
   const working = g.workers.length - idle;
   const otherAssigned = working - assigned;
   const nextHire = workerHireCost(g.workers.length);
@@ -1699,11 +1518,6 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
 
 export type PreviewKind = 'settle' | 'festival' | 'ending';
 
-const PREVIEWS: { kind: PreviewKind; emoji: string; name: string; desc: string }[] = [
-  { kind: 'settle', emoji: '🧾', name: '하루 정산', desc: '02:00 취침 전에 뜨는 하루 정산' },
-  { kind: 'festival', emoji: '🌸', name: '축제 배너', desc: '캔버스 위에 뜨는 계절 축제 알림' },
-  { kind: 'ending', emoji: '🏆', name: '엔딩 성적표', desc: '엔딩 조건을 채우면 뜨는 성적표' },
-];
 
 interface PreviewSheetProps {
   onClose: () => void;
@@ -1720,15 +1534,6 @@ interface PreviewSheetProps {
   onConflictChoice: (choice: 'local' | 'remote') => void;
 }
 
-/** ISO 시각을 짧은 지역 시각으로 — 백업 상태 표시용 */
-function formatBackupTime(iso: string | null): string | null {
-  if (!iso) return null;
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return null;
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${d.getMonth() + 1}.${d.getDate()} ${hh}:${mm}`;
-}
 
 function SoundSliderRow({
   label,
@@ -1789,29 +1594,13 @@ export function PreviewSheet({
   onConflictChoice,
 }: PreviewSheetProps) {
   const { t } = useI18n();
-  const [confirming, setConfirming] = useState(false);
-  const lastBackup = formatBackupTime(backup.lastBackupAt);
-  const backupDisabled = backup.status === 'guest' || backup.status === 'signed_out' || backup.status === 'syncing';
-  const backupStatusText =
-    backup.status === 'guest'
-      ? t('게스트 모드 · 이 기기에만 저장돼요')
-      : backup.status === 'signed_out'
-        ? t('로그인하면 자동으로 백업돼요')
-        : backup.status === 'syncing'
-          ? t('백업 중…')
-          : backup.status === 'offline'
-            ? t('오프라인 · 기기에 저장하고 있어요')
-            : backup.status === 'error'
-              ? t('백업을 다시 시도할게요')
-              : backup.lastBackupAt
-                ? t('마지막 백업 {time}', { time: lastBackup ?? backup.lastBackupAt })
-                : t('백업 없음');
+  void onPick; void onReset; void backup; void onBackupNow; void onRestoreRemote; void onConflictChoice;
 
   return (
     <IslandSheet
       id="islPreviewTitle"
       title={`⚙️ ${t('설정')}`}
-      sub={t('화면 미리보기 · 소리 설정 · 구름 백업')}
+      sub={t('소리 설정')}
       className="isl-preview"
       onClose={onClose}
     >
@@ -1878,98 +1667,6 @@ export function PreviewSheet({
         </small>
       </div>
 
-      {/* Phase 11 — Supabase 자동 백업 상태 · 지금 백업 · 서버에서 불러오기 */}
-      <div className="isl-backup-block" data-backup-block data-backup-status={backup.status}>
-        <div className="isl-sound-head">
-          <b>{t('구름 백업')}</b>
-          <span className={`isl-backup-pill is-${backup.status}`} data-backup-pill>
-            {backupStatusText}
-          </span>
-        </div>
-        {backup.requiresConfirm && backup.pendingRemote ? (
-          <div className="isl-backup-conflict" role="status" data-backup-conflict>
-            <p>{t('다른 기기의 백업이 더 최신이에요 · 어느 쪽을 쓸까요?')}</p>
-            <div className="isl-confirm-acts">
-              <button type="button" className="isl-btn is-ghost" data-backup-conflict="local" onClick={() => onConflictChoice('local')}>
-                {t('로컬 유지')}
-              </button>
-              <button type="button" className="isl-btn is-primary" data-backup-conflict="remote" onClick={() => onConflictChoice('remote')}>
-                {t('서버에서 불러오기')}
-              </button>
-            </div>
-          </div>
-        ) : null}
-        <div className="isl-backup-acts">
-          <button
-            type="button"
-            className="isl-btn is-ghost"
-            data-backup-action="now"
-            disabled={backupDisabled}
-            onClick={onBackupNow}
-          >
-            {t('지금 백업')}
-          </button>
-          <button
-            type="button"
-            className="isl-btn is-ghost"
-            data-backup-action="restore"
-            disabled={backupDisabled}
-            onClick={onRestoreRemote}
-          >
-            {t('서버에서 불러오기')}
-          </button>
-        </div>
-        <small className="isl-sound-note">
-          {t('60초마다 · 메뉴를 닫을 때 · 하루 정산 때 자동으로 백업해요')}
-        </small>
-      </div>
-
-      <ul className="isl-preview-list">
-        {PREVIEWS.map((item) => (
-          <li key={item.kind}>
-            <button type="button" className="isl-preview-item" onClick={() => onPick(item.kind)}>
-              <span className="isl-preview-emoji" aria-hidden="true">{item.emoji}</span>
-              <span className="isl-preview-text">
-                <b>{t(item.name)}</b>
-                <small>{t(item.desc)}</small>
-              </span>
-              <span className="isl-preview-go" aria-hidden="true">›</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-
-      <div className="isl-reset-block">
-        {confirming ? (
-          <div className="isl-reset-confirm" role="status">
-            <p>{t('저장된 섬을 지우고 처음 상태로 돌아가요. 되돌릴 수 없어요.')}</p>
-            <div className="isl-confirm-acts">
-              <button type="button" className="isl-btn is-ghost" onClick={() => setConfirming(false)}>
-                {t('취소')}
-              </button>
-              <button
-                type="button"
-                className="isl-btn is-danger"
-                onClick={() => {
-                  setConfirming(false);
-                  onReset();
-                }}
-              >
-                {t('초기화')}
-              </button>
-            </div>
-          </div>
-        ) : (
-          <button type="button" className="isl-preview-item is-reset" onClick={() => setConfirming(true)}>
-            <span className="isl-preview-emoji" aria-hidden="true">♻️</span>
-            <span className="isl-preview-text">
-              <b>{t('새 게임(초기화)')}</b>
-              <small>{t('저장된 섬을 지우고 처음부터 시작해요')}</small>
-            </span>
-            <span className="isl-preview-go" aria-hidden="true">›</span>
-          </button>
-        )}
-      </div>
     </IslandSheet>
   );
 }
