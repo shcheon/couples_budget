@@ -4,7 +4,6 @@ import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandC
 import {
   BuildSheet,
   MarketingSheet,
-  MissionSheet,
   PreviewSheet,
   SettleSheet,
   ShopSheet,
@@ -76,7 +75,7 @@ import {
   weatherInflowMult,
   seasonInflowMult,
 } from '../lib/island/season';
-import { claimMission, missionSummary, rewardParts, tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
+import { tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
 import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
   BuildingKind,
@@ -106,12 +105,6 @@ import type {
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
-interface IslandViewProps {
-  /** 상단 나가기 아이콘 — 리치봉봉 메뉴로 돌아간다 */
-  onOpenMenu: () => void;
-}
-
-
 /** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (정확한 값은 aria-label/title) */
 function compactNumber(value: number): string {
   const v = Math.round(value);
@@ -126,7 +119,7 @@ const audio = getIslandAudio();
 const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', autumn: '🍁', winter: '❄️' };
 
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (팝업·시트 없음) */
-type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | 'mission' | null;
+type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | null;
 
 /** Phase 7 — 건설 도구 (배치된 항목은 이동 불가, 철거만) */
 type ToolState = CanvasTool | null;
@@ -134,7 +127,7 @@ type ToolState = CanvasTool | null;
 /** 한 줄 토스트가 떠 있는 시간(ms) */
 const TOAST_MS = 2400;
 
-export default function IslandView({ onOpenMenu }: IslandViewProps) {
+export default function IslandView() {
   const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
@@ -548,7 +541,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
-  /* ---------- Phase 9 — 마케팅 · 미션 · 30초 터치 이벤트 · 축제 ---------- */
+  /* ---------- Phase 9 — 마케팅 · 30초 터치 이벤트 · 축제 ---------- */
 
   const handleStartCampaign = useCallback(
     (id: CampaignId) => {
@@ -569,24 +562,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       } else {
         showToast(t('이미 적용 중이에요'));
       }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleClaimMission = useCallback(
-    (missionId: string) => {
-      const res = claimMission(state, missionId);
-      if (!res.ok || !res.reward) return;
-      update(() => res.state);
-      audio.playSfx('coin');
-      const label = rewardParts(res.reward)
-        .map((part) =>
-          part.key === 'coin'
-            ? `+${formatNumber(part.amount)}G`
-            : `+${t(part.key === 'wood' ? '목재' : part.key === 'stone' ? '돌' : part.key === 'steel' ? '강철' : '유리')} ${part.amount}`,
-        )
-        .join(' · ');
-      showToast(t('미션 보상 수령 · {reward}', { reward: label }));
     },
     [state, update, showToast, t],
   );
@@ -876,18 +851,18 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
   const clockLabel = formatClock(displayMinute(time.minute));
 
-  // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 미션 트래커
+  // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 축제
   const weather = state.weather.today;
   const weatherLabel = t(WEATHER_LABEL[weather]);
   const festivalStatus = festivalStatusFor(time);
   const todayAbs = absoluteDay(time);
   const flowMode = activeFlowMode(state.flow, todayAbs);
   const inflowNow = Math.round(weatherInflowMult(weather) * seasonInflowMult(time) * flowInflowMult(state.flow, todayAbs) * 100) / 100;
-  const mission = missionSummary(state);
 
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'staff' as const, label: t('직원'), icon: <StaffIcon />, cls: 'is-staff' },
+    { kind: 'preview' as const, label: t('설정'), icon: <SettingsIcon />, cls: 'is-settings' },
   ];
 
   return (
@@ -998,28 +973,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </span>
           {/* Phase 12 검수(v2.1.26) — 좁은 화면(≤500px)에서는 여기서 두 줄로 접힌다 (자원·날짜·시계·손님 / 미션·배속·조명·미리보기) */}
           <span className="isl-hud-break" aria-hidden="true" />
-          <button
-            type="button"
-            className={mission.claimable > 0 ? 'isl-quest has-reward' : 'isl-quest'}
-            aria-label={`${t('초반 7일 미션')} ${mission.done}/${mission.total}`}
-            aria-pressed={dock === 'mission'}
-            data-mission-done={mission.done}
-            data-mission-claimable={mission.claimable}
-            title={mission.next ? t(mission.next.title) : t('모든 미션 완료')}
-            onClick={() => toggleDock('mission')}
-          >
-            <span aria-hidden="true">🎯</span><b>{mission.done}/{mission.total}</b>
-            {mission.claimable > 0 ? <i className="isl-mission-dot">{mission.claimable}</i> : null}
-          </button>
-          <button
-            type="button"
-            className="isl-hud-icon-btn"
-            aria-label={t('나가기')}
-            title={t('나가기')}
-            onClick={onOpenMenu}
-          >
-            <ExitIcon />
-          </button>
         </div>
       </header>
 
@@ -1089,9 +1042,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         {dock === 'marketing' ? (
           <MarketingSheet state={state} onClose={closeDock} onToast={showToast} onStart={handleStartCampaign} />
         ) : null}
-        {dock === 'mission' ? (
-          <MissionSheet state={state} onClose={closeDock} onToast={showToast} onClaim={handleClaimMission} />
-        ) : null}
         {dock === 'shop' ? (
           <ShopSheet
             state={state}
@@ -1151,11 +1101,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   );
 }
 
-function ExitIcon() {
+function SettingsIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M14 4h5v16h-5" />
-      <path d="M3 12h11M10 7l5 5-5 5" />
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" fillOpacity=".14" />
+      <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
     </svg>
   );
 }

@@ -35,7 +35,6 @@ import {
   readinessFor,
 } from '../lib/island/marketing';
 import { festivalStatusFor, offSeasonMarketMult, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
-import { missionSummary, rewardParts } from '../lib/island/missions';
 import {
   formatNumber as fmt,
   formatRating,
@@ -66,7 +65,6 @@ import type {
   CampaignId,
   IngredientGrade,
   IslandState,
-  Mission,
   RecoveryKey,
   ReviewCause,
   ReviewMood,
@@ -727,71 +725,6 @@ export function MarketingSheet({ state, onClose, onToast, onStart }: SheetProps 
                     {statusText}
                   </button>
                 </div>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </IslandSheet>
-  );
-}
-
-/* ==========================================================================
-   ⑤-2 미션 트레이 — 초반 7일 가이드 미션 (Phase 9: 실제 진행도 · 보상 수령)
-   ========================================================================== */
-
-export function MissionSheet({ state, onClose, onClaim }: SheetProps & { onClaim: (id: string) => void }) {
-  const { t } = useI18n();
-  const summary = missionSummary(state);
-  const rewardLabel = (mission: Mission) =>
-    rewardParts(mission.reward)
-      .map((part) =>
-        part.key === 'coin'
-          ? `🪙+${fmt(part.amount)}`
-          : `${part.key === 'wood' ? '🪵' : part.key === 'stone' ? '🪨' : part.key === 'steel' ? '🔩' : '🪟'}+${part.amount}`,
-      )
-      .join(' · ');
-
-  return (
-    <IslandSheet
-      id="islMissionTitle"
-      title={`🎯 ${t('초반 7일 미션')}`}
-      sub={t('완료 {done}/{total} · 보상 받을 수 있는 미션 {n}개', {
-        done: summary.done,
-        total: summary.total,
-        n: summary.claimable,
-      })}
-      className="isl-mission"
-      onClose={onClose}
-    >
-      <ul className="isl-mission-list">
-        {state.missions.map((mission) => {
-          const stateKey = mission.claimed ? 'claimed' : mission.done ? 'done' : 'active';
-          const pct = Math.min(100, Math.round((mission.progress / Math.max(0.01, mission.goal)) * 100));
-          const isReputation = mission.id === 'day-5';
-          const progressText = isReputation
-            ? `★${Math.min(5, mission.progress).toFixed(1)} / ★${mission.goal.toFixed(1)}`
-            : `${Math.floor(mission.progress)} / ${mission.goal}`;
-          return (
-            <li key={mission.id} className={`isl-mission-item is-${stateKey}`} data-mission={mission.id} data-state={stateKey}>
-              <div className="isl-mission-top">
-                <b className="isl-mission-title">{t(mission.title)}</b>
-                <span className="isl-mission-reward">{rewardLabel(mission)}</span>
-              </div>
-              <div className="isl-mission-bar" aria-hidden="true">
-                <i style={{ width: `${pct}%` }} />
-              </div>
-              <div className="isl-mission-foot">
-                <span className="isl-mission-progress" data-progress={`${mission.progress}`}>{progressText}</span>
-                <button
-                  type="button"
-                  className={mission.done && !mission.claimed ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                  data-claim={mission.id}
-                  disabled={!mission.done || mission.claimed}
-                  onClick={() => onClaim(mission.id)}
-                >
-                  {mission.claimed ? t('받음') : mission.done ? t('보상 받기') : t('진행 중')}
-                </button>
               </div>
             </li>
           );
@@ -1477,7 +1410,7 @@ export function PreviewSheet({
   return (
     <IslandSheet
       id="islPreviewTitle"
-      title={t('미리보기')}
+      title={`⚙️ ${t('설정')}`}
       sub={t('화면 미리보기 · 소리 설정 · 구름 백업')}
       className="isl-preview"
       onClose={onClose}

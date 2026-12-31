@@ -832,6 +832,8 @@ html[data-theme='dark'] body::before {
   content: none;
 }
 
+html { background-color: var(--paper); }
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -866,26 +868,26 @@ body::before {
     linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
 }
 
-/* 홈화면 앱(standalone) 상단 — black-translucent 라 페이지가 상태바 아래까지 꽉 찬다.
-   상태바 글자·아이콘은 흰색 고정이라, 라이트 모드 파스텔 바탕 위에선 안 읽힌다.
-   상태바 영역에만 옅은 그라데이션을 깔아 읽히게 한다 (블러·띠 아님, 아래로 사라짐).
-   다크 모드는 바탕이 어두워 더 옅게만. */
+/* 홈화면 앱(standalone) 상단 — black-translucent 라 페이지 배경이 화면 맨 위
+   상태바 아래까지 꽉 찬다. 예전엔 상태바 글자(흰색 고정)를 읽히게 하려고
+   콘텐츠 위에 보라 그라데이션 오버레이(body::after, z-index 90)를 겹쳤는데,
+   스크롤되는 카드 위에도 베일처럼 덮여 상단이 블러 띠로 보였다. 오버레이는
+   완전히 제거하고, 대신 배경 레이어(body::before, 콘텐츠 뒤) 맨 위쪽만
+   진한 핑크로 시작해 아래로 파스텔에 녹아들게 한다 — 상태바 흰 글자는
+   진한 배경 위에서 읽히고, 콘텐츠 위에는 아무것도 덮이지 않는다.
+   다크 모드는 바탕이 이미 어두워 그대로 둔다. */
 @media (display-mode: standalone) {
-  body::after {
-    content: '';
-    position: fixed;
-    top: 0; left: 0; right: 0;
-    height: calc(env(safe-area-inset-top) + 14px);
-    background: linear-gradient(180deg, rgba(74, 44, 84, 0.30) 0%, rgba(74, 44, 84, 0) 100%);
-    pointer-events: none;
-    z-index: 90;
+  html:not([data-theme='dark']) body::before {
+    background-image:
+      linear-gradient(180deg, #a83e72 0, #c25a8c calc(env(safe-area-inset-top) + 6px), rgba(214, 130, 170, 0.55) calc(env(safe-area-inset-top) + 64px), rgba(214, 130, 170, 0) calc(env(safe-area-inset-top) + 150px)),
+      radial-gradient(90vw 46vh at 2% -10%, rgba(255, 196, 222, 0.95) 0%, rgba(255, 196, 222, 0) 74%),
+      radial-gradient(88vw 44vh at 106% -8%, rgba(178, 213, 255, 0.95) 0%, rgba(178, 213, 255, 0) 72%),
+      radial-gradient(96vw 58vh at 108% 58%, rgba(204, 194, 250, 0.9) 0%, rgba(204, 194, 250, 0) 74%),
+      radial-gradient(94vw 56vh at -10% 80%, rgba(255, 200, 226, 0.88) 0%, rgba(255, 200, 226, 0) 74%),
+      linear-gradient(168deg, #fce9f5 0%, #dfecff 42%, #e7dffb 72%, #dfedff 100%);
   }
-  html[data-theme='dark'] body::after {
-    background: linear-gradient(180deg, rgba(0, 0, 0, 0.25) 0%, rgba(0, 0, 0, 0) 100%);
-  }
-  /* 봉봉 아일랜드는 상태바까지 HUD 바가 직접 채우므로 그라데이션을 겹치지 않는다
-     (겹치면 게임 상단만 블러 띠처럼 보이고, 사이드 메뉴를 열면 정상으로 보였다) */
-  body:has(.isl-game)::after { display: none; }
+  /* 게임 화면은 HUD 바가 상단을 직접 채우므로 배경 상단 진하게도 겹치지 않는다 */
+  html:not([data-theme='dark']) body:has(.isl-game)::before { background-image: none; }
 }
 
 body.is-locked {
@@ -1012,7 +1014,7 @@ select:-webkit-autofill {
   /* 왼쪽 플로팅 메뉴 단추(가장자리 10 + 너비 40)만큼 왼쪽을 비운다
      — 앱 좌우 여백 14px을 더하면 제목이 가장자리에서 54px에서 시작해 단추와 4px 떨어진다 */
   /* iPhone 상단 반투명 바에 제목이 걸리지 않게 조금 더 내린다 */
-  padding: calc(20px + env(safe-area-inset-top)) 0 9px 40px;
+  padding: calc(12px + env(safe-area-inset-top)) 0 9px 40px;
   background: transparent;
 }
 

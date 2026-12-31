@@ -2020,7 +2020,7 @@ export default function App() {
 
         <div className="view-fade" key={`${view}-${currentLedgerId}-${onlineTick}`}>
           {view === 'island' ? (
-            <LazyView><IslandView onOpenMenu={() => setSideOpen(true)} /></LazyView>
+            <LazyView><IslandView /></LazyView>
           ) : view === 'trip' ? (
             <LazyView><TravelPlanView detailOpen={tripDetailOpen} onDetailOpenChange={handleTripDetailOpenChange} inviteSignal={tripInviteSignal} leaveSignal={tripLeaveSignal} myName={myName} myEmail={email} onMatesChange={setTripMateNames} /></LazyView>
           ) : view === 'baby' ? (

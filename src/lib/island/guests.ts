@@ -21,7 +21,7 @@ import { SHOPS } from './dummy';
 import { mulberry32 } from './iso';
 import { findCafe } from './selectors';
 import { applyResourceDelta } from './resources';
-import { advanceMinuteEvents, applyMissionEvent } from './missions';
+import { advanceMinuteEvents } from './missions';
 import { advanceAutomation } from './automation';
 import {
   branchDemandFactor,
@@ -1393,8 +1393,6 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     const delta = Math.round((islandRep - state.resources.reputation) * 100) / 100;
     next = applyResourceDelta(next, { coin: coinEarned, reputation: delta });
   }
-  // Phase 9 — 1일차 미션(손님 10명 맞이하기): 하선한 손님 수만큼 진행
-  for (let k = 0; k < disembarked; k += 1) next = applyMissionEvent(next, { type: 'guestArrived' });
   return next;
 }
 

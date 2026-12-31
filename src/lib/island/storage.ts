@@ -51,8 +51,6 @@ import type {
   LightingOverride,
   MarketState,
   MarketingState,
-  Mission,
-  MissionReward,
   OpsLogEntry,
   PerkId,
   RecoveryAction,
@@ -359,27 +357,6 @@ function normalizeReview(value: unknown, index: number): ReviewEntry | null {
       minute: num(at.minute, 360, { min: 0, max: 1439, int: true }),
     },
     ...(isCause(value.cause) ? { cause: value.cause } : {}),
-  };
-}
-
-function normalizeMission(value: unknown, index: number): Mission | null {
-  if (!isRec(value)) return null;
-  const rewardRaw = isRec(value.reward) ? value.reward : {};
-  const reward: MissionReward = {};
-  for (const key of ['coin', 'wood', 'stone', 'steel', 'glass'] as const) {
-    if (rewardRaw[key] === undefined) continue;
-    const n = num(rewardRaw[key], NaN, { min: 0 });
-    if (Number.isFinite(n)) reward[key] = n;
-  }
-  return {
-    id: str(value.id, `mission-${index + 1}`),
-    day: num(value.day, index + 1, { min: 1, max: 28, int: true }),
-    title: str(value.title, ''),
-    goal: num(value.goal, 1, { min: 0 }),
-    progress: num(value.progress, 0, { min: 0 }),
-    done: bool(value.done, false),
-    claimed: bool(value.claimed, false),
-    reward,
   };
 }
 
@@ -822,9 +799,6 @@ export function normalizeState(raw: unknown): IslandState | null {
   const reviews = Array.isArray(raw.reviews)
     ? raw.reviews.map(normalizeReview).filter((r): r is ReviewEntry => r !== null)
     : init.reviews;
-  const missions = Array.isArray(raw.missions)
-    ? raw.missions.map(normalizeMission).filter((m): m is Mission => m !== null)
-    : init.missions;
   const settings = normalizeSettings(raw.settings, init.settings);
   const trash = Array.isArray(raw.trash)
     ? raw.trash.map(normalizeTrash).filter((t): t is TrashItem => t !== null).slice(0, 48)
@@ -857,7 +831,6 @@ export function normalizeState(raw: unknown): IslandState | null {
     inventory,
     reputation,
     reviews,
-    missions,
     settings,
     sim,
     trash,

@@ -446,28 +446,6 @@ export interface OpsLogEntry {
   qty: number;
 }
 
-export interface MissionReward {
-  coin?: number;
-  wood?: number;
-  stone?: number;
-  steel?: number;
-  glass?: number;
-}
-
-/** 미션 — 초반 7일 가이드 미션 (GDD §10-G ⑥) */
-export interface Mission {
-  id: string;
-  /** 일차 (1 ~ 7) */
-  day: number;
-  /** i18n 키 */
-  title: string;
-  goal: number;
-  progress: number;
-  done: boolean;
-  claimed: boolean;
-  reward: MissionReward;
-}
-
 /**
  * 소리 설정 — Phase 11 (GDD §12 · §10-G ⑦): 마스터 + BGM·효과음·환경음 각각 ON/OFF · 0~100 볼륨.
  * 기본값은 BGM 70 · 효과음 80 · 환경음 60 · 마스터 100 (audio.ts DEFAULT_SOUND_SETTINGS).
@@ -631,7 +609,6 @@ export interface IslandState {
   inventory: InventoryState;
   reputation: ReputationState;
   reviews: ReviewEntry[];
-  missions: Mission[];
   settings: GameSettings;
   /** Phase 6 — 손님 · 배 · 연출 · 방문객 수 */
   sim: GuestSimState;

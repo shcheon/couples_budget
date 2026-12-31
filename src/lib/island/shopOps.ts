@@ -32,7 +32,7 @@ import {
 } from './catalog';
 import { mulberry32, tileCenter } from './iso';
 import { absoluteDay } from './layout';
-import { applyMissionEvent, resetTouchDay, syncReputationMission } from './missions';
+import { resetTouchDay } from './missions';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
 import {
   FESTIVAL_SALES_MULT,
@@ -778,8 +778,7 @@ export function buyIngredient(state: IslandState, shopId: string, grade: Ingredi
     shops: { ...funded.inventory.shops, [shopId]: { lots } },
   };
   const bought: IslandState = { ...funded, inventory };
-  // Phase 9 — 6일차 미션(로컬 식자재 10칸 구매) 진행
-  return { ok: true, state: applyMissionEvent(bought, { type: 'boughtIngredient', grade }), price };
+  return { ok: true, state: bought, price };
 }
 
 /** 직원 고용 — 가게당 최대 3명 · 고용비 300 / 800 / 1,800G · 새 직원 스킬 Lv.1 */
@@ -1004,7 +1003,7 @@ export function rollDayChange(state: IslandState): IslandState {
     todayAdSpend: 0,
     todayExtraSales: 0,
   };
-  return syncReputationMission({
+  return {
     ...state,
     inventory: decayed.inventory,
     opsLog,
@@ -1014,7 +1013,7 @@ export function rollDayChange(state: IslandState): IslandState {
     weather,
     marketing,
     touch: resetTouchDay(state.time.minute),
-  });
+  };
 }
 
 /* ---------- 화면 표시용 요약 ---------- */
