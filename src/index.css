@@ -15631,4 +15631,36 @@ html[data-theme='dark'] .isl-game .isl-dock .isl-ending-tray {
   padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
   box-shadow: inset 0 2px 0 rgba(255,255,255,.35), 0 -10px 24px -12px rgba(107,79,42,.55);
 }
-.isl-game .isl-toast { bottom: calc(94px + env(safe-area-inset-bottom)); }
+/* 토스트(v2.1.66) — 상단 캡슐(HUD) 아래 한 줄 말풍선으로만 띄운다.
+   top·bottom 을 둘 다 두면 absolute 요소가 그 사이 높이로 늘어나 화면을 덮는 거대한 말풍선이 된다 */
+.isl-game .isl-toast {
+  top: calc(env(safe-area-inset-top) + 84px);
+  bottom: auto;
+  z-index: 30;
+  max-width: calc(100% - 24px);
+}
+
+/* ==========================================================================
+   자원 노드 시트 (v2.1.66) — 클래스가 없어 기본 <ul> 불릿·붙은 글씨로 보이던 것 정리
+   ========================================================================== */
+.isl-game .isl-tray.isl-node { max-height: 56dvh; }
+.isl-game .isl-node-stats {
+  list-style: none; margin: 4px 0 10px; padding: 0;
+  display: flex; flex-direction: column; gap: 6px;
+}
+.isl-game .isl-node-stats li {
+  display: grid; grid-template-columns: 22px 1fr; column-gap: 6px; row-gap: 1px; align-items: start;
+  padding: 8px 10px; border-radius: 12px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: inset 0 0 0 1.5px rgba(169, 116, 63, 0.22);
+}
+.isl-game .isl-node-stats li > span { grid-row: 1 / span 2; font-size: 16px; line-height: 1.3; }
+.isl-game .isl-node-stats li > b { font-size: 13px; font-weight: 800; }
+.isl-game .isl-node-stats li > small { display: block; font-size: 11.5px; font-weight: 600; opacity: 0.82; }
+.isl-game .isl-node-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.isl-game .isl-node-acts .isl-btn { height: 38px; padding: 0 12px; font-size: 12.5px; }
+.isl-game .isl-node-hint { margin-top: 6px; }
+html[data-theme='dark'] .isl-game .isl-node-stats li {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1.5px rgba(217, 168, 119, 0.25);
+}

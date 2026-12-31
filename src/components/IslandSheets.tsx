@@ -163,7 +163,7 @@ function IslandSheet({ id, title, sub, className, onClose, headRight, children }
 /* ---------- 건물 패널 우측 상단 철거 버튼 (모든 건물 동일) ---------- */
 
 export interface DemolishProps {
-  /** 철거 가능 여부 — 보호 건물은 눌러도 이유만 안내 */
+  /** 철거 가능 여부 — 보호 건물은 버튼 자체를 숨긴다 (누를 수 있는 버튼은 절대 실패하지 않는다) */
   canDemolish: boolean;
   /** 첫 탭 뒤 확인 상태 */
   confirm: boolean;
@@ -173,11 +173,12 @@ export interface DemolishProps {
 /** 철거 이미지 버튼 — 패널 우측 상단, 한 번 누르면 확인 상태로 바뀌고 다시 누르면 철거 */
 export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishProps) {
   const { t } = useI18n();
-  const label = confirm && canDemolish ? t('정말 철거할까요?') : t('철거');
+  if (!canDemolish) return null;
+  const label = confirm ? t('정말 철거할까요?') : t('철거');
   return (
     <button
       type="button"
-      className={`isl-demolish-btn${confirm && canDemolish ? ' is-confirm' : ''}${canDemolish ? '' : ' is-protected'}`}
+      className={`isl-demolish-btn${confirm ? ' is-confirm' : ''}`}
       aria-label={label}
       title={label}
       onClick={onDemolish}
@@ -190,7 +191,7 @@ export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishPro
         <circle cx="18.6" cy="2.2" r="1.4" fill="currentColor" stroke="none" />
         <path d="m9 14 2 2M11 14l-2 2" />
       </svg>
-      {confirm && canDemolish ? <span>{label}</span> : null}
+      {confirm ? <span>{label}</span> : null}
     </button>
   );
 }
