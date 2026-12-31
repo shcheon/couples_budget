@@ -252,14 +252,6 @@ export function BuildSheet({
       className="isl-build"
       onClose={onClose}
     >
-      <div className="isl-build-resources" aria-label={t('건설 자원')}>
-        <span title={t('코인')}>🪙{fmt(state.resources.coin)}</span>
-        <span title={t('목재')}>🪵{state.resources.wood}</span>
-        <span title={t('돌')}>🪨{state.resources.stone}</span>
-        <span title={t('강철')}>🔩{state.resources.steel}</span>
-        <span title={t('유리')}>🪟{state.resources.glass}</span>
-      </div>
-      <h4 className="isl-sec-title">🏝️ {t('확장')}</h4>
       <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
       <ul className="isl-build-list">
         {shops.map((shop) => {
@@ -1260,13 +1252,8 @@ function LandSection({
   onStartLandDelete,
 }: { state: IslandState; onStartLand: () => void; onStartLandDelete: () => void }) {
   const { t } = useI18n();
-  const island = state.island;
   return (
-    <section className="isl-card">
-      <h4 className="isl-sec-title">➕🏝️ {t('한 칸씩 땅 사기')}</h4>
-      <p className="isl-exp-keep">
-        {t('해안에 붙은 바다 칸을 한 칸씩 사서 땅으로 늘려요 · 지금까지 {n}칸', { n: island.reclaimed ?? 0 })}
-      </p>
+    <div className="isl-land-row">
       <button type="button" className="isl-mini-btn is-pick isl-land-btn" onClick={onStartLand}>
         ➕ {t('땅 사기 {cost}G', { cost: fmt(landTilePrice(state)) })}
       </button>
@@ -1278,7 +1265,7 @@ function LandSection({
       >
         ➖ {t('땅 지우기 +{n}G', { n: fmt(landTileRefund(state)) })}
       </button>
-    </section>
+    </div>
   );
 }
 

@@ -162,6 +162,7 @@ export interface IslandViewState {
   demolishIcon?: { confirm: boolean; label: string } | null;
   /** Phase 13 — 일꾼 (노드 ↔ 보관함 왕복 채취) */
   workers?: GatherWorker[];
+  selectedNodeId?: string | null;
   /** Phase 13 — 마케팅 사무실 가게별 홍보 중인 가게 id · 배지 문구 */
   promotedIds?: string[];
   promotedLabel?: string;

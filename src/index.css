@@ -15502,8 +15502,8 @@ html[data-theme='dark'] .isl-game .isl-cost-chip { background: rgba(245,166,35,.
 .isl-game .isl-toast { top: calc(env(safe-area-inset-top) + 84px); bottom: auto; }
 
 /* 건설 패널 — 건설 자원만 한 줄, 확장 버튼은 작게 (v2.1.50) */
-.isl-build-resources { display: flex; gap: 8px; flex-wrap: wrap; font-weight: 700; font-size: 13px; padding: 2px 2px 8px; }
-.isl-land-btn { margin: 6px 6px 0 0; }
+.isl-land-row { display: flex; gap: 6px; padding: 2px 0 8px; }
+.isl-land-btn { margin: 0; padding: 6px 10px; font-size: 12px; min-height: 32px; }
 
 /* 커맨드 카드 격자 (v2.1.50) */
 .isl-game .isl-tray .isl-build-list, .isl-game .isl-tray .isl-land-list { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; overflow: visible; }
