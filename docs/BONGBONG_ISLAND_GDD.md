@@ -1216,7 +1216,7 @@ create policy "bongbong_saves_owner" on public.bongbong_saves
 
 ---
 
-## Phase 13 보강 — 자원 채취 · 섬 매력도 · 관광객 10점 만족도 · 연속 선박 (v2.1.41)
+## Phase 13 보강 — 자원 채취 · 섬 매력도 · 관광객 10점 만족도 · 연속 선박 (v2.1.42)
 
 > 2026-12-31 사용자 확정 요구를 그대로 옮긴 구현 기준이다. 수치는 `src/lib/island/{gather,appeal,comments,guests}.ts` 와 §10-G 를 따른다.
 
