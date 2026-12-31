@@ -84,6 +84,101 @@ export type ReviewCause = 'queue' | 'soldout' | 'trash' | 'ingredient' | 'skill'
 /** Phase 8 — 신선도 상태 (프리미엄 · 특산만): 최상 / 하락(6일차) / 폐기(7일차) / 유통기한 없음 */
 export type FreshState = 'none' | 'best' | 'degraded' | 'expired';
 
+/** Phase 9 — 날씨 (GDD §2-2 · §10-G ①): 맑음 · 흐림 · 비 · 바람 · 무지개(비 다음 날) · 눈(겨울의 비) */
+export type WeatherKind = 'sunny' | 'cloudy' | 'rain' | 'wind' | 'rainbow' | 'snow';
+
+/** Phase 9 — 계절 축제 종류 (GDD §10-C): 봄 벚꽃야시장 · 여름 불꽃축제 · 가을 수확제 · 겨울 눈꽃마켓 */
+export type FestivalKey = 'blossom' | 'fireworks' | 'harvest' | 'snowflake';
+
+/** Phase 9 — 계절 안 날짜 구간 (GDD §10-C): 1~10 비수기 · 11~20 평수기 · 21~28 성수기 */
+export type SeasonBand = 'off' | 'mid' | 'peak';
+
+/** Phase 9 — 특별 손님 종류 (GDD §5-4 · §10-G ③): 미식가 · 인플루언서 */
+export type SpecialGuestKind = 'critic' | 'influencer';
+
+/** Phase 9 — 마케팅 4채널 (GDD §9-2 · §10-G ⑥) */
+export type CampaignId = 'flyer' | 'sns' | 'influencer' | 'cruise';
+
+/** Phase 9 — 채널별 진행 상태 (절대 게임 일차 기준) */
+export interface CampaignState {
+  /** 효과가 적용되는 마지막 절대 일차 (포함) — null 이면 없음 */
+  activeUntilDay: number | null;
+  /** 다시 쓸 수 있는 절대 일차 (쿨다운 끝) */
+  cooldownUntilDay: number;
+  /** 마지막으로 시작한 절대 일차 */
+  startedOnDay: number | null;
+}
+
+/** Phase 9 — 마케팅 상태 (GDD §9 · §10-G ⑥) */
+export interface MarketingState {
+  flyer: CampaignState;
+  sns: CampaignState;
+  influencer: CampaignState;
+  cruise: CampaignState;
+  /** 오늘 집행한 광고비 합 (02:00 정산 '광고비' 행) */
+  todayAdSpend: number;
+  /** 오늘 광고로 늘어난 손님이 낸 매출 합 (정산 '추가 매출' 행 — ROI) */
+  todayExtraSales: number;
+  /** 누적 광고비 */
+  totalAdSpend: number;
+  /** 인플루언서 확정 방문 절대 일차 — null 이면 없음 */
+  influencerVisitDay: number | null;
+  /** 크루즈 추가 입항 예약 절대 일차 — null 이면 없음 */
+  cruiseDay: number | null;
+  /** 크루즈가 입항한 절대 일차 (하루 한 번) */
+  cruiseDoneDay: number | null;
+}
+
+/** Phase 9 — 오늘의 날씨 (하루마다 절대 일차 시드로 결정) */
+export interface WeatherState {
+  dayIndex: number;
+  today: WeatherKind;
+  /** 어제 날씨 — 무지개(비 다음 날) 판정 */
+  prev: WeatherKind | null;
+}
+
+/** Phase 9 — 러시 모드 / 손님 급감 (GDD §6-4 · §10-G ①): ★4.5+ 2일 ×1.8 · ★2.5 이하 2일 ×0.4 · 재진입 쿨다운 3일 */
+export interface FlowState {
+  mode: 'none' | 'rush' | 'slump';
+  /** 효과가 적용되는 마지막 절대 일차 (포함) */
+  activeUntilDay: number;
+  /** 다시 진입할 수 있는 절대 일차 */
+  cooldownUntilDay: number;
+  startedOnDay: number | null;
+}
+
+/** Phase 9 — 30초 터치 이벤트 종류 (GDD §10-G ⑥): 조개 · 낚시 · 황금 갈매기 · 표류 상자 */
+export type TouchEventKind = 'shell' | 'fish' | 'gull' | 'crate';
+
+/** Phase 9 — 캔버스에 반짝이며 떠 있는 터치 이벤트 1개 */
+export interface TouchEventItem {
+  id: number;
+  kind: TouchEventKind;
+  /** 격자 좌표 (연속값 — 타일 가운데 = x+0.5) */
+  x: number;
+  y: number;
+  /** 생긴 게임 분 */
+  bornMinute: number;
+  /** 사라지는 게임 분 */
+  expiresMinute: number;
+  /** 코인 보상 */
+  coin: number;
+  /** 추가 보너스 (온기 · 자재) */
+  warmth: number;
+  wood: number;
+  stone: number;
+}
+
+/** Phase 9 — 30초 터치 이벤트 상태 (GDD §10-G ⑥: 현실 30초마다 35% 확률 · 화면 최대 3개) */
+export interface TouchState {
+  events: TouchEventItem[];
+  /** 다음에 주사위를 굴릴 게임 분 */
+  nextAtMinute: number;
+  nextId: number;
+  /** 오늘 굴린 횟수 — 결정적 난수 씨앗 */
+  rolls: number;
+}
+
 /** 시간 상태 — 하루 범위 06:00 → 02:00, 현실 10초 = 게임 10분 (GDD §2) */
 export interface TimeState {
   season: Season;
@@ -331,12 +426,17 @@ export interface IslandGuest {
   grade?: IngredientGrade;
   /** Phase 8 — 소모한 식자재의 신선도 상태 (inside 일 때) */
   fresh?: FreshState;
+  /** Phase 9 — 특별 손님 (미식가 · 인플루언서) */
+  special?: SpecialGuestKind;
+  /** Phase 9 — 마케팅·바이럴로 늘어난 배에서 온 손님 (정산 '추가 매출' 집계) */
+  boosted?: boolean;
 }
 
 /** Phase 6 — 부두에 들어오고 나가는 돛단배 한 척 */
 export interface IslandBoat {
   id: number;
-  kind: 'regular' | 'occasional';
+  /** Phase 9 — cruise: 페스티벌·크루즈 제휴로 입항하는 대형 크루즈 (60명) */
+  kind: 'regular' | 'occasional' | 'cruise';
   /** 아직 배에서 내리지 않은 손님 수 */
   remaining: number;
   /** 배에 타고 있던 손님 수 (정원) */
@@ -346,6 +446,10 @@ export interface IslandBoat {
   timer: number;
   /** 지금 단계의 전체 길이 (게임 분) — 시각 진행도(timer / duration) */
   duration: number;
+  /** Phase 9 — 배에 남은 특별 손님 (하선할 때 한 명씩) */
+  specialQueue?: SpecialGuestKind[];
+  /** Phase 9 — 마케팅·바이럴 영향으로 늘어난 배 */
+  boosted?: boolean;
 }
 
 /** Phase 6 — 손님 주변 연출 (반응 말풍선 · 코인 팝업) */
@@ -382,6 +486,12 @@ export interface GuestSimState {
   seed: number;
   /** Phase 8 — 섬을 떠난 누적 손님 수 (10명당 쓰레기 1개 발생) */
   exitedGuests: number;
+  /** Phase 9 — 오늘 특별 손님이 오는 날인지 (미식가 8% · 인플루언서 5% · 마케팅 초청) */
+  todaySpecial: { critic: boolean; influencer: boolean };
+  /** Phase 9 — 오늘 특별 손님이 이미 배에 탔는지 */
+  specialSpawned: { critic: boolean; influencer: boolean };
+  /** Phase 9 — 인플루언서 대만족 바이럴로 다음 배 인원 ×2 가 남은 횟수 */
+  viralBoats: number;
 }
 
 /** 게임 상태 전체 — `localStorage` 저장 레코드의 `state` */
@@ -408,6 +518,14 @@ export interface IslandState {
   recovery: RecoveryState;
   /** Phase 8 — 운영 알림 로그 (신선도 폐기 등, 최신이 앞) */
   opsLog: OpsLogEntry[];
+  /** Phase 9 — 오늘의 날씨 (GDD §2-2) */
+  weather: WeatherState;
+  /** Phase 9 — 마케팅 4채널 · 광고비 (GDD §9) */
+  marketing: MarketingState;
+  /** Phase 9 — 러시 모드 / 손님 급감 (GDD §6-4) */
+  flow: FlowState;
+  /** Phase 9 — 30초 터치 이벤트 (GDD §10-F ④) */
+  touch: TouchState;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

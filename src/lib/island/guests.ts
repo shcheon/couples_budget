@@ -18,11 +18,38 @@
  *  - 악평에는 원인(cause: queue · soldout · trash · ingredient · skill · other)을 남긴다 (GDD §6-3)
  *  - 손님 10명이 떠날 때마다 섬 길 옆에 쓰레기 1개가 생긴다 (GDD §10-G ④)
  *
- * Phase 9+ (마케팅 · 날씨 · 축제 · 특별 손님), Phase 10 (19종 · 군도) 은 여기에 없다.
+ * Phase 9 — 이벤트 통합 (GDD §2-2 · §5-4 · §9 · §10-C · §10-G ①③⑥):
+ *  - 관광객 유입 배율 = 마케팅(전단지 ×1.3 · SNS ×1.7~2.0) × 날씨 × 계절 구간(비수기 ×0.7 · 성수기 ×1.4 · 축제 ×2.2)
+ *    × 러시/급감(★4.5+ ×1.8 · ★2.5 이하 ×0.4) → 배 정원에 곱한다
+ *  - 수시 선박 간격은 평판 ★4.0+ 이면 60게임분, 아니면 90게임분 (GDD §10-G ③)
+ *  - 특별 손님: 미식가 하루 8% · 인플루언서 하루 5% (+ 마케팅 인플루언서 초청은 다음 날 확정) —
+ *    돛단배를 타고 오고, 대만족 시 바이럴(다음 배 인원 ×2 · 상한은 교통수단 정원 ×2) · 불만족 시 1점 악평 3개
+ *    · 미식가는 프리미엄·특산에 대만족하면 고액 팁 +50% 와 평판 +0.1 (GDD에 수치가 없어 Phase 9 기본값, 문서화)
+ *  - 페스티벌·크루즈 제휴를 쓰면 다음 축제일 11:00 에 대형 크루즈 1척(60명)이 추가 입항한다
+ *  - 광고·바이럴로 늘어난 배에서 온 손님(`boosted`)이 낸 매출은 `marketing.todayExtraSales` 에 쌓인다 (ROI)
+ *
+ * Phase 10 (19종 · 군도) 은 여기에 없다.
  */
 import { SHOPS } from './dummy';
+import { mulberry32 } from './iso';
 import { findCafe } from './selectors';
 import { applyResourceDelta } from './resources';
+import {
+  advanceMinuteEvents,
+  applyMissionEvent,
+} from './missions';
+import {
+  CRUISE_ARRIVAL_MINUTE,
+  CRUISE_GUESTS,
+  cruiseDueToday,
+  marketingInflow,
+} from './marketing';
+import {
+  flowInflowMult,
+  occasionalIntervalFor,
+  seasonInflowMult,
+  weatherInflowMult,
+} from './season';
 import {
   addTrashItem,
   classifyBadCause,
@@ -60,6 +87,7 @@ import type {
   ReviewCause,
   ReviewEntry,
   ReviewMood,
+  SpecialGuestKind,
 } from './types';
 
 const CAFE_SHOP = SHOPS.find((shop) => shop.id === 'takeout-cafe')!;
@@ -168,10 +196,41 @@ export function pickReviewText(mood: ReviewMood, grade: IngredientGrade, cause: 
   return lines[Math.floor(rand() * lines.length)];
 }
 
+/** Phase 9 — 특별 손님 출현 확률 (GDD §10-G ③): 미식가 하루 8% · 인플루언서 하루 5% */
+export const SPECIAL_CRITIC_CHANCE = 0.08;
+export const SPECIAL_INFLUENCER_CHANCE = 0.05;
+/** 불만족 시 1점 악평 개수 (GDD §10-G ③) */
+export const SPECIAL_BAD_REVIEW_COUNT = 3;
+/** 바이럴로 다음 배가 ×2 되는 최대 횟수 (Phase 9 기본값) */
+export const MAX_VIRAL_BOATS = 3;
+/** 한 배 최대 정원 상한 (크루즈 60명 × 배율 대비) */
+export const MAX_BOAT_PASSENGERS = 150;
+
+/** Phase 9 — 특별 손님 리뷰 문구 */
+export const INFLUENCER_VIRAL_LINES = [
+  '인플루언서가 반해서 SNS에 올렸어요! 순식간에 핫플 등극!',
+  '인플루언서의 사진 한 장에 다음 배가 두 배로 와요!',
+];
+export const CRITIC_PRAISE_LINES = [
+  '미식가가 극찬한 그 맛! 다음엔 줄 서서라도 올게요',
+  '미식가의 입맛을 사로잡았어요! 프리미엄 재료 인정!',
+];
+export const CRITIC_BAD_LINES = ['미식가가 고개를 저었어요… 기대에 못 미쳤나 봐요'];
+export const INFLUENCER_BAD_LINES = ['인플루언서가 실망해서 악평을 남겼어요… 소문이 안 좋아요'];
+
+/** Phase 9 — 하루 특별 손님 결정 (절대 일차 시드 · 결정적) — 인플루언서 초청이 있으면 확정 */
+export function rollDailySpecial(dayIndex: number, influencerInvited: boolean): { critic: boolean; influencer: boolean } {
+  const seed = ((Math.imul(dayIndex + 53, 2654435761) >>> 0) ^ 0x2c1b3c6d) >>> 0;
+  const rng = mulberry32(seed);
+  const critic = rng() < SPECIAL_CRITIC_CHANCE;
+  const influencer = rng() < SPECIAL_INFLUENCER_CHANCE || influencerInvited;
+  return { critic, influencer };
+}
+
 /* ---------- 초기 상태 ---------- */
 
 /** 새 게임(또는 v2→v3 마이그레이션)의 손님 시뮬레이션 상태 — 지금 시각보다 지난 배는 건너뛴다 */
-export function createInitialSim(minute: number = 6 * 60): GuestSimState {
+export function createInitialSim(minute: number = 6 * 60, dayIndex: number = 0, influencerInvited: boolean = false): GuestSimState {
   let nextRegularIndex = 0;
   while (
     nextRegularIndex < REGULAR_ARRIVAL_MINUTES.length &&
@@ -185,6 +244,7 @@ export function createInitialSim(minute: number = 6 * 60): GuestSimState {
     nextOccasionalMinute = OCCASIONAL_FIRST_MINUTE + steps * OCCASIONAL_INTERVAL;
   }
   if (nextOccasionalMinute !== null && nextOccasionalMinute > OCCASIONAL_LAST_MINUTE) nextOccasionalMinute = null;
+  const todaySpecial = rollDailySpecial(dayIndex, influencerInvited);
   return {
     guests: [],
     boats: [],
@@ -196,12 +256,18 @@ export function createInitialSim(minute: number = 6 * 60): GuestSimState {
     nextId: 1,
     seed: 20261231,
     exitedGuests: 0,
+    todaySpecial,
+    specialSpawned: { critic: false, influencer: false },
+    viralBoats: 0,
   };
 }
 
-/** 다음 날 시작 — 오늘 손님·배·연출과 일일 방문객·배 시간표를 리셋한다 (누적 방문객·떠난 손님 수는 유지) */
+/** 다음 날 시작 — 오늘 손님·배·연출과 일일 방문객·배 시간표를 리셋하고 오늘의 특별 손님을 굴린다
+ * (누적 방문객·떠난 손님 수는 유지) */
 export function resetGuestDay(state: IslandState): IslandState {
   const sim = state.sim;
+  const dayIndex = absoluteDay(state.time);
+  const invited = state.marketing.influencerVisitDay === dayIndex;
   return {
     ...state,
     sim: {
@@ -212,6 +278,9 @@ export function resetGuestDay(state: IslandState): IslandState {
       todayGuests: 0,
       nextRegularIndex: 0,
       nextOccasionalMinute: OCCASIONAL_FIRST_MINUTE,
+      todaySpecial: rollDailySpecial(dayIndex, invited),
+      specialSpawned: { critic: false, influencer: false },
+      viralBoats: 0,
     },
     buildings: state.buildings.map((building) =>
       building.waiting === undefined || building.waiting === 0 ? building : { ...building, waiting: 0 },
@@ -276,7 +345,10 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     return seed / 4294967296;
   };
 
-  let boats: IslandBoat[] = sim.boats.map((boat) => ({ ...boat }));
+  let boats: IslandBoat[] = sim.boats.map((boat) => ({
+    ...boat,
+    ...(boat.specialQueue ? { specialQueue: [...boat.specialQueue] } : {}),
+  }));
   let guests: IslandGuest[] = sim.guests.map((guest) => ({ ...guest }));
   let fx: IslandFx[] = sim.fx.filter((item) => minute - item.born < item.ttl);
   let nextId = sim.nextId;
@@ -285,9 +357,44 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let todayGuests = sim.todayGuests;
   let totalGuests = sim.totalGuests;
   let exitedGuests = sim.exitedGuests;
+  // Phase 9 — 마케팅 · 바이럴 · 특별 손님
+  let marketing = state.marketing;
+  let marketingChanged = false;
+  let viralBoats = sim.viralBoats;
+  let specialSpawned = sim.specialSpawned;
+  let disembarked = 0;
+  const today = absoluteDay(state.time);
 
-  /* ① 배 도착 —— 정기(10:00 · 14:00 · 18:00 · 3명) + 수시(90게임분마다 2~4명) */
-  const spawnBoat = (kind: IslandBoat['kind'], size: number) => {
+  /* ① 배 도착 —— 정기(10:00 · 14:00 · 18:00) + 수시(★4.0+ 60분 · 그 외 90게임분마다) + 크루즈 제휴 ·
+   *    Phase 9 — 정원에 마케팅 × 날씨 × 계절 구간/축제 × 러시/급감 배율을 곱한다 */
+  const inflow = marketingInflow(state);
+  const inflowMult =
+    inflow.mult *
+    weatherInflowMult(state.weather.today) *
+    seasonInflowMult(state.time) *
+    flowInflowMult(state.flow, today);
+  const spawnBoat = (kind: IslandBoat['kind'], baseSize: number) => {
+    let size = Math.max(1, Math.round(baseSize * inflowMult));
+    let boosted = inflow.flyer || inflow.sns || kind === 'cruise';
+    if (viralBoats > 0) {
+      // 바이럴 — 다음 배 인원 ×2 (상한: 교통수단 정원 ×2)
+      size = Math.min(baseSize * 2, size * 2);
+      viralBoats -= 1;
+      boosted = true;
+    }
+    size = Math.min(MAX_BOAT_PASSENGERS, Math.max(1, size));
+    const specialQueue: SpecialGuestKind[] = [];
+    const canHostSpecial = kind === 'regular' || (kind === 'occasional' && nextRegularIndex >= REGULAR_ARRIVAL_MINUTES.length);
+    if (canHostSpecial) {
+      if (sim.todaySpecial.critic && !specialSpawned.critic) {
+        specialQueue.push('critic');
+        specialSpawned = { ...specialSpawned, critic: true };
+      }
+      if (sim.todaySpecial.influencer && !specialSpawned.influencer) {
+        specialQueue.push('influencer');
+        specialSpawned = { ...specialSpawned, influencer: true };
+      }
+    }
     boats.push({
       id: nextId++,
       kind,
@@ -296,6 +403,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       phase: 'arrive',
       timer: BOAT_ARRIVE_MINUTES,
       duration: BOAT_ARRIVE_MINUTES,
+      ...(specialQueue.length > 0 ? { specialQueue } : {}),
+      ...(boosted ? { boosted: true } : {}),
     });
   };
   while (nextRegularIndex < REGULAR_ARRIVAL_MINUTES.length && REGULAR_ARRIVAL_MINUTES[nextRegularIndex] <= minute) {
@@ -303,6 +412,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     if (minute - REGULAR_ARRIVAL_MINUTES[nextRegularIndex] <= 1) spawnBoat('regular', REGULAR_BOAT_SIZE);
     nextRegularIndex += 1;
   }
+  const occasionalInterval = occasionalIntervalFor(state);
   while (nextOccasionalMinute !== null && nextOccasionalMinute <= minute) {
     const at = nextOccasionalMinute;
     const collidesWithRegular = REGULAR_ARRIVAL_MINUTES.includes(at);
@@ -310,8 +420,14 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       const span = OCCASIONAL_MAX_GUESTS - OCCASIONAL_MIN_GUESTS + 1;
       spawnBoat('occasional', OCCASIONAL_MIN_GUESTS + Math.floor(rand() * span));
     }
-    const nextAt = at + OCCASIONAL_INTERVAL;
+    const nextAt = at + occasionalInterval;
     nextOccasionalMinute = nextAt <= OCCASIONAL_LAST_MINUTE ? nextAt : null;
+  }
+  // Phase 9 — 페스티벌·크루즈 제휴: 예약된 날 11:00 에 크루즈 1척(60명) 추가 입항
+  if (cruiseDueToday(state, today) && minute >= CRUISE_ARRIVAL_MINUTE && minute <= CRUISE_ARRIVAL_MINUTE + 1) {
+    spawnBoat('cruise', CRUISE_GUESTS);
+    marketing = { ...marketing, cruiseDoneDay: today };
+    marketingChanged = true;
   }
 
   /* ② 배 진행 — arrive(2분) → docked(손님 수 + 1분, 한 명씩 하선) → leave(2분) */
@@ -326,6 +442,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       }
     } else if (boat.phase === 'docked') {
       if (boat.remaining > 0) {
+        const special = boat.specialQueue && boat.specialQueue.length > 0 ? boat.specialQueue.shift() : undefined;
         guests.push({
           id: nextId++,
           look: Math.floor(rand() * GUEST_LOOK_COUNT),
@@ -337,10 +454,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           timer: 0,
           wp: 0,
           born: minute,
+          ...(special ? { special } : {}),
+          ...(boat.boosted ? { boosted: true } : {}),
         });
         boat.remaining -= 1;
         todayGuests += 1;
         totalGuests += 1;
+        disembarked += 1;
       }
       boat.timer -= 1;
       if (boat.timer <= 0) {
@@ -382,7 +502,6 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let inventoryChanged = false;
   let trash = state.trash;
 
-  const today = absoluteDay(state.time);
   const remodeling = state.recovery.remodeling;
   const remodelingActive = remodeling.activeOnDay === today;
 
@@ -460,22 +579,53 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     } else if (guest.phase === 'inside') {
       guest.timer -= 1;
       if (guest.timer <= 0 && cafe) {
-        /* ④ 이용 완료 — 만족 판정(Phase 8 보정 합산) · 등급별 매출 · 리뷰 · 반응 */
+        /* ④ 이용 완료 — 만족 판정(Phase 8 보정 합산 + Phase 9 특별 손님) · 등급별 매출 · 리뷰 · 반응 */
         const grade: IngredientGrade = guest.grade ?? 'basic';
         const fresh: FreshState = guest.fresh ?? freshStateOf(grade, null);
+        const special = guest.special;
         const breakdown: SatisfactionBreakdown = satisfactionBreakdown(state, cafe, {
           queueLength: queueList().length,
           grade,
           fresh,
+          special,
         });
         const mood = rollMood(rand(), breakdown.chance);
-        const sale: SaleBreakdown = saleBreakdown(state, cafe, { mood, grade, fresh });
+        const sale: SaleBreakdown = saleBreakdown(state, cafe, { mood, grade, fresh, special });
         coinEarned += sale.total;
         salesByShop[cafe.id] = (salesByShop[cafe.id] ?? 0) + sale.total;
+        if (guest.boosted) {
+          // Phase 9 — 광고·바이럴로 늘어난 배에서 온 손님의 매출 = 정산 '추가 매출' (ROI)
+          marketing = { ...marketing, todayExtraSales: marketing.todayExtraSales + sale.total };
+          marketingChanged = true;
+        }
 
         const cause: ReviewCause | undefined = mood === 'bad' ? classifyBadCause(breakdown) : undefined;
-        const text = pickReviewText(mood, grade, cause, rand);
+        let text = pickReviewText(mood, grade, cause, rand);
+        // Phase 9 — 특별 손님: 대만족 → 바이럴 / 미식가 고액 팁·평판 보너스 · 불만족 → 1점 악상 3개
+        if (special === 'influencer' && mood === 'love') {
+          text = INFLUENCER_VIRAL_LINES[Math.floor(rand() * INFLUENCER_VIRAL_LINES.length)];
+          viralBoats = Math.min(MAX_VIRAL_BOATS, viralBoats + 1);
+        } else if (special === 'critic' && mood === 'love') {
+          text = CRITIC_PRAISE_LINES[Math.floor(rand() * CRITIC_PRAISE_LINES.length)];
+        } else if (special === 'critic' && mood === 'bad') {
+          text = CRITIC_BAD_LINES[Math.floor(rand() * CRITIC_BAD_LINES.length)];
+        } else if (special === 'influencer' && mood === 'bad') {
+          text = INFLUENCER_BAD_LINES[Math.floor(rand() * INFLUENCER_BAD_LINES.length)];
+        }
         recordReview(cafe.id, mood, MOOD_RATING[mood], text, cause);
+        if (special === 'critic' && mood === 'love' && (grade === 'premium' || grade === 'rare')) {
+          // 미식가 고액 팁(판매가 +50%)은 sale.criticBonus, 여기는 평판 +0.1 보너스
+          shopRatings = {
+            ...shopRatings,
+            [cafe.id]: Math.min(5, Math.round(((shopRatings[cafe.id] ?? islandRep) + 0.1) * 100) / 100),
+          };
+          islandRep = Math.min(5, Math.round((islandRep + 0.1) * 100) / 100);
+        }
+        if (special && mood === 'bad') {
+          for (let k = 1; k < SPECIAL_BAD_REVIEW_COUNT; k += 1) {
+            recordReview(cafe.id, 'bad', 1, text, cause);
+          }
+        }
 
         guest.phase = 'react';
         guest.timer = REACT_MINUTES;
@@ -483,6 +633,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.slot = undefined;
         guest.grade = undefined;
         guest.fresh = undefined;
+        guest.special = undefined;
+        guest.boosted = undefined;
         guest.gx = windowSpot.x;
         guest.gy = windowSpot.y;
         guest.tx = windowSpot.x;
@@ -502,6 +654,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.timer = REACT_MINUTES;
         guest.grade = undefined;
         guest.fresh = undefined;
+        guest.special = undefined;
+        guest.boosted = undefined;
       }
     } else if (guest.phase === 'react') {
       guest.timer -= 1;
@@ -577,6 +731,10 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   });
 
   /* 변화가 하나도 없으면 상태를 그대로 둔다 (조용한 분 — React 리렌더·저장을 줄인다) */
+  const specialChanged =
+    specialSpawned.critic !== sim.specialSpawned.critic ||
+    specialSpawned.influencer !== sim.specialSpawned.influencer ||
+    viralBoats !== sim.viralBoats;
   const quiet =
     guests.length === 0 &&
     sim.guests.length === 0 &&
@@ -590,6 +748,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     nextId === sim.nextId &&
     exitedGuests === sim.exitedGuests &&
     !inventoryChanged &&
+    !marketingChanged &&
+    !specialChanged &&
+    disembarked === 0 &&
     trash === state.trash;
   if (quiet) return state;
 
@@ -599,6 +760,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     inventory,
     trash,
     reviews,
+    marketing,
     reputation: { shops: shopRatings, log: repLog },
     sim: {
       guests,
@@ -611,18 +773,24 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       nextId,
       seed,
       exitedGuests,
+      todaySpecial: sim.todaySpecial,
+      specialSpawned,
+      viralBoats,
     },
   };
   if (coinEarned > 0 || islandRep !== state.resources.reputation) {
     const delta = Math.round((islandRep - state.resources.reputation) * 100) / 100;
     next = applyResourceDelta(next, { coin: coinEarned, reputation: delta });
   }
+  // Phase 9 — 1일차 미션(손님 10명 맞이하기): 하선한 손님 수만큼 진행
+  for (let k = 0; k < disembarked; k += 1) next = applyMissionEvent(next, { type: 'guestArrived' });
   return next;
 }
 
 /**
  * 게임 분 `fromMinute` → `toMinute` 사이를 1게임분씩 진행한다.
  * `advanceClock` 이 시계를 옮긴 뒤에 부른다 (시각은 이미 toMinute).
+ * Phase 9 — 매 분 손님 진행 뒤에 러시/급감 판정 · 30초 터치 이벤트 · 평판 미션을 이어서 진행한다.
  */
 export function advanceGuests(state: IslandState, fromMinute: number, toMinute: number): IslandState {
   const start = Math.floor(fromMinute);
@@ -630,6 +798,7 @@ export function advanceGuests(state: IslandState, fromMinute: number, toMinute: 
   let next = state;
   for (let minute = start + 1; minute <= end; minute += 1) {
     next = stepMinute(next, minute);
+    next = advanceMinuteEvents(next, minute);
   }
   return next;
 }

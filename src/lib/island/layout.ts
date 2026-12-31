@@ -358,5 +358,27 @@ export function hitTrash(trash: TrashItem[], wx: number, wy: number): string | n
   return best;
 }
 
+/**
+ * Phase 9 — 30초 터치 이벤트 탭 판정 — 격자 연속 좌표(x+0.5) 의 아이콘(위로 10px 띄움)과
+ * 화면 월드 좌표의 거리가 24 이내면 그 이벤트 id. 쓰레기보다 먼저 검사한다.
+ */
+export function hitTouchEvent(
+  events: { id: number; x: number; y: number }[],
+  wx: number,
+  wy: number,
+): number | null {
+  let best: number | null = null;
+  let bestDist = 24;
+  for (const item of events) {
+    const c = iso(item.x, item.y);
+    const d = Math.hypot(wx - c.x, wy + 10 - c.y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = item.id;
+    }
+  }
+  return best;
+}
+
 /** 화면 타일 한가운데의 다이아몬드 크기 (px) — 고스트·선택 강조에 쓴다 */
 export const TILE_DIAMOND = { hw: TILE_W / 2, hh: TILE_H / 2 };

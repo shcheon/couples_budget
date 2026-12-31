@@ -12,6 +12,9 @@
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
+import { createInitialTouch } from './missions';
+import { createInitialMarketing } from './marketing';
+import { createInitialFlow, createInitialWeather, rollWeatherForDay } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
 import {
   buildIslandTiles,
@@ -22,6 +25,9 @@ import {
 } from './initialState';
 import type {
   Building,
+  CampaignId,
+  CampaignState,
+  FlowState,
   FreshState,
   GameSettings,
   GuestPhase,
@@ -37,6 +43,7 @@ import type {
   Lighting,
   LightingOverride,
   MarketState,
+  MarketingState,
   Mission,
   MissionReward,
   OpsLogEntry,
@@ -51,11 +58,17 @@ import type {
   ReviewMood,
   Season,
   SkillAxis,
+  SpecialGuestKind,
   StaffMember,
   StockLot,
   TileTerrain,
   TimeState,
+  TouchEventItem,
+  TouchEventKind,
+  TouchState,
   TrashItem,
+  WeatherKind,
+  WeatherState,
 } from './types';
 
 /** 저장 키 — localStorage 에 IslandSave JSON 한 벌을 둔다 */
@@ -378,23 +391,34 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
   if (value.phase === 'queue') guest.slot = num(value.slot, 0, { min: 0, max: 5, int: true });
   if (value.phase === 'inside' && isGrade(value.grade)) guest.grade = value.grade;
   if (value.phase === 'inside' && isFreshState(value.fresh)) guest.fresh = value.fresh;
+  // Phase 9 — 특별 손님 · 마케팅 손님 표시
+  if (value.special === 'critic' || value.special === 'influencer') guest.special = value.special;
+  if (value.boosted === true) guest.boosted = true;
   return guest;
 }
+
+const isSpecialKind = (value: unknown): value is SpecialGuestKind => value === 'critic' || value === 'influencer';
 
 function normalizeBoat(value: unknown, index: number): IslandBoat | null {
   if (!isRec(value)) return null;
   const phase = value.phase === 'arrive' || value.phase === 'docked' || value.phase === 'leave' ? value.phase : null;
   if (!phase) return null;
-  const total = num(value.total, 3, { min: 1, max: 8, int: true });
-  const duration = num(value.duration, 2, { min: 1, max: 60, int: true });
+  const total = num(value.total, 3, { min: 1, max: 150, int: true });
+  const duration = num(value.duration, 2, { min: 1, max: 200, int: true });
+  const kind = value.kind === 'occasional' || value.kind === 'cruise' ? value.kind : 'regular';
+  const specialQueue = Array.isArray(value.specialQueue)
+    ? value.specialQueue.filter(isSpecialKind).slice(0, 4)
+    : undefined;
   return {
     id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
-    kind: value.kind === 'occasional' ? 'occasional' : 'regular',
+    kind,
     remaining: num(value.remaining, 0, { min: 0, max: total, int: true }),
     total,
     phase,
-    timer: num(value.timer, duration, { min: 0, max: 60, int: true }),
+    timer: num(value.timer, duration, { min: 0, max: 200, int: true }),
     duration,
+    ...(specialQueue && specialQueue.length > 0 ? { specialQueue } : {}),
+    ...(value.boosted === true ? { boosted: true } : {}),
   };
 }
 
@@ -413,11 +437,11 @@ function normalizeFx(value: unknown, index: number): IslandFx | null {
   };
 }
 
-function normalizeSim(raw: unknown, minute: number): GuestSimState {
-  const fallback = createInitialSim(minute);
+function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencerInvited: boolean): GuestSimState {
+  const fallback = createInitialSim(minute, dayIndex, influencerInvited);
   if (!isRec(raw)) return fallback;
   const guests = Array.isArray(raw.guests)
-    ? raw.guests.map(normalizeGuest).filter((g): g is IslandGuest => g !== null).slice(0, 48)
+    ? raw.guests.map(normalizeGuest).filter((g): g is IslandGuest => g !== null).slice(0, 120)
     : [];
   const boats = Array.isArray(raw.boats)
     ? raw.boats.map(normalizeBoat).filter((b): b is IslandBoat => b !== null).slice(0, 6)
@@ -432,6 +456,13 @@ function normalizeSim(raw: unknown, minute: number): GuestSimState {
       : typeof occasional === 'number' && Number.isFinite(occasional)
         ? Math.min(DAY_END_MINUTE, Math.max(0, Math.round(occasional)))
         : fallback.nextOccasionalMinute;
+  const flagPair = (value: unknown, fallbackPair: { critic: boolean; influencer: boolean }) => {
+    const r = isRec(value) ? value : {};
+    return {
+      critic: bool(r.critic, fallbackPair.critic),
+      influencer: bool(r.influencer, fallbackPair.influencer),
+    };
+  };
   return {
     guests,
     boats,
@@ -443,6 +474,9 @@ function normalizeSim(raw: unknown, minute: number): GuestSimState {
     nextId: num(raw.nextId, 1, { min: 1, int: true }),
     seed: num(raw.seed, fallback.seed, { min: 0, max: 0xffffffff, int: true }),
     exitedGuests: num(raw.exitedGuests, 0, { min: 0, int: true }),
+    todaySpecial: flagPair(raw.todaySpecial, fallback.todaySpecial),
+    specialSpawned: flagPair(raw.specialSpawned, { critic: false, influencer: false }),
+    viralBoats: num(raw.viralBoats, 0, { min: 0, max: 3, int: true }),
   };
 }
 
@@ -517,6 +551,103 @@ function normalizeOpsLogEntry(value: unknown, index: number): OpsLogEntry | null
   };
 }
 
+/* ---------- Phase 9 — 마케팅 · 날씨 · 러시/급감 · 터치 이벤트 상태 검증 ---------- */
+
+const isWeatherKind = (value: unknown): value is WeatherKind =>
+  value === 'sunny' || value === 'cloudy' || value === 'rain' || value === 'wind' || value === 'rainbow' || value === 'snow';
+
+function normalizeWeather(raw: unknown, time: TimeState, dayIndex: number): WeatherState {
+  const fallback = createInitialWeather(time, dayIndex);
+  if (!isRec(raw)) return fallback;
+  const today = isWeatherKind(raw.today) ? raw.today : fallback.today;
+  const prev = isWeatherKind(raw.prev) ? raw.prev : fallback.prev;
+  return {
+    dayIndex: num(raw.dayIndex, dayIndex, { min: -100000, max: 100000, int: true }),
+    today: raw.dayIndex === dayIndex ? today : rollWeatherForDay(dayIndex, time.season, prev),
+    prev,
+  };
+}
+
+function normalizeCampaign(raw: unknown): CampaignState {
+  const r = isRec(raw) ? raw : {};
+  const active = r.activeUntilDay;
+  return {
+    activeUntilDay:
+      typeof active === 'number' && Number.isFinite(active) ? Math.round(active) : null,
+    cooldownUntilDay: num(r.cooldownUntilDay, 0, { min: -100000, max: 100000, int: true }),
+    startedOnDay: typeof r.startedOnDay === 'number' && Number.isFinite(r.startedOnDay) ? Math.round(r.startedOnDay) : null,
+  };
+}
+
+function normalizeMarketing(raw: unknown): MarketingState {
+  const init = createInitialMarketing();
+  if (!isRec(raw)) return init;
+  const dayOrNull = (value: unknown): number | null =>
+    typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
+  const ids: CampaignId[] = ['flyer', 'sns', 'influencer', 'cruise'];
+  const out: MarketingState = {
+    flyer: normalizeCampaign(raw.flyer),
+    sns: normalizeCampaign(raw.sns),
+    influencer: normalizeCampaign(raw.influencer),
+    cruise: normalizeCampaign(raw.cruise),
+    todayAdSpend: num(raw.todayAdSpend, 0, { min: 0 }),
+    todayExtraSales: num(raw.todayExtraSales, 0, { min: 0 }),
+    totalAdSpend: num(raw.totalAdSpend, 0, { min: 0 }),
+    influencerVisitDay: dayOrNull(raw.influencerVisitDay),
+    cruiseDay: dayOrNull(raw.cruiseDay),
+    cruiseDoneDay: dayOrNull(raw.cruiseDoneDay),
+  };
+  for (const id of ids) {
+    if (!isRec(raw[id])) out[id] = init[id];
+  }
+  return out;
+}
+
+function normalizeFlow(raw: unknown): FlowState {
+  if (!isRec(raw)) return createInitialFlow();
+  const mode = raw.mode === 'rush' || raw.mode === 'slump' ? raw.mode : 'none';
+  return {
+    mode,
+    activeUntilDay: num(raw.activeUntilDay, 0, { min: -100000, max: 100000, int: true }),
+    cooldownUntilDay: num(raw.cooldownUntilDay, 0, { min: -100000, max: 100000, int: true }),
+    startedOnDay:
+      typeof raw.startedOnDay === 'number' && Number.isFinite(raw.startedOnDay) ? Math.round(raw.startedOnDay) : null,
+  };
+}
+
+const isTouchKind = (value: unknown): value is TouchEventKind =>
+  value === 'shell' || value === 'fish' || value === 'gull' || value === 'crate';
+
+function normalizeTouchEvent(value: unknown, index: number): TouchEventItem | null {
+  if (!isRec(value) || !isTouchKind(value.kind)) return null;
+  return {
+    id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
+    kind: value.kind,
+    x: num(value.x, 5.5, { min: 0, max: 64 }),
+    y: num(value.y, 5.5, { min: 0, max: 64 }),
+    bornMinute: num(value.bornMinute, DAY_START_MINUTE, { min: 0, max: DAY_END_MINUTE, int: true }),
+    expiresMinute: num(value.expiresMinute, DAY_END_MINUTE, { min: 0, max: DAY_END_MINUTE + 600, int: true }),
+    coin: num(value.coin, 20, { min: 0, max: 1000, int: true }),
+    warmth: num(value.warmth, 0, { min: 0, max: 10, int: true }),
+    wood: num(value.wood, 0, { min: 0, max: 10, int: true }),
+    stone: num(value.stone, 0, { min: 0, max: 10, int: true }),
+  };
+}
+
+function normalizeTouch(raw: unknown, minute: number): TouchState {
+  const fallback = createInitialTouch(minute);
+  if (!isRec(raw)) return fallback;
+  const events = Array.isArray(raw.events)
+    ? raw.events.map(normalizeTouchEvent).filter((e): e is TouchEventItem => e !== null).slice(0, 3)
+    : [];
+  return {
+    events,
+    nextAtMinute: num(raw.nextAtMinute, fallback.nextAtMinute, { min: 0, max: DAY_END_MINUTE + 600, int: true }),
+    nextId: num(raw.nextId, 1, { min: 1, int: true }),
+    rolls: num(raw.rolls, 0, { min: 0, int: true }),
+  };
+}
+
 /**
  * 상태 하나를 검사해 빠진 칸을 기본값으로 메운다.
  * 상태 자체가 객체가 아니면 null (읽지 못한 저장으로 본다).
@@ -547,7 +678,6 @@ export function normalizeState(raw: unknown): IslandState | null {
     ? raw.missions.map(normalizeMission).filter((m): m is Mission => m !== null)
     : init.missions;
   const settings = normalizeSettings(raw.settings, init.settings);
-  const sim = normalizeSim(raw.sim, time.minute);
   const trash = Array.isArray(raw.trash)
     ? raw.trash.map(normalizeTrash).filter((t): t is TrashItem => t !== null).slice(0, 48)
     : init.trash;
@@ -556,6 +686,12 @@ export function normalizeState(raw: unknown): IslandState | null {
   const opsLog = Array.isArray(raw.opsLog)
     ? raw.opsLog.map(normalizeOpsLogEntry).filter((e): e is OpsLogEntry => e !== null).slice(0, 20)
     : init.opsLog;
+  const marketing = normalizeMarketing(raw.marketing);
+  const dayIndex = (time.year - 1) * 112 + ['spring', 'summer', 'autumn', 'winter'].indexOf(time.season) * 28 + (time.day - 1);
+  const sim = normalizeSim(raw.sim, time.minute, dayIndex, marketing.influencerVisitDay === dayIndex);
+  const weather = normalizeWeather(raw.weather, time, dayIndex);
+  const flow = normalizeFlow(raw.flow);
+  const touch = normalizeTouch(raw.touch, time.minute);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, settings.lightingOverride);
@@ -577,6 +713,10 @@ export function normalizeState(raw: unknown): IslandState | null {
     market,
     recovery,
     opsLog,
+    weather,
+    marketing,
+    flow,
+    touch,
   };
 }
 
@@ -590,6 +730,7 @@ export function normalizeState(raw: unknown): IslandState | null {
  *  - v3 (Phase 6): 손님 시뮬레이션 상태(state.sim) — 지금 시각 기준으로 다음 배 시간표를 채운다
  *  - v4 (Phase 7): 자재 채집 노드(state.nodes) · 돌길 타일을 1×1 stone-path 건물로 추가
  *  - v5 (Phase 8): 가게 운영 — trash · market(오늘 시세) · recovery · opsLog · sim.exitedGuests 추가
+ *  - v6 (Phase 9): 마케팅 · 날씨 · 러시/급감 · 30초 터치 이벤트 · sim 특별 손님/바이럴 추가
  */
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
@@ -675,6 +816,31 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     if (!Array.isArray(next.opsLog)) next.opsLog = [];
     if (isRec(next.sim) && typeof next.sim.exitedGuests !== 'number') {
       next.sim = { ...next.sim, exitedGuests: 0 };
+    }
+    return next;
+  },
+  6: (state) => {
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    const time: Rec = isRec(state.time) ? state.time : {};
+    const season = isSeason(time.season) ? time.season : 'spring';
+    const day = typeof time.day === 'number' && Number.isFinite(time.day) ? Math.max(1, Math.min(28, Math.round(time.day))) : 1;
+    const year = typeof time.year === 'number' && Number.isFinite(time.year) ? Math.max(1, Math.round(time.year)) : 1;
+    const minute =
+      typeof time.minute === 'number' && Number.isFinite(time.minute)
+        ? Math.min(DAY_END_MINUTE, Math.max(DAY_START_MINUTE, Math.round(time.minute)))
+        : DAY_START_MINUTE;
+    const dayIndex = (year - 1) * 112 + ['spring', 'summer', 'autumn', 'winter'].indexOf(season) * 28 + (day - 1);
+    if (!isRec(next.weather)) next.weather = createInitialWeather({ season, day, year });
+    if (!isRec(next.marketing)) next.marketing = createInitialMarketing();
+    if (!isRec(next.flow)) next.flow = createInitialFlow();
+    if (!isRec(next.touch)) next.touch = createInitialTouch(minute);
+    if (isRec(next.sim)) {
+      const sim = { ...next.sim };
+      if (!isRec(sim.todaySpecial)) sim.todaySpecial = createInitialSim(minute, dayIndex, false).todaySpecial;
+      if (!isRec(sim.specialSpawned)) sim.specialSpawned = { critic: false, influencer: false };
+      if (typeof sim.viralBoats !== 'number') sim.viralBoats = 0;
+      next.sim = sim;
     }
     return next;
   },

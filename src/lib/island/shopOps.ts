@@ -23,7 +23,15 @@
 import { GRADES, SHOPS, skillUpCost, type DummyShop } from './dummy';
 import { mulberry32, tileCenter } from './iso';
 import { absoluteDay } from './layout';
+import { applyMissionEvent, resetTouchDay, syncReputationMission } from './missions';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
+import {
+  FESTIVAL_SALES_MULT,
+  isFestivalDay,
+  offSeasonMarketMult,
+  prevSeasonDate,
+  rollWeatherForDay,
+} from './season';
 import type {
   Building,
   FreshState,
@@ -40,9 +48,11 @@ import type {
   Season,
   ShopBuildingKind,
   SkillAxis,
+  SpecialGuestKind,
   StaffMember,
   StockLot,
   TrashItem,
+  WeatherState,
 } from './types';
 
 /* ---------- 가게 · 등급 기본값 ---------- */
@@ -344,14 +354,19 @@ export function marketPrice(base: number, mult: number): number {
   return Math.max(1, Math.round(base * mult));
 }
 
-/** 오늘 그 등급의 구매 단가 (G) */
+/**
+ * 오늘 그 등급의 구매 단가 (G) — 매일 시세 × 비수기(1~10일) 0.6배 특가 (GDD §10-G ④)
+ */
 export function marketPriceFor(state: IslandState, grade: IngredientGrade): number {
-  return marketPrice(GRADE_BASE_PRICE[grade], state.market.prices[grade] ?? 1);
+  const mult = (state.market.prices[grade] ?? 1) * offSeasonMarketMult(state.time);
+  return marketPrice(GRADE_BASE_PRICE[grade], mult);
 }
 
-/** 어제 그 등급의 구매 단가 (G) — 시세 화살표 기준 */
+/** 어제 그 등급의 구매 단가 (G) — 시세 화살표 기준 (어제가 비수기였으면 어제도 0.6배) */
 export function prevMarketPriceFor(state: IslandState, grade: IngredientGrade): number {
-  return marketPrice(GRADE_BASE_PRICE[grade], state.market.prev[grade] ?? state.market.prices[grade] ?? 1);
+  const prevDate = prevSeasonDate(state.time.season, state.time.day);
+  const mult = (state.market.prev[grade] ?? state.market.prices[grade] ?? 1) * offSeasonMarketMult(prevDate);
+  return marketPrice(GRADE_BASE_PRICE[grade], mult);
 }
 
 export type MarketTrend = 'up' | 'down' | 'same';
@@ -439,6 +454,8 @@ export interface SatisfactionBreakdown {
   trashPenalty: number;
   /** 사과 할인 · 리모델링 데이 보정 */
   recovery: number;
+  /** Phase 9 — 특별 손님(미식가) 보정 */
+  special: number;
   /** 합산 (클램프 전) */
   raw: number;
   /** 5%~98% 클램프 후 최종 만족 확률 */
@@ -452,7 +469,12 @@ export interface SatisfactionOpts {
   grade: IngredientGrade;
   fresh: FreshState;
   soldOut?: boolean;
+  /** Phase 9 — 특별 손님 종류 */
+  special?: SpecialGuestKind;
 }
+
+/** Phase 9 — 미식가 만족 보정: 프리미엄·특산 식자재면 +10%p (GDD에 수치가 없어 Phase 9 기본값, 문서화) */
+export const CRITIC_PREF_BONUS = 0.1;
 
 /** 쓰레기 방치 감점 — 5개부터 -2%p/개 · 최대 -10%p (GDD §10-G ④) */
 export function trashPenaltyFor(trashCount: number): number {
@@ -476,7 +498,10 @@ export function satisfactionBreakdown(
   let recovery = 0;
   if (state.recovery.apology.activeOnDay === today) recovery += RECOVERY_SPEC.apology.satBonus;
   if (state.recovery.remodeling.activeOnDay === today) recovery += RECOVERY_SPEC.remodeling.satBonus;
-  const raw = base + skill + ingredient + queuePenalty + trashPenalty + recovery;
+  // Phase 9 — 미식가는 프리미엄·특산 식자재를 좋아한다 (+10%p)
+  const special =
+    opts.special === 'critic' && (opts.grade === 'premium' || opts.grade === 'rare') ? CRITIC_PREF_BONUS : 0;
+  const raw = base + skill + ingredient + queuePenalty + trashPenalty + recovery + special;
   const chance = Math.min(SATISFACTION_MAX, Math.max(SATISFACTION_MIN, raw));
   return {
     base,
@@ -485,6 +510,7 @@ export function satisfactionBreakdown(
     queuePenalty,
     trashPenalty,
     recovery,
+    special,
     raw,
     chance,
     soldOut: !!opts.soldOut,
@@ -505,30 +531,43 @@ export interface SaleBreakdown {
   base: number;
   /** 서비스 팁 (대만족일 때만) */
   tip: number;
+  /** Phase 9 — 미식가 고액 팁 보너스 (프리미엄·특산 대만족) */
+  criticBonus: number;
   /** 손님 1명이 내는 총액 */
   total: number;
   gradeMult: number;
   tipRate: number;
   apology: boolean;
+  /** Phase 9 — 계절 축제일(21~22일) 매출 ×1.3 적용 여부 */
+  festival: boolean;
 }
 
+/** Phase 9 — 미식가 고액 팁 보너스: 프리미엄·특산 대만족 시 판매가의 +50% (GDD에 수치가 없어 Phase 9 기본값, 문서화) */
+export const CRITIC_TIP_BONUS = 0.5;
+
 /**
- * 매출 = 기본 단가 × 시설 레벨 보정 × 식자재 등급 배율 × (사과 할인 ? 0.8 : 1) + 서비스 팁 (GDD §10-F ①).
- * 팁은 대만족(😍)일 때만 — 기본 20% + 서비스 스킬 보정.
+ * 매출 = 기본 단가 × 시설 레벨 보정 × 식자재 등급 배율 × (사과 할인 ? 0.8 : 1) × (축제일 ? 1.3 : 1) + 서비스 팁 (GDD §10-F ①).
+ * 팁은 대만족(😍)일 때만 — 기본 20% + 서비스 스킬 보정. 미식가가 프리미엄·특산에 대만족하면 고액 팁이 붙는다.
  */
 export function saleBreakdown(
   state: IslandState,
   building: Building,
-  opts: { mood: ReviewMood; grade: IngredientGrade; fresh: FreshState },
+  opts: { mood: ReviewMood; grade: IngredientGrade; fresh: FreshState; special?: SpecialGuestKind },
 ): SaleBreakdown {
   const gradeMult = gradePriceMult(opts.grade, opts.fresh);
   const today = absoluteDay(state.time);
   const apology = state.recovery.apology.activeOnDay === today;
   const priceMult = apology ? RECOVERY_SPEC.apology.priceMult : 1;
-  const base = Math.round(shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult);
+  const festival = isFestivalDay(state.time.day);
+  const festivalMult = festival ? FESTIVAL_SALES_MULT : 1;
+  const base = Math.round(shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult * festivalMult);
   const tipRate = tipRateFor(state, building);
   const tip = opts.mood === 'love' ? Math.round(base * tipRate) : 0;
-  return { base, tip, total: base + tip, gradeMult, tipRate, apology };
+  const criticBonus =
+    opts.special === 'critic' && opts.mood === 'love' && (opts.grade === 'premium' || opts.grade === 'rare')
+      ? Math.round(base * CRITIC_TIP_BONUS)
+      : 0;
+  return { base, tip, criticBonus, total: base + tip + criticBonus, gradeMult, tipRate, apology, festival };
 }
 
 /** 악평 원인 분류 (GDD §6-3) — 가장 큰 감점 요소를 하나 고른다 */
@@ -637,7 +676,9 @@ export function buyIngredient(state: IslandState, shopId: string, grade: Ingredi
   const inventory: InventoryState = {
     shops: { ...funded.inventory.shops, [shopId]: { lots } },
   };
-  return { ok: true, state: { ...funded, inventory }, price };
+  const bought: IslandState = { ...funded, inventory };
+  // Phase 9 — 6일차 미션(로컬 식자재 10칸 구매) 진행
+  return { ok: true, state: applyMissionEvent(bought, { type: 'boughtIngredient', grade }), price };
 }
 
 /** 직원 고용 — 가게당 최대 3명 · 고용비 300 / 800 / 1,800G · 새 직원 스킬 Lv.1 */
@@ -806,7 +847,8 @@ function nextOpsLogId(log: IslandState['opsLog']): { id: string; counter: number
   return { id: `op-${max + 1}`, counter: max + 1 };
 }
 
-/** 하루가 바뀐 직후(06:00 · 날짜 +1) 상태 — 시세 갱신 · 신선도 하락/폐기 · 평판 재계산 */
+/** 하루가 바뀐 직후(06:00 · 날짜 +1) 상태 — 시세 갱신 · 신선도 하락/폐기 · 평판 재계산
+ * + Phase 9: 오늘 날씨 굴림 · 광고비/추가 매출 일일 리셋 · 30초 터치 이벤트 리셋 */
 export function rollDayChange(state: IslandState): IslandState {
   const dayIndex = absoluteDay(state.time);
   const decayed = decayFreshness(state.inventory);
@@ -843,14 +885,27 @@ export function rollDayChange(state: IslandState): IslandState {
     islandRep === state.resources.reputation
       ? state.resources
       : applyResourceDelta(state, { reputation: Math.round((islandRep - state.resources.reputation) * 100) / 100 }).resources;
-  return {
+  const weather: WeatherState = {
+    dayIndex,
+    today: rollWeatherForDay(dayIndex, state.time.season, state.weather.today),
+    prev: state.weather.today,
+  };
+  const marketing = {
+    ...state.marketing,
+    todayAdSpend: 0,
+    todayExtraSales: 0,
+  };
+  return syncReputationMission({
     ...state,
     inventory: decayed.inventory,
     opsLog,
     market,
     resources,
     reputation: { ...state.reputation, shops },
-  };
+    weather,
+    marketing,
+    touch: resetTouchDay(state.time.minute),
+  });
 }
 
 /* ---------- 화면 표시용 요약 ---------- */

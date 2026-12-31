@@ -6,6 +6,7 @@ import {
   BuildSheet,
   ExpandSheet,
   MarketingSheet,
+  MissionSheet,
   PreviewSheet,
   SettleSheet,
   ShopSheet,
@@ -50,9 +51,24 @@ import {
   TRASH_CLEAN_COIN,
   TRASH_CLEAN_WARMTH,
 } from '../lib/island/shopOps';
+import { startCampaign } from '../lib/island/marketing';
+import {
+  activeFlowMode,
+  festivalStatusFor,
+  flowInflowMult,
+  SEASON_BAND_LABEL,
+  seasonBandForDay,
+  WEATHER_EMOJI,
+  WEATHER_LABEL,
+  weatherInflowMult,
+  seasonInflowMult,
+  offSeasonMarketMult,
+} from '../lib/island/season';
+import { claimMission, missionSummary, rewardParts, tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
 import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
   BuildingKind,
+  CampaignId,
   GameSpeed,
   IngredientGrade,
   Lighting,
@@ -87,7 +103,7 @@ interface IslandViewProps {
 const SPEEDS: GameSpeed[] = [1, 2, 4];
 
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (팝업·시트 없음) */
-type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | null;
+type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | 'mission' | null;
 
 /** Phase 7 — 건설/이동 도구 */
 type ToolState = CanvasTool | null;
@@ -105,7 +121,10 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const [confirmDemolish, setConfirmDemolish] = useState(false);
   /** 02:00 하루 정산을 자동으로 한 번만 열기 위한 기억 (같은 날 중복 열림 방지) */
   const settledKeyRef = useRef<string | null>(null);
-  const [festival, setFestival] = useState(false);
+  // Phase 9 — 실제 계절 축제 배너: 평소엔 D-day 가 늘 뜨고, 닫으면 그 날만 숨긴다
+  const dayKey = `${time.year}-${time.season}-${time.day}`;
+  const [festivalDismissedKey, setFestivalDismissedKey] = useState<string | null>(null);
+  const [festivalPreview, setFestivalPreview] = useState(false);
   const [ending, setEnding] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
@@ -130,17 +149,17 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [],
   );
 
-  // Esc 로도 닫는다 (엔딩 → 도크 트레이 → 축제 배너 순)
+  // Esc 로도 닫는다 (엔딩 → 도크 트레이 → 축제 배너 미리보기 순)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (ending) setEnding(false);
       else if (dock) setDock(null);
-      else if (festival) setFestival(false);
+      else if (festivalPreview) setFestivalPreview(false);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [ending, dock, festival]);
+  }, [ending, dock, festivalPreview]);
 
   const closeDock = useCallback(() => setDock(null), []);
   /** 같은 도크 아이콘 다시 탭하면 트레이 접기 */
@@ -413,11 +432,66 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
+  /* ---------- Phase 9 — 마케팅 · 미션 · 30초 터치 이벤트 · 축제 ---------- */
+
+  const handleStartCampaign = useCallback(
+    (id: CampaignId) => {
+      const res = startCampaign(state, id);
+      if (res.ok) {
+        update(() => res.state);
+        if (id === 'flyer') showToast(t('전단지 홍보 시작 · 오늘 배 인원 +30%'));
+        else if (id === 'sns') showToast(t('SNS 홍보 시작 · 2일간 유입 +70%'));
+        else if (id === 'influencer') showToast(t('인플루언서 초청 완료 · 내일 확정 방문'));
+        else showToast(t('크루즈 제휴 체결 · 다음 축제일 입항 예약'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      } else if (res.reason === 'cooldown') {
+        showToast(t('아직 쿨다운 중이에요'));
+      } else {
+        showToast(t('이미 적용 중이에요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleClaimMission = useCallback(
+    (missionId: string) => {
+      const res = claimMission(state, missionId);
+      if (!res.ok || !res.reward) return;
+      update(() => res.state);
+      const label = rewardParts(res.reward)
+        .map((part) =>
+          part.key === 'coin'
+            ? `+${formatNumber(part.amount)}G`
+            : `+${t(part.key === 'wood' ? '목재' : part.key === 'stone' ? '돌' : part.key === 'steel' ? '강철' : '유리')} ${part.amount}`,
+        )
+        .join(' · ');
+      showToast(t('미션 보상 수령 · {reward}', { reward: label }));
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleTouchTap = useCallback(
+    (touchId: number) => {
+      const res = tapTouchEvent(state, touchId);
+      if (!res.ok || !res.event) return;
+      const e = res.event;
+      update(() => res.state);
+      const parts: string[] = [];
+      if (e.coin > 0) parts.push(`+${e.coin}G`);
+      if (e.warmth > 0) parts.push(`${t('온기')} +${e.warmth}`);
+      if (e.wood > 0) parts.push(`${t('목재')} +${e.wood}`);
+      if (e.stone > 0) parts.push(`${t('돌')} +${e.stone}`);
+      showToast(`${t(TOUCH_LABEL[e.kind])} · ${parts.join(' · ')}`);
+    },
+    [state, update, showToast, t],
+  );
+
   // 미리보기 트레이에서 고른 화면 열기 — 트레이를 먼저 닫고 정산 트레이·축제 배너·엔딩 트레이를 연다
   const pickPreview = useCallback((kind: PreviewKind) => {
     setDock(null);
     if (kind === 'settle') setDock('settle');
-    else if (kind === 'festival') setFestival(true);
+    else if (kind === 'festival') setFestivalPreview(true);
     else setEnding(true);
   }, []);
 
@@ -499,6 +573,21 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const materialTotal = totalMaterials(resources);
   const materialBreakdown = `${t('목재')} ${resources.wood} · ${t('돌')} ${resources.stone} · ${t('강철')} ${resources.steel} · ${t('유리')} ${resources.glass}`;
 
+  // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 미션 트래커
+  const weather = state.weather.today;
+  const weatherLabel = t(WEATHER_LABEL[weather]);
+  const band = seasonBandForDay(time.day);
+  const festivalStatus = festivalStatusFor(time);
+  const showFestivalBanner = festivalPreview || festivalDismissedKey !== dayKey;
+  const festivalWhen = festivalStatus.active ? t('오늘 개최 · 매출 ×1.3') : t('21~22일 개최 · 재고 준비!');
+  const festivalBadge = festivalStatus.active ? t('오늘') : `D-${festivalStatus.daysUntil}`;
+  const todayAbs = absoluteDay(time);
+  const flowMode = activeFlowMode(state.flow, todayAbs);
+  const inflowNow = Math.round(weatherInflowMult(weather) * seasonInflowMult(time) * flowInflowMult(state.flow, todayAbs) * 100) / 100;
+  const mission = missionSummary(state);
+  const offMult = offSeasonMarketMult(time);
+  const bandSummary = offMult < 1 ? t('비수기 · 시세 60%') : festivalStatus.active ? t('축제일') : t(SEASON_BAND_LABEL[band]);
+
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'staff' as const, label: t('직원'), icon: <StaffIcon />, cls: 'is-staff' },
@@ -540,8 +629,25 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
           onBackgroundTap={handleBackgroundTap}
+          weather={weather}
+          season={time.season}
+          touchEvents={state.touch.events}
+          onTouchTap={handleTouchTap}
         />
-        {festival ? <FestivalBanner onClose={() => setFestival(false)} /> : null}
+        {/* Phase 9 — 계절 축제 배너: 실제 날짜에서 계산 (평소 D-day · 21~22일 축제 모드) */}
+        {showFestivalBanner ? (
+          <FestivalBanner
+            emoji={festivalStatus.def.emoji}
+            name={t(festivalStatus.def.name)}
+            when={festivalWhen}
+            badge={festivalBadge}
+            active={festivalStatus.active}
+            onClose={() => {
+              if (festivalPreview) setFestivalPreview(false);
+              else setFestivalDismissedKey(dayKey);
+            }}
+          />
+        ) : null}
       </div>
 
       {/* 상단 HUD — 자원 필 · 날짜/배속 필 (섬 위에 떠 있는 게임 표시줄) */}
@@ -564,6 +670,14 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <span className="isl-hud-pill isl-when">
             <span className="isl-day">{dateLabel}</span>
             <span className={time.paused ? 'isl-clock is-paused' : 'isl-clock'}>{clockLabel}</span>
+            <span
+              className="isl-weather"
+              data-weather={weather}
+              aria-label={`${t('날씨')} ${weatherLabel}`}
+              title={weatherLabel}
+            >
+              {WEATHER_EMOJI[weather]}
+            </span>
             <span className="isl-speed" role="group" aria-label={t('배속')}>
               <button
                 type="button"
@@ -590,11 +704,40 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </span>
           <span className="isl-hud-pill isl-size-pill-hud" aria-label={`${t('섬 크기')} ${islandSize}`}>{islandSize}</span>
         </div>
-        {/* 좌측 트래커 — 오늘 방문객 (미션은 Phase 9) */}
-        <div className="isl-quest" role="status">
-          🎯 {t('방문객')} {t('{n}명', { n: state.sim.todayGuests })}
+        {/* 좌측 트래커 — Phase 9: 미션 배지 (탭하면 도크 미션 트레이) */}
+        <div className="isl-hud-row" role="status">
+          <button
+            type="button"
+            className={mission.claimable > 0 ? 'isl-quest has-reward' : 'isl-quest'}
+            aria-label={`${t('초반 7일 미션')} ${mission.done}/${mission.total} · ${t('방문객')} ${state.sim.todayGuests}${t('명')}`}
+            aria-pressed={dock === 'mission'}
+            data-mission-done={mission.done}
+            data-mission-claimable={mission.claimable}
+            title={mission.next ? t(mission.next.title) : t('모든 미션 완료')}
+            onClick={() => toggleDock('mission')}
+          >
+            <span aria-hidden="true">🎯</span> {t('미션')} {mission.done}/{mission.total}
+            {mission.claimable > 0 ? <i className="isl-mission-dot">{mission.claimable}</i> : null}
+          </button>
         </div>
       </header>
+
+      {/* Phase 9 — 상태 칩 (러시/급감 · 계절 구간 · 오늘 유입 배수) — 도크 바로 위 왼쪽 */}
+      <div className="isl-status-chips" role="status">
+        {flowMode === 'rush' ? (
+          <span className="isl-flow is-rush" data-flow="rush">🔥 {t('러시 모드')} · {t('유입 ×1.8')}</span>
+        ) : flowMode === 'slump' ? (
+          <span className="isl-flow is-slump" data-flow="slump">📉 {t('손님 급감')} · {t('유입 ×0.4')}</span>
+        ) : null}
+        <span className="isl-band-chip" data-band={band}>
+          {bandSummary}
+        </span>
+        {inflowNow !== 1 && flowMode === 'none' ? (
+          <span className="isl-inflow-chip" data-inflow={String(inflowNow)}>
+            {t('오늘 유입 ×{m}', { m: inflowNow })}
+          </span>
+        ) : null}
+      </div>
 
       {/* 우측 미니 버튼 — 조명 · 미리보기 */}
       <div className="isl-light" role="group" aria-label={t('조명 전환')}>
@@ -723,7 +866,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         {dock === 'staff' ? (
           <StaffSheet state={state} onClose={closeDock} onToast={showToast} onHire={handleHire} onSkillUp={handleSkillUp} />
         ) : null}
-        {dock === 'marketing' ? <MarketingSheet state={state} onClose={closeDock} onToast={showToast} /> : null}
+        {dock === 'marketing' ? (
+          <MarketingSheet state={state} onClose={closeDock} onToast={showToast} onStart={handleStartCampaign} />
+        ) : null}
+        {dock === 'mission' ? (
+          <MissionSheet state={state} onClose={closeDock} onToast={showToast} onClaim={handleClaimMission} />
+        ) : null}
         {dock === 'expand' ? (
           <ExpandSheet state={state} onClose={closeDock} onToast={showToast} onExpand={handleExpand} />
         ) : null}

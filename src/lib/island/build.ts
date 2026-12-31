@@ -16,6 +16,7 @@
  */
 import { EXPANSION, SHOPS } from './dummy';
 import { absoluteDay, baseTerrainAt, inBounds } from './layout';
+import { applyMissionEvent } from './missions';
 import { applyResourceDelta } from './resources';
 import { buildIslandTiles } from './initialState';
 import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
@@ -187,6 +188,8 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
   }
   next = { ...next, buildings: [...next.buildings, building] };
   if (kind === 'stone-path') next = withTile(next, x, y, 'path');
+  // Phase 9 — 2일차(돌길 5칸) · 3일차(가로등 2개) · 4일차(샌드위치집) 미션 진행
+  next = applyMissionEvent(next, { type: 'placed', kind });
   return { ok: true, state: next, building };
 }
 
@@ -363,5 +366,7 @@ export function expandIsland(state: IslandState): ExpandResult {
     nodes,
     sim: shiftedSim,
   };
+  // Phase 9 — 7일차(섬 Lv.2 확장) 미션 진행
+  next = applyMissionEvent(next, { type: 'expanded', level: island.level + 1 });
   return { ok: true, state: next, level: island.level + 1, size: `${newW}×${newH}` };
 }

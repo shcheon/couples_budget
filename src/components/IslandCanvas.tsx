@@ -3,6 +3,7 @@ import { renderIsland, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
+  hitTouchEvent,
   hitTrash,
   shopWindowWorld,
   type Pt,
@@ -18,7 +19,10 @@ import type {
   IslandGuest,
   Lighting,
   ResourceNode,
+  Season,
+  TouchEventItem,
   TrashItem,
+  WeatherKind,
 } from '../lib/island/types';
 
 /**
@@ -93,6 +97,11 @@ interface IslandCanvasProps {
   soldOutIds: string[];
   soldOutLabel: string;
   onTrashTap: (id: string) => void;
+  // Phase 9 — 날씨 · 계절 · 30초 터치 이벤트
+  weather: WeatherKind;
+  season: Season;
+  touchEvents: TouchEventItem[];
+  onTouchTap: (id: number) => void;
 }
 
 const TAP_SLOP = 8;
@@ -311,6 +320,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         trash: L.trash,
         soldOutIds: L.soldOutIds,
         soldOutLabel: L.soldOutLabel,
+        weather: L.weather,
+        season: L.season,
+        touchEvents: L.touchEvents,
       });
       S.frames += 1;
 
@@ -372,6 +384,22 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // Phase 8 — 쓰레기 개수 · 품절 가게 id · 첫 쓰레기 화면 좌표
       canvas.dataset.trash = String(L.trash.length);
       canvas.dataset.soldOut = L.soldOutIds.join(',');
+      // Phase 9 — 날씨 · 계절 · 터치 이벤트 개수/첫 이벤트 화면 좌표
+      canvas.dataset.weather = L.weather;
+      canvas.dataset.season = L.season;
+      canvas.dataset.special = String(L.simGuests.filter((g) => g.special).length);
+      canvas.dataset.touch = String(L.touchEvents.length);
+      if (L.touchEvents.length > 0) {
+        const ev = L.touchEvents[0];
+        const w = isoPoint(ev.x, ev.y);
+        canvas.dataset.touchX = (S.w / 2 + (w.x - S.cam.x) * S.cam.zoom).toFixed(1);
+        canvas.dataset.touchY = (centerY(S.h) + (w.y - 10 - S.cam.y) * S.cam.zoom).toFixed(1);
+        canvas.dataset.touchKind = ev.kind;
+      } else {
+        delete canvas.dataset.touchX;
+        delete canvas.dataset.touchY;
+        delete canvas.dataset.touchKind;
+      }
       if (L.trash.length > 0) {
         const item = L.trash[0];
         const w = isoPoint(item.x + 0.5, item.y + 0.5);
@@ -470,8 +498,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           } else {
             const rect = canvas.getBoundingClientRect();
             const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+            const touchHit = hitTouchEvent(L.touchEvents, w.x, w.y);
             const trashHit = hitTrash(L.trash, w.x, w.y);
-            if (trashHit) {
+            if (touchHit !== null || trashHit) {
               canvas.style.cursor = 'pointer';
             } else {
               const hit = hitTest({ island: L.island, buildings: L.buildings, nodes: L.nodes }, w.x, w.y, !L.editMode);
@@ -545,8 +574,11 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         } else {
           const rect = canvas.getBoundingClientRect();
           const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+          const touchHit = L.touchEvents.length > 0 ? hitTouchEvent(L.touchEvents, w.x, w.y) : null;
           const trashHit = hitTrash(L.trash, w.x, w.y);
-          if (trashHit) {
+          if (touchHit !== null) {
+            L.onTouchTap(touchHit);
+          } else if (trashHit) {
             L.onTrashTap(trashHit);
           } else {
             const hit = hitTest(

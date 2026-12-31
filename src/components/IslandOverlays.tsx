@@ -1,29 +1,41 @@
 import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
-import { ENDING, FESTIVAL } from '../lib/island/dummy';
+import { ENDING } from '../lib/island/dummy';
 
 /**
- * 봉봉 아일랜드 — 가장자리 배너·엔딩 트레이·토스트 (GDD §13-2 v3.16, 팝업 없음).
+ * 봉봉 아일랜드 — 가장자리 배너·엔딩 트레이·토스트 (GDD §13-2 v3.16, 팝업 없음) + Phase 9 실축제 배너.
  *
- *  - FestivalBanner: 캔버스 위 왼쪽에 뜨는 계절 축제 배너 (🌸 벚꽃야시장 · 21~22일 · D-9)
- *  - EndingScreen: 1회차 엔딩 성적표 도크 트레이 (Lv.7 · ★4.8 · 누적 5,214명 · [뉴게임+ 시작])
- *  - IslandToast: 자원 바 아래 한 줄 경고·안내 자리 (예: "다음 단계에서 실제로 동작해요")
- *
- * 셋 다 화면 자리만 보여 주는 더미이고, 실제 축제·정산·엔딩 판정은 없다.
+ *  - FestivalBanner: 캔버스 왼쪽에 뜨는 계절 축제 배너 — Phase 9 부터 실제 날짜(state.time)에서 계산한
+ *    계절 축제를 보여 준다 (평소 D-day 카운트다운 · 21~22일에는 '오늘' 활성 축제 모드)
+ *  - EndingScreen: 1회차 엔딩 성적표 도크 트레이 (더미 — Phase 10)
+ *  - IslandToast: 자원 바 아래 한 줄 경고·안내 자리
  */
 
 /* ---------- 축제 배너 ---------- */
 
-export function FestivalBanner({ onClose }: { onClose: () => void }) {
+export interface FestivalBannerProps {
+  emoji: string;
+  /** 번역된 축제 이름 */
+  name: string;
+  /** 번역된 안내 문구 (예: '21~22일 개최 · 재고 준비!') */
+  when: string;
+  /** 오른쪽 배지 (D-9 · 오늘) */
+  badge: string;
+  /** 오늘이 축제일(21~22일)인지 */
+  active: boolean;
+  onClose: () => void;
+}
+
+export function FestivalBanner({ emoji, name, when, badge, active, onClose }: FestivalBannerProps) {
   const { t } = useI18n();
   return (
-    <div className="isl-festival" role="status">
-      <span className="isl-fest-emoji" aria-hidden="true">{FESTIVAL.emoji}</span>
+    <div className={active ? 'isl-festival is-active' : 'isl-festival'} role="status" data-festival={active ? '1' : '0'}>
+      <span className="isl-fest-emoji" aria-hidden="true">{emoji}</span>
       <div className="isl-fest-text">
-        <b>{t(FESTIVAL.name)}</b>
-        <span>{t(FESTIVAL.when)}</span>
+        <b>{name}</b>
+        <span>{when}</span>
       </div>
-      <span className="isl-fest-d" aria-label={t('축제까지 {d}', { d: FESTIVAL.dday })}>{FESTIVAL.dday}</span>
+      <span className="isl-fest-d" aria-label={t('축제까지 {d}', { d: badge })}>{badge}</span>
       <button type="button" className="isl-fest-x" aria-label={t('축제 배너 닫기')} onClick={onClose}>
         <IconClose />
       </button>

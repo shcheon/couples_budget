@@ -41,7 +41,10 @@ import type {
   Lighting,
   ResourceNode,
   ReviewMood,
+  Season,
+  TouchEventItem,
   TrashItem,
+  WeatherKind,
 } from './types';
 
 const HW = TILE_W / 2;
@@ -110,6 +113,11 @@ export interface IslandViewState {
   soldOutIds: string[];
   /** Phase 8 — 품절 팻말 문구 (i18n) */
   soldOutLabel: string;
+  /** Phase 9 — 오늘 날씨 · 계절 연출 */
+  weather: WeatherKind;
+  season: Season;
+  /** Phase 9 — 30초 터치 이벤트 (반짝이는 조개·낚시·황금 갈매기·표류 상자) */
+  touchEvents: TouchEventItem[];
 }
 
 let SCENE: SceneData | null = null;
@@ -231,6 +239,13 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   // 조명: 시간대 오버레이 + 따뜻한 글로우
   drawLighting(ctx, S, v);
 
+  // Phase 9 — 계절 색감·낙엽·벚꽃·눈·비·바람·무지개 연출
+  drawSeasonWeather(ctx, v);
+
+  // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
+  drawSpecialBadges(ctx, S, v);
+  if (v.touchEvents.length > 0) drawTouchEvents(ctx, S, v);
+
   // Phase 6 — 반응 말풍선 · 코인 팝업은 조명 위에 또렷하게 그린다
   if (v.simFx.length > 0) drawSimFx(ctx, v);
 
@@ -268,7 +283,7 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   }
 }
 
-/** 선택한 건물 위 이름표 — 팝업 대신 섬 위에 이름·Lv·대기를 띄운다 (GDD §13-2) */
+/** 선택한 건물 위 이름표 — 팝업 대신 섬 위에 이름·Lv·대기를 띄운다 (GDD §13-2 v3.16) */
 function drawNameplate(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   if (!v.selectedId) return;
   const b = v.buildings.find((item) => item.id === v.selectedId);
@@ -2154,6 +2169,349 @@ function drawNightSky(ctx: CanvasRenderingContext2D, w: number, h: number, t: nu
     ctx.beginPath();
     ctx.arc(mx, my, 9, 0, TAU);
     ctx.fill();
+  }
+  ctx.restore();
+}
+
+/**
+ * Phase 9 — 계절 연출 (봄 벚꽃잎 · 여름 햇살 · 가을 단풍잎 · 겨울 설원) + 날씨 연출
+ * (비 빗줄기 · 눈송이 · 흐림 · 바람 · 무지개). 그림 에셋 없이 시간(t)으로만 움직인다.
+ */
+function drawSeasonWeather(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  const { width: w, height: h } = v;
+  const t = v.time;
+  const season = v.season;
+  const weather = v.weather;
+  if (w <= 0 || h <= 0) return;
+
+  ctx.save();
+
+  // 계절 색감 — 섬 전체에 옅게 입힌다
+  if (season === 'spring') {
+    ctx.fillStyle = 'rgba(255, 172, 204, 0.06)';
+    ctx.fillRect(0, 0, w, h);
+  } else if (season === 'summer') {
+    ctx.fillStyle = 'rgba(255, 232, 140, 0.05)';
+    ctx.fillRect(0, 0, w, h);
+  } else if (season === 'autumn') {
+    ctx.fillStyle = 'rgba(255, 146, 58, 0.08)';
+    ctx.fillRect(0, 0, w, h);
+  } else {
+    // 겨울 — 설원 빛
+    ctx.fillStyle = 'rgba(218, 236, 255, 0.13)';
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  // 날씨 배경 기운
+  if (weather === 'cloudy') {
+    ctx.fillStyle = 'rgba(96, 106, 126, 0.14)';
+    ctx.fillRect(0, 0, w, h);
+    for (let i = 0; i < 3; i += 1) {
+      const cx = ((i * 190 + t * 9 + 60) % (w + 160)) - 80;
+      const cy = 30 + i * 26;
+      ctx.fillStyle = 'rgba(236, 240, 248, 0.30)';
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, 56 + i * 8, 16 + i * 2, 0, 0, TAU);
+      ctx.ellipse(cx + 34, cy + 4, 38, 13, 0, 0, TAU);
+      ctx.fill();
+    }
+  } else if (weather === 'rain') {
+    ctx.fillStyle = 'rgba(36, 56, 86, 0.20)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(206, 228, 255, 0.62)';
+    ctx.lineWidth = 1.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (let i = 0; i < 64; i += 1) {
+      const seed = (i * 73) % 97;
+      const speed = 460 + (i % 5) * 40;
+      const x = ((seed * 13 + t * 150 + i * 29) % (w + 80)) - 40;
+      const y = ((i * 71 + t * speed) % (h + 60)) - 30;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - 6, y + 15);
+    }
+    ctx.stroke();
+  } else if (weather === 'wind') {
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
+    ctx.lineWidth = 1.4;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 5; i += 1) {
+      const x = ((t * (150 + i * 20) + i * 110) % (w + 160)) - 80;
+      const y = 60 + i * 52 + Math.sin(t * 3 + i) * 10;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.quadraticCurveTo(x + 26, y - 8, x + 52, y + 2);
+      ctx.stroke();
+    }
+  } else if (weather === 'rainbow') {
+    const colors = ['#ff6b6b', '#ffa94d', '#ffe066', '#69db7c', '#4dabf7', '#9775fa'];
+    const cx = w * 0.76;
+    const cy = h * 0.9;
+    ctx.lineWidth = 5;
+    for (let i = 0; i < colors.length; i += 1) {
+      ctx.strokeStyle = colors[i];
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 150 - i * 5.4, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // 떠다니는 잎·꽃잎·눈송이 — 계절 + 날씨
+  const petalCount = season === 'spring' ? 22 : season === 'autumn' ? 18 : 0;
+  for (let i = 0; i < petalCount; i += 1) {
+    const seed = mulberry32(i * 977 + 13);
+    const sx = seed();
+    const sy = seed();
+    const spin = seed() * TAU;
+    const speed = 20 + seed() * 26;
+    const x = ((sx * w + Math.sin(t * 0.8 + i) * 22 + t * 9) % (w + 30)) - 15;
+    const y = ((sy * h + t * speed) % (h + 30)) - 15;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(spin + t * 1.3);
+    if (season === 'spring') {
+      ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 190, 214, 0.85)' : 'rgba(255, 214, 230, 0.8)';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 4.2, 2.4, 0, 0, TAU);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = i % 2 === 0 ? 'rgba(232, 118, 44, 0.85)' : 'rgba(214, 162, 44, 0.85)';
+      ctx.beginPath();
+      ctx.moveTo(-4.4, 0);
+      ctx.lineTo(0, -3.6);
+      ctx.lineTo(4.4, 0);
+      ctx.lineTo(0, 3.6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 눈송이 — 겨울이면 늘 조금, 눈 날씨면 가득
+  const snowfall = season === 'winter' || weather === 'snow' ? (weather === 'snow' ? 46 : 16) : 0;
+  if (snowfall > 0) {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.88)';
+    for (let i = 0; i < snowfall; i += 1) {
+      const seed = mulberry32(i * 613 + 31);
+      const sx = seed();
+      const sy = seed();
+      const r = 1.1 + seed() * 1.9;
+      const x = ((sx * w + Math.sin(t * 1.1 + i * 0.7) * 14) % (w + 12)) - 6;
+      const y = ((sy * h + t * (26 + (i % 5) * 8)) % (h + 12)) - 6;
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // 여름 맑은 날 햇살
+  if (season === 'summer' && weather === 'sunny') {
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const g = ctx.createLinearGradient(w * 0.86, 0, w * 0.5, h * 0.66);
+    g.addColorStop(0, 'rgba(255, 240, 170, 0.34)');
+    g.addColorStop(1, 'rgba(255, 240, 170, 0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(w * 0.86, 0);
+    ctx.lineTo(w * 1.02, 0);
+    ctx.lineTo(w * 0.62, h * 0.66);
+    ctx.lineTo(w * 0.4, h * 0.62);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.restore();
+}
+
+/** Phase 9 — 특별 손님 왕관(미식가) · 카메라(인플루언서) 배지 — 조명 위에 또렷하게 */
+function drawSpecialBadges(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
+  const { width: w, height: h, dpr } = v;
+  const halfW = w / 2 / v.zoom + 60;
+  const halfH = h / 2 / v.zoom + 80;
+  for (const g of v.simGuests) {
+    if (!g.special || g.phase === 'inside') continue;
+    const pos = guestVisualPos(g, v.extraMinutes, S);
+    const p = iso(pos.x, pos.y);
+    if (Math.abs(p.x - v.camX) > halfW || Math.abs(p.y - v.camY) > halfH) continue;
+    const sx = w / 2 + (p.x - v.camX) * v.zoom;
+    const sy = h / 2 + h * 0.02 + (p.y - v.camY) * v.zoom - 40 * v.zoom;
+    const bob = Math.sin(v.time * 3.4 + g.id) * 1.6;
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(sx, sy + bob);
+    const r = 9.5;
+    if (g.special === 'critic') {
+      // 미식가 — 황금 왕관
+      ctx.fillStyle = '#ffd23f';
+      ctx.strokeStyle = '#c98a08';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fillStyle = 'rgba(255, 248, 224, 0.95)';
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffb703';
+      ctx.beginPath();
+      ctx.moveTo(-6, 3.6);
+      ctx.lineTo(-6.6, -3.2);
+      ctx.lineTo(-2.8, -0.6);
+      ctx.lineTo(0, -5);
+      ctx.lineTo(2.8, -0.6);
+      ctx.lineTo(6.6, -3.2);
+      ctx.lineTo(6, 3.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#e63e77';
+      ctx.beginPath();
+      ctx.arc(0, 1.2, 1.2, 0, TAU);
+      ctx.fill();
+    } else {
+      // 인플루언서 — 카메라 + 반짝임
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, TAU);
+      ctx.fillStyle = 'rgba(243, 233, 255, 0.96)';
+      ctx.fill();
+      ctx.strokeStyle = '#7c4fd6';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      rrPath(ctx, -5.6, -3.4, 11.2, 8, 2);
+      ctx.fillStyle = '#7c4fd6';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0.6, 2.5, 0, TAU);
+      ctx.fillStyle = '#fff6ff';
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, 0.6, 1.2, 0, TAU);
+      ctx.fillStyle = '#7c4fd6';
+      ctx.fill();
+      // 반짝임 별
+      ctx.fillStyle = '#ffd23f';
+      ctx.beginPath();
+      ctx.moveTo(7.8, -8.2);
+      ctx.lineTo(8.9, -6);
+      ctx.lineTo(11.2, -5.2);
+      ctx.lineTo(8.9, -4.4);
+      ctx.lineTo(7.8, -2);
+      ctx.lineTo(6.7, -4.4);
+      ctx.lineTo(4.4, -5.2);
+      ctx.lineTo(6.7, -6);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+/** Phase 9 — 터치 이벤트 (조개 · 낚시 · 황금 갈매기 · 표류 상자) — 반짝이는 금빛 고리와 아이콘 */
+function drawTouchEvents(ctx: CanvasRenderingContext2D, _S: SceneData, v: IslandViewState) {
+  const { width: w, height: h, dpr } = v;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.translate(w / 2, h / 2 + h * 0.02);
+  ctx.scale(v.zoom, v.zoom);
+  ctx.translate(-v.camX, -v.camY);
+  const now = v.minute + v.extraMinutes;
+  for (const e of v.touchEvents) {
+    const remaining = e.expiresMinute - now;
+    if (remaining <= 0) continue;
+    const p = iso(e.x, e.y);
+    const fade = Math.max(0, Math.min(1, remaining / 12));
+    const pulse = 0.5 + 0.5 * Math.sin(v.time * 4.2 + e.id * 1.7);
+    const cx = p.x;
+    const cy = p.y - 10 - pulse * 2.4;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    // 반짝이는 금빛 고리
+    const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, 22 + pulse * 5);
+    grad.addColorStop(0, 'rgba(255, 236, 150, 0.75)');
+    grad.addColorStop(0.55, 'rgba(255, 210, 80, 0.28)');
+    grad.addColorStop(1, 'rgba(255, 210, 80, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 22 + pulse * 5, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = `rgba(255, 255, 255, ${0.65 + 0.3 * pulse})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 14 + pulse * 2, 0, TAU);
+    ctx.stroke();
+    ctx.translate(cx, cy);
+    if (e.kind === 'shell') {
+      ctx.fillStyle = '#ffb8cf';
+      ctx.strokeStyle = '#e2668f';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(0, 7);
+      ctx.arc(0, 2, 8, Math.PI * 1.12, Math.PI * 1.88);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, 7);
+      ctx.lineTo(0, -5.4);
+      ctx.moveTo(0, 7);
+      ctx.lineTo(-4.4, -3.6);
+      ctx.moveTo(0, 7);
+      ctx.lineTo(4.4, -3.6);
+      ctx.stroke();
+    } else if (e.kind === 'fish') {
+      ctx.fillStyle = '#6ec1ff';
+      ctx.strokeStyle = '#2c7fc4';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(-1, 0, 8, 4.8, 0, 0, TAU);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(6.4, 0);
+      ctx.lineTo(11, -4.4);
+      ctx.lineTo(11, 4.4);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#1c3f66';
+      ctx.beginPath();
+      ctx.arc(-4.4, -1, 1.1, 0, TAU);
+      ctx.fill();
+    } else if (e.kind === 'gull') {
+      ctx.fillStyle = '#ffd23f';
+      ctx.strokeStyle = '#c98a08';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(-11, -2);
+      ctx.quadraticCurveTo(-5, -7.5, 0, -0.8);
+      ctx.quadraticCurveTo(5, -7.5, 11, -2);
+      ctx.quadraticCurveTo(5, -1.2, 0, 3.2);
+      ctx.quadraticCurveTo(-5, -1.2, -11, -2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ff8a1f';
+      ctx.beginPath();
+      ctx.moveTo(0, -0.8);
+      ctx.lineTo(2.4, -4.6);
+      ctx.lineTo(-2.4, -4.6);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      rrPath(ctx, -8, -5.6, 16, 12, 2.4);
+      ctx.fillStyle = '#c9925a';
+      ctx.fill();
+      ctx.strokeStyle = '#8a5a2a';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-8, -1.4);
+      ctx.lineTo(8, -1.4);
+      ctx.moveTo(0, -5.6);
+      ctx.lineTo(0, 6.4);
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   ctx.restore();
 }

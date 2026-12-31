@@ -13,6 +13,9 @@
  * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts · guests.ts 에 따로 둔다.
  */
 import { createInitialSim } from './guests';
+import { createInitialTouch } from './missions';
+import { createInitialMarketing } from './marketing';
+import { createInitialWeather, createInitialFlow } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
 import type {
   Building,
@@ -33,8 +36,9 @@ import type {
 
 /** 상태 스키마 버전 — 상태 모양이 바뀌면 올리고 storage.ts 의 마이그레이션을 붙인다
  * (v3 = Phase 6 손님 시뮬레이션 · v4 = Phase 7 건설·배치·확장: nodes · 돌길 건물 · 새 BuildingKind
- *  · v5 = Phase 8 가게 운영: trash · market · recovery · opsLog · 리뷰 cause · sim.exitedGuests) */
-export const SCHEMA_VERSION = 5;
+ *  · v5 = Phase 8 가게 운영: trash · market · recovery · opsLog · 리뷰 cause · sim.exitedGuests
+ *  · v6 = Phase 9 마케팅·미션·축제·날씨: weather · marketing · flow · touch · sim 특별 손님/바이럴) */
+export const SCHEMA_VERSION = 6;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -247,8 +251,9 @@ function buildStartMissions(): Mission[] {
 
 /** 새 게임 상태 — 매번 새 객체를 만든다 (이전 상태와 섞이지 않게) */
 export function createInitialState(): IslandState {
+  const time = { ...START_TIME };
   return {
-    time: { ...START_TIME },
+    time,
     resources: { ...START_RESOURCES },
     island: buildStartGrid(),
     buildings: buildStartBuildings(),
@@ -259,11 +264,15 @@ export function createInitialState(): IslandState {
     reviews: [],
     missions: buildStartMissions(),
     settings: { ...START_SETTINGS, sound: { ...START_SETTINGS.sound } },
-    sim: createInitialSim(START_TIME.minute),
+    sim: createInitialSim(START_TIME.minute, 0, false),
     trash: [],
     market: createInitialMarket(START_TIME),
     recovery: createInitialRecovery(),
     opsLog: [],
+    weather: createInitialWeather(START_TIME),
+    marketing: createInitialMarketing(),
+    flow: createInitialFlow(),
+    touch: createInitialTouch(START_TIME.minute),
   };
 }
 

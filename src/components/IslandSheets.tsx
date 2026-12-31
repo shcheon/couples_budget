@@ -15,6 +15,13 @@ import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import { LANDSCAPE_SPECS, MATERIAL_PRICES, type MaterialKey } from '../lib/island/build';
 import { processingSlots } from '../lib/island/guests';
 import {
+  CAMPAIGN_ORDER,
+  campaignStatus,
+  readinessFor,
+} from '../lib/island/marketing';
+import { festivalStatusFor, offSeasonMarketMult, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
+import { missionSummary, rewardParts } from '../lib/island/missions';
+import {
   CAFE_RULES,
   formatNumber as fmt,
   formatRating,
@@ -42,8 +49,10 @@ import {
 import type {
   Building,
   BuildingKind,
+  CampaignId,
   IngredientGrade,
   IslandState,
+  Mission,
   RecoveryKey,
   ReviewCause,
   ReviewMood,
@@ -463,12 +472,15 @@ export function StaffSheet({ state, onClose, onToast, onHire, onSkillUp }: Sheet
 }
 
 /* ==========================================================================
-   ③ 마케팅 시트 — 전단지 · SNS · 인플루언서 · 크루즈 제휴 4채널 카드
+   ③ 마케팅 시트 — 전단지 · SNS · 인플루언서 · 크루즈 제휴 4채널 카드 (Phase 9: 실제 집행)
    ========================================================================== */
 
-export function MarketingSheet({ state, onClose, onToast }: SheetProps) {
+export function MarketingSheet({ state, onClose, onToast, onStart }: SheetProps & { onStart: (id: CampaignId) => void }) {
   const { t } = useI18n();
-  const toast = () => onToast(t('다음 단계에서 실제로 동작해요'));
+  const ready = readinessFor(state);
+  const band = seasonBandForDay(state.time.day);
+  const festival = festivalStatusFor(state.time);
+  const offMult = offSeasonMarketMult(state.time);
 
   return (
     <IslandSheet
@@ -482,25 +494,155 @@ export function MarketingSheet({ state, onClose, onToast }: SheetProps) {
         <span aria-hidden="true">💰</span>
         {t('보유 코인')} {fmt(state.resources.coin)}G
       </p>
+      <p className="isl-mkt-season" data-band={band}>
+        <span className="isl-mkt-band">{t(SEASON_BAND_LABEL[band])}</span>
+        {offMult < 1
+          ? t('식자재 시세 60% 특가 · 유입 ×0.7')
+          : festival.active
+            ? t('축제일 · 유입 ×2.2 · 매출 ×1.3')
+            : band === 'peak'
+              ? t('성수기 · 유입 ×1.4')
+              : t('평수기 · 유입 ×1.0')}
+      </p>
+      <p className={ready.risky ? 'isl-mkt-ready is-risk' : 'isl-mkt-ready'} data-risky={ready.risky ? '1' : '0'}>
+        <span aria-hidden="true">{ready.risky ? '⚠️' : '✅'}</span>
+        {ready.risky
+          ? t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 품절·대기 폭발 위험', {
+              n: ready.expectedGuests,
+              s: ready.stock,
+              k: ready.staff,
+            })
+          : t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 준비 OK', {
+              n: ready.expectedGuests,
+              s: ready.stock,
+              k: ready.staff,
+            })}
+      </p>
       <ul className="isl-mkt-list">
-        {CHANNELS.map((channel) => (
-          <li key={channel.id} className={`isl-mkt-card tone-${channel.tone}`}>
-            <span className="isl-mkt-ico" aria-hidden="true">{channel.emoji}</span>
-            <div className="isl-mkt-mid">
-              <div className="isl-mkt-top">
-                <b className="isl-mkt-name">{t(channel.name)}</b>
-                <span className="isl-cost-chip is-coin">{fmt(channel.cost)}G</span>
+        {CAMPAIGN_ORDER.map((id) => {
+          const channel = CHANNELS.find((item) => item.id === id)!;
+          const status = campaignStatus(state, id);
+          let statusText = t('홍보 시작');
+          if (status.active && status.activeDaysLeft > 0) {
+            statusText = t('적용 중 · {n}일 남음', { n: status.activeDaysLeft });
+          } else if (status.scheduledDay !== null) {
+            const left = status.scheduledDaysLeft ?? 0;
+            statusText =
+              id === 'cruise'
+                ? left <= 0
+                  ? t('오늘 크루즈 입항')
+                  : t('축제일 입항 예약 · {n}일 뒤', { n: left })
+                : left <= 0
+                  ? t('오늘 인플루언서 방문')
+                  : t('내일 인플루언서 방문 예약');
+          } else if (status.cooldownLeft > 0) {
+            statusText = t('쿨다운 {n}일 남음', { n: status.cooldownLeft });
+          } else if (status.blocked === 'coin') {
+            statusText = t('코인이 부족해요');
+          }
+          const dataState = status.active
+            ? 'active'
+            : status.scheduledDay !== null
+              ? 'scheduled'
+              : status.cooldownLeft > 0
+                ? 'cooldown'
+                : status.canStart
+                  ? 'ready'
+                  : 'blocked';
+          return (
+            <li key={id} className={`isl-mkt-card tone-${channel.tone}`} data-campaign={id} data-state={dataState}>
+              <span className="isl-mkt-ico" aria-hidden="true">{channel.emoji}</span>
+              <div className="isl-mkt-mid">
+                <div className="isl-mkt-top">
+                  <b className="isl-mkt-name">{t(channel.name)}</b>
+                  <span className="isl-cost-chip is-coin">{fmt(status.cost)}G</span>
+                </div>
+                <p className="isl-mkt-effect">{t(channel.effect)}</p>
+                <div className="isl-mkt-foot">
+                  <span className="isl-mkt-term">{t(channel.term)}</span>
+                  <button
+                    type="button"
+                    className={status.canStart ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                    data-start={id}
+                    disabled={!status.canStart}
+                    onClick={() => {
+                      if (status.canStart) onStart(id);
+                      else if (status.blocked === 'coin') onToast(t('코인이 부족해요'));
+                      else if (status.blocked === 'cooldown') onToast(t('아직 쿨다운 중이에요 · {n}일 남음', { n: status.cooldownLeft }));
+                    }}
+                  >
+                    {statusText}
+                  </button>
+                </div>
               </div>
-              <p className="isl-mkt-effect">{t(channel.effect)}</p>
-              <div className="isl-mkt-foot">
-                <span className="isl-mkt-term">{t(channel.term)}</span>
-                <button type="button" className="isl-mini-btn" onClick={toast}>
-                  {t('홍보 시작')}
+            </li>
+          );
+        })}
+      </ul>
+    </IslandSheet>
+  );
+}
+
+/* ==========================================================================
+   ⑤-2 미션 트레이 — 초반 7일 가이드 미션 (Phase 9: 실제 진행도 · 보상 수령)
+   ========================================================================== */
+
+export function MissionSheet({ state, onClose, onClaim }: SheetProps & { onClaim: (id: string) => void }) {
+  const { t } = useI18n();
+  const summary = missionSummary(state);
+  const rewardLabel = (mission: Mission) =>
+    rewardParts(mission.reward)
+      .map((part) =>
+        part.key === 'coin'
+          ? `+${fmt(part.amount)}G`
+          : `+${t(part.key === 'wood' ? '목재' : part.key === 'stone' ? '돌' : part.key === 'steel' ? '강철' : '유리')} ${part.amount}`,
+      )
+      .join(' · ');
+
+  return (
+    <IslandSheet
+      id="islMissionTitle"
+      title={t('초반 7일 미션')}
+      sub={t('완료 {done}/{total} · 보상 받을 수 있는 미션 {n}개', {
+        done: summary.done,
+        total: summary.total,
+        n: summary.claimable,
+      })}
+      className="isl-mission"
+      onClose={onClose}
+    >
+      <ul className="isl-mission-list">
+        {state.missions.map((mission) => {
+          const stateKey = mission.claimed ? 'claimed' : mission.done ? 'done' : 'active';
+          const pct = Math.min(100, Math.round((mission.progress / Math.max(0.01, mission.goal)) * 100));
+          const isReputation = mission.id === 'day-5';
+          const progressText = isReputation
+            ? `★${Math.min(5, mission.progress).toFixed(1)} / ★${mission.goal.toFixed(1)}`
+            : `${Math.floor(mission.progress)} / ${mission.goal}`;
+          return (
+            <li key={mission.id} className={`isl-mission-item is-${stateKey}`} data-mission={mission.id} data-state={stateKey}>
+              <div className="isl-mission-top">
+                <b className="isl-mission-title">{t(mission.title)}</b>
+                <span className="isl-mission-reward">{rewardLabel(mission)}</span>
+              </div>
+              <div className="isl-mission-bar" aria-hidden="true">
+                <i style={{ width: `${pct}%` }} />
+              </div>
+              <div className="isl-mission-foot">
+                <span className="isl-mission-progress" data-progress={`${mission.progress}`}>{progressText}</span>
+                <button
+                  type="button"
+                  className={mission.done && !mission.claimed ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                  data-claim={mission.id}
+                  disabled={!mission.done || mission.claimed}
+                  onClick={() => onClaim(mission.id)}
+                >
+                  {mission.claimed ? t('받음') : mission.done ? t('보상 받기') : t('진행 중')}
                 </button>
               </div>
-            </div>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </IslandSheet>
   );
@@ -906,7 +1048,8 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
   const seasonName = t(SEASON_LABEL_KEYS[time.season]);
   const title = t('{season} {day}일 정산', { season: seasonName, day: time.day });
   const revenue = totalTodaySales(state);
-  const adSpend = 0;
+  const adSpend = state.marketing.todayAdSpend;
+  const extraSales = state.marketing.todayExtraSales;
   const net = revenue - adSpend;
   const highlights = state.reviews.slice(0, 3);
   const guests = state.sim.todayGuests;
@@ -932,9 +1075,15 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
           <dt>{t('광고비')}</dt>
           <dd className="is-minus">-{fmt(adSpend)}G</dd>
         </div>
+        {adSpend > 0 ? (
+          <div>
+            <dt>{t('추가 매출')}</dt>
+            <dd>+{fmt(extraSales)}G</dd>
+          </div>
+        ) : null}
         <div className="is-total">
           <dt>{t('순이익')}</dt>
-          <dd>{fmt(net)}G</dd>
+          <dd>{net < 0 ? `-${fmt(-net)}G` : `${fmt(net)}G`}</dd>
         </div>
       </dl>
 

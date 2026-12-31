@@ -6,6 +6,13 @@
 
 ---
 
+## v2.1.21 (2026-12-31) — 봉봉 아일랜드 Phase 9 마케팅·미션·축제·날씨
+
+- [Feat] src/lib/island/{season,marketing,missions}.ts 신규 — Phase 9 이벤트 로직: 날씨(절대 일차 시드 — 맑음 55%·흐림 20%·비 15%·바람 7%·무지개(비 다음 날) 3% · 겨울 비→눈 · 유입 비 ×0.75·바람 ×0.9·무지개 ×1.2·눈 ×0.8) · 계절 구간(1~10일 비수기 유입 ×0.7·식자재 시세 ×0.6 특가 · 11~20일 평수기 ×1.0 · 21~28일 성수기 ×1.4 · 21~22일 축제 유입 ×2.2·매출 ×1.3 · 계절 축제 4종 벚꽃야시장/불꽃축제/수확제/눈꽃마켓) · 러시/급감(★4.5+ 2일 유입 ×1.8 · ★2.5 이하 2일 ×0.4 · 재진입 쿨다운 3일) · 수시 선박 간격(★4.0+ 60게임분 / 그 외 90게임분) · 마케팅 4채널(전단지 300G 배 인원 ×1.3 1일·쿨다운 1일 / SNS 1,500G 유입 ×1.7~온기 최대 ×2.0 2일·쿨다운 3일 / 인플루언서 초청 5,000G 다음 날 확정 방문·쿨다운 7일 / 페스티벌·크루즈 제휴 25,000G 다음 축제일 11:00 크루즈 60명·쿨다운 14일 · todayAdSpend·todayExtraSales·totalAdSpend · 준비 경고 readinessFor) · 초반 7일 가이드 미션 자동 진행·보상(applyMissionEvent·claimMission·missionSummary) · 30초 터치 이벤트(게임 30분=1x 현실 30초마다 35% 확률 · 최대 3개 · 120게임분 만료 — 조개 20~60G·낚시 30~90G·황금 갈매기 150G+온기 2·표류 상자 10G+목재 3·돌 2)
+- [Feat] src/lib/island/{guests,shopOps,build,world,types,initialState,storage}.ts — 관광객 유입 배율(마케팅 × 날씨 × 계절/축제 × 러시/급감)을 배 정원에 적용·크루즈 11:00 입항(하루 한 번) · 특별 손님(미식가 하루 8%·인플루언서 하루 5% + 마케팅 초청 확정 — 돛단배 탑승·하선 표시 special/boosted, 미식가 프리미엄·특산 만족 +10%p·대만족 고액 팁 +50%·평판 +0.1, 인플루언서 대만족 바이럴 다음 배 ×2(상한 정원 ×2)·SNS 리뷰, 불만족 시 1점 악평 3개) · 축제 매출 ×1.3 · 비수기 시세 0.6배(어제 시세 대가도 전날 구간 기준) · 광고·바이럴 손님 매출 todayExtraSales · rollDayChange 가 날씨 굴림·광고비/추가 매출 리셋·터치 리셋 · 배치·확장·로컬 식자재 구매·하선·평판 → 미션 진행도 · schema_version 6 + v5→v6 마이그레이션(weather·marketing·flow·touch·sim 특별 손님/바이럴 보충, 기존 저장 호환)
+- [Feat] src/components/{IslandView,IslandSheets,IslandOverlays,IslandCanvas}.tsx · src/lib/island/{render,layout}.ts — 하단 도크 HUD 개편(v2.1.20) 위에 Phase 9 UI 연결: 상단 HUD 날짜 필 안 날씨 아이콘 · HUD 상태 칩(러시 모드/손님 급감·구간·오늘 유입) · 미션 트래커(island-quest 버튼 — 완료/보상 대기 점·방문객, 탭하면 도크 MissionSheet 트레이) · 실제 계절 축제 FestivalBanner(평소 D-day·21~22일 자동 활성) · MarketingSheet 실제 집행(적용 중/쿨다운/예약 표시·준비 경고·시즌 안내·비활성 버튼) · SettleSheet 광고비 실제 집행액 + 추가 매출 ROI 행 · 캔버스 계절/날씨 연출 drawSeasonWeather(벚꽃잎·여름 햇살·단풍잎·설원·빗줄기·눈송이·구름·바람·무지개) · 특별 손님 왕관/카메라 배지 drawSpecialBadges · 터치 이벤트 금빛 고리·아이콘 drawTouchEvents + hitTouchEvent 탭 판정(쓰레기보다 우선) · canvas.dataset(weather·season·special·touch·touchX/Y/kind)
+- [Feat] src/lib/i18n/{en,ja,zh}.ts 59키(미션 7종·날씨 6종·구간·축제 4종·마케팅 상태·터치 이벤트·특별 손님 리뷰 문구), src/index.css Phase 9 스타일(HUD 날씨·상태 칩·미션 트래커·마케팅/미션 트레이), 버전 v2.1.21
+
 ## v2.1.20 (2026-12-31) — 봉봉 아일랜드 게임 HUD·하단 도크 UI
 
 - [Feat] 봉봉 아일랜드 UI를 게임 HUD·하단 도크 방식으로 개편 (GDD §13-2 v3.16) — 팝업·시트·모달 제거, 섬 캔버스 전체 화면 + 상단 자원/날짜·배속 HUD 필 + 좌측 방문객 트래커
