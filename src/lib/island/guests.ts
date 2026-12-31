@@ -182,9 +182,9 @@ export function transportInfo(state: Pick<IslandState, 'island'>): TransportInfo
 /** 이동 속도 — 잔디 1칸/게임 2분(0.5칸/분) · 돌길 ×1.6(0.8칸/분) (GDD §10-G ③) */
 export const WALK_TILES_PER_MINUTE = PATH_TILES_PER_MINUTE;
 export { GRASS_TILES_PER_MINUTE, PATH_TILES_PER_MINUTE };
-/** 배 도착·출발 연출 길이 (게임 분) */
-export const BOAT_ARRIVE_MINUTES = 6;
-export const BOAT_LEAVE_MINUTES = 5;
+/** 배 도착·출발 연출 길이 (게임 분) — 지도 바깥 먼 바다에서 오가므로 그만큼 길게 */
+export const BOAT_ARRIVE_MINUTES = 10;
+export const BOAT_LEAVE_MINUTES = 9;
 /** 반응 말풍선을 띄우고 서 있는 시간 (게임 분) */
 export const REACT_MINUTES = 2;
 /** 연출이 떠 있는 시간 (게임 분) */
