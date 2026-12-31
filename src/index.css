@@ -15479,3 +15479,34 @@ html[data-theme='dark'] .isl-game .isl-grade {
 }
 html[data-theme='dark'] .isl-game .isl-sec-title { color: #ffc861; }
 html[data-theme='dark'] .isl-game .isl-cost-chip { background: rgba(245,166,35,.18); color: #ffd58a; }
+
+/* ==========================================================================
+   봉봉 아일랜드 타이쿤 UI 자체 리뷰 수정 (v2.1.44)
+   사람이 실제로 쓰면 걸리는 지점만 골라 고친다.
+   ========================================================================== */
+/* ① 상단 캡슐 12개가 제멋대로 접히던 것 — 자원 6종(1줄)/상태(2줄)로 의도한 두 줄,
+      각 줄은 폭에 고르게 퍼져 ragged 한 빈틈이 없다. 넓은 화면은 한 줄 유지. */
+@media (max-width: 700px) {
+  .isl-game .isl-hud .isl-hud-bar { justify-content: space-between; }
+  .isl-game .isl-hud-break { display: block; flex: 0 0 100%; height: 0; margin: 0; padding: 0; }
+}
+/* ② 상단 캡슐·빈 공간이 섬 드래그/탭을 가로막던 것 — HUD 에는 버튼이 없으니 전부 통과 */
+.isl-game .isl-hud, .isl-game .isl-hud .isl-hud-bar, .isl-game .isl-hud-seg { pointer-events: none; }
+/* ③ 채취·설정 도크 아이콘만 배경이 없어 따로 놀던 것 — 네 탭 모두 색 타일 */
+.isl-game .isl-act-ico.is-gather { color: #fff; background: linear-gradient(180deg, #4ade80, #0b8a5b); }
+.isl-game .isl-act-ico.is-settings { color: #fff; background: linear-gradient(180deg, #b79cff, #7c5cd6); }
+/* ④ 작은 버튼 터치 영역 확대 (28~36px → 34~40px) */
+.isl-game .isl-mini-btn { min-height: 40px; }
+.isl-game .isl-res-acts .isl-mini-btn { height: 34px; min-height: 34px; font-size: 11.5px; }
+.isl-game .isl-skill-up { height: 34px; }
+.isl-game .isl-toggle { height: 32px; }
+.isl-game .isl-tray-head .sheet-close { width: 40px; height: 40px; }
+/* ⑤ 패널이 섬을 거의 다 덮던 것 — 채취 72dvh·설정 60dvh 를 56dvh 로, 섬이 항상 보인다 */
+.isl-game .isl-tray.isl-gather, .isl-game .isl-tray.isl-preview { max-height: 56dvh; }
+/* ⑥ 비활성 버튼이 눌리는 것처럼 보이던 것 */
+.isl-game button:disabled { opacity: .45; filter: grayscale(.5); box-shadow: none !important; transform: none !important; cursor: default; }
+/* ⑦ 건설 카드 가로 스크롤 — 다음 카드가 더 보이게(78%→72%), 스냅은 손가락과 싸우지 않게 proximity */
+.isl-game .isl-tray .isl-build-card, .isl-game .isl-tray .isl-land-card { flex-basis: 72%; }
+.isl-game .isl-tray .isl-build-list, .isl-game .isl-tray .isl-land-list { scroll-snap-type: x proximity; }
+/* ⑧ 토스트가 패널 위에 겹치던 것 — 상단 캡슐 아래 중앙으로 */
+.isl-game .isl-toast { top: calc(env(safe-area-inset-top) + 84px); bottom: auto; }
