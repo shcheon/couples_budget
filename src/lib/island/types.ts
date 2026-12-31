@@ -122,9 +122,9 @@ export interface GatherWorker {
   id: string;
   /** 집중 채취 자원 6종 */
   focus: ResourceKind6;
-  /** 직업 — 나무꾼/어부/채집가/광부, 맞는 자원 채취 보너스 */
+  /** 직업 — 나무꾼/어부/채집가/광부, 맞는 자원 채취 보너스 (v2.1.50) */
   job?: 'lumberjack' | 'fisher' | 'gatherer' | 'miner';
-  phase: 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
+  phase: 'idle' | 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;
   gy: number;
@@ -140,7 +140,7 @@ export interface GatherWorker {
   /** 지금 실고 있는 자원과 양 (보관함으로 돌아갈 때) */
   carryKind: ResourceKind6 | null;
   carry: number;
-  /** 향하는 노드 id */
+  /** Phase 14 — 고정 배치된 자원 노드 id (null 이면 유휴 — 가장 가까운 보관소에서 대기) */
   nodeId: string | null;
 }
 

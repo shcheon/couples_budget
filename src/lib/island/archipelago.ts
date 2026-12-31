@@ -204,7 +204,8 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
  * Phase 13 — Lv.7 이 48×48 → 52×52 로 넓어져(확장 전 44×44) 옛 48×48 저장도 그대로 읽는다 */
 export function ensureArchipelago(state: IslandState): IslandState {
   if (state.archipelago || state.island.width < 48) return state;
-  const oldW = state.island.width >= 52 ? 44 : 38;
+  // Phase 14 — 68×68(확장 전 60×60) · 옛 52×52(44) · 48×48(38) 저장도 그대로 읽는다
+  const oldW = state.island.width >= 68 ? 60 : state.island.width >= 52 ? 44 : 38;
   const oldH = oldW;
   return applyArchipelago(state, oldW, oldH);
 }

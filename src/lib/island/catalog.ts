@@ -149,7 +149,8 @@ export const WORD_OF_MOUTH_BONUS = 0.2;
 export const ISLAND_LEGEND_RUSH_STEP = 0.2;
 
 export function startCoinFor(meta: GameMeta): number {
-  return 500 + FIRST_DIG_COIN * Math.max(0, Math.min(PERK_MAX_LEVEL, meta.perks.firstDig ?? 0));
+  // v2.1.46 — 시작 자금 800G (initialState.START_COIN) + ⭐1 첫 삽의 축복 1,000G/레벨
+  return 800 + FIRST_DIG_COIN * Math.max(0, Math.min(PERK_MAX_LEVEL, meta.perks.firstDig ?? 0));
 }
 
 /** 첫 확장(Lv.1→2) 비용 할인율 — ⭐1 레벨당 30% (Lv.2 60%) */

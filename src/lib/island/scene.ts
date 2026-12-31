@@ -25,6 +25,7 @@ import {
   type Pt,
 } from './iso';
 import { dockAnchors, shopHeight, shopWindowWorld } from './layout';
+import { ZONE_ORDER, zoneRects } from './zones';
 import { SHOPS } from './dummy';
 
 const SHOP_IDS = new Set<string>(SHOPS.map((shop) => shop.id));
@@ -139,6 +140,14 @@ export interface RimVertex {
   ny: number;
 }
 
+export interface ZonePathDef {
+  id: string;
+  /** 짝수 칸 */
+  path: Path2D;
+  /** 홀수 칸 (체커 살짝 진하게) */
+  altPath: Path2D;
+}
+
 export interface SceneData {
   gridW: number;
   gridH: number;
@@ -158,6 +167,8 @@ export interface SceneData {
   stones: StoneDef[];
   rim: RimVertex[];
   flowers: FlowerDef[];
+  /** Phase 14 — 구역(숲·광산·텃밭·낚시터) 바닥 힌트 경로 (육지 타일만) */
+  zonePaths: ZonePathDef[];
   props: PropDef[];
   lights: LightDef[];
   dockEnd: Pt;
@@ -436,6 +447,25 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
+  // 4-2) Phase 14 — 구역(숲·광산·텃밭·낚시터) 바닥 힌트: 구역 안 육지 타일을 은은한 색으로 덧칠
+  const zonePaths: ZonePathDef[] = [];
+  {
+    const rects = zoneRects(W, H);
+    for (const id of ZONE_ORDER) {
+      const r = rects[id];
+      const path = new Path2D();
+      const altPath = new Path2D();
+      for (let j = Math.max(0, r.y0); j <= Math.min(H - 1, r.y1); j += 1) {
+        for (let i = Math.max(0, r.x0); i <= Math.min(W - 1, r.x1); i += 1) {
+          if (!isLand(i, j)) continue;
+          const c = tileCenter(i, j);
+          addDiamond((i + originX + j + originY) % 2 === 0 ? path : altPath, c.x, c.y, 0.6);
+        }
+      }
+      zonePaths.push({ id, path, altPath });
+    }
+  }
+
   // 5) 꾸밈 꽃 — 빈 잔디 타일에 시드 고정으로 드문드문
   const flowers: FlowerDef[] = [];
   for (let j = 0; j < H; j += 1) {
@@ -685,6 +715,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     stones,
     rim,
     flowers,
+    zonePaths,
     props,
     lights,
     dockEnd: anchors.dockEnd,

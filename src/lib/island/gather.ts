@@ -5,9 +5,17 @@
  *  - 자원 6종(나무·돌·철광석·금광석·텃밭 채소·해안 물고기)을 Day 1 / Lv.1 부터 레벨 제한 없이 해금
  *  - 일꾼이 노드 ↔ 자원 보관함을 물리적으로 왕복하며 자동 채취·보관 (시작 일꾼 1명)
  *  - 보관함 용량(warehouseCap) 안에 6종 자원을 통합 보관 · 보관함이 가득 차면 일꾼이 멈춘다
- *  - 자원은 터치로 캐지 않는다 — 일꾼을 선택해 캘 자원을 지정하면 일꾼이 왕복 채취한다
+ *  - 자원은 터치로 캐지 않는다 — 일꾼을 선택해 캘 자원을 지정하거나, 자원 노드를 탭해 그 노드에 일꾼을 고정 배치한다
  *  - 시장 판매(코인) · 채소/물고기 → 식자재 전환 · 목재/돌/철광석 → 건설 자재 전환
- *  - 업그레이드: 도구 강화(채취 주기 ↓) · 운반량 확장 · 보관함 확장 · 일꾼 증원
+ *  - 업그레이드: 도구 강화(채취 주기 ↓) · 운반량 확장 · 보관함 확장 · 일꾼 증원 (+ 가게·마케팅·배 강화)
+ *
+ * Phase 14 — RTS 자원 채취 (에이지 오브 엠파이어 / 스타크래프트식):
+ *  - **노드별 일꾼 고정 배치**: 일꾼은 특정 자원 노드(`nodeId`)에 배치된다. 노드를 톡 탭하면 그 노드 전용 시트가 열려
+ *    [+ 일꾼 배치] / [− 일꾼 빼기] / 다른 노드에서 데려오기 / 일꾼 고용 을 할 수 있다. 배치가 없는 일꾼은 유휴(idle)로
+ *    가장 가까운 자원 보관소 입구에서 기다린다. (채취 패널의 일꾼 선택 → 자원 지정도 그 자원의 가장 가까운 노드에 배치)
+ *  - **무한 채취**: 모든 자원 노드는 절대 고갈되지 않는다 — 캐고 → 나르고 → 자기 노드로 돌아가 끝없이 반복한다.
+ *  - **자원 보관소(Resource Depot) 다중 건설**: 건설 메뉴에서 추가로 지을 수 있고, 일꾼은 매번 지금 섬의 모든 보관소 중
+ *    **가장 가까운 곳**으로 납품한다. 보관 용량은 공유 합산 — 기본 150칸 + 추가 보관소 1곳당 +100칸.
  *
  * 여기 있는 함수는 모두 순수 함수다 (원래 상태를 건드리지 않고 새 상태를 돌려준다).
  */
@@ -68,6 +76,26 @@ export const RESOURCE_NODE_KIND: Record<ResourceKind6, ResourceNodeKind> = {
   fish: 'fish',
 };
 
+/** 노드 종류 i18n 이름 (노드 시트 제목) */
+export const NODE_KIND_LABEL: Record<ResourceNodeKind, string> = {
+  tree: '나무',
+  rock: '바위',
+  iron: '철광석',
+  gold: '금광석',
+  veggie: '텃밭',
+  fish: '낚시터',
+};
+
+/** 노드 종류 아이콘 */
+export const NODE_KIND_EMOJI: Record<ResourceNodeKind, string> = {
+  tree: '🌲',
+  rock: '🪨',
+  iron: '⛏️',
+  gold: '🪙',
+  veggie: '🥬',
+  fish: '🐟',
+};
+
 /* ---------- 수치 (Phase 13 기본값 — 현황 문서에 기록) ---------- */
 
 /** 시작 일꾼 수 */
@@ -76,6 +104,8 @@ export const START_WORKERS = 1;
 export const MAX_WORKERS = 8;
 /** 자원 보관함 시작 용량 150칸 · 확장 Lv.1~5 */
 export const WAREHOUSE_CAPS = [150, 250, 400, 600, 900] as const;
+/** Phase 14 — 추가 자원 보관소 1곳마다 늘어나는 공유 보관 용량 (기본 150 + 추가 1곳당 +100칸) */
+export const DEPOT_CAP_BONUS = 100;
 /** 운반량 Lv.1~5 (한 번 왕복에 나르는 양) */
 export const CARRY_CAPS = [5, 8, 11, 14, 17] as const;
 /** 도구 강화 Lv.1~5 — 노드에서 캐는 시간(게임 분) */
@@ -120,11 +150,11 @@ function emptyStore(): Record<ResourceKind6, number> {
   return { wood: 0, stone: 0, iron: 0, gold: 0, veggie: 0, fish: 0 };
 }
 
-function makeWorker(no: number, focus: ResourceKind6, x: number, y: number): GatherWorker {
+function makeWorker(no: number, focus: ResourceKind6, x: number, y: number, nodeId: string | null = null): GatherWorker {
   return {
     id: `worker-${no}`,
     focus,
-    phase: 'toNode',
+    phase: nodeId ? 'toNode' : 'idle',
     gx: x,
     gy: y,
     tx: x,
@@ -134,18 +164,41 @@ function makeWorker(no: number, focus: ResourceKind6, x: number, y: number): Gat
     timer: 0,
     carryKind: null,
     carry: 0,
-    nodeId: null,
+    nodeId,
   };
 }
 
-/** 새 게임의 자원 보관함 상태 — 일꾼 1명(목재 집중)이 보관함 앞에서 출발한다. 채취 탭에서 돈을 내고 일꾼을 더 생산할 수 있다 */
-export function createInitialGather(start: Pt = { x: 10.5, y: 11.5 }): GatherState {
+function distTiles(ax: number, ay: number, bx: number, by: number): number {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+/** 위치에서 가장 가까운 그 종류 노드 */
+export function nearestNodeOfKind(nodes: ResourceNode[], kind: ResourceNodeKind, from: Pt): ResourceNode | null {
+  let best: ResourceNode | null = null;
+  let bestD = Infinity;
+  for (const n of nodes) {
+    if (n.kind !== kind) continue;
+    const d = distTiles(n.x + 0.5, n.y + 0.5, from.x, from.y);
+    if (d < bestD) {
+      bestD = d;
+      best = n;
+    }
+  }
+  return best;
+}
+
+/**
+ * 새 게임의 자원 보관함 상태 — 일꾼 1명(목재)이 보관함 앞에서 출발한다. 채취 탭에서 돈을 내고 일꾼을 더 생산할 수 있다.
+ * Phase 14 — `nodes` 를 주면 가장 가까운 나무 노드에 배치(nodeId)된 채로 시작한다.
+ */
+export function createInitialGather(start: Pt = { x: 14.5, y: 15.5 }, nodes: ResourceNode[] = []): GatherState {
+  const first = nearestNodeOfKind(nodes, 'tree', start);
   return {
     store: emptyStore(),
     gatherSpeedLv: 1,
     carryLv: 1,
     warehouseLv: 1,
-    workers: [makeWorker(1, 'wood', start.x, start.y)],
+    workers: [makeWorker(1, 'wood', start.x, start.y, first ? first.id : null)],
     nextWorkerNo: 2,
     totalGathered: emptyStore(),
   };
@@ -156,6 +209,21 @@ const clampLv = (lv: number) => Math.min(MAX_GATHER_LEVEL, Math.max(1, Math.roun
 /** 자원 보관함 최대 용량 */
 export function warehouseCap(g: Pick<GatherState, 'warehouseLv'>): number {
   return WAREHOUSE_CAPS[clampLv(g.warehouseLv) - 1];
+}
+
+/** 섬에 지어진 자원 보관소(warehouse) 건물 목록 — 시작 보관함 포함 */
+export function depotBuildings(state: Pick<IslandState, 'buildings'>): Building[] {
+  return state.buildings.filter((b) => b.kind === 'warehouse');
+}
+
+/** 추가 보관소 보너스 — 보관소가 n곳이면 (n-1) × 100칸 */
+export function depotCapacityBonus(state: Pick<IslandState, 'buildings'>): number {
+  return Math.max(0, depotBuildings(state).length - 1) * DEPOT_CAP_BONUS;
+}
+
+/** Phase 14 — 공유 자원 보관함 최대 용량: 기본(보관함 확장 Lv) + 추가 보관소 1곳당 +100칸 */
+export function totalWarehouseCap(state: Pick<IslandState, 'buildings' | 'gather'>): number {
+  return warehouseCap(state.gather) + depotCapacityBonus(state);
 }
 
 /** 한 번 왕복에 나르는 양 */
@@ -178,11 +246,38 @@ export function freeSpace(g: GatherState): number {
   return Math.max(0, warehouseCap(g) - totalStored(g));
 }
 
+/** Phase 14 — 남은 공유 보관 공간 (추가 보관소 용량 합산) */
+export function freeSpaceIn(state: Pick<IslandState, 'buildings' | 'gather'>): number {
+  return Math.max(0, totalWarehouseCap(state) - totalStored(state.gather));
+}
+
 /** 지금 자원 종류별로 몇 명의 일꾼이 집중하는지 */
 export function workersByFocus(g: Pick<GatherState, 'workers'>): Record<ResourceKind6, number> {
   const out = emptyStore();
   for (const w of g.workers) out[w.focus] = (out[w.focus] ?? 0) + 1;
   return out;
+}
+
+/** Phase 14 — 노드별 배치된 일꾼 수 */
+export function workersByNode(g: Pick<GatherState, 'workers'>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const w of g.workers) {
+    if (!w.nodeId) continue;
+    out[w.nodeId] = (out[w.nodeId] ?? 0) + 1;
+  }
+  return out;
+}
+
+/** 노드 하나에 배치된 일꾼 수 */
+export function workerCountAtNode(g: Pick<GatherState, 'workers'>, nodeId: string): number {
+  let n = 0;
+  for (const w of g.workers) if (w.nodeId === nodeId) n += 1;
+  return n;
+}
+
+/** 유휴 일꾼 (배치된 노드가 없는 일꾼) */
+export function idleWorkers(g: Pick<GatherState, 'workers'>): GatherWorker[] {
+  return g.workers.filter((w) => !w.nodeId);
 }
 
 /** 다음 일꾼 증원 비용 — 최대면 null */
@@ -224,42 +319,105 @@ export function nodeStandTile(state: IslandState, node: ResourceNode): TileXY {
   return { x: node.x, y: node.y };
 }
 
-function findWarehouse(state: IslandState): Building | undefined {
-  return state.buildings.find((b) => b.kind === 'warehouse');
+export interface DepotEntrance {
+  building: Building;
+  tile: TileXY;
 }
 
-/** 보관함 앞에 서는 타일 */
-export function warehouseStandTile(state: IslandState): TileXY {
-  const wh = findWarehouse(state);
-  if (!wh) return { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
-  return findEntranceTile(state, wh);
+/** 모든 자원 보관소의 입구 타일 목록 (건물 순서) */
+export function depotEntrances(state: Pick<IslandState, 'island' | 'buildings' | 'nodes'>): DepotEntrance[] {
+  const out: DepotEntrance[] = [];
+  for (const b of state.buildings) {
+    if (b.kind !== 'warehouse') continue;
+    out.push({ building: b, tile: findEntranceTile(state, b) });
+  }
+  return out;
 }
 
-/** 가장 가까운(일꾼 위치 기준) 그 자원 노드 */
-function pickNodeFor(state: IslandState, focus: ResourceKind6, from: Pt): ResourceNode | null {
-  const kind = RESOURCE_NODE_KIND[focus];
-  let best: ResourceNode | null = null;
+export interface NearestDepot {
+  /** 가장 가까운 보관소 건물 — 보관소가 없으면 null */
+  building: Building | null;
+  /** 그 보관소 입구 타일 */
+  tile: TileXY;
+  /** 입구까지의 거리 (타일 단위 유클리드) */
+  dist: number;
+}
+
+/** 위치에서 가장 가까운 자원 보관소 — 모든 warehouse 중 최단 거리 */
+export function nearestDepotFrom(entrances: DepotEntrance[], from: Pt, fallback: TileXY): NearestDepot {
+  let best: Building | null = null;
+  let bestTile = fallback;
   let bestD = Infinity;
-  for (const n of state.nodes) {
-    if (n.kind !== kind) continue;
-    const d = Math.abs(n.x + 0.5 - from.x) + Math.abs(n.y + 0.5 - from.y);
+  for (const e of entrances) {
+    const d = distTiles(e.tile.x + 0.5, e.tile.y + 0.5, from.x, from.y);
     if (d < bestD) {
       bestD = d;
-      best = n;
+      best = e.building;
+      bestTile = e.tile;
     }
   }
-  return best;
+  return { building: best, tile: bestTile, dist: best ? bestD : 0 };
+}
+
+/** 위치에서 가장 가까운 자원 보관소 (입구 타일 기준) */
+export function nearestDepot(state: IslandState, from: Pt): NearestDepot {
+  const fallback = { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
+  return nearestDepotFrom(depotEntrances(state), from, fallback);
+}
+
+/** 보관소 입구 타일 (첫 번째 보관소 기준 — 옛 호출 호환) */
+export function warehouseStandTile(state: IslandState): TileXY {
+  const list = depotEntrances(state);
+  if (list.length === 0) return { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
+  return list[0].tile;
+}
+
+export interface NodeDepotInfo {
+  /** 가장 가까운 보관소 건물 id — 보관소가 없으면 null */
+  depotId: string | null;
+  /** 가장 가까운 보관소 입구까지 거리 (타일 수 — 정수 반올림) */
+  tiles: number;
+  /** 왕복 이동 시간 (게임 분 — 소수 첫째 자리 반올림) */
+  roundTripMinutes: number;
+  /** 일꾼 1명당 예상 분당 수확량 (개/게임분) */
+  perWorkerPerMinute: number;
+  /** 지금 배치된 일꾼 n명 전체의 예상 분당 수확량 */
+  totalPerMinute: number;
+  /** 보관소 개수 */
+  depots: number;
+}
+
+/**
+ * 노드의 가장 가까운 보관소까지 거리 · 왕복 시간 · 예상 분당 수확량 (노드 시트 표시용).
+ * 노드 옆에 설 타일에서 보관소 입구 타일까지의 거리를 쓴다 (일꾼은 실제 경로로 걷는다).
+ */
+export function nodeDepotInfo(state: IslandState, node: ResourceNode): NodeDepotInfo {
+  const stand = nodeStandTile(state, node);
+  const entrances = depotEntrances(state);
+  const fallback = { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
+  const near = nearestDepotFrom(entrances, { x: stand.x + 0.5, y: stand.y + 0.5 }, fallback);
+  const exact = near.dist;
+  const tiles = Math.max(0, Math.round(exact));
+  const travel = (2 * exact) / WORKER_SPEED;
+  const cycle = gatherMinutes(state.gather) + travel;
+  const perWorker = cycle > 0 ? carryCap(state.gather) / cycle : 0;
+  const assigned = workerCountAtNode(state.gather, node.id);
+  const round1 = (v: number) => Math.round(v * 10) / 10;
+  return {
+    depotId: near.building ? near.building.id : null,
+    tiles,
+    roundTripMinutes: round1(travel),
+    perWorkerPerMinute: Math.round(perWorker * 100) / 100,
+    totalPerMinute: Math.round(perWorker * assigned * 100) / 100,
+    depots: entrances.length,
+  };
 }
 
 function routeTo(state: IslandState, from: Pt, goal: TileXY): Pt[] {
   return findRoute(state, from, goal);
 }
 
-function moveAlongRoute(
-  w: GatherWorker,
-  route: Pt[],
-  dist: number,
-): boolean {
+function moveAlongRoute(w: GatherWorker, route: Pt[], dist: number): boolean {
   let budget = dist;
   let idx = w.wp;
   while (budget > 1e-9) {
@@ -289,16 +447,26 @@ function moveAlongRoute(
   return idx >= route.length;
 }
 
+function cloneWorker(w: GatherWorker): GatherWorker {
+  return { ...w, route: w.route.map((p) => ({ ...p })) };
+}
+
 /* ---------- 1게임분 진행 ---------- */
 
-/** 일꾼들을 1게임분 움직인다 — 변화가 없으면 같은 상태 참조를 돌려준다 */
+/**
+ * 일꾼들을 1게임분 움직인다 — 변화가 없으면 같은 상태 참조를 돌려준다.
+ *  - 노드(`nodeId`)에 배치된 일꾼: 노드로 걸어가 캐고(무한 · 고갈 없음) → 가장 가까운 보관소로 납품 → 같은 노드로 복귀
+ *  - 유휴(idle) 일꾼: 가장 가까운 보관소 입구에서 기다린다
+ *  - 자원을 실은 채 유휴가 되면 보관소에 내려놓은 뒤 기다린다
+ */
 export function advanceGather(state: IslandState, _minute: number): IslandState {
   const g = state.gather;
   if (!g || !Array.isArray(g.workers)) return state;
-  const cap = warehouseCap(g);
+  const cap = totalWarehouseCap(state);
   const carryMax = carryCap(g);
   const gatherMins = gatherMinutes(g);
-  const whTile = warehouseStandTile(state);
+  const entrances = depotEntrances(state);
+  const fallback = { x: Math.floor(state.island.width / 2), y: Math.floor(state.island.height / 2) };
 
   let store = g.store;
   let storeChanged = false;
@@ -306,93 +474,180 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
   let totalChanged = false;
   let workers: GatherWorker[] | null = null;
 
-  const ensure = (i: number): GatherWorker => {
-    if (!workers) workers = g.workers.map((w) => ({ ...w, route: w.route.map((p) => ({ ...p })) }));
-    return workers[i];
-  };
-
   for (let i = 0; i < g.workers.length; i += 1) {
     const orig = g.workers[i];
-    const holder: { w: GatherWorker | null } = { w: null };
+    let ww: GatherWorker | null = null;
     const touch = (): GatherWorker => {
-      if (!holder.w) holder.w = ensure(i);
-      return holder.w;
+      if (!ww) {
+        if (!workers) workers = g.workers.map(cloneWorker);
+        ww = workers[i];
+      }
+      return ww;
     };
 
-    if (orig.phase === 'toNode') {
-      let node = nodeOf(state, orig.nodeId);
-      if (!node || NODE_KIND_RESOURCE[node.kind] !== orig.focus) {
-        const picked = pickNodeFor(state, orig.focus, { x: orig.gx, y: orig.gy });
-        if (!picked) continue; // 그 자원 노드가 없으면 보관함 앞에서 대기
-        const ww = touch();
-        ww.nodeId = picked.id;
-        node = picked;
-        ww.route = routeTo(state, { x: ww.gx, y: ww.gy }, nodeStandTile(state, picked));
-        ww.wp = 0;
-      }
-      if (!node) continue;
-      const ww = touch();
-      if (ww.route.length === 0) {
-        ww.route = routeTo(state, { x: ww.gx, y: ww.gy }, nodeStandTile(state, node));
-        ww.wp = 0;
-      }
-      const done = ww.route.length === 0 || moveAlongRoute(ww, ww.route, WORKER_SPEED);
-      if (done) {
-        ww.phase = 'gather';
-        ww.timer = jobBonus(ww) ? Math.max(1, Math.ceil(gatherMins / 2)) : gatherMins;
-        ww.tx = ww.gx;
-        ww.ty = ww.gy;
-      }
-    } else if (orig.phase === 'gather') {
-      const ww = touch();
-      ww.timer -= 1;
-      if (ww.timer <= 0) {
-        ww.carryKind = ww.focus;
-        ww.carry = carryMax + (jobBonus(ww) ? 1 : 0);
-        ww.phase = 'toWarehouse';
-        ww.route = routeTo(state, { x: ww.gx, y: ww.gy }, whTile);
-        ww.wp = 0;
-        if (ww.route.length === 0) ww.phase = 'deposit';
-      }
-    } else if (orig.phase === 'toWarehouse') {
-      const ww = touch();
-      if (ww.route.length === 0) {
-        ww.route = routeTo(state, { x: ww.gx, y: ww.gy }, whTile);
-        ww.wp = 0;
-      }
-      const done = ww.route.length === 0 || moveAlongRoute(ww, ww.route, WORKER_SPEED);
-      if (done) {
-        ww.phase = 'deposit';
-        ww.tx = ww.gx;
-        ww.ty = ww.gy;
-      }
-    }
-    if (orig.phase === 'deposit' || (holder.w !== null && holder.w.phase === 'deposit')) {
-      const ww = touch();
+    const depositNow = () => {
+      const w = touch();
       const space = Math.max(0, cap - totalStored({ store }));
-      if (space > 0 && ww.carry > 0 && ww.carryKind) {
-        const deposit = Math.min(ww.carry, space);
+      if (space > 0 && w.carry > 0 && w.carryKind) {
+        const deposit = Math.min(w.carry, space);
         if (!storeChanged) {
           store = { ...store };
           storeChanged = true;
         }
-        store[ww.carryKind] += deposit;
+        store[w.carryKind] += deposit;
         if (!totalChanged) {
           total = { ...total };
           totalChanged = true;
         }
-        total[ww.carryKind] += deposit;
-        ww.carry -= deposit;
+        total[w.carryKind] += deposit;
+        w.carry -= deposit;
       }
-      if (ww.carry <= 0) {
-        ww.carry = 0;
-        ww.carryKind = null;
-        ww.phase = 'toNode';
-        ww.nodeId = null;
-        ww.route = [];
-        ww.wp = 0;
+      if (w.carry <= 0) {
+        w.carry = 0;
+        w.carryKind = null;
+        if (w.nodeId && nodeOf(state, w.nodeId)) {
+          // 자기 담당 노드로 되돌아간다 (무한 반복)
+          w.phase = 'toNode';
+        } else {
+          w.nodeId = null;
+          w.phase = 'idle';
+        }
+        w.route = [];
+        w.wp = 0;
+        w.timer = 0;
+      }
+    };
+
+    if (orig.phase === 'deposit') {
+      depositNow();
+      continue;
+    }
+
+    if (orig.phase === 'idle') {
+      if (orig.carry > 0 && orig.carryKind) {
+        const w = touch();
+        const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
+        w.phase = 'toWarehouse';
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
+        w.wp = 0;
+        w.tx = dep.tile.x + 0.5;
+        w.ty = dep.tile.y + 0.5;
+        if (w.route.length === 0) {
+          w.phase = 'deposit';
+          depositNow();
+        }
+        continue;
+      }
+      const dep = nearestDepotFrom(entrances, { x: orig.gx, y: orig.gy }, fallback);
+      const gx = dep.tile.x + 0.5;
+      const gy = dep.tile.y + 0.5;
+      const there = Math.hypot(orig.gx - gx, orig.gy - gy) < 0.08;
+      if (there) {
+        if (orig.route.length > 0) {
+          const w = touch();
+          w.route = [];
+          w.wp = 0;
+          w.gx = gx;
+          w.gy = gy;
+          w.tx = gx;
+          w.ty = gy;
+        }
+        continue;
+      }
+      const w = touch();
+      if (w.route.length === 0 || w.wp >= w.route.length) {
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
+        w.wp = 0;
+      }
+      w.tx = gx;
+      w.ty = gy;
+      if (w.route.length === 0 || moveAlongRoute(w, w.route, WORKER_SPEED)) {
+        w.gx = gx;
+        w.gy = gy;
+        w.tx = gx;
+        w.ty = gy;
+        w.route = [];
+        w.wp = 0;
+      }
+      continue;
+    }
+
+    if (orig.phase === 'toNode') {
+      const node = nodeOf(state, orig.nodeId);
+      if (!node) {
+        const w = touch();
+        w.nodeId = null;
+        w.phase = 'idle';
+        w.route = [];
+        w.wp = 0;
+        continue;
+      }
+      const w = touch();
+      if (w.route.length === 0 || w.wp >= w.route.length) {
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, nodeStandTile(state, node));
+        w.wp = 0;
+      }
+      const done = w.route.length === 0 || moveAlongRoute(w, w.route, WORKER_SPEED);
+      if (done) {
+        w.phase = 'gather';
+        // 직업 보너스 — 맞는 자원이면 채취 시간 절반 (최소 1게임분) · 운반량 +1
+        w.timer = jobBonus(w) ? Math.max(1, Math.ceil(gatherMins / 2)) : gatherMins;
+        w.tx = w.gx;
+        w.ty = w.gy;
+        w.route = [];
+        w.wp = 0;
+      }
+    } else if (orig.phase === 'gather') {
+      const node = nodeOf(state, orig.nodeId);
+      if (!node) {
+        const w = touch();
+        w.nodeId = null;
+        w.phase = 'idle';
+        w.route = [];
+        w.wp = 0;
+        continue;
+      }
+      // 노드는 절대 고갈되지 않는다 — 캐는 시간이 끝나면 무한히 다시 실어 나른다
+      if (orig.timer - 1 > 0) {
+        const w = touch();
+        w.timer = orig.timer - 1;
+        continue;
+      }
+      const w = touch();
+      w.timer = 0;
+      w.carryKind = NODE_KIND_RESOURCE[node.kind];
+      w.focus = NODE_KIND_RESOURCE[node.kind];
+      w.carry = carryMax + (jobBonus(w) ? 1 : 0);
+      w.phase = 'toWarehouse';
+      // Phase 14 — 지금 섬의 모든 자원 보관소 중 가장 가까운 곳으로 납품
+      const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
+      w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
+      w.wp = 0;
+      w.tx = dep.tile.x + 0.5;
+      w.ty = dep.tile.y + 0.5;
+      if (w.route.length === 0) w.phase = 'deposit';
+    } else if (orig.phase === 'toWarehouse') {
+      const w = touch();
+      if (w.route.length === 0) {
+        const dep = nearestDepotFrom(entrances, { x: w.gx, y: w.gy }, fallback);
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, dep.tile);
+        w.wp = 0;
+        w.tx = dep.tile.x + 0.5;
+        w.ty = dep.tile.y + 0.5;
+        if (w.route.length === 0) w.phase = 'deposit';
+      }
+      if (w.phase === 'toWarehouse') {
+        const done = moveAlongRoute(w, w.route, WORKER_SPEED);
+        if (done) {
+          w.phase = 'deposit';
+          w.tx = w.gx;
+          w.ty = w.gy;
+        }
       }
     }
+
+    const cur = ww ?? orig;
+    if (cur.phase === 'deposit') depositNow();
   }
 
   if (!workers) return state;
@@ -511,7 +766,7 @@ export function convertMaterial(state: IslandState, resource: ResourceKind6): Co
   return { ok: true, state: next, resource, qty: have, material: key };
 }
 
-/* ---------- 업그레이드 · 일꾼 증원 · 집중 변경 ---------- */
+/* ---------- 업그레이드 · 일꾼 증원 · 노드별 배치 (Phase 14) ---------- */
 
 export interface UpgradeResult {
   ok: boolean;
@@ -522,7 +777,7 @@ export interface UpgradeResult {
   reason?: 'max' | 'coin';
 }
 
-/** 도구 강화 · 운반량 확장 · 보관함 확장 */
+/** 도구 강화 · 운반량 확장 · 보관함 확장 (+ 가게·마케팅·배 강화 7종) */
 export function upgradeGather(state: IslandState, which: UpgradeKey): UpgradeResult {
   const g = state.gather;
   const cost = upgradeCostFor(g, which);
@@ -535,6 +790,120 @@ export function upgradeGather(state: IslandState, which: UpgradeKey): UpgradeRes
   return { ok: true, state: { ...funded, gather: nextGather }, which, level, cost };
 }
 
+export interface AssignResult {
+  ok: boolean;
+  state: IslandState;
+  nodeId: string;
+  workerId?: string;
+  cost?: number;
+  reason?: 'missing' | 'no-idle' | 'max' | 'coin' | 'none';
+}
+
+function startWorking(w: GatherWorker, node: ResourceNode): GatherWorker {
+  const focus = NODE_KIND_RESOURCE[node.kind];
+  if (w.carry > 0) {
+    // 아직 나를 자원이 있으면 먼저 납품한 뒤 새 노드로 간다
+    return { ...w, nodeId: node.id, focus };
+  }
+  return { ...w, nodeId: node.id, focus, phase: 'toNode', route: [], wp: 0, timer: 0 };
+}
+
+/** 유휴 일꾼 한 명을 이 노드에 배치 (없으면 reason 'no-idle') */
+export function assignWorkerToNode(state: IslandState, nodeId: string): AssignResult {
+  const node = state.nodes.find((n) => n.id === nodeId);
+  if (!node) return { ok: false, state, nodeId, reason: 'missing' };
+  const g = state.gather;
+  const idx = g.workers.findIndex((w) => !w.nodeId);
+  if (idx < 0) return { ok: false, state, nodeId, reason: 'no-idle' };
+  const workers = g.workers.map((w, i) => (i === idx ? startWorking(w, node) : w));
+  return {
+    ok: true,
+    state: { ...state, gather: { ...g, workers } },
+    nodeId,
+    workerId: workers[idx].id,
+  };
+}
+
+/** 일꾼 한 명을 지정한 노드로 옮긴다 */
+export function moveWorkerToNode(state: IslandState, workerId: string, nodeId: string): AssignResult {
+  const node = state.nodes.find((n) => n.id === nodeId);
+  if (!node) return { ok: false, state, nodeId, reason: 'missing' };
+  const g = state.gather;
+  const idx = g.workers.findIndex((w) => w.id === workerId);
+  if (idx < 0) return { ok: false, state, nodeId, reason: 'missing' };
+  const workers = g.workers.map((w, i) => (i === idx ? startWorking(w, node) : w));
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId, workerId };
+}
+
+/** 다른 노드에서 일꾼 1명을 데려와 이 노드에 배치 — 일꾼이 많은 노드 우선 · 같으면 이 노드에서 가까운 노드 */
+export function transferWorkerToNode(state: IslandState, nodeId: string): AssignResult {
+  const node = state.nodes.find((n) => n.id === nodeId);
+  if (!node) return { ok: false, state, nodeId, reason: 'missing' };
+  const g = state.gather;
+  const counts = workersByNode(g);
+  let fromNode: string | null = null;
+  let most = 0;
+  let bestDist = Infinity;
+  for (const [id, count] of Object.entries(counts)) {
+    if (id === nodeId) continue;
+    const other = state.nodes.find((n) => n.id === id);
+    if (!other) continue;
+    const d = distTiles(other.x + 0.5, other.y + 0.5, node.x + 0.5, node.y + 0.5);
+    if (count > most || (count === most && d < bestDist)) {
+      most = count;
+      bestDist = d;
+      fromNode = id;
+    }
+  }
+  if (!fromNode) return { ok: false, state, nodeId, reason: 'none' };
+  const candidates = g.workers.filter((w) => w.nodeId === fromNode);
+  const pick = candidates.find((w) => w.carry <= 0) ?? candidates[candidates.length - 1];
+  if (!pick) return { ok: false, state, nodeId, reason: 'none' };
+  const workers = g.workers.map((w) => (w.id === pick.id ? startWorking(w, node) : w));
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId, workerId: pick.id };
+}
+
+/** 이 노드에서 일꾼 1명 빼기 (유휴로 — 가장 가까운 보관소에서 대기) */
+export function removeWorkerFromNode(state: IslandState, nodeId: string): AssignResult {
+  const g = state.gather;
+  const atNode = g.workers.filter((w) => w.nodeId === nodeId);
+  if (atNode.length === 0) return { ok: false, state, nodeId, reason: 'none' };
+  const pick = atNode.find((w) => w.carry <= 0 && w.phase !== 'toWarehouse') ?? atNode[atNode.length - 1];
+  const workers = g.workers.map((w) =>
+    w.id === pick.id
+      ? {
+          ...w,
+          nodeId: null,
+          phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
+          route: [],
+          wp: 0,
+          timer: 0,
+        }
+      : w,
+  );
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId, workerId: pick.id };
+}
+
+/** 일꾼 한 명 배치 해제 */
+export function unassignWorker(state: IslandState, workerId: string): AssignResult {
+  const g = state.gather;
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur) return { ok: false, state, nodeId: '', reason: 'missing' };
+  const workers = g.workers.map((w) =>
+    w.id === workerId
+      ? {
+          ...w,
+          nodeId: null,
+          phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
+          route: [],
+          wp: 0,
+          timer: 0,
+        }
+      : w,
+  );
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: cur.nodeId ?? '', workerId };
+}
+
 export interface HireWorkerResult {
   ok: boolean;
   state: IslandState;
@@ -543,35 +912,43 @@ export interface HireWorkerResult {
   reason?: 'max' | 'coin';
 }
 
-/** 일꾼 증원 — 가장 적게 맡은 자원에 집중하도록 새 일꾼을 보관함 앞에 배치 */
-export function hireWorker(state: IslandState): HireWorkerResult {
+/**
+ * 일꾼 증원 — `nodeId` 를 주면 그 노드에 바로 배치, 없으면 지금 가장 적게 맡은 자원의
+ * 가장 가까운 노드에 배치한다 (노드가 없으면 유휴). 새 일꾼은 그 노드에서 가장 가까운 보관소 입구에서 출발.
+ */
+export function hireWorker(state: IslandState, nodeId?: string | null): HireWorkerResult {
   const g = state.gather;
   const cost = workerHireCost(g.workers.length);
   if (cost === null) return { ok: false, state, reason: 'max' };
   if (state.resources.coin < cost) return { ok: false, state, cost, reason: 'coin' };
-  const counts = workersByFocus(g);
-  let focus: ResourceKind6 = 'gold';
-  let least = Infinity;
-  for (const k of RESOURCE_ORDER) {
-    if ((counts[k] ?? 0) < least) {
-      least = counts[k] ?? 0;
-      focus = k;
+  let node: ResourceNode | undefined;
+  if (nodeId) {
+    node = state.nodes.find((n) => n.id === nodeId);
+    if (!node) return { ok: false, state, cost, reason: 'max' };
+  } else {
+    const counts = workersByFocus(g);
+    let focus: ResourceKind6 = 'wood';
+    let least = Infinity;
+    for (const k of RESOURCE_ORDER) {
+      if ((counts[k] ?? 0) < least) {
+        least = counts[k] ?? 0;
+        focus = k;
+      }
     }
+    node = nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[focus], {
+      x: state.island.width / 2,
+      y: state.island.height / 2,
+    }) ?? undefined;
   }
-  const wh = warehouseStandTile(state);
+  const from = node ? { x: node.x + 0.5, y: node.y + 0.5 } : { x: state.island.width / 2, y: state.island.height / 2 };
+  const wh = nearestDepot(state, from).tile;
+  const startPt = { x: wh.x + 0.5, y: wh.y + 0.5 };
   const no = Math.max(g.nextWorkerNo, g.workers.length + 1);
-  const worker = makeWorker(no, focus, wh.x + 0.5, wh.y + 0.5);
+  const worker = makeWorker(no, node ? NODE_KIND_RESOURCE[node.kind] : 'wood', startPt.x, startPt.y, node ? node.id : null);
   const funded = applyResourceDelta(state, { coin: -cost });
   return {
     ok: true,
-    state: {
-      ...funded,
-      gather: {
-        ...g,
-        workers: [...g.workers, worker],
-        nextWorkerNo: no + 1,
-      },
-    },
+    state: { ...funded, gather: { ...g, workers: [...g.workers, worker], nextWorkerNo: no + 1 } },
     workerId: worker.id,
     cost,
   };
@@ -581,9 +958,12 @@ export interface FocusResult {
   ok: boolean;
   state: IslandState;
   focus?: ResourceKind6;
-  reason?: 'missing';
+  workerId?: string;
+  nodeId?: string;
+  reason?: 'missing' | 'no-node';
 }
 
+/** v2.1.50 — 일꾼 직업 (맞는 자원 채취 보너스: 채취 시간 절반 · 운반량 +1) */
 export const WORKER_JOBS = [
   { id: 'lumberjack', name: '나무꾼', emoji: '🪓', resources: ['wood'] },
   { id: 'fisher', name: '어부', emoji: '🎣', resources: ['fish'] },
@@ -591,7 +971,7 @@ export const WORKER_JOBS = [
   { id: 'miner', name: '광부', emoji: '⛏️', resources: ['stone', 'iron', 'gold'] },
 ] as const;
 export type WorkerJob = (typeof WORKER_JOBS)[number]['id'];
-export function jobBonus(w: GatherWorker): boolean {
+export function jobBonus(w: Pick<GatherWorker, 'job' | 'focus'>): boolean {
   const job = WORKER_JOBS.find((j) => j.id === w.job);
   return !!job && (job.resources as readonly string[]).includes(w.focus);
 }
@@ -603,17 +983,28 @@ export function setWorkerJob(state: IslandState, workerId: string, job: WorkerJo
   return { ok: true, state: { ...state, gather: { ...g, workers } }, focus: g.workers[idx].focus };
 }
 
-/** 일꾼 한 명의 집중 자원을 바꾼다 — 노드로 다시 출발 */
+/** 일꾼 한 명의 담당 자원을 바꾼다 — 그 자원에서 가장 가까운 노드로 고정 배치 (채취 패널 '캘 자원 지정') */
 export function setWorkerFocus(state: IslandState, workerId: string, focus: ResourceKind6): FocusResult {
   const g = state.gather;
-  const idx = g.workers.findIndex((w) => w.id === workerId);
-  if (idx < 0) return { ok: false, state, reason: 'missing' };
-  const cur = g.workers[idx];
-  if (cur.focus === focus) return { ok: true, state, focus };
-  const updated: GatherWorker = cur.carry > 0
-    ? { ...cur, focus }
-    : { ...cur, focus, phase: 'toNode', nodeId: null, route: [], wp: 0, timer: 0 };
-  const workers = g.workers.map((w, i) => (i === idx ? updated : w));
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, focus };
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur) return { ok: false, state, reason: 'missing' };
+  const node = nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[focus], { x: cur.gx, y: cur.gy });
+  if (!node) return { ok: false, state, focus, workerId, reason: 'no-node' };
+  const workers = g.workers.map((w) => (w.id === workerId ? startWorking(w, node) : w));
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, focus, workerId, nodeId: node.id };
 }
 
+/** 일꾼 한 명을 담당 자원의 다음 자원 노드로 순환 (노드가 있는 자원까지 건너뛴다) */
+export function cycleWorkerFocus(state: IslandState, workerId: string): FocusResult {
+  const g = state.gather;
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur) return { ok: false, state, reason: 'missing' };
+  const startIdx = RESOURCE_ORDER.indexOf(cur.focus);
+  for (let step = 1; step <= RESOURCE_ORDER.length; step += 1) {
+    const next = RESOURCE_ORDER[(startIdx + step) % RESOURCE_ORDER.length];
+    if (nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[next], { x: cur.gx, y: cur.gy })) {
+      return setWorkerFocus(state, workerId, next);
+    }
+  }
+  return { ok: false, state, reason: 'no-node' };
+}
