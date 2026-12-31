@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.81",
+  "date": "2027-01-01",
+  "title": "자원 지시 말풍선 반복 버그 수정",
+  "items": [
+    "[Fix] 자원 지시 말풍선이 계속 반복해서 뜨던 버그 수정 — 지시할 때 한 번만 잠깐 표시 (인력 강화 연출도 같은 방식으로 한 번만)"
+  ]
+},
+{
   "version": "v2.1.80",
   "date": "2027-01-01",
   "title": "건설 백버튼 텍스트 제거·닫기 X 버튼 디자인 통일",

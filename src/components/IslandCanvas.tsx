@@ -237,8 +237,12 @@ interface State {
   bubbleBorn: number;
   /** 자원 지시 말풍선 연출 — prop id 가 바뀌면 시작 */
   orderFxRun: { id: number; workerId: string; icon: string; born: number } | null;
+  /** 이미 재생이 끝난 자원 지시 연출 id — prop 이 남아 있어도 다시 재생하지 않는다 */
+  orderFxDoneId: number;
   /** 인력 강화 연출 — prop id 가 바뀌면 시작 */
   upgradeFxRun: { id: number; icon: string; born: number } | null;
+  /** 이미 재생이 끝난 인력 강화 연출 id — prop 이 남아 있어도 다시 재생하지 않는다 */
+  upgradeFxDoneId: number;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -295,7 +299,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       bubbleWorkerId: null,
       bubbleBorn: 0,
       orderFxRun: null,
+      orderFxDoneId: -1,
       upgradeFxRun: null,
+      upgradeFxDoneId: -1,
     };
     stateRef.current = S;
 
@@ -510,13 +516,14 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       }
       // 인력 강화 연출 — 모든 일꾼 머리 위에 강화 이모지 말풍선이 떠오르고
       // 황금 기운 오라가 몸을 감싼다 (일꾼마다 살짝씩 시차를 둔다)
-      if (L.upgradeFx && (!S.upgradeFxRun || S.upgradeFxRun.id !== L.upgradeFx.id)) {
+      if (L.upgradeFx && L.upgradeFx.id !== S.upgradeFxDoneId && (!S.upgradeFxRun || S.upgradeFxRun.id !== L.upgradeFx.id)) {
         S.upgradeFxRun = { id: L.upgradeFx.id, icon: L.upgradeFx.icon, born: performance.now() };
       }
       if (S.upgradeFxRun) {
         const totalMs = S.reduce ? 900 : 2100;
         const elapsed = performance.now() - S.upgradeFxRun.born;
         if (elapsed > totalMs + L.workers.length * 130) {
+          S.upgradeFxDoneId = S.upgradeFxRun.id;
           S.upgradeFxRun = null;
           delete canvas.dataset.upgradeFx;
         } else {
@@ -604,7 +611,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         }
       }
       // 자원 지시 말풍선 — 캐러 가는 자원 이미지가 일꾼 머리 위에 잠깐 떴다 사라진다
-      if (L.orderFx && (!S.orderFxRun || S.orderFxRun.id !== L.orderFx.id)) {
+      if (L.orderFx && L.orderFx.id !== S.orderFxDoneId && (!S.orderFxRun || S.orderFxRun.id !== L.orderFx.id)) {
         S.orderFxRun = { id: L.orderFx.id, workerId: L.orderFx.workerId, icon: L.orderFx.icon, born: performance.now() };
       }
       if (S.orderFxRun) {
@@ -612,6 +619,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         const age = (performance.now() - S.orderFxRun.born) / totalMs;
         const wk = L.workers.find((w) => w.id === S.orderFxRun!.workerId);
         if (age >= 1 || !wk) {
+          S.orderFxDoneId = S.orderFxRun.id;
           S.orderFxRun = null;
           delete canvas.dataset.orderFx;
         } else {
