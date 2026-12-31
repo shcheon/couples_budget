@@ -648,7 +648,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     return seed / 4294967296;
   };
 
-  let boats: IslandBoat[] = sim.boats.map((boat) => ({
+  // 부두가 없으면 배는 아예 나오지 않는다 — 옛 저장·철거로 남은 배도 즉시 치운다
+  let boats: IslandBoat[] = (state.buildings.some((b) => b.kind === 'dock') ? sim.boats : []).map((boat) => ({
     ...boat,
     ...(boat.specialQueue ? { specialQueue: [...boat.specialQueue] } : {}),
   }));

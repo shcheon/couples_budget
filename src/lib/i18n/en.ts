@@ -1410,4 +1410,7 @@ export const en: Record<string, string> = {
   "일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 보관함에 넣어요": "Assign 🐟 to a worker and they will fish here and store the catch",
   "관광객 배가 이 부두로 들어와요": "Tourist boats arrive at this dock",
   "부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요": "The dock goes on the south shore (one only); fishing spots go on the coast",
+  "지도에서 캘 {name}을(를) 눌러 주세요": "Tap the {name} to gather on the map",
+  "빛나는 대상을 눌러 주세요": "Tap a glowing target",
+  "캘 대상이 없어요": "Nothing to gather there",
 };
