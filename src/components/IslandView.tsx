@@ -1232,7 +1232,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           </div>
         ) : editMode && !selectedBuilding ? (
           <div className="isl-tool-banner is-edit" role="status">
-            <span>{t('철거 모드 · 철거할 건물·소품을 탭하세요')}</span>
+            <span>{t('제거 모드 · 제거할 돌길·소품을 탭하세요')}</span>
             <button type="button" className="isl-tool-cancel" onClick={exitEdit}>
               {t('완료')}
             </button>

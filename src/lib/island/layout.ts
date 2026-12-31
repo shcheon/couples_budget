@@ -408,6 +408,10 @@ export function speedAtTile(island: IslandGrid, gx: number, gy: number): number 
   return isPathAt(island, x, y) ? PATH_TILES_PER_MINUTE : GRASS_TILES_PER_MINUTE;
 }
 
+/** 평소 탭이 걸리지 않는 소품 — 돌길이 자꾸 클릭돼 불편하다는 피드백. 제거 모드에서만 선택된다 */
+const PROP_KINDS = new Set(['stone-path', 'lamp', 'bench', 'tree', 'flowers', 'tent', 'campfire']);
+export function isPropKind(kind: string): boolean { return PROP_KINDS.has(kind); }
+
 export interface HitResult {
   type: 'building' | 'node';
   id: string;
@@ -422,6 +426,7 @@ export function hitTest(
   wx: number,
   wy: number,
   includeNodes = true,
+  includeProps = true,
 ): HitResult | null {
   const { width: W, height: H } = layout.island;
   const maxLift = includeNodes ? 44 : 40;
@@ -430,6 +435,7 @@ export function hitTest(
     const tx = Math.floor(g.x);
     const ty = Math.floor(g.y);
     for (const b of layout.buildings) {
+      if (!includeProps && isPropKind(b.kind)) continue;
       if (tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) {
         return { type: 'building', id: b.id };
       }

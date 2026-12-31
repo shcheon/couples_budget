@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.59",
+  "date": "2026-12-31",
+  "title": "돌길·소품 제거 모드",
+  "items": [
+    "[Change] 돌길·가로등·벤치·나무·꽃·텐트·모닥불은 평소 탭이 걸리지 않음 — 건설 소품·시설의 제거 버튼을 누른 제거 모드에서만 탭해 제거",
+    "[Change] 건설 카테고리 백버튼을 우측 상단에 크게 표시 — 카테고리로 돌아가기",
+    "[Change] 건설 목록에서 n호점 표시 제거 — 버튼은 항상 짓기",
+    "[Change] 땅 사기를 건설 카테고리로 추가 — 상단 고정 버튼 대신 카테고리 안에서 땅 사기·지우기"
+  ]
+},
+{
   "version": "v2.1.58",
   "date": "2026-12-31",
   "title": "텃밭 건물화·배 입항 애니메이션",

@@ -287,6 +287,7 @@ export function BuildSheet({
     { id: 'tour', emoji: '🔭', name: '관광', ids: ['souvenir','observatory','museum','pool','garden','ski'] },
     { id: 'stay', emoji: '🛏️', name: '숙박 · 휴식', ids: ['bathhouse','pension','onsen'] },
     { id: 'props', emoji: '🌳', name: '소품 · 시설', ids: [] as string[] },
+    { id: 'land', emoji: '🏝️', name: '땅 사기', ids: [] as string[] },
   ];
   const active = categories.find((c) => c.id === category);
   const shops = [...SHOPS].filter((shop) => active?.ids.includes(shop.id)).sort((a, b) => a.coin - b.coin);
@@ -298,8 +299,10 @@ export function BuildSheet({
       sub={t('짓고 싶은 건물을 골라요 · 자유롭게 배치해요')}
       className="isl-build"
       onClose={onClose}
+      headRight={active ? (
+        <button type="button" className="isl-build-back" onClick={() => setCategory(null)} aria-label={t('카테고리로 돌아가기')}>‹ {t('카테고리')}</button>
+      ) : undefined}
     >
-      <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
       {!active ? (
         <div className="isl-build-categories">
           {categories.map((c) => (
@@ -309,8 +312,7 @@ export function BuildSheet({
           ))}
         </div>
       ) : (<>
-      <button type="button" className="isl-mini-btn isl-build-back" onClick={() => setCategory(null)}>‹ {t('카테고리')}</button>
-      {category !== 'props' ? <ul className="isl-build-list">
+      {category !== 'props' && category !== 'land' ? <ul className="isl-build-list">
         {shops.map((shop) => {
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
@@ -324,7 +326,6 @@ export function BuildSheet({
                 </div>
                 <div className="isl-build-cost">
                   <CostChips shop={shop} owned={owned} />
-                  {builtCount > 0 && !owned ? <span className="isl-cost-chip is-own">{t('{n}호점')} {builtCount}</span> : null}
                 </div>
               </div>
               {owned ? (
@@ -336,7 +337,7 @@ export function BuildSheet({
                   data-kind={shop.id}
                   onClick={() => onPickBuild(shop.id as BuildingKind)}
                 >
-                  {builtCount > 0 ? t('2호점') : t('짓기')}
+                  {t('짓기')}
                 </button>
               )}
             </li>
@@ -344,7 +345,14 @@ export function BuildSheet({
         })}
       </ul> : null}
 
+      {category === 'land' ? (
+        <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
+      ) : null}
+
       {category === 'props' ? (<>
+      <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
+        🗑️ {t('제거')}
+      </button>
       <ul className="isl-land-list">
         {LANDSCAPE_SPECS.map((spec) => (
           <li key={spec.kind} className="isl-land-card">
@@ -375,10 +383,6 @@ export function BuildSheet({
       </ul>
       </>) : null}
       </>)}
-
-      {!active ? <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
-        {t('철거')}
-      </button> : null}
 
       {/* Phase 7 — 부두 상인 고급 자재 구매 (강철 12G · 유리 15G) */}
       {category === 'props' ? <section className="isl-card isl-merchant">

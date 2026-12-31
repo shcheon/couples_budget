@@ -697,7 +697,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             if (touchHit !== null || trashHit) {
               canvas.style.cursor = 'pointer';
             } else {
-              const hit = hitTest({ island: L.island, buildings: L.buildings, nodes: L.nodes }, w.x, w.y, !L.editMode);
+              const hit = hitTest({ island: L.island, buildings: L.buildings, nodes: L.nodes }, w.x, w.y, !L.editMode, L.editMode);
               canvas.style.cursor = hit ? 'pointer' : '';
             }
           }
@@ -834,6 +834,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               w.x,
               w.y,
               !L.editMode,
+              L.editMode,
             );
             if (hit) {
               if (hit.type === 'node') {
