@@ -121,15 +121,24 @@ interface IslandCanvasProps {
 
 const TAP_SLOP = 8;
 const TAP_MS = 500;
-const ZOOM_MIN = 0.55;
 const ZOOM_MAX = 2.4;
 /** 건설 연출 길이 (ms) */
 const BUILD_FX_MS = 650;
 
+/** 섬 전체가 화면 안에 들어오는 줌 — 섬이 커질수록 작아진다 (48×48이면 약 0.19) */
+function fitZoom(cw: number, ch: number, gw: number, gh: number) {
+  const fitW = (cw * 0.96) / (((gw + gh) / 2) * TILE_W);
+  const fitH = (ch * 0.82) / (((gw + gh) / 2) * TILE_H + 170);
+  return Math.min(fitW, fitH);
+}
+
 function defaultZoom(cw: number, ch: number, gw: number, gh: number) {
-  const fitW = (cw * 0.94) / (((gw + gh) / 2) * TILE_W);
-  const fitH = (ch * 0.86) / (gh * TILE_H + 130);
-  return clamp(Math.min(fitW, fitH), ZOOM_MIN, 1.35);
+  return clamp(fitZoom(cw, ch, gw, gh), 0.08, 1.35);
+}
+
+/** 최소 줌 — 큰 섬도 전체가 보이도록 섬 크기에 맞춰 낮아진다 (전체 뷰보다 살짝 더 축소 가능) */
+function zoomMin(cw: number, ch: number, gw: number, gh: number) {
+  return Math.min(0.55, fitZoom(cw, ch, gw, gh) * 0.92);
 }
 
 function worldBounds(gw: number, gh: number) {
@@ -260,6 +269,11 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       clampCam();
     };
 
+    const zoomMinNow = () => {
+      const L = liveRef.current;
+      return zoomMin(S.w, S.h, L.island.width, L.island.height);
+    };
+
     /** 화면(CSS px) → 월드 좌표 */
     const toWorld = (px: number, py: number) => ({
       x: S.cam.x + (px - S.w / 2) / S.cam.zoom,
@@ -296,8 +310,17 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         S.drawnW = L.island.width;
         S.drawnH = L.island.height;
         S.ghost = null;
-        // 한 칸씩 땅 사기(1칸 변화)는 카메라를 그대로 두고, 레벨 확장 때만 다시 맞춘다
-        if (bigJump && S.w > 0 && S.h > 0) resetCam();
+        if (S.w > 0 && S.h > 0) {
+          if (bigJump) {
+            // 레벨 확장 — 섬 전체가 보이게 가운데로 다시 맞춘다
+            resetCam();
+          } else {
+            // 한 칸씩 땅 사기 — 위치는 그대로, 섬이 화면을 넘치면 전체가 보이게만 축소
+            const fit = fitZoom(S.w, S.h, L.island.width, L.island.height);
+            if (S.cam.zoom > fit) S.cam.zoom = fit;
+            clampCam();
+          }
+        }
       }
       if (!L.tool && S.ghost) S.ghost = null;
 
@@ -488,7 +511,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         S.camInit = true;
         resetCam();
       } else {
-        S.cam.zoom = clamp(S.cam.zoom, ZOOM_MIN, ZOOM_MAX);
+        S.cam.zoom = clamp(S.cam.zoom, zoomMinNow(), ZOOM_MAX);
         clampCam();
       }
       paint();
@@ -505,7 +528,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
 
     const zoomAt = (px: number, py: number, nextZoom: number) => {
       const z0 = S.cam.zoom;
-      const z1 = clamp(nextZoom, ZOOM_MIN, ZOOM_MAX);
+      const z1 = clamp(nextZoom, zoomMinNow(), ZOOM_MAX);
       if (z1 === z0) return;
       const cx = S.w / 2;
       const cy = centerY(S.h);
@@ -583,7 +606,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         const midY = (a.y + b.y) / 2;
         const cx = S.w / 2;
         const cy = centerY(S.h);
-        const z1 = clamp(pinch.zoom * (dist / pinch.dist), ZOOM_MIN, ZOOM_MAX);
+        const z1 = clamp(pinch.zoom * (dist / pinch.dist), zoomMinNow(), ZOOM_MAX);
         const wx = pinch.camX + (pinch.midX - cx) / pinch.zoom;
         const wy = pinch.camY + (pinch.midY - cy) / pinch.zoom;
         S.cam.zoom = z1;

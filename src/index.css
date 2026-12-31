@@ -15089,6 +15089,17 @@ html[data-theme='dark'] .isl-backup-conflict { background: #4a3a1c; color: #ffe6
 }
 .isl-hud .isl-hud-seg { padding: 0 3px; gap: 2px; flex: none; }
 .isl-hud .isl-hud-seg svg { width: 14px; height: 14px; }
+/* 자원 개수 전부 표시 — 코인·목재·돌·강철·유리·온기 아이콘+개수, 작게 조여 한 줄에 */
+.isl-hud .isl-hud-seg.is-res { padding: 0 2px; gap: 1px; font-size: 10.5px; }
+.isl-hud .isl-hud-seg.is-res svg { width: 12px; height: 12px; }
+@media (max-width: 500px) {
+  .isl-hud .isl-hud-bar { column-gap: 2px; }
+  .isl-hud .isl-hud-seg { padding: 0 2px; }
+}
+@media (max-width: 380px) {
+  .isl-hud .isl-hud-seg.is-res { font-size: 10px; padding: 0 1px; }
+  .isl-hud .isl-hud-seg.is-res svg { width: 11px; height: 11px; }
+}
 .isl-hud .isl-quest { height: 26px; padding: 0 6px; font-size: 11px; flex: none; position: relative; }
 .isl-speed-btn {
   height: 26px; min-width: 38px; padding: 0 6px; border: 0; border-radius: 999px; flex: none;

@@ -39,7 +39,7 @@ import {
   withSpeed,
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
-import { formatClock, formatNumber, formatRating, totalMaterials } from '../lib/island/selectors';
+import { formatClock, formatNumber, formatRating } from '../lib/island/selectors';
 import {
   buyableLandTiles,
   checkPlacement,
@@ -896,8 +896,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const dateLabel = t('{season} {day}일', { season: seasonName, day: time.day });
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
   const clockLabel = formatClock(displayMinute(time.minute));
-  const materialTotal = totalMaterials(resources);
-  const materialBreakdown = `${t('목재')} ${resources.wood} · ${t('돌')} ${resources.stone} · ${t('강철')} ${resources.steel} · ${t('유리')} ${resources.glass}`;
 
   // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 미션 트래커
   const weather = state.weather.today;
@@ -982,13 +980,22 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       {/* 상단 상태바 — 화면 폭 꽉 채운 한 줄, 아이콘+숫자만 */}
       <header className="isl-hud">
         <div className="isl-hud-bar" role="status">
-          <span className="isl-hud-seg" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
+          <span className="isl-hud-seg is-res" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
             <CoinIcon /><b>{compactNumber(resources.coin)}</b>
           </span>
-          <span className="isl-hud-seg" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
-            <WoodIcon /><b>{compactNumber(materialTotal)}</b>
+          <span className="isl-hud-seg is-res" aria-label={`${t('목재')} ${formatNumber(resources.wood)}`} title={t('목재')}>
+            <WoodIcon /><b>{compactNumber(resources.wood)}</b>
           </span>
-          <span className="isl-hud-seg" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
+          <span className="isl-hud-seg is-res" aria-label={`${t('돌')} ${formatNumber(resources.stone)}`} title={t('돌')}>
+            <StoneIcon /><b>{compactNumber(resources.stone)}</b>
+          </span>
+          <span className="isl-hud-seg is-res" aria-label={`${t('강철')} ${formatNumber(resources.steel)}`} title={t('강철')}>
+            <SteelIcon /><b>{compactNumber(resources.steel)}</b>
+          </span>
+          <span className="isl-hud-seg is-res" aria-label={`${t('유리')} ${formatNumber(resources.glass)}`} title={t('유리')}>
+            <GlassIcon /><b>{compactNumber(resources.glass)}</b>
+          </span>
+          <span className="isl-hud-seg is-res" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
             <WarmIcon /><b>{compactNumber(resources.warmth)}</b>
           </span>
           <span className="isl-hud-seg" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`} title={t('평판')}>
@@ -1347,6 +1354,35 @@ function WoodIcon() {
       <path d="M6 8.4h4.6M6 11.6h3.2" stroke="#8f5a2c" strokeWidth="0.9" strokeLinecap="round" />
       <ellipse cx="14.6" cy="10" rx="2.5" ry="3.4" fill="#ecc18c" stroke="#8f5a2c" strokeWidth="1.1" />
       <ellipse cx="14.6" cy="10" rx="1.1" ry="1.6" fill="none" stroke="#c28e55" strokeWidth="0.9" />
+    </svg>
+  );
+}
+
+function StoneIcon() {
+  return (
+    <svg className="isl-ico is-stone" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M3 14.5 5.5 7 11 4l5.5 3.5L17 14.5 12 16.5H6.5Z" fill="#9aa7b4" stroke="#6e7d8c" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M5.5 7 10 10l6.5-2.5M10 10v6.5" fill="none" stroke="#c3cedb" strokeWidth="1" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function SteelIcon() {
+  return (
+    <svg className="isl-ico is-steel" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M4 13.5 7 8h6l3 5.5Z" fill="#7d8ea3" stroke="#54687e" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M4 13.5h12l-1.6 3H5.6Z" fill="#a9bccd" stroke="#54687e" strokeWidth="1.1" strokeLinejoin="round" />
+      <path d="M7 8l1.6 5.5M13 8l-1.6 5.5" stroke="#d7e3ef" strokeWidth="1" />
+    </svg>
+  );
+}
+
+function GlassIcon() {
+  return (
+    <svg className="isl-ico is-glass" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <rect x="4" y="4" width="12" height="12" fill="#bfe6f2" fillOpacity=".75" stroke="#6db3c9" strokeWidth="1.2" />
+      <path d="M4 10h12M10 4v12" stroke="#8fc9dc" strokeWidth="1" />
+      <path d="M6 14.5 12.5 6" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity=".85" />
     </svg>
   );
 }

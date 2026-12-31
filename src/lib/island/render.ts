@@ -818,7 +818,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       x: w.x,
       y: w.y,
       depth: w.y / HH + S.depthOffset,
-      seed: 1,
+      seed: 1000 + boat.id * 131,
       variant,
     });
   }
@@ -836,7 +836,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
           x: w.x,
           y: w.y,
           depth: w.y / HH + S.depthOffset,
-          seed: 1,
+          seed: 4242,
           variant: 'shuttle',
         });
       }
@@ -902,7 +902,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         drawDock(ctx, p);
         break;
       case 'boat':
-        drawBoat(ctx, p, t);
+        drawBoat(ctx, p, v.weatherTime ?? t);
         break;
       case 'roundTree':
         drawRoundTree(ctx, p, t);
@@ -1676,6 +1676,40 @@ function drawDock(ctx: CanvasRenderingContext2D, p: PropDef) {
 
 /* ---------- 배 (돛단배 · 여객선 · 수상비행기 · 열기구 · 크루즈 · 셔틀) ---------- */
 
+/** 물에 떠 있는 느낌 — 위아래 둥실거림 + 살짝 기울기. 배마다 seed 로 위상을 어긋나게 한다. */
+function boatFloat(p: PropDef, t: number, amp: number, speed: number, tiltAmp: number) {
+  const phase = ((p.seed * 37) % 628) / 100;
+  const bob =
+    Math.sin(t * speed + phase) * amp +
+    Math.sin(t * speed * 0.57 + phase * 1.31) * amp * 0.38;
+  const tilt = Math.sin(t * speed * 0.83 + phase + 0.7) * tiltAmp;
+  const swell = bob / (amp * 1.38); // -1(가라앉음) ~ 1(떠오름)
+  return { bob, tilt, swell };
+}
+
+/** 배 그림자 + 물결 고리 — 배가 떠오르면 그림자는 작고 옅어지고 고리는 넓어진다 */
+function boatWater(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  swell: number,
+) {
+  const sh = 1 - swell * 0.08;
+  ellipseFill(ctx, x, y, rx * 0.92 * sh, ry * 0.92 * sh, `rgba(10, 50, 70, ${0.2 - swell * 0.05})`);
+  const ring = 1 + swell * 0.07;
+  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx * ring, ry * ring, 0, 0, TAU);
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.beginPath();
+  ctx.ellipse(x + 3, y + 1.5, rx * 1.28 * ring, ry * 1.28 * ring, 0, 0, TAU);
+  ctx.stroke();
+}
+
 function drawBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   if (p.variant === 'ferry') return drawFerry(ctx, p, t);
   if (p.variant === 'seaplane') return drawSeaplane(ctx, p, t);
@@ -1687,16 +1721,13 @@ function drawBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 
 /** Phase 10 — 여객선 (12명 · Lv.3): 흰 2층 여객선 몸체 */
 function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const bob = Math.sin(t * 1.2 + 0.4) * 2;
+  const { bob, tilt, swell } = boatFloat(p, t, 3.2, 1.15, 0.022);
   const x = p.x;
   const y = p.y;
-  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.ellipse(x, y + 11, 40, 14, 0, 0, TAU);
-  ctx.stroke();
+  boatWater(ctx, x, y + 11, 40, 14, swell);
   ctx.save();
   ctx.translate(x, y + bob);
+  ctx.rotate(tilt);
   // 선체
   ctx.beginPath();
   ctx.moveTo(-38, -6);
@@ -1736,14 +1767,11 @@ function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 function drawSeaplane(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
-  const bob = Math.sin(t * 1.6) * 1.6;
-  ctx.strokeStyle = 'rgba(255,255,255,0.4)';
-  ctx.lineWidth = 1.6;
-  ctx.beginPath();
-  ctx.ellipse(x, y + 9, 30, 10, 0, 0, TAU);
-  ctx.stroke();
+  const { bob, tilt, swell } = boatFloat(p, t, 2.8, 1.7, 0.03);
+  boatWater(ctx, x, y + 9, 30, 10, swell);
   ctx.save();
   ctx.translate(x, y + bob);
+  ctx.rotate(tilt);
   // 부주 (float)
   ctx.fillStyle = '#e7e2d6';
   rrPath(ctx, -24, 4, 48, 6, 3);
@@ -1791,11 +1819,16 @@ function drawSeaplane(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 
 /** Phase 10 — 열기구 (VIP 2명 · Lv.5): 하늘에 떠 있는 기구와 바구니 */
 function drawBalloon(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const x = p.x;
-  const y = p.y - 64 + Math.sin(t * 1.1) * 4;
+  const { bob, tilt, swell } = boatFloat(p, t, 4.2, 1.1, 0.03);
+  const x = p.x + Math.sin(t * 0.7 + ((p.seed * 37) % 628) / 100) * 3;
+  const y = p.y - 64 + bob;
   ctx.save();
-  // 그림자 (물 위)
-  ellipseFill(ctx, p.x, p.y + 8, 18, 6, 'rgba(10, 50, 70, 0.22)');
+  // 그림자 (물 위) — 높이 오르면 작고 옅어진다
+  const sh = 1 - swell * 0.12;
+  ellipseFill(ctx, p.x, p.y + 8, 18 * sh, 6 * sh, `rgba(10, 50, 70, ${0.22 - swell * 0.06})`);
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
+  ctx.translate(-x, -y);
   // 기구 몸통
   const grad = ctx.createLinearGradient(x - 22, y, x + 22, y);
   grad.addColorStop(0, '#ff8f6b');
@@ -1833,16 +1866,13 @@ function drawBalloon(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 
 /** Phase 10 — 대형 크루즈 (60명 · Lv.7): 3층 흰 여객선 */
 function drawCruise(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const bob = Math.sin(t * 0.9 + 0.3) * 2.4;
+  const { bob, tilt, swell } = boatFloat(p, t, 3.8, 0.85, 0.016);
   const x = p.x;
   const y = p.y;
-  ctx.strokeStyle = 'rgba(255,255,255,0.42)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.ellipse(x, y + 15, 58, 18, 0, 0, TAU);
-  ctx.stroke();
+  boatWater(ctx, x, y + 15, 58, 18, swell);
   ctx.save();
   ctx.translate(x, y + bob);
+  ctx.rotate(tilt);
   // 선체
   ctx.beginPath();
   ctx.moveTo(-56, -4);
@@ -1883,11 +1913,13 @@ function drawCruise(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 
 /** Phase 10 — 군도 셔틀 보트 (정원 12명) — 작은 초록 보트 */
 function drawShuttleBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const bob = Math.sin(t * 1.8) * 1.4;
+  const { bob, tilt, swell } = boatFloat(p, t, 3, 1.9, 0.04);
   const x = p.x;
   const y = p.y;
+  boatWater(ctx, x, y + 7, 21, 7.5, swell);
   ctx.save();
   ctx.translate(x, y + bob);
+  ctx.rotate(tilt);
   ctx.beginPath();
   ctx.moveTo(-18, -2);
   ctx.lineTo(-11, -9);
@@ -2014,22 +2046,12 @@ function drawRobot(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 }
 
 function drawSailBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const bob = Math.sin(t * 1.35) * 2.1;
-  const tilt = Math.sin(t * 0.9 + 0.5) * 0.035;
+  const { bob, tilt, swell } = boatFloat(p, t, 3.6, 1.5, 0.045);
   const x = p.x;
   const y = p.y;
 
-  // 물결 고리
-  const ring = 1 + Math.sin(t * 1.35) * 0.05;
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.ellipse(x, y + 9, 34 * ring, 12.5 * ring, 0, 0, TAU);
-  ctx.stroke();
-  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
-  ctx.beginPath();
-  ctx.ellipse(x + 3, y + 10, 44 * ring, 16 * ring, 0, 0, TAU);
-  ctx.stroke();
+  // 그림자 + 물결 고리 (둥실거림과 동기화)
+  boatWater(ctx, x, y + 9, 34, 12.5, swell);
 
   ctx.save();
   ctx.translate(x, y + bob);
