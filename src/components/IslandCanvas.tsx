@@ -103,6 +103,8 @@ interface IslandCanvasProps {
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
   onWorkerAssign?: (workerId: string, kind: string) => void;
+  /** 대상 지목 중인 자원 — 맞는 노드·건물이 빛나고 탭하면 그 대상으로 지정된다 */
+  gatherTargetResource?: string | null;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
   trash: TrashItem[];
@@ -416,6 +418,46 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
       });
+      // 대상 지목 모드 — 캘 수 있는 대상만 맥동 링 + 자원 아이콘으로 빛난다
+      if (L.gatherTargetResource) {
+        const nodeKind: Record<string, string> = { wood: 'tree', stone: 'rock', iron: 'iron', gold: 'gold' };
+        const icons: Record<string, string> = { wood: '🪵', stone: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥬', fish: '🐟' };
+        const targets: { x: number; y: number }[] = [];
+        if (nodeKind[L.gatherTargetResource]) {
+          for (const n of L.nodes) if (n.kind === nodeKind[L.gatherTargetResource]) targets.push({ x: n.x + 0.5, y: n.y + 0.5 });
+        } else {
+          const kind = L.gatherTargetResource === 'veggie' ? 'vegetable-garden' : 'fishing-spot';
+          for (const b of L.buildings) if (b.kind === kind) targets.push({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+        }
+        const pulse = S.reduce ? 0 : Math.sin(S.time * 5) * 0.12;
+        for (const target of targets) {
+          const wp = isoPoint(target.x, target.y);
+          const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+          const sy = centerY(S.h) + (wp.y - S.cam.y) * S.cam.zoom;
+          const rx = Math.max(20, 42 * S.cam.zoom) * (1 + pulse);
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255, 193, 37, 0.95)';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, rx, rx * 0.48, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.ellipse(sx, sy + 2, rx * 0.82, rx * 0.4, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.font = '20px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(icons[L.gatherTargetResource] ?? '🎯', sx, sy - Math.max(24, 44 * S.cam.zoom) - (S.reduce ? 0 : Math.sin(S.time * 5) * 3));
+          ctx.restore();
+        }
+        canvas.dataset.gatherTarget = L.gatherTargetResource;
+        canvas.dataset.gatherTargets = String(targets.length);
+      } else {
+        delete canvas.dataset.gatherTarget;
+        delete canvas.dataset.gatherTargets;
+      }
       // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시.
       // 일꾼 그림과 같은 표시 위치(보간 포함)를 써서 머리 위에 붙어 실시간으로 따라간다.
       if (L.selectedWorkerId) {
@@ -867,7 +909,19 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               }
             }
           }
-          if (workerHit && L.onWorkerTap) {
+          if (L.gatherTargetResource) {
+            // 지목 모드에서는 일꾼·가게보다 대상 판정이 먼저다 — 노드/건물을 눌러 그 대상으로 지정
+            const hit = hitTest(
+              { island: L.island, buildings: L.buildings, nodes: L.nodes },
+              w.x,
+              w.y,
+              true,
+              false,
+            );
+            if (hit?.type === 'node') L.onNodeTap(hit.id);
+            else if (hit) L.onBuildingTap(hit.id);
+            else L.onBackgroundTap();
+          } else if (workerHit && L.onWorkerTap) {
             L.onWorkerTap(workerHit.id);
           } else if (touchHit !== null) {
             L.onTouchTap(touchHit);

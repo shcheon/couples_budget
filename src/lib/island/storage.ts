@@ -930,6 +930,34 @@ export function normalizeState(raw: unknown): IslandState | null {
     ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
     : init.nodes
   ).filter((n) => n.kind !== 'veggie' && n.kind !== 'fish'); // 텃밭·낚시터는 자원 노드가 아니라 건설 건물 — 옛 노드는 제거
+  // 돌·철광석·금광석은 맵에 항상 배치돼 있어야 한다 — 옛 저장에 모자라면 북동쪽 광산 구역 빈 칸에 보충
+  for (const kind of ['rock', 'iron', 'gold'] as const) {
+    let have = nodes.filter((n) => n.kind === kind).length;
+    if (have >= 4) continue;
+    const occupied = new Set<string>();
+    for (const b of buildings) for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) occupied.add(`${b.x + i},${b.y + j}`);
+    for (const n of nodes) occupied.add(`${n.x},${n.y}`);
+    const candidates: { x: number; y: number; score: number }[] = [];
+    for (let y = 1; y < island.height - 1; y += 1) {
+      for (let x = 1; x < island.width - 1; x += 1) {
+        if (island.tiles[y]?.[x] === 'water' || occupied.has(`${x},${y}`)) continue;
+        // 북동쪽(광산 구역) 우선, 기존 노드와 너무 붙지 않게
+        const gap = nodes.reduce((m, n) => Math.min(m, Math.max(Math.abs(n.x - x), Math.abs(n.y - y))), 99);
+        candidates.push({ x, y, score: (island.width - x) + y * 1.6 - Math.min(gap, 3) * 2 });
+      }
+    }
+    candidates.sort((a, b) => a.score - b.score);
+    for (const c of candidates) {
+      if (have >= 4) break;
+      if (occupied.has(`${c.x},${c.y}`)) continue;
+      let no = have + 1;
+      let id = `node-${kind}-${no}`;
+      while (nodes.some((n) => n.id === id)) { no += 1; id = `node-${kind}-${no}`; }
+      nodes.push({ id, kind, x: c.x, y: c.y, variant: kind, readyOnDay: 0 });
+      occupied.add(`${c.x},${c.y}`);
+      have += 1;
+    }
+  }
   const staff = Array.isArray(raw.staff)
     ? raw.staff.map(normalizeStaff).filter((s): s is StaffMember => s !== null)
     : init.staff;
