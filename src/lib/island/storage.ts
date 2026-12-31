@@ -860,15 +860,9 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const carryKind = RESOURCE_ORDER.includes(value.carryKind as ResourceKind6)
     ? (value.carryKind as ResourceKind6)
     : null;
-  const jobRaw = value.job;
-  const job =
-    jobRaw === 'lumberjack' || jobRaw === 'fisher' || jobRaw === 'gatherer' || jobRaw === 'miner'
-      ? jobRaw
-      : undefined;
   return {
     id: str(value.id, `worker-${index + 1}`),
     focus,
-    ...(job ? { job } : {}),
     phase,
     gx: num(value.gx, 14.5, { min: -8, max: 80 }),
     gy: num(value.gy, 15.5, { min: -8, max: 80 }),
