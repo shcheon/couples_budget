@@ -21,7 +21,7 @@ import { SHOPS } from './dummy';
 import { mulberry32 } from './iso';
 import { findCafe } from './selectors';
 import { applyResourceDelta } from './resources';
-import { advanceMinuteEvents, applyMissionEvent } from './missions';
+import { advanceMinuteEvents } from './missions';
 import { advanceAutomation } from './automation';
 import {
   branchDemandFactor,
@@ -108,6 +108,21 @@ export const CAFE_SERVICE_MINUTES = CAFE_SHOP.sec ?? 4;
 export const CAFE_BASE_CAPACITY = CAFE_SHOP.capacity;
 /** 대기줄 상한 = 수용 인원의 2배 (GDD §10-G ③) */
 export const QUEUE_MAX_MULTIPLIER = 2;
+/** 테이크아웃 가게 — 창구에서 한 명씩 주문·수령한다 (직원이 많아도 줄은 한 줄, 조리만 빨라짐) */
+export const TAKEOUT_KINDS = new Set(['takeout-cafe', 'sandwich', 'bakery', 'drip-coffee']);
+/** 주문 접수 단계 길이 (게임 분) — 나머지는 조리 시간 */
+export const ORDER_MINUTES = 1;
+/** 영업 종료 시각 (게임 분) — 이 뒤에는 새 주문을 받지 않는다 (밤 시설 제외) */
+export const SHOP_CLOSE_MINUTE = 22 * 60;
+const NIGHT_KINDS = new Set(['pension', 'onsen', 'bathhouse', 'observatory', 'western']);
+/** 지금 주문을 받는 가게인가 — 영업시간이 지났으면 거절한다 */
+export function shopAcceptingOrders(kind: string, minute: number): boolean {
+  return NIGHT_KINDS.has(kind) || minute < SHOP_CLOSE_MINUTE;
+}
+/** 대기줄 인내 한계 (게임 분) — 손님마다 조금씩 다르다. 넘으면 줄을 떠나 이탈 */
+export function queuePatience(guestId: number): number {
+  return 14 + (guestId % 7);
+}
 /** 정기 돛단배 도착 시각 — 10:00 · 14:00 · 18:00 (게임 분) */
 export const REGULAR_ARRIVAL_MINUTES = [10 * 60, 14 * 60, 18 * 60];
 /** 정기 돛단배 정원 3명 (GDD §10-G ③) */
@@ -251,14 +266,15 @@ export const CAUSE_BAD_LINES: Record<ReviewCause, string[]> = {
 
 /* ---------- 게임 규칙 계산 (순수 함수) ---------- */
 
-/** 가게 수용 인원 — Lv.1 기본 · 레벨당 +1명 (Lv.5 +4) */
-export function shopCapacity(building: { kind: IslandState['buildings'][number]['kind']; level: number }): number {
-  const base = shopDef(building.kind)?.capacity ?? CAFE_BASE_CAPACITY;
-  return base + Math.max(0, building.level - 1);
+/** 가게 수용 인원 — 기본값 고정 (건물 레벨 없음) */
+export function shopCapacity(building: { kind: IslandState['buildings'][number]['kind'] }): number {
+  return shopDef(building.kind)?.capacity ?? CAFE_BASE_CAPACITY;
 }
 
 /** 동시에 처리할 수 있는 슬롯 — 소속 직원 수(인원당 처리 슬롯 +1, GDD §10-G ④), 수용 인원을 넘지 않는다 */
 export function processingSlots(state: IslandState, building: IslandState['buildings'][number]): number {
+  // 테이크아웃은 창구 한 줄 — 한 명씩 주문받고 조리해서 건넨다
+  if (TAKEOUT_KINDS.has(building.kind)) return 1;
   const staff = state.staff.filter((member) => member.shopId === building.id).length;
   return Math.max(1, Math.min(shopCapacity(building), staff));
 }
@@ -579,6 +595,7 @@ export function chooseGuestShop(
   for (const rt of runtimes.values()) {
     const b = rt.b;
     if (b.id === opts.excludeId) continue;
+    if (!shopAcceptingOrders(b.kind, state.time.minute)) continue; // 영업 종료 — 주문 안 받음
     const queueLen = opts.queueLenOf(b.id);
     if (queueLen >= rt.queueMax) continue; // 자동 분산 — 대기줄이 찬 가게는 건너뛴다
     let w = 1;
@@ -1022,6 +1039,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     guest.timer = REACT_MINUTES;
     guest.mood = mood;
     guest.slot = undefined;
+    guest.serviceTotal = undefined;
     guest.grade = undefined;
     guest.fresh = undefined;
     guest.special = undefined;
@@ -1077,23 +1095,73 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           guest.ty = guest.gy;
         } else {
           const waiting = queueOf(rt.b.id);
-          if (waiting.length < rt.queueMax) {
+          const soldOut =
+            rt.stockUse > 0 && isSoldOutLots(inventory.shops[rt.b.id]?.lots ?? []);
+          if (!shopAcceptingOrders(rt.b.kind, minute) || soldOut) {
+            // 주문 거절 — 영업 종료/재고 없음. 무조건 받아주지 않는다 (악평 남기고 다른 곳/퇴장)
+            // Phase 13 — 10점 만족도: 품절 헛걸음은 품질 1점 → 낮은 점수 · 매력도 하락 · 한줄평
+            const soSat = visitSatisfaction(state, rt.b, {
+              waitedMinutes: Math.max(0, guest.waited ?? 0),
+              grade: 'basic',
+              fresh: 'none',
+              soldOut: true,
+            }).score;
+            recordReview(
+              rt.b.id,
+              'bad',
+              ratingForSatisfaction(soSat),
+              soldOut ? SOLD_OUT_REVIEW_TEXT : '영업이 끝나서 주문을 못 받았어요…',
+              soldOut ? 'soldout' : 'other',
+              soSat,
+            );
+            guest.satSum = (guest.satSum ?? 0) + soSat;
+            guest.satCount = (guest.satCount ?? 0) + 1;
+            if (soldOut) guest.soldOutHit = true;
+            guest.phase = 'react';
+            guest.timer = REACT_MINUTES;
+            guest.mood = 'bad';
+            guest.tx = guest.gx;
+            guest.ty = guest.gy;
+            clearRoute(guest);
+            pushCommentFx(
+              rt.windowSpot.x,
+              rt.windowSpot.y,
+              pickGuestComment(
+                soSat,
+                { soldOut, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 },
+                rand,
+              ),
+              soSat,
+              appealDirection(soSat),
+            );
+          } else if (waiting.length < rt.queueMax) {
+            // 줄 맨 뒤에 선다 — 순서대로 한 명씩 주문·수령
             guest.phase = 'queue';
             clearRoute(guest);
             guest.slot = waiting.length;
+            guest.waited = 0;
             guest.queuedAt = minute;
             const spot = rt.slots[Math.min(guest.slot, rt.slots.length - 1)];
             guest.tx = spot.x;
             guest.ty = spot.y;
           } else {
-            // 대기줄 상한 초과 — 덜 붐비는 다른 가게로 자동 분산, 갈 곳이 없으면 리뷰 없이 퇴장
+            // 대기줄이 꽉 참 — 덜 붐비는 다른 가게로 가거나, 갈 곳이 없으면 실망하고 떠난다
             const alt = chooseGuestShop(state, runtimes, rand, { excludeId: rt.b.id, queueLenOf });
             if (alt) {
               guest.shopId = alt.id;
             } else {
-              guest.phase = 'leave';
-              guest.wp = 0;
-              guest.shopId = undefined;
+              const qSat = visitSatisfaction(state, rt.b, { waitedMinutes: Math.max(0, guest.waited ?? 0), grade: 'basic', fresh: 'none' }).score;
+              recordReview(rt.b.id, 'bad', ratingForSatisfaction(qSat), '줄이 너무 길어서 그냥 나왔어요…', 'queue', qSat);
+              guest.satSum = (guest.satSum ?? 0) + qSat;
+              guest.satCount = (guest.satCount ?? 0) + 1;
+              guest.phase = 'react';
+              guest.timer = REACT_MINUTES;
+              guest.mood = 'bad';
+              guest.visitsLeft = 0;
+              guest.tx = guest.gx;
+              guest.ty = guest.gy;
+              clearRoute(guest);
+              fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
             }
           }
         }
@@ -1117,13 +1185,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           guest.wp = 0;
         }
       } else if (guest.atStop) {
-        const stopB = shopById.get(guest.atStop);
-        if (stopB) {
-          guest.gx = stopB.x + 0.5;
-          guest.gy = stopB.y + 0.5;
-          guest.tx = guest.gx;
-          guest.ty = guest.gy;
-        }
+        // 정류장에 도착한 자리 그대로 서서 기다린다 (매 분 정류장 중앙으로 끌어당기면 순간이동처럼 보인다)
+        guest.tx = guest.gx;
+        guest.ty = guest.gy;
       } else {
         guest.phase = 'walk';
       }
@@ -1183,6 +1247,24 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (!rt) {
         guest.phase = 'walk';
         guest.slot = undefined;
+        continue;
+      }
+      // 줄이 너무 오래 걸리면 이탈한다 (맨 앞 손님은 주문 직전이라 제외)
+      guest.waited = (guest.waited ?? 0) + 1;
+      if ((guest.slot ?? 0) > 0 && guest.waited > queuePatience(guest.id)) {
+        const qSat = visitSatisfaction(state, rt.b, { waitedMinutes: Math.max(0, guest.waited ?? 0), grade: 'basic', fresh: 'none' }).score;
+        recordReview(rt.b.id, 'bad', ratingForSatisfaction(qSat), '줄이 너무 길어서 그냥 나왔어요…', 'queue', qSat);
+        guest.satSum = (guest.satSum ?? 0) + qSat;
+        guest.satCount = (guest.satCount ?? 0) + 1;
+        guest.phase = 'react';
+        guest.timer = REACT_MINUTES;
+        guest.mood = 'bad';
+        guest.slot = undefined;
+        guest.waited = undefined;
+        guest.tx = guest.gx;
+        guest.ty = guest.gy;
+        clearRoute(guest);
+        fx.push({ id: nextId++, kind: 'bubble', gx: guest.gx, gy: guest.gy, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
         continue;
       }
       const spot = rt.slots[Math.min(guest.slot ?? 0, rt.slots.length - 1)];
@@ -1245,18 +1327,19 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       }
     }
   }
-  // 겹침 분리 — 너무 붙은 손님끼리 살짝 밀어내 한 덩어리로 겹쳐 보이지 않게
+  // 겹침 분리 — 걷는 손님끼리만, 한 번에 아주 조금씩만 밀어낸다.
+  // 대기줄·창구 손님을 밀면 줄 자리에서 튀어 순간이동처럼 보이고, 크게 밀면 그 자체가 순간이동이다.
   for (let i = 0; i < guests.length; i += 1) {
     const a = guests[i];
-    if (a.phase === 'inside' || a.phase === 'stay') continue;
+    if (a.phase !== 'walk' && a.phase !== 'leave') continue;
     for (let j = i + 1; j < guests.length; j += 1) {
       const b = guests[j];
-      if (b.phase === 'inside' || b.phase === 'stay') continue;
+      if (b.phase !== 'walk' && b.phase !== 'leave') continue;
       const dx = b.gx - a.gx;
       const dy = b.gy - a.gy;
       const d = Math.hypot(dx, dy);
       if (d < 0.32) {
-        const push = (0.32 - Math.max(d, 0.01)) / 2;
+        const push = Math.min(0.045, (0.32 - Math.max(d, 0.01)) / 2);
         const ux = d > 0.01 ? dx / d : ((a.id + b.id) % 2 === 0 ? 1 : -1);
         const uy = d > 0.01 ? dy / d : 0.4;
         a.gx -= ux * push; a.gy -= uy * push;
@@ -1370,8 +1453,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       grade = taken.grade;
       fresh = taken.fresh;
     }
+    // 주문 접수(1분) → 조리(나머지) — 손님은 창구 앞에서 기다리고, 완료되면 수령한다
     front.phase = 'inside';
     front.timer = rt.serviceMinutes;
+    front.serviceTotal = rt.serviceMinutes;
+    front.waited = undefined;
     front.slot = undefined;
     // Phase 13 — 대기줄에선 뒤 입장까지 기다린 게임 분 (10점 만족도의 웨이팅 점수)
     front.waited = Math.max(0, minute - (front.queuedAt ?? minute));
@@ -1457,8 +1543,6 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     const delta = Math.round((islandRep - state.resources.reputation) * 100) / 100;
     next = applyResourceDelta(next, { coin: coinEarned, reputation: delta });
   }
-  // Phase 9 — 1일차 미션(손님 10명 맞이하기): 하선한 손님 수만큼 진행
-  for (let k = 0; k < disembarked; k += 1) next = applyMissionEvent(next, { type: 'guestArrived' });
   return next;
 }
 

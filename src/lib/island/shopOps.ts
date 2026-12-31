@@ -33,7 +33,7 @@ import {
 import { mulberry32, tileCenter } from './iso';
 import { absoluteDay } from './layout';
 import { isShopPromoted, SHOP_AD_SALES_MULT } from './marketing';
-import { applyMissionEvent, resetTouchDay, syncReputationMission } from './missions';
+import { resetTouchDay } from './missions';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
 import {
   FESTIVAL_SALES_MULT,
@@ -191,20 +191,17 @@ export function speedFactorFor(state: IslandState, building: Building): number {
 }
 
 /**
- * 손님 한 명 처리시간 (게임 분) — 기본 처리시간 × 0.95^(레벨-1) × 속도 스킬 배율, 최소 1분.
- * Lv.1 · 스킬 Lv.1 이면 기본값 그대로(카페 4게임분 = 1x 4초).
+ * 손님 한 명 처리시간 (게임 분) — 기본 처리시간 × 속도 스킬 배율, 최소 1분.
+ * 건물 레벨이 없어 기본값 고정(카페 4게임분 = 1x 4초), 직원 속도 스킬로만 빨라진다.
  */
 export function serviceMinutesFor(state: IslandState, building: Building): number {
-  const minutes =
-    shopBaseServiceMinutes(building.kind) *
-    Math.pow(0.95, Math.max(0, building.level - 1)) *
-    speedFactorFor(state, building);
+  const minutes = shopBaseServiceMinutes(building.kind) * speedFactorFor(state, building);
   return Math.max(1, Math.round(minutes));
 }
 
-/** Phase 10 — 펜션 체류 정원 (팀) — 수용 4팀 · 레벨당 +1팀 */
+/** 펜션 체류 정원 (팀) — 기본 수용 고정 */
 export function stayCapacityFor(building: Building): number {
-  return (shopDef(building.kind)?.capacity ?? 4) + Math.max(0, building.level - 1);
+  return shopDef(building.kind)?.capacity ?? 4;
 }
 
 /* ---------- 신선도 · 등급 효과 ---------- */
@@ -235,12 +232,11 @@ export function gradeSatBonus(grade: IngredientGrade, fresh: FreshState): number
 
 /* ---------- 재고 ---------- */
 
-/** 재고 용량 — 가게 Lv.1 30칸 · 레벨당 +15칸 (GDD §10-G ④) */
+/** 재고 용량 — 가게당 30칸 고정 (건물 레벨 없음) */
 export const STOCK_CAP_BASE = 30;
-export const STOCK_CAP_PER_LEVEL = 15;
 
-export function stockCapacityFor(level: number): number {
-  return STOCK_CAP_BASE + Math.max(0, level - 1) * STOCK_CAP_PER_LEVEL;
+export function stockCapacityFor(): number {
+  return STOCK_CAP_BASE;
 }
 
 export function shopStockTotal(state: IslandState, shopId: string): number {
@@ -460,19 +456,11 @@ export function recoveryStatus(state: IslandState, key: RecoveryKey): RecoverySt
 
 /* ---------- 만족 확률 · 매출 (GDD §10-G ④) ---------- */
 
-/** 시설 기본 만족 확률 — Lv.1 45% · Lv.2 58% · Lv.3 70% · Lv.4 82% · Lv.5 92% */
-export const LEVEL_SATISFACTION = [0.45, 0.58, 0.7, 0.82, 0.92];
-/** 시설 레벨 보정 단가 배율 — Lv.1 ×1.0 … Lv.5 ×1.52 */
-export const LEVEL_PRICE_MULT = [1.0, 1.1, 1.22, 1.36, 1.52];
+/** 시설 기본 만족 확률 — 45% 고정 (건물 레벨 없음, 직원 스킬·등급으로만 오름) */
+export const BASE_SATISFACTION = 0.45;
 
-export function facilitySatisfactionChance(level: number): number {
-  const index = Math.min(LEVEL_SATISFACTION.length - 1, Math.max(0, Math.round(level) - 1));
-  return LEVEL_SATISFACTION[index];
-}
-
-export function levelPriceMult(level: number): number {
-  const index = Math.min(LEVEL_PRICE_MULT.length - 1, Math.max(0, Math.round(level) - 1));
-  return LEVEL_PRICE_MULT[index];
+export function facilitySatisfactionChance(): number {
+  return BASE_SATISFACTION;
 }
 
 export const SATISFACTION_MIN = 0.05;
@@ -539,7 +527,7 @@ export function satisfactionBreakdown(
   building: Building,
   opts: SatisfactionOpts,
 ): SatisfactionBreakdown {
-  const base = facilitySatisfactionChance(building.level);
+  const base = facilitySatisfactionChance();
   const skill = skillSatisfactionBonus(state, building);
   const ingredient = gradeSatBonus(opts.grade, opts.fresh);
   const queuePenalty =
@@ -584,7 +572,7 @@ export function satisfactionBreakdown(
  * GDD 의 러시 문턱 ★4.5+ 와 엔딩 ★4.7+ 에 도달할 수 없다 (Phase 12 검수에서 확인).
  */
 export function loveShareFor(chance: number): number {
-  const t = Math.min(1, Math.max(0, (chance - LEVEL_SATISFACTION[0]) / (SATISFACTION_MAX - LEVEL_SATISFACTION[0])));
+  const t = Math.min(1, Math.max(0, (chance - BASE_SATISFACTION) / (SATISFACTION_MAX - BASE_SATISFACTION)));
   return LOVE_SHARE_BASE + (LOVE_SHARE_MAX - LOVE_SHARE_BASE) * t;
 }
 
@@ -599,7 +587,7 @@ export function rollMood(roll: number, chance: number): ReviewMood {
 }
 
 export interface SaleBreakdown {
-  /** 등급·레벨·할인 배율을 곱한 뒤 반올림한 판매가 */
+  /** 등급·할인 배율을 곱한 뒤 반올림한 판매가 */
   base: number;
   /** 서비스 팁 (대만족일 때만) */
   tip: number;
@@ -642,7 +630,7 @@ export function saleBreakdown(
   const diversityMult = diversityInfo(state).priceMult;
   const shopAdMult = isShopPromoted(state, building.id, today) ? SHOP_AD_SALES_MULT : 1;
   const base = Math.round(
-    shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult * festivalMult * diversityMult * shopAdMult,
+    shopBasePrice(building.kind) * gradeMult * priceMult * festivalMult * diversityMult * shopAdMult,
   );
   const tipRate = tipRateFor(state, building);
   const tip = opts.mood === 'love' ? Math.round(base * tipRate) : 0;
@@ -762,7 +750,7 @@ export function buyIngredient(state: IslandState, shopId: string, grade: Ingredi
   if (!building || !isShopKind(building.kind)) return { ok: false, state, reason: 'missing' };
   const price = marketPriceFor(state, grade);
   if (state.resources.coin < price) return { ok: false, state, reason: 'coin', price };
-  const capacity = stockCapacityFor(building.level);
+  const capacity = stockCapacityFor();
   if (shopStockTotal(state, shopId) >= capacity) return { ok: false, state, reason: 'capacity', price };
   const funded = applyResourceDelta(state, { coin: -price });
   const prevLots = funded.inventory.shops[shopId]?.lots ?? [];
@@ -783,8 +771,7 @@ export function buyIngredient(state: IslandState, shopId: string, grade: Ingredi
     shops: { ...funded.inventory.shops, [shopId]: { lots } },
   };
   const bought: IslandState = { ...funded, inventory };
-  // Phase 9 — 6일차 미션(로컬 식자재 10칸 구매) 진행
-  return { ok: true, state: applyMissionEvent(bought, { type: 'boughtIngredient', grade }), price };
+  return { ok: true, state: bought, price };
 }
 
 /** 직원 고용 — 가게당 최대 3명 · 고용비 300 / 800 / 1,800G · 새 직원 스킬 Lv.1 */
@@ -1009,7 +996,7 @@ export function rollDayChange(state: IslandState): IslandState {
     todayAdSpend: 0,
     todayExtraSales: 0,
   };
-  return syncReputationMission({
+  return {
     ...state,
     inventory: decayed.inventory,
     opsLog,
@@ -1019,7 +1006,7 @@ export function rollDayChange(state: IslandState): IslandState {
     weather,
     marketing,
     touch: resetTouchDay(state.time.minute),
-  });
+  };
 }
 
 /* ---------- 화면 표시용 요약 ---------- */

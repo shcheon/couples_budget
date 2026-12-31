@@ -18,7 +18,6 @@ import {
   nextRoundMeta,
   offSeasonShopIds,
   spendStarOnPerk,
-  tryLevelUpBuilding,
 } from '../lib/island/catalog';
 import { transportInfo } from '../lib/island/guests';
 import {
@@ -117,12 +116,6 @@ import type {
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
-interface IslandViewProps {
-  /** 상단 나가기 아이콘 — 리치봉봉 메뉴로 돌아간다 */
-  onOpenMenu: () => void;
-}
-
-
 /** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (정확한 값은 aria-label/title) */
 function compactNumber(value: number): string {
   const v = Math.round(value);
@@ -145,7 +138,7 @@ type ToolState = CanvasTool | null;
 /** 한 줄 토스트가 떠 있는 시간(ms) */
 const TOAST_MS = 2400;
 
-export default function IslandView({ onOpenMenu }: IslandViewProps) {
+export default function IslandView() {
   const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { save, state, update, reset, replace } = useIslandGame();
@@ -563,7 +556,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
-  /* ---------- Phase 9 — 마케팅 · 미션 · 30초 터치 이벤트 · 축제 ---------- */
+  /* ---------- Phase 9 — 마케팅 · 30초 터치 이벤트 · 축제 ---------- */
 
   const handleStartCampaign = useCallback(
     (id: CampaignId) => {
@@ -723,23 +716,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
-  /* ---------- Phase 10 — 시설 레벨업 · 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
-
-  const handleLevelUp = useCallback(
-    (targetShopId: string) => {
-      const res = tryLevelUpBuilding(state, targetShopId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('levelup');
-        showToast(t('레벨업 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
-      } else if (res.reason === 'max') {
-        showToast(t('최고 레벨이에요'));
-      } else {
-        showToast(t('코인·자재가 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
+  /* ---------- Phase 10 — 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
 
   const handleBuyRobot = useCallback(() => {
     const res = buyRobot(state);
@@ -991,7 +968,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
   const clockLabel = formatClock(displayMinute(time.minute));
 
-  // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 미션 트래커
+  // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 축제
   const weather = state.weather.today;
   const weatherLabel = t(WEATHER_LABEL[weather]);
   const festivalStatus = festivalStatusFor(time);
@@ -1007,6 +984,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'gather' as const, label: t('채취'), icon: <GatherIcon />, cls: 'is-gather' },
     { kind: 'expand' as const, label: t('확장'), icon: <ExpandIcon />, cls: 'is-expand' },
+    { kind: 'preview' as const, label: t('설정'), icon: <SettingsIcon />, cls: 'is-settings' },
   ];
 
   return (
@@ -1132,15 +1110,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           </span>
           {/* Phase 12 검수(v2.1.26) — 좁은 화면(≤500px)에서는 여기서 두 줄로 접힌다 (자원·날짜·시계·손님·매력도 / 배속·조명·미리보기) */}
           <span className="isl-hud-break" aria-hidden="true" />
-          <button
-            type="button"
-            className="isl-hud-icon-btn"
-            aria-label={t('나가기')}
-            title={t('나가기')}
-            onClick={onOpenMenu}
-          >
-            <ExitIcon />
-          </button>
         </div>
       </header>
 
@@ -1239,7 +1208,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             onSkillUp={handleSkillUp}
             onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
-            onLevelUp={handleLevelUp}
             onBuyRobot={handleBuyRobot}
             onToggleRobot={handleToggleRobot}
             onBuyAutoOrder={handleBuyAutoOrder}
@@ -1289,11 +1257,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   );
 }
 
-function ExitIcon() {
+function SettingsIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <path d="M14 4h5v16h-5" />
-      <path d="M3 12h11M10 7l5 5-5 5" />
+      <circle cx="12" cy="12" r="3.2" fill="currentColor" fillOpacity=".14" />
+      <path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" />
     </svg>
   );
 }

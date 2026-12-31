@@ -118,7 +118,7 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
     if (x < 0 || y < 0 || x >= W || y >= H) continue;
     tiles[y][x] = 'path';
     const id = nextBridgeId(work, x, y);
-    const bridge: Building = { id, kind: 'bridge', name: '다리', x, y, w: 1, h: 1, level: 1 };
+    const bridge: Building = { id, kind: 'bridge', name: '다리', x, y, w: 1, h: 1 };
     addedBuildings.push(bridge);
     bridgeIds.push(id);
     work.buildings.push(bridge);
@@ -171,7 +171,6 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
     y: mainTile[1],
     w: 1,
     h: 1,
-    level: 1,
   };
   addedBuildings.push(mainStop);
   work.buildings.push(mainStop);
@@ -183,7 +182,6 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
     y: isletTile[1],
     w: 1,
     h: 1,
-    level: 1,
   };
   addedBuildings.push(isletStop);
   work.buildings.push(isletStop);

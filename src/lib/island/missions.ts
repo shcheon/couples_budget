@@ -1,17 +1,6 @@
 /**
- * 봉봉 아일랜드 Phase 9 — 초반 7일 가이드 미션 · 30초 터치 이벤트 · 매 분 이벤트 진행 (GDD §10-F ④ · §10-G ⑥).
- *
- * 초반 7일 미션 (GDD §10-G ⑥ 확정값 — initialState.ts 의 missions 와 같은 목록):
- *  1일 손님 10명(200G) · 2일 돌길 5칸(목재 10) · 3일 가로등 2개(200G) · 4일 샌드위치집 건설(자재 목15·돌10)
- *  5일 평판 ★3.5(300G) · 6일 식자재 로컬 10칸 구매(300G) · 7일 섬 Lv.2 확장(500G)
- *
- * 미션 진행은 실제 행동에서 자동으로 쌓인다 (`applyMissionEvent` — 채집 아님, 배치·구매·확장·손님·평판):
- *  - guestArrived: 하선한 손님 1명 → 1일차
- *  - placed kind: 돌길 → 2일차(+1 · 시작 돌길 6칸은 세지 않고 새로 깐 칸만) · 가로등 → 3일차(+1) · 샌드위치집 → 4일차(1)
- *  - boughtIngredient local: 로컬 식자재 1칸 구매 → 6일차(+1)
- *  - expanded level: 섬 Lv.2 이상 → 7일차(1)
- *  - reputation: 섬 평판 → 5일차(진행도 = 평판)
- * 완료(done)는 진행도가 목표 이상이 될 때 켜지고, 보상은 `claimMission` 으로 직접 받는다.
+ * 봉봉 아일랜드 — 30초 터치 이벤트 · 매 분 이벤트 진행 (GDD §10-F ④ · §10-G ⑥).
+ * (초반 7일 가이드 미션은 사용자 지시로 제거됨)
  *
  * 30초 터치 이벤트 (GDD §10-G ⑥ 확정값):
  *  - 게임 30분(=1x 현실 30초)마다 35% 확률로 1개 발생 · 화면에 최대 3개 · 120게임분 뒤 사라짐
@@ -25,143 +14,11 @@ import { applyResourceDelta } from './resources';
 import { rushThresholdFor } from './catalog';
 import { evaluateFlowMode } from './season';
 import type {
-  BuildingKind,
-  IngredientGrade,
   IslandState,
-  Mission,
-  MissionReward,
   TouchEventItem,
   TouchEventKind,
   TouchState,
 } from './types';
-
-/* ---------- 초반 7일 가이드 미션 ---------- */
-
-export type MissionEvent =
-  | { type: 'guestArrived' }
-  | { type: 'placed'; kind: BuildingKind }
-  | { type: 'boughtIngredient'; grade: IngredientGrade }
-  | { type: 'expanded'; level: number }
-  | { type: 'reputation'; value: number };
-
-const EPS = 1e-6;
-
-function updateMission(missions: Mission[], id: string, updater: (m: Mission) => Mission): Mission[] {
-  let changed = false;
-  const next = missions.map((m) => {
-    if (m.id !== id) return m;
-    const updated = updater(m);
-    if (updated !== m) changed = true;
-    return updated;
-  });
-  return changed ? next : missions;
-}
-
-function progressTo(m: Mission, progress: number): Mission {
-  const p = Math.max(m.progress, progress);
-  if (Math.abs(p - m.progress) < EPS) return m;
-  const done = m.done || p + EPS >= m.goal;
-  return { ...m, progress: p, done };
-}
-
-/** 실제 행동 하나를 미션 진행에 반영한다 — 변화가 없으면 같은 상태 참조 */
-export function applyMissionEvent(state: IslandState, event: MissionEvent): IslandState {
-  let missions = state.missions;
-  switch (event.type) {
-    case 'guestArrived':
-      missions = updateMission(missions, 'day-1', (m) => (m.progress >= m.goal ? m : progressTo(m, m.progress + 1)));
-      break;
-    case 'placed': {
-      if (event.kind === 'stone-path') {
-        missions = updateMission(missions, 'day-2', (m) => progressTo(m, m.progress + 1));
-      } else if (event.kind === 'lamp') {
-        missions = updateMission(missions, 'day-3', (m) => progressTo(m, m.progress + 1));
-      } else if (event.kind === 'sandwich') {
-        missions = updateMission(missions, 'day-4', (m) => progressTo(m, 1));
-      }
-      break;
-    }
-    case 'boughtIngredient': {
-      if (event.grade === 'local') {
-        missions = updateMission(missions, 'day-6', (m) => progressTo(m, m.progress + 1));
-      }
-      break;
-    }
-    case 'expanded': {
-      if (event.level >= 2) missions = updateMission(missions, 'day-7', (m) => progressTo(m, 1));
-      break;
-    }
-    case 'reputation': {
-      const value = Math.round(event.value * 10) / 10;
-      missions = updateMission(missions, 'day-5', (m) => progressTo(m, value));
-      break;
-    }
-    default:
-      break;
-  }
-  if (missions === state.missions) return state;
-  return { ...state, missions };
-}
-
-/** 섬 평판을 5일차 미션에 맞춘다 (평판이 오르내릴 때마다) */
-export function syncReputationMission(state: IslandState): IslandState {
-  return applyMissionEvent(state, { type: 'reputation', value: state.resources.reputation });
-}
-
-export interface ClaimResult {
-  ok: boolean;
-  state: IslandState;
-  reward?: MissionReward;
-  reason?: 'missing' | 'notDone' | 'claimed';
-  mission?: Mission;
-}
-
-/** 완료한 미션 보상 받기 — 코인·자재를 `applyResourceDelta` 로 더하고 claimed = true */
-export function claimMission(state: IslandState, missionId: string): ClaimResult {
-  const mission = state.missions.find((m) => m.id === missionId);
-  if (!mission) return { ok: false, state, reason: 'missing' };
-  if (mission.claimed) return { ok: false, state, reason: 'claimed', mission };
-  if (!mission.done) return { ok: false, state, reason: 'notDone', mission };
-  const reward = mission.reward;
-  const funded = applyResourceDelta(state, {
-    coin: reward.coin ?? 0,
-    wood: reward.wood ?? 0,
-    stone: reward.stone ?? 0,
-    steel: reward.steel ?? 0,
-    glass: reward.glass ?? 0,
-  });
-  const missions = funded.missions.map((m) => (m.id === missionId ? { ...m, claimed: true } : m));
-  return { ok: true, state: { ...funded, missions }, reward, mission: { ...mission, claimed: true } };
-}
-
-export interface MissionSummary {
-  total: number;
-  done: number;
-  claimed: number;
-  /** 보상 받을 수 있는 미션 수 */
-  claimable: number;
-  /** 지금 가장 먼저 할 미션 — 미완료 중 첫 번째 (없으면 null) */
-  next: Mission | null;
-}
-
-export function missionSummary(state: IslandState): MissionSummary {
-  const total = state.missions.length;
-  const done = state.missions.filter((m) => m.done).length;
-  const claimed = state.missions.filter((m) => m.claimed).length;
-  const claimable = state.missions.filter((m) => m.done && !m.claimed).length;
-  const next = state.missions.find((m) => !m.done) ?? state.missions.find((m) => !m.claimed) ?? null;
-  return { total, done, claimed, claimable, next };
-}
-
-/** 보상 요약 문구용 — 예: {coin:200} → '+200G' · {wood:10} → '+목재 10' */
-export function rewardParts(reward: MissionReward): { key: 'coin' | 'wood' | 'stone' | 'steel' | 'glass'; amount: number }[] {
-  const parts: { key: 'coin' | 'wood' | 'stone' | 'steel' | 'glass'; amount: number }[] = [];
-  for (const key of ['coin', 'wood', 'stone', 'steel', 'glass'] as const) {
-    const amount = reward[key];
-    if (amount && amount > 0) parts.push({ key, amount });
-  }
-  return parts;
-}
 
 /* ---------- 30초 터치 이벤트 (GDD §10-G ⑥) ---------- */
 
@@ -287,7 +144,6 @@ export function tapTouchEvent(state: IslandState, id: number): TouchTapResult {
  * 게임 1분이 흐를 때의 Phase 9 이벤트 — advanceGuests 가 매 분 `stepMinute` 뒤에 부른다.
  *  ① 러시/급감 판정 (평판 문턱 · 2일 지속 · 3일 쿨다운)
  *  ② 30초 터치 이벤트 주사위(35% · 최대 3개)와 만료
- *  ③ 평판 미션 진행도
  * 바뀐 것이 없으면 같은 상태 참조를 돌려준다.
  */
 export function advanceMinuteEvents(state: IslandState, minute: number): IslandState {
@@ -334,9 +190,6 @@ export function advanceMinuteEvents(state: IslandState, minute: number): IslandS
     touchChanged = true;
   }
   if (touchChanged) next = { ...next, touch };
-
-  // ③ 평판 미션 진행도 (5일차 ★3.5)
-  next = syncReputationMission(next);
   return next;
 }
 

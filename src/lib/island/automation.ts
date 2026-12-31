@@ -122,7 +122,7 @@ export function autoOrderDecision(
   if (!building || !isShopOpen(building, state.time.season) || !shopNeedsStock(building.kind)) {
     return { order: false, qty: 0, immediate: false, price: 0 };
   }
-  const cap = stockCapacityFor(building.level);
+  const cap = stockCapacityFor();
   const total = shopStockTotal(state, shopId);
   const ratio = cap > 0 ? total / cap : 1;
   const price = marketPriceFor(state, 'basic');

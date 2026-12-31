@@ -48,8 +48,12 @@ export interface IslandGame {
   replace: (save: IslandSave) => void;
 }
 
-/** 시계가 한 번에 건너뛸 수 있는 최대 현실 경과 (ms) — 잠깐 멈췄다 돌아와도 크게 튀지 않게 */
-const MAX_FRAME_MS = 1000;
+/**
+ * 시계가 한 번에 건너뛸 수 있는 최대 현실 경과 (ms).
+ * 1초를 허용하면 프레임이 끊긴 뒤 2게임분이 한 번에 진행돼 손님이 순간이동한다 —
+ * 한 프레임에 최대 1게임분만 진행되게 묶는다 (끊긴 만큼 게임이 살짝 느려질 뿐).
+ */
+const MAX_FRAME_MS = 250;
 
 export function useIslandGame(): IslandGame {
   // 처음 한 번만 localStorage 에서 읽는다 (없거나 깨졌으면 초기 상태로 복구)

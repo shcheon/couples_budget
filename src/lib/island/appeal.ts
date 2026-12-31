@@ -14,9 +14,7 @@ import { isShopOpen } from './catalog';
 import { absoluteDay } from './layout';
 import { festivalStatusFor } from './season';
 import {
-  levelPriceMult,
   shopBaseServiceMinutes,
-  serviceMinutesFor,
   shopMainSkills,
   shopSkillLevel,
   speedFactorFor,
@@ -168,7 +166,7 @@ const clamp10 = (v: number) => Math.min(10, Math.max(0, v));
 /** 정확한 처리시간 (반올림 전) — 속도 스킬·레벨을 그대로 반영 */
 function serviceMinutesExact(state: IslandState, building: Building): number {
   const base = shopBaseServiceMinutes(building.kind);
-  return base * Math.pow(0.95, Math.max(0, building.level - 1)) * speedFactorFor(state, building);
+  return base * speedFactorFor(state, building);
 }
 
 /** 방문 1곳의 10점 만점 만족도 — 웨이팅·속도 / 음식·서비스 품질 / 유흥·즐길 거리 */
@@ -204,7 +202,6 @@ export function visitSatisfaction(
         degraded +
         (cookLv - 1) * QUALITY_COOK_PER_LEVEL * mainCook +
         (serviceLv - 1) * QUALITY_SERVICE_PER_LEVEL * mainService +
-        Math.max(0, building.level - 1) * QUALITY_LEVEL_BONUS +
         recovery,
     );
   }
@@ -241,5 +238,3 @@ export function appealDirection(sat: number): 'up' | 'down' {
 }
 
 /* ---------- 소비되지 않는 참조 경고 방지용 (등급별 단가 배율 등은 shopOps 가 담당) ---------- */
-void levelPriceMult;
-void serviceMinutesFor;

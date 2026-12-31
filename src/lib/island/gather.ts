@@ -489,7 +489,7 @@ function findIngredientTarget(state: IslandState): Building | null {
   for (const shop of ordered) {
     const lots = state.inventory.shops[shop.id]?.lots ?? [];
     const total = lots.reduce((sum, lot) => sum + lot.qty, 0);
-    if (total < stockCapacityFor(shop.level)) return shop;
+    if (total < stockCapacityFor()) return shop;
   }
   return null;
 }

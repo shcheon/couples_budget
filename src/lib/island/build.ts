@@ -19,7 +19,6 @@ import { applyArchipelago, ARCHIPELAGO_LEVEL } from './archipelago';
 import { firstExpandDiscount, roundCostMult, shopUnlockFor } from './catalog';
 import { tapNode } from './gather';
 import { baseTerrainAt, inBounds } from './layout';
-import { applyMissionEvent } from './missions';
 import { applyResourceDelta } from './resources';
 import { buildIslandTiles } from './initialState';
 import type { Building, BuildingKind, IslandState, ResourceKind6, ResourcesState } from './types';
@@ -198,7 +197,6 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
     y,
     w: spec.w,
     h: spec.h,
-    level: 1,
   };
   if (spec.category === 'shop') {
     building.todaySales = 0;
@@ -206,8 +204,6 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
   }
   next = { ...next, buildings: [...next.buildings, building] };
   if (kind === 'stone-path') next = withTile(next, x, y, 'path');
-  // Phase 9 — 2일차(돌길 5칸) · 3일차(가로등 2개) · 4일차(샌드위치집) 미션 진행
-  next = applyMissionEvent(next, { type: 'placed', kind });
   return { ok: true, state: next, building };
 }
 
@@ -366,6 +362,9 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
     ...state,
     island: {
       ...island, width, height, tiles,
+      // 패턴 원점을 반대로 밀어 기존 잔디 텍스처가 그대로 유지되게 한다
+      originX: (island.originX ?? 0) - dx,
+      originY: (island.originY ?? 0) - dy,
       reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + dx},${y + dy}`; }),
     },
     buildings: state.buildings.map(shiftPt),
@@ -373,7 +372,12 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
     trash: state.trash.map(shiftPt),
     sim: {
       ...state.sim,
-      guests: state.sim.guests.map((g) => ({ ...g, gx: g.gx + dx, gy: g.gy + dy, tx: g.tx + dx, ty: g.ty + dy })),
+      guests: state.sim.guests.map((g) => ({
+        ...g,
+        gx: g.gx + dx, gy: g.gy + dy, tx: g.tx + dx, ty: g.ty + dy,
+        // 경로 좌표도 함께 밀지 않으면 손님이 옛 자리로 되돌아 걷는다
+        ...(g.route ? { route: g.route.map((p) => ({ x: p.x + dx, y: p.y + dy })) } : {}),
+      })),
       fx: state.sim.fx.map((f) => ({ ...f, gx: f.gx + dx, gy: f.gy + dy })),
     },
     touch: { ...state.touch, events: state.touch.events.map(shiftPt) },
@@ -533,7 +537,11 @@ export function expandIsland(state: IslandState): ExpandResult {
   const sim = next.sim;
   const shiftedSim = {
     ...sim,
-    guests: sim.guests.map((g) => ({ ...g, gx: g.gx + ox, gy: g.gy + oy, tx: g.tx + ox, ty: g.ty + oy })),
+    guests: sim.guests.map((g) => ({
+      ...g,
+      gx: g.gx + ox, gy: g.gy + oy, tx: g.tx + ox, ty: g.ty + oy,
+      ...(g.route ? { route: g.route.map((p) => ({ x: p.x + ox, y: p.y + oy })) } : {}),
+    })),
     fx: sim.fx.map((f) => ({ ...f, gx: f.gx + ox, gy: f.gy + oy })),
   };
   // Phase 13 — 일꾼 위치·경로도 함께 센터 이동
@@ -555,6 +563,8 @@ export function expandIsland(state: IslandState): ExpandResult {
     ...next,
     island: {
       level: island.level + 1, width: newW, height: newH, tiles, reclaimed: island.reclaimed ?? 0,
+      originX: (island.originX ?? 0) - ox,
+      originY: (island.originY ?? 0) - oy,
       reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + ox},${y + oy}`; }),
     },
     buildings,
@@ -566,7 +576,5 @@ export function expandIsland(state: IslandState): ExpandResult {
   if (island.level + 1 === ARCHIPELAGO_LEVEL) {
     next = applyArchipelago(next, island.width, island.height);
   }
-  // Phase 9 — 7일차(섬 Lv.2 확장) 미션 진행
-  next = applyMissionEvent(next, { type: 'expanded', level: island.level + 1 });
   return { ok: true, state: next, level: island.level + 1, size: `${newW}×${newH}` };
 }

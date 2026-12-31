@@ -29,7 +29,6 @@ import type {
   IslandGrid,
   IslandSave,
   IslandState,
-  Mission,
   ResourceNode,
   ResourcesState,
   Season,
@@ -166,16 +165,15 @@ function buildStartBuildings(): Building[] {
       y: 5,
       w: 1,
       h: 2,
-      level: 1,
       todaySales: 0,
       waiting: 0,
     },
-    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 3, y: 6, w: 2, h: 2, level: 1 },
-    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 5, y: 8, w: 1, h: 1, level: 1 },
-    { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 7, y: 15, w: 2, h: 1, level: 1 },
+    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 3, y: 6, w: 2, h: 2 },
+    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 5, y: 8, w: 1, h: 1 },
+    { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 7, y: 15, w: 2, h: 1 },
     // Phase 13 — 자원 보관함 · 마케팅 사무실 (이동 가능 · 철거 불가)
-    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 10, y: 9, w: 2, h: 2, level: 1 },
-    { id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: 11, y: 4, w: 2, h: 2, level: 1 },
+    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 10, y: 9, w: 2, h: 2 },
+    { id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: 11, y: 4, w: 2, h: 2 },
   ];
   // 부두가 덮은 (7,15)·(8,15) 을 뺀 돌길 7칸 — 부두에서 카페 앞까지
   for (const [x, y] of START_PATH) {
@@ -187,7 +185,6 @@ function buildStartBuildings(): Building[] {
       y,
       w: 1,
       h: 1,
-      level: 1,
     });
   }
   return buildings;
@@ -268,27 +265,6 @@ function buildStartInventory(): InventoryState {
   };
 }
 
-/** 초반 7일 가이드 미션 (GDD §10-G ⑥) */
-function buildStartMissions(): Mission[] {
-  const mission = (
-    id: string,
-    day: number,
-    title: string,
-    goal: number,
-    reward: Mission['reward'],
-  ): Mission => ({ id, day, title, goal, progress: 0, done: false, claimed: false, reward });
-
-  return [
-    mission('day-1', 1, '1일차 · 손님 10명 맞이하기', 10, { coin: 200 }),
-    mission('day-2', 2, '2일차 · 돌길 5칸 깔기', 5, { wood: 10 }),
-    mission('day-3', 3, '3일차 · 가로등 2개 세우기', 2, { coin: 200 }),
-    mission('day-4', 4, '4일차 · 샌드위치집 건설', 1, { wood: 15, stone: 10 }),
-    mission('day-5', 5, '5일차 · 평판 ★3.5 달성', 3.5, { coin: 300 }),
-    mission('day-6', 6, '6일차 · 로컬 식자재 10칸 구매', 10, { coin: 300 }),
-    mission('day-7', 7, '7일차 · 섬 Lv.2 확장', 1, { coin: 500 }),
-  ];
-}
-
 /** 새 게임 상태 — 매번 새 객체를 만든다 (이전 상태와 섞이지 않게).
  * Phase 10 — `meta` 를 넘기면 뉴게임+ 의 별·특전·회차를 계승한다 (⭐1 첫 삽의 축복: 시작 코인 +1,000G/레벨) */
 export function createInitialState(meta?: GameMeta): IslandState {
@@ -305,7 +281,6 @@ export function createInitialState(meta?: GameMeta): IslandState {
     inventory: buildStartInventory(),
     reputation: { shops: { [CAFE_BUILDING_ID]: START_RESOURCES.reputation }, log: [] },
     reviews: [],
-    missions: buildStartMissions(),
     settings: { ...START_SETTINGS, sound: { ...START_SETTINGS.sound } },
     sim: createInitialSim(START_TIME.minute, 0, false),
     trash: [],

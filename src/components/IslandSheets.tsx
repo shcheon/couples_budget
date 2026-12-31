@@ -20,12 +20,10 @@ import {
 } from '../lib/island/automation';
 import {
   isShopOpen,
-  levelUpCostFor,
   shopNeedsStock,
   shopSeason,
   shopStockUse,
   shopUnlockFor,
-  MAX_SHOP_LEVEL,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
 import { processingSlots } from '../lib/island/guests';
@@ -56,7 +54,6 @@ import {
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
 import { festivalStatusFor, offSeasonMarketMult, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
-import { missionSummary, rewardParts } from '../lib/island/missions';
 import {
   formatNumber as fmt,
   formatRating,
@@ -87,7 +84,6 @@ import type {
   CampaignId,
   IngredientGrade,
   IslandState,
-  Mission,
   RecoveryKey,
   ReviewCause,
   ReviewMood,
@@ -107,7 +103,7 @@ import type { CloudBackupUiState } from '../lib/island/cloudBackup';
  *  - 가게 관리: 카페 레벨·대기·오늘 매출, 직원 스킬, 재고 등급·신선도, 리뷰 로그(`state.reviews`)
  * 가게 목록·비용·등급 같은 GDD 확정값은 `dummy.ts` 의 정적 목록 그대로다.
  * 액션 단추는 여전히 `onToast` 로 "다음 단계에서 실제로 동작해요" 한 줄만 띄운다
- * (구매·고용·레벨업·건설 로직은 Phase 5 이후).
+ * (구매·고용·건설 로직은 Phase 5 이후).
  *
  * 미리보기 트레이에는 '새 게임(초기화)' 항목과 도크 안 2단계 확인 버튼을 둔다 — 확인하면 저장을 지우고
  * 초기 상태로 돌아간다.
@@ -680,7 +676,7 @@ export function MarketingOfficeSheet({
                   >
                     <span className="isl-promo-emoji" aria-hidden="true">{shopEmoji(shop.kind)}</span>
                     <div className="isl-promo-mid">
-                      <b>{t(shop.name)} <small>Lv.{shop.level}</small></b>
+                      <b>{t(shop.name)}</b>
                       <small>
                         {active
                           ? t('오늘 홍보 중 · 유입 ×2 · 판매 +{pct}%', { pct: sellBonusPct })
@@ -1014,71 +1010,6 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
 }
 
 /* ==========================================================================
-   ⑤-2 미션 트레이 — 초반 7일 가이드 미션 (Phase 9: 실제 진행도 · 보상 수령)
-   ========================================================================== */
-
-export function MissionSheet({ state, onClose, onClaim }: SheetProps & { onClaim: (id: string) => void }) {
-  const { t } = useI18n();
-  const summary = missionSummary(state);
-  const rewardLabel = (mission: Mission) =>
-    rewardParts(mission.reward)
-      .map((part) =>
-        part.key === 'coin'
-          ? `🪙+${fmt(part.amount)}`
-          : `${part.key === 'wood' ? '🪵' : part.key === 'stone' ? '🪨' : part.key === 'steel' ? '🔩' : '🪟'}+${part.amount}`,
-      )
-      .join(' · ');
-
-  return (
-    <IslandSheet
-      id="islMissionTitle"
-      title={`🎯 ${t('초반 7일 미션')}`}
-      sub={t('완료 {done}/{total} · 보상 받을 수 있는 미션 {n}개', {
-        done: summary.done,
-        total: summary.total,
-        n: summary.claimable,
-      })}
-      className="isl-mission"
-      onClose={onClose}
-    >
-      <ul className="isl-mission-list">
-        {state.missions.map((mission) => {
-          const stateKey = mission.claimed ? 'claimed' : mission.done ? 'done' : 'active';
-          const pct = Math.min(100, Math.round((mission.progress / Math.max(0.01, mission.goal)) * 100));
-          const isReputation = mission.id === 'day-5';
-          const progressText = isReputation
-            ? `★${Math.min(5, mission.progress).toFixed(1)} / ★${mission.goal.toFixed(1)}`
-            : `${Math.floor(mission.progress)} / ${mission.goal}`;
-          return (
-            <li key={mission.id} className={`isl-mission-item is-${stateKey}`} data-mission={mission.id} data-state={stateKey}>
-              <div className="isl-mission-top">
-                <b className="isl-mission-title">{t(mission.title)}</b>
-                <span className="isl-mission-reward">{rewardLabel(mission)}</span>
-              </div>
-              <div className="isl-mission-bar" aria-hidden="true">
-                <i style={{ width: `${pct}%` }} />
-              </div>
-              <div className="isl-mission-foot">
-                <span className="isl-mission-progress" data-progress={`${mission.progress}`}>{progressText}</span>
-                <button
-                  type="button"
-                  className={mission.done && !mission.claimed ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                  data-claim={mission.id}
-                  disabled={!mission.done || mission.claimed}
-                  onClick={() => onClaim(mission.id)}
-                >
-                  {mission.claimed ? t('받음') : mission.done ? t('보상 받기') : t('진행 중')}
-                </button>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
-    </IslandSheet>
-  );
-}
-
-/* ==========================================================================
    ④ 확장 시트 — 현재 섬 레벨·크기 → 다음 단계 비용·조건 (state.island · state.resources)
    ========================================================================== */
 
@@ -1256,7 +1187,6 @@ export function ShopSheet({
   onSkillUp,
   onBuyIngredient,
   onRecovery,
-  onLevelUp,
   onBuyRobot,
   onToggleRobot,
   onBuyAutoOrder,
@@ -1267,7 +1197,6 @@ export function ShopSheet({
     shopId: string;
     onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
     onRecovery: (key: RecoveryKey) => void;
-    onLevelUp: (shopId: string) => void;
   }) {
   const { t } = useI18n();
   const [reviewsOpen, setReviewsOpen] = useState(false);
@@ -1285,11 +1214,10 @@ export function ShopSheet({
   const freshLots = freshLotsSummary(state, building.id);
   const causes = rootCauseSummary(state, building.id);
   const discards = state.opsLog.filter((entry) => entry.kind === 'freshDiscard' && entry.shopId === building.id).slice(0, 2);
-  // Phase 10 — 시즌 한정 시설 · 레벨업 · 펜션 숙박 · 자동 발주
+  // Phase 10 — 시즌 한정 시설 · 펜션 숙박 · 자동 발주
   const seasonDef = shopSeason(building.kind);
   const openNow = isShopOpen(building, state.time.season);
   const seasonName = seasonDef ? t(SEASON_LABEL_KEYS[seasonDef]) : '';
-  const lvlCost = levelUpCostFor(building.kind, building.level);
   const isPension = building.kind === 'pension';
   const stayCount = state.sim.guests.filter((g) => g.phase === 'stay' && g.shopId === building.id).length;
   const pensionCond = isPension ? pensionMorningCondition(state, building) : null;
@@ -1303,7 +1231,7 @@ export function ShopSheet({
   return (
     <IslandSheet
       id="islShopTitle"
-      title={`${t(building.name)} Lv.${building.level}`}
+      title={t(building.name)}
       className="isl-shop"
       onClose={onClose}
       headRight={
@@ -1530,33 +1458,8 @@ export function ShopSheet({
         </div>
       </section>
 
-      {/* Phase 10 — 레벨업 Lv.1→5 (실제 비용 차감 · 수용 +1 · 단가↑ · 처리시간 -5%) · 리뷰 보기 */}
+      {/* 리뷰 보기 */}
       <div className="isl-shop-acts">
-        {lvlCost ? (
-          <button
-            type="button"
-            className="isl-btn is-primary isl-levelup-btn"
-            data-levelup={building.id}
-            data-level-cost={lvlCost.coin}
-            onClick={() => onLevelUp(building.id)}
-          >
-            {t('레벨업 · {cost}', { cost: `${fmt(lvlCost.coin)}G` })}
-            {lvlCost.wood || lvlCost.stone || lvlCost.steel || lvlCost.glass ? (
-              <small className="isl-levelup-mats">
-                {[
-                  lvlCost.wood ? `${t('목재')} ${lvlCost.wood}` : '',
-                  lvlCost.stone ? `${t('돌')} ${lvlCost.stone}` : '',
-                  lvlCost.steel ? `${t('강철')} ${lvlCost.steel}` : '',
-                  lvlCost.glass ? `${t('유리')} ${lvlCost.glass}` : '',
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </small>
-            ) : null}
-          </button>
-        ) : (
-          <span className="isl-btn is-ghost is-max" data-levelup-max="1">Lv.{MAX_SHOP_LEVEL} {t('최고 레벨')}</span>
-        )}
         <button
           type="button"
           className="isl-btn is-ghost"
@@ -1800,7 +1703,7 @@ export function PreviewSheet({
   return (
     <IslandSheet
       id="islPreviewTitle"
-      title={t('미리보기')}
+      title={`⚙️ ${t('설정')}`}
       sub={t('화면 미리보기 · 소리 설정 · 구름 백업')}
       className="isl-preview"
       onClose={onClose}

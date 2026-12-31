@@ -63,8 +63,6 @@ import type {
   LightingOverride,
   MarketState,
   MarketingState,
-  Mission,
-  MissionReward,
   OpsLogEntry,
   PerkId,
   RecoveryAction,
@@ -253,7 +251,9 @@ function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
   const reclaimedTiles = Array.isArray(r.reclaimedTiles)
     ? [...new Set(r.reclaimedTiles.filter((v): v is string => typeof v === 'string' && /^\d+,\d+$/.test(v)))].slice(0, 4096)
     : [];
-  return { level, width, height, tiles, reclaimed, reclaimedTiles };
+  const originX = num(r.originX, 0, { min: -4096, max: 4096, int: true });
+  const originY = num(r.originY, 0, { min: -4096, max: 4096, int: true });
+  return { level, width, height, tiles, reclaimed, reclaimedTiles, originX, originY };
 }
 
 function normalizeBuilding(value: unknown, index: number): Building | null {
@@ -266,7 +266,6 @@ function normalizeBuilding(value: unknown, index: number): Building | null {
     y: num(value.y, 0, { min: 0, max: 63, int: true }),
     w: num(value.w, 1, { min: 1, max: 8, int: true }),
     h: num(value.h, 1, { min: 1, max: 8, int: true }),
-    level: num(value.level, 1, { min: 1, max: 5, int: true }),
   };
   if (SHOP_KINDS.has(value.kind)) {
     building.todaySales = num(value.todaySales, 0, { min: 0 });
@@ -383,27 +382,6 @@ function normalizeReview(value: unknown, index: number): ReviewEntry | null {
   };
 }
 
-function normalizeMission(value: unknown, index: number): Mission | null {
-  if (!isRec(value)) return null;
-  const rewardRaw = isRec(value.reward) ? value.reward : {};
-  const reward: MissionReward = {};
-  for (const key of ['coin', 'wood', 'stone', 'steel', 'glass'] as const) {
-    if (rewardRaw[key] === undefined) continue;
-    const n = num(rewardRaw[key], NaN, { min: 0 });
-    if (Number.isFinite(n)) reward[key] = n;
-  }
-  return {
-    id: str(value.id, `mission-${index + 1}`),
-    day: num(value.day, index + 1, { min: 1, max: 28, int: true }),
-    title: str(value.title, ''),
-    goal: num(value.goal, 1, { min: 0 }),
-    progress: num(value.progress, 0, { min: 0 }),
-    done: bool(value.done, false),
-    claimed: bool(value.claimed, false),
-    reward,
-  };
-}
-
 function normalizeSettings(raw: unknown, init: GameSettings): GameSettings {
   const r = isRec(raw) ? raw : {};
   const soundRaw = isRec(r.sound) ? r.sound : {};
@@ -485,6 +463,12 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     guest.satCount = num(value.satCount, 0, { min: 0, max: 100, int: true });
   }
   if (value.soldOutHit === true) guest.soldOutHit = true;
+  if (typeof value.waited === 'number' && Number.isFinite(value.waited)) {
+    guest.waited = num(value.waited, 0, { min: 0, max: 600, int: true });
+  }
+  if (typeof value.serviceTotal === 'number' && Number.isFinite(value.serviceTotal)) {
+    guest.serviceTotal = num(value.serviceTotal, 1, { min: 1, max: 600, int: true });
+  }
   return guest;
 }
 
@@ -940,9 +924,6 @@ export function normalizeState(raw: unknown): IslandState | null {
   const reviews = Array.isArray(raw.reviews)
     ? raw.reviews.map(normalizeReview).filter((r): r is ReviewEntry => r !== null)
     : init.reviews;
-  const missions = Array.isArray(raw.missions)
-    ? raw.missions.map(normalizeMission).filter((m): m is Mission => m !== null)
-    : init.missions;
   const settings = normalizeSettings(raw.settings, init.settings);
   const trash = Array.isArray(raw.trash)
     ? raw.trash.map(normalizeTrash).filter((t): t is TrashItem => t !== null).slice(0, 48)
@@ -978,7 +959,6 @@ export function normalizeState(raw: unknown): IslandState | null {
     inventory,
     reputation,
     reviews,
-    missions,
     settings,
     sim,
     trash,
@@ -1140,7 +1120,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
             y,
             w: 1,
             h: 1,
-            level: 1,
           });
         }
       }
@@ -1314,11 +1293,11 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     const buildings: Rec[] = Array.isArray(next.buildings) ? next.buildings.filter(isRec).map((b) => ({ ...b })) : [];
     if (!buildings.some((b) => b.kind === 'warehouse')) {
       const spot = migrationFreeSpot(island, buildings, [], 2, 2) ?? { x: 10, y: 9 };
-      buildings.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2, level: 1 });
+      buildings.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2 });
     }
     if (!buildings.some((b) => b.kind === 'marketing-office')) {
       const spot = migrationFreeSpot(island, buildings, [], 2, 2) ?? { x: 11, y: 4 };
-      buildings.push({ id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: spot.x, y: spot.y, w: 2, h: 2, level: 1 });
+      buildings.push({ id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: spot.x, y: spot.y, w: 2, h: 2 });
     }
     next.buildings = buildings;
 

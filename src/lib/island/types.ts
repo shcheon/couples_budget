@@ -364,6 +364,12 @@ export interface IslandGrid {
   reclaimed?: number;
   /** 한 칸씩 산 땅 좌표 "x,y" 목록 — 땅 지우기는 이 칸만 가능 (옛 저장에는 없음) */
   reclaimedTiles?: string[];
+  /**
+   * 잔디 텍스처 패턴 원점 — 북·서쪽 땅을 사거나 확장해 좌표가 밀려도
+   * 패턴 좌표(타일 + origin)가 그대로라 기존 잔디 무늬가 바뀌지 않는다 (옛 저장에는 없음)
+   */
+  originX?: number;
+  originY?: number;
 }
 
 /** 배치된 건물·시설 */
@@ -378,7 +384,6 @@ export interface Building {
   /** 차지하는 칸 수 (GDD §10-G ②) */
   w: number;
   h: number;
-  level: number;
   /** 가게만 — 오늘 매출 (G) */
   todaySales?: number;
   /** 가게만 — 지금 대기 중인 손님 수 */
@@ -508,28 +513,6 @@ export interface OpsLogEntry {
   qty: number;
 }
 
-export interface MissionReward {
-  coin?: number;
-  wood?: number;
-  stone?: number;
-  steel?: number;
-  glass?: number;
-}
-
-/** 미션 — 초반 7일 가이드 미션 (GDD §10-G ⑥) */
-export interface Mission {
-  id: string;
-  /** 일차 (1 ~ 7) */
-  day: number;
-  /** i18n 키 */
-  title: string;
-  goal: number;
-  progress: number;
-  done: boolean;
-  claimed: boolean;
-  reward: MissionReward;
-}
-
 /**
  * 소리 설정 — Phase 11 (GDD §12 · §10-G ⑦): 마스터 + BGM·효과음·환경음 각각 ON/OFF · 0~100 볼륨.
  * 기본값은 BGM 70 · 효과음 80 · 환경음 60 · 마스터 100 (audio.ts DEFAULT_SOUND_SETTINGS).
@@ -613,13 +596,15 @@ export interface IslandGuest {
   vip?: boolean;
   /** Phase 13 — 대기줄에선 게임 분 (대기시간 계산) */
   queuedAt?: number;
-  /** Phase 13 — 입장까지 기다린 게임 분 */
+  /** 대기줄에서 기다린 게임 분 — 인내 한계를 넘으면 줄을 떠나 이탈하고, 입장 후엔 10점 만족도의 웨이팅 점수에도 쓰인다 */
   waited?: number;
   /** Phase 13 — 방문별 10점 만족도 합 · 횟수 */
   satSum?: number;
   satCount?: number;
   /** Phase 13 — 품절 헛걸음 여부 */
   soldOutHit?: boolean;
+  /** 주문·조리 전체 시간 (게임 분) — inside 진행 표시(주문 접수 → 조리) 기준 */
+  serviceTotal?: number;
 }
 
 /** Phase 6 — 부두에 들어오고 나가는 배 한 척 (Phase 10: 여객선·수상비행기·열기구 추가) */
@@ -704,7 +689,6 @@ export interface IslandState {
   inventory: InventoryState;
   reputation: ReputationState;
   reviews: ReviewEntry[];
-  missions: Mission[];
   settings: GameSettings;
   /** Phase 6 — 손님 · 배 · 연출 · 방문객 수 */
   sim: GuestSimState;
