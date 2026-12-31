@@ -361,19 +361,21 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   const handleBackgroundTap = useCallback(() => {
     setSelectedId(null);
+    setSelectedWorkerId(null);
     setConfirmDemolish(false);
     setNodeId(null);
     setDock((cur) => (cur === 'shop' || cur === 'node' ? null : cur));
   }, []);
 
-  /** v2.1.50 — 맵 위 일꾼을 톡 탭하면 채취 패널에서 그 일꾼이 선택된 채로 열린다 */
+  /** 맵 위 일꾼을 톡 탭하면 머리 위 말풍선만 뜬다 — 자원 보관함(채취) 패널은 열지 않는다 */
   const handleWorkerTap = useCallback((id: string) => {
     setTool(null);
     setEditMode(false);
     setSelectedId(null);
+    setConfirmDemolish(false);
     setNodeId(null);
-    setSelectedWorkerId(id);
-    setDock('gather');
+    setDock(null);
+    setSelectedWorkerId((cur) => (cur === id ? null : id));
   }, []);
 
   /** Phase 14 — 맵의 자원 노드를 톡 탭하면 그 노드 전용 시트를 연다 (일꾼 배치/해제 · 최단 보관소 거리) */
