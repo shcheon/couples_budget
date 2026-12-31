@@ -15209,3 +15209,60 @@ html[data-theme='dark'] .isl-tray .isl-preview-emoji { background: rgba(255,255,
 .isl-dock .isl-mkt-effect,
 .isl-dock .isl-auto-mid small:not(.isl-auto-count) { display: none; }
 .isl-dock .isl-shop-emoji, .isl-dock .isl-mkt-ico { font-size: 30px; }
+/* ---------- Phase 13 — 매력도 HUD · 자원 보관함(채취) · 마케팅 사무실 · 도크 4버튼 ---------- */
+.isl-dock .isl-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.isl-hud .isl-hud-appeal { color: #a3539b; }
+.isl-hud .isl-hud-appeal b { color: inherit; }
+html[data-theme='dark'] .isl-hud .isl-hud-appeal { color: #ffb3e6; }
+
+/* 채취(자원 보관함) 트레이 */
+.isl-tray.isl-gather { max-height: 72dvh; }
+.isl-gather-bar {
+  height: 8px; border-radius: 999px; background: var(--paper-2); overflow: hidden;
+  border: 1px solid var(--line-2); margin: 2px 0 10px;
+}
+.isl-gather-bar i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #52b788, #95d5b2); transition: width .2s ease; }
+.isl-gather-bar i[data-full='1'] { background: linear-gradient(90deg, #e2663c, #f2a33a); }
+.isl-gather .isl-block-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.isl-res-list, .isl-upg-list, .isl-worker-list, .isl-promo-list { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.isl-res-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 9px; border-radius: 14px;
+  background: var(--paper-2); border: 1px solid var(--line-2);
+}
+.isl-res-ico { width: 30px; height: 30px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: rgba(255, 255, 255, .6); }
+html[data-theme='dark'] .isl-res-ico { background: rgba(255, 255, 255, .08); }
+.isl-res-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.isl-res-name { font-size: 13px; font-weight: 800; letter-spacing: -.01em; }
+.isl-res-name em { font-style: normal; color: var(--terra, #e0567d); font-variant-numeric: tabular-nums; }
+.isl-res-workers { font-size: 10.5px; font-weight: 700; color: var(--ink-3); }
+.isl-res-price { font-size: 11px; font-weight: 700; color: var(--ink-3); }
+.isl-res-acts { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.isl-res-acts .isl-mini-btn { height: 28px; min-width: 84px; padding: 0 8px; font-size: 11px; }
+.isl-mini-btn.is-conv { background: rgba(82, 183, 136, .14); color: #1f7a55; box-shadow: inset 0 0 0 1.2px rgba(82, 183, 136, .35); }
+html[data-theme='dark'] .isl-mini-btn.is-conv { background: rgba(82, 183, 136, .2); color: #8ee2b6; }
+.isl-worker-row, .isl-upg-row, .isl-promo-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 13px;
+  background: var(--paper-2); border: 1px solid var(--line-2);
+}
+.isl-worker-ico { font-size: 16px; }
+.isl-worker-name { font-size: 12.5px; font-weight: 800; }
+.isl-worker-focus { flex: 1 1 auto; font-size: 12px; font-weight: 700; color: var(--ink-2); }
+.isl-upg-mid, .isl-promo-mid { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.isl-upg-mid b, .isl-promo-mid b { font-size: 12.5px; font-weight: 800; }
+.isl-upg-mid small, .isl-promo-mid small { font-size: 11px; font-weight: 600; color: var(--ink-3); line-height: 1.35; }
+.isl-promo-row.is-active { background: rgba(240, 98, 146, .12); border-color: rgba(240, 98, 146, .45); }
+.isl-promo-emoji { width: 30px; height: 30px; flex: none; border-radius: 10px; display: grid; place-items: center; font-size: 17px; background: rgba(240, 98, 146, .12); }
+
+/* 마케팅 사무실 탭 */
+.isl-mkt-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 8px; }
+.isl-mkt-tab {
+  height: 36px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--paper-2);
+  color: var(--ink-2); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.isl-mkt-tab.is-on { background: #f06292; color: #fff; border-color: #f06292; box-shadow: 0 6px 14px -8px rgba(240, 98, 146, .7); }
+html[data-theme='dark'] .isl-mkt-tab.is-on { background: #b3486e; border-color: #b3486e; }
+.isl-review-sat { font-size: 11px; font-weight: 800; color: var(--terra, #e0567d); }
+
+/* Phase 13 — 도크 텍스트 최소화 규칙에서도 채취·마케팅 사무실의 핵심 안내/코인 줄은 보이게 */
+.isl-dock .isl-gather .isl-note, .isl-dock .isl-mkt .isl-note { display: block; }

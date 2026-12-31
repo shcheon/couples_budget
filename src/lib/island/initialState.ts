@@ -13,7 +13,9 @@
  * 시간·자원 증감 계산은 clock.ts · lighting.ts · resources.ts · guests.ts 에 따로 둔다.
  */
 import { createInitialAutomation } from './automation';
+import { APPEAL_START } from './appeal';
 import { createInitialMeta, startCoinFor } from './catalog';
+import { createInitialGather } from './gather';
 import { createInitialSim } from './guests';
 import { createInitialTouch } from './missions';
 import { createInitialMarketing } from './marketing';
@@ -43,8 +45,11 @@ import type {
  *  · v6 = Phase 9 마케팅·미션·축제·날씨: weather · marketing · flow · touch · sim 특별 손님/바이럴
  *  · v7 = Phase 10 후반 콘텐츠: meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도)
  *         · 손님 다중 가게(shopId·visitsLeft) · 펜션 1박(stay) · 셔틀 · 새 교통수단
- *  · v8 = Phase 11 사운드·연출·백업: settings.sound 확장(enabled · ambient · volume · ambientVolume)) */
-export const SCHEMA_VERSION = 8;
+ *  · v8 = Phase 11 사운드·연출·백업: settings.sound 확장(enabled · ambient · volume · ambientVolume)
+ *  · v9 = Phase 13 자원 채취·매력도: Lv.1 16×16 시작 섬 · 자원 6종 노드 · 자원 보관함·마케팅 사무실 건물
+ *         · gather(보관함·일꾼·업그레이드) · appeal(섬 매력도) · marketing.shopAds(가게별 홍보)
+ *         · 손님 10점 만족도 누적(queuedAt·satSum·satCount) · 배 크기(size) · 한줄평 fx */
+export const SCHEMA_VERSION = 9;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -59,11 +64,15 @@ export const SEASON_LABEL_KEYS: Record<Season, string> = {
 
 export const SKILL_AXES: SkillAxis[] = ['cook', 'speed', 'service'];
 
-/** 시작 섬 크기 — Lv.1 12×12 */
-export const START_ISLAND = { level: 1, width: 12, height: 12 } as const;
+/** 시작 섬 크기 — Phase 13: Lv.1 16×16 (자원 6존 + 보관함 + 마케팅 사무실이 여유롭게 들어간다) */
+export const START_ISLAND = { level: 1, width: 16, height: 16 } as const;
 
 /** 시작 가게 id — 테이크아웃 카페 (건물 kind 와 같다) */
 export const CAFE_BUILDING_ID = 'bld-takeout-cafe';
+/** Phase 13 — 자원 보관함 건물 id (이동 가능 · 철거 불가) */
+export const WAREHOUSE_BUILDING_ID = 'bld-warehouse';
+/** Phase 13 — 마케팅 사무실 건물 id (이동 가능 · 철거 불가) */
+export const MARKETING_OFFICE_BUILDING_ID = 'bld-marketing-office';
 
 /** 시작 직원의 스킬 Lv.1 (스킬 축별 Lv.1 ~ 10) */
 export const START_SKILL_LEVEL = 1;
@@ -108,16 +117,15 @@ export const START_SETTINGS: GameSettings = {
   },
 };
 
-/** 돌길 — 부두 (5~6, 11) 에서 카페 (5, 3) 앞까지 (GDD §10-G ②) */
+/** 돌길 — 부두 (7~8, 15) 에서 카페 (7, 5) 앞까지 (Phase 13: 16×16) */
 const START_PATH: [number, number][] = [
-  [5, 11],
-  [6, 11],
-  [5, 10],
-  [5, 9],
-  [5, 8],
-  [5, 7],
-  [5, 6],
-  [5, 5],
+  [7, 14],
+  [7, 13],
+  [7, 12],
+  [7, 11],
+  [7, 10],
+  [7, 9],
+  [7, 8],
 ];
 
 /**
@@ -147,28 +155,30 @@ function buildStartGrid(): IslandGrid {
   return { level, width, height, tiles };
 }
 
-/** 시작 배치 (GDD §10-G ② — 좌상단 0,0 기준) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */
+/** 시작 배치 (Phase 13 — 16×16) + 돌길 타일을 건물(1×1)로도 둔다 (Phase 7 이동·철거) */
 function buildStartBuildings(): Building[] {
   const buildings: Building[] = [
     {
       id: CAFE_BUILDING_ID,
       kind: 'takeout-cafe',
       name: '테이크아웃 카페',
-      x: 5,
-      y: 3,
+      x: 7,
+      y: 5,
       w: 1,
       h: 2,
       level: 1,
       todaySales: 0,
       waiting: 0,
     },
-    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 3, y: 5, w: 2, h: 2, level: 1 },
-    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 7, y: 6, w: 1, h: 1, level: 1 },
-    { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 5, y: 11, w: 2, h: 1, level: 1 },
+    { id: 'bld-tent', kind: 'tent', name: '텐트', x: 3, y: 6, w: 2, h: 2, level: 1 },
+    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 5, y: 8, w: 1, h: 1, level: 1 },
+    { id: 'bld-dock', kind: 'dock', name: '나무 부두', x: 7, y: 15, w: 2, h: 1, level: 1 },
+    // Phase 13 — 자원 보관함 · 마케팅 사무실 (이동 가능 · 철거 불가)
+    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: 10, y: 9, w: 2, h: 2, level: 1 },
+    { id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: 11, y: 4, w: 2, h: 2, level: 1 },
   ];
-  // 부두가 덮은 (5,11)·(6,11) 을 뺀 돌길 6칸 — 부두에서 카페 앞까지
+  // 부두가 덮은 (7,15)·(8,15) 을 뺀 돌길 7칸 — 부두에서 카페 앞까지
   for (const [x, y] of START_PATH) {
-    if (x >= 5 && x <= 6 && y === 11) continue;
     buildings.push({
       id: `bld-path-${x}-${y}`,
       kind: 'stone-path',
@@ -184,9 +194,9 @@ function buildStartBuildings(): Building[] {
 }
 
 /**
- * Phase 7 — 시작 섬의 자재 채집 노드 (GDD §10-G ②: 나무 → 목재 3 · 바위 → 돌 3).
- * 시작 건물·돌길과 겹치지 않는 잔디 타일에 둔다. 바위 5개(돌 +15)로 Lv.2 확장에 필요한
- * 돌 20(시작 10 + 채집 10)을 하루 안에 모을 수 있다.
+ * Phase 13 — 시작 섬의 자원 노드 19개 (자원 6종 무제한 해금):
+ *  나무 4(북서) · 돌 3(북동) · 철광석 3(남서) · 금광석 3(남동) · 텃밭 채소 3(중앙 남) · 해안 물고기 3(해변)
+ * 건물·돌길과 겹치지 않는 타일에 둔다.
  */
 export const START_NODE_POSITIONS: {
   kind: ResourceNode['kind'];
@@ -194,30 +204,46 @@ export const START_NODE_POSITIONS: {
   y: number;
   variant: string;
 }[] = [
-  { kind: 'tree', x: 2, y: 1, variant: 'pine' },
-  { kind: 'tree', x: 8, y: 1, variant: 'round' },
-  { kind: 'tree', x: 1, y: 4, variant: 'palm' },
-  { kind: 'tree', x: 9, y: 4, variant: 'pine' },
-  { kind: 'tree', x: 10, y: 3, variant: 'pine' },
-  { kind: 'tree', x: 2, y: 8, variant: 'round' },
-  { kind: 'tree', x: 4, y: 9, variant: 'round' },
-  { kind: 'tree', x: 8, y: 8, variant: 'round' },
-  { kind: 'rock', x: 9, y: 2, variant: 'rock' },
-  { kind: 'rock', x: 3, y: 2, variant: 'rock' },
-  { kind: 'rock', x: 10, y: 6, variant: 'rock' },
-  { kind: 'rock', x: 1, y: 9, variant: 'rock' },
-  { kind: 'rock', x: 9, y: 9, variant: 'rock' },
+  // 나무 (wood)
+  { kind: 'tree', x: 2, y: 2, variant: 'pine' },
+  { kind: 'tree', x: 4, y: 2, variant: 'round' },
+  { kind: 'tree', x: 2, y: 4, variant: 'palm' },
+  { kind: 'tree', x: 5, y: 3, variant: 'round' },
+  // 돌 (stone)
+  { kind: 'rock', x: 11, y: 2, variant: 'rock' },
+  { kind: 'rock', x: 13, y: 2, variant: 'rock' },
+  { kind: 'rock', x: 12, y: 3, variant: 'rock' },
+  // 철광석 (iron)
+  { kind: 'iron', x: 2, y: 11, variant: 'iron' },
+  { kind: 'iron', x: 3, y: 12, variant: 'iron' },
+  { kind: 'iron', x: 2, y: 13, variant: 'iron' },
+  // 금광석 (gold)
+  { kind: 'gold', x: 13, y: 9, variant: 'gold' },
+  { kind: 'gold', x: 14, y: 11, variant: 'gold' },
+  { kind: 'gold', x: 12, y: 13, variant: 'gold' },
+  // 텃밭 채소 (veggie)
+  { kind: 'veggie', x: 5, y: 11, variant: 'veggie' },
+  { kind: 'veggie', x: 5, y: 12, variant: 'veggie' },
+  { kind: 'veggie', x: 4, y: 13, variant: 'veggie' },
+  // 해안 물고기 (fish) — 남쪽·동쪽 해변 모래 타일
+  { kind: 'fish', x: 4, y: 15, variant: 'fish' },
+  { kind: 'fish', x: 11, y: 15, variant: 'fish' },
+  { kind: 'fish', x: 15, y: 10, variant: 'fish' },
 ];
 
 export function createInitialNodes(): ResourceNode[] {
-  return START_NODE_POSITIONS.map((node, index) => ({
-    id: `node-${node.kind}-${index + 1}`,
-    kind: node.kind,
-    x: node.x,
-    y: node.y,
-    variant: node.variant,
-    readyOnDay: 0,
-  }));
+  const counter: Record<string, number> = {};
+  return START_NODE_POSITIONS.map((node) => {
+    counter[node.kind] = (counter[node.kind] ?? 0) + 1;
+    return {
+      id: `node-${node.kind}-${counter[node.kind]}`,
+      kind: node.kind,
+      x: node.x,
+      y: node.y,
+      variant: node.variant,
+      readyOnDay: 0,
+    };
+  });
 }
 
 function buildStartStaff(): StaffMember[] {
@@ -293,6 +319,8 @@ export function createInitialState(meta?: GameMeta): IslandState {
     meta: gameMeta,
     automation: createInitialAutomation(),
     archipelago: null,
+    gather: createInitialGather({ x: 10.5, y: 11.5 }),
+    appeal: APPEAL_START,
   };
 }
 

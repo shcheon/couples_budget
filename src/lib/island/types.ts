@@ -68,6 +68,7 @@ export type BuildingKind =
   | 'flowers'
   | 'bridge'
   | 'shuttle-stop'
+  | 'warehouse'
   | 'marketing-office';
 
 /** 가게 건물 종류 (손님이 이용하는 19종 가게·시설 — GDD §8-7 · §8-12) */
@@ -92,20 +93,83 @@ export type ShopBuildingKind =
   | 'garden'
   | 'ski';
 
-/** Phase 7 — 자재 채집 노드 종류 (나무 → 목재 3 · 바위 → 돌 3, GDD §10-G ②) */
-export type ResourceNodeKind = 'tree' | 'rock';
+/**
+ * Phase 7 — 자재 채집 노드 종류. Phase 13 — 자원 6종 무제한 해금:
+ *  tree → wood · rock → stone · iron → iron · gold → gold · veggie → veggie · fish → fish
+ */
+export type ResourceNodeKind = 'tree' | 'rock' | 'iron' | 'gold' | 'veggie' | 'fish';
 
-/** Phase 7 — 섬 위에서 톡 탭해 채집하는 나무·바위 노드 */
+/** Phase 13 — 자원 6종 (스타크래프트식 일꾼 왕복 채취 · 보관함 · 시장 판매 · 식자재/자재 전환) */
+export type ResourceKind6 = 'wood' | 'stone' | 'iron' | 'gold' | 'veggie' | 'fish';
+
+/** Phase 7 — 섬 위에서 톡 탭해 채집하는 자원 노드 (Phase 13: 6종) */
 export interface ResourceNode {
   id: string;
   kind: ResourceNodeKind;
   /** 타일 좌상단 좌표 (1×1) */
   x: number;
   y: number;
-  /** 그림 종류 — tree: 'round' | 'pine' | 'palm' · rock: 'rock' */
+  /** 그림 종류 — tree: 'round' | 'pine' | 'palm' · rock/iron/gold: 'rock' · veggie · fish */
   variant: string;
-  /** 다시 채집할 수 있는 절대 게임 일차 (0 = 바로 채집 가능) */
+  /** (예전 Phase 7 재생 일차 — Phase 13 부터는 쓰지 않고 0 으로 둔다) */
   readyOnDay: number;
+  /** Phase 13 — 퀵 탭 보너스 쿨다운이 끝나는 절대 게임 분 (없으면 바로 가능) */
+  tapReadyAt?: number;
+}
+
+/** Phase 13 — 일꾼 한 명 (노드 ↔ 자원 보관함 왕복 채취) */
+export interface GatherWorker {
+  id: string;
+  /** 집중 채취 자원 6종 */
+  focus: ResourceKind6;
+  phase: 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
+  /** 지금 위치 (격자 연속 좌표) */
+  gx: number;
+  gy: number;
+  /** 지금 향하는 지점 (격자 연속 좌표) */
+  tx: number;
+  ty: number;
+  /** 남은 경로 (타일 한가운데 좌표) */
+  route: { x: number; y: number }[];
+  /** 경로의 다음 지점 번호 */
+  wp: number;
+  /** gather 타이머 · deposit 대기 타이머 (게임 분) */
+  timer: number;
+  /** 지금 실고 있는 자원과 양 (보관함으로 돌아갈 때) */
+  carryKind: ResourceKind6 | null;
+  carry: number;
+  /** 향하는 노드 id */
+  nodeId: string | null;
+}
+
+/** Phase 13 — 자원 보관함 · 일꾼 · 채취 업그레이드 상태 */
+export interface GatherState {
+  /** 보관함에 쌓인 자원 6종 */
+  store: Record<ResourceKind6, number>;
+  /** 도구 강화 Lv.1~5 — 채취 주기 단축 */
+  gatherSpeedLv: number;
+  /** 운반량 확장 Lv.1~5 — 한 번에 나르는 양 */
+  carryLv: number;
+  /** 보관함 확장 Lv.1~5 — 최대 보관량 */
+  warehouseLv: number;
+  /** 일꾼 목록 (시작 2명) */
+  workers: GatherWorker[];
+  /** 다음 일꾼 번호 (worker-3 …) */
+  nextWorkerNo: number;
+  /** 누적 채취량 (통계) */
+  totalGathered: Record<ResourceKind6, number>;
+}
+
+/** Phase 13 — 배 크기 등급 (인원수에 비례): 작은 배 1~4 · 중간 배 5~14 · 큰 배 15명+ */
+export type BoatSize = 'small' | 'medium' | 'large';
+
+/** Phase 13 — 가게별 개별 홍보 (마케팅 사무실) */
+export interface ShopAdState {
+  shopId: string;
+  /** 효과가 적용되는 마지막 절대 일차 (포함) */
+  untilDay: number;
+  startedOnDay: number;
+  cost: number;
 }
 
 /** 한줄 리뷰 반응 (GDD §6-2) */
@@ -208,6 +272,8 @@ export interface MarketingState {
   cruiseDay: number | null;
   /** 크루즈가 입항한 절대 일차 (하루 한 번) */
   cruiseDoneDay: number | null;
+  /** Phase 13 — 가게별 개별 홍보 (마케팅 사무실) */
+  shopAds: ShopAdState[];
 }
 
 /** Phase 9 — 오늘의 날씨 (하루마다 절대 일차 시드로 결정) */
@@ -385,6 +451,8 @@ export interface ReviewEntry {
   at: { season: Season; day: number; year: number; minute: number };
   /** Phase 8 — 악평 원인 (bad 리뷰만) */
   cause?: ReviewCause;
+  /** Phase 13 — 이 방문의 10점 만족도 (1~10) */
+  sat?: number;
 }
 
 /** Phase 8 — 섬 위에 쌓인 쓰레기 (GDD §8-9 · §10-G ④) */
@@ -543,6 +611,15 @@ export interface IslandGuest {
   stayStartDay?: number;
   /** Phase 10 — 열기구 VIP 손님 */
   vip?: boolean;
+  /** Phase 13 — 대기줄에선 게임 분 (대기시간 계산) */
+  queuedAt?: number;
+  /** Phase 13 — 입장까지 기다린 게임 분 */
+  waited?: number;
+  /** Phase 13 — 방문별 10점 만족도 합 · 횟수 */
+  satSum?: number;
+  satCount?: number;
+  /** Phase 13 — 품절 헛걸음 여부 */
+  soldOutHit?: boolean;
 }
 
 /** Phase 6 — 부두에 들어오고 나가는 배 한 척 (Phase 10: 여객선·수상비행기·열기구 추가) */
@@ -565,12 +642,14 @@ export interface IslandBoat {
   specialQueue?: SpecialGuestKind[];
   /** Phase 9 — 마케팅·바이럴 영향으로 늘어난 배 */
   boosted?: boolean;
+  /** Phase 13 — 인원수에 따른 배 크기 등급 (1~4 small · 5~14 medium · 15+ large) */
+  size?: BoatSize;
 }
 
-/** Phase 6 — 손님 주변 연출 (반응 말풍선 · 코인 팝업) */
+/** Phase 6 — 손님 주변 연출 (반응 말풍선 · 코인 팝업 · Phase 13 컴팩트 한줄평) */
 export interface IslandFx {
   id: number;
-  kind: 'bubble' | 'coin';
+  kind: 'bubble' | 'coin' | 'comment';
   /** 떠오르는 자리 (격자 좌표) */
   gx: number;
   gy: number;
@@ -580,6 +659,10 @@ export interface IslandFx {
   born: number;
   /** 떠 있는 시간 (게임 분) */
   ttl: number;
+  /** Phase 13 — comment 말풍선의 10점 만족도 */
+  sat?: number;
+  /** Phase 13 — comment 말풍선의 매력도 변화 방향 */
+  appealDir?: 'up' | 'down' | 'same';
 }
 
 /** Phase 6 — 손님 시뮬레이션 상태 (하루 리셋되는 값 + 누적값) */
@@ -647,6 +730,10 @@ export interface IslandState {
   automation: AutomationState;
   /** Phase 10 — Lv.7 군도 (부속 섬 · 다리 · 셔틀 보트). null 이면 아직 군도 아님 */
   archipelago: ArchipelagoState | null;
+  /** Phase 13 — 자원 보관함 · 일꾼 · 채취 업그레이드 */
+  gather: GatherState;
+  /** Phase 13 — 섬 매력도 0~100 (관광객 10점 만족도 ≥6 이면 상승 · <6 이면 하락) */
+  appeal: number;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

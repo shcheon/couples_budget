@@ -32,6 +32,7 @@ import {
 } from './catalog';
 import { mulberry32, tileCenter } from './iso';
 import { absoluteDay } from './layout';
+import { isShopPromoted, SHOP_AD_SALES_MULT } from './marketing';
 import { applyMissionEvent, resetTouchDay, syncReputationMission } from './missions';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
 import {
@@ -615,6 +616,8 @@ export interface SaleBreakdown {
   diversityMult: number;
   /** Phase 10 — 열기구 VIP 대만족 팁 보너스 */
   vipBonus: number;
+  /** Phase 13 — 마케팅 사무실 가게별 홍보 배율 (1 또는 1.15) */
+  shopAdMult: number;
 }
 
 /** Phase 9 — 미식가 고액 팁 보너스: 프리미엄·특산 대만족 시 판매가의 +50% (GDD에 수치가 없어 Phase 9 기본값, 문서화) */
@@ -637,8 +640,9 @@ export function saleBreakdown(
   const festivalMult = festival ? FESTIVAL_SALES_MULT : 1;
   // Phase 10 — 다양성 시너지: 영업 카테고리 3종+ ×1.05 · 4종 ×1.1 (GDD §10-G ④)
   const diversityMult = diversityInfo(state).priceMult;
+  const shopAdMult = isShopPromoted(state, building.id, today) ? SHOP_AD_SALES_MULT : 1;
   const base = Math.round(
-    shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult * festivalMult * diversityMult,
+    shopBasePrice(building.kind) * levelPriceMult(building.level) * gradeMult * priceMult * festivalMult * diversityMult * shopAdMult,
   );
   const tipRate = tipRateFor(state, building);
   const tip = opts.mood === 'love' ? Math.round(base * tipRate) : 0;
@@ -658,6 +662,7 @@ export function saleBreakdown(
     apology,
     festival,
     diversityMult,
+    shopAdMult,
   };
 }
 

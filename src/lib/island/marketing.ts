@@ -12,10 +12,28 @@
  * 낸 매출은 `todayExtraSales` 에 쌓여 '추가 매출'(ROI) 행이 된다.
  */
 import { absoluteDay } from './layout';
-import { marketingPerkMultiplier } from './catalog';
+import { marketingPerkMultiplier, shopDefAny } from './catalog';
 import { openShopBuildings, shopNeedsStock } from './catalog';
 import { applyResourceDelta } from './resources';
-import type { CampaignId, CampaignState, IslandState, MarketingState } from './types';
+import type { CampaignId, CampaignState, IslandState, MarketingState, ShopAdState } from './types';
+
+/* ---------- Phase 13 — 끊임없는 관광객 유입 시간표 (운영 시간 내내 30게임분마다 수시 배) ---------- */
+/** 첫 수시 배 06:30 (게임 분) */
+export const CONTINUOUS_FIRST_MINUTE = 6 * 60 + 30;
+/** 수시 배 간격 30게임분 (약 25~40게임분) */
+export const CONTINUOUS_INTERVAL = 30;
+/** 마지막 수시 배 01:00 (다음 날 자정 넘김 · 게임 분) */
+export const CONTINUOUS_LAST_MINUTE = 25 * 60;
+/** 수시 배 정원 2~3명 (매력도·마케팅·날씨 배율이 여기에 곱해진다) */
+export const CONTINUOUS_MIN_GUESTS = 2;
+export const CONTINUOUS_MAX_GUESTS = 3;
+
+/* ---------- Phase 13 — 마케팅 사무실: 가게별 개별 홍보 ---------- */
+/** 가게 하나 집중 홍보 비용 400G · 오늘 하루 */
+export const SHOP_AD_COST = 400;
+/** 가게 홍보 효과 — 그 가게 유입 가중치 ×2 · 판매(+팁) ×1.15 */
+export const SHOP_AD_ROUTING_MULT = 2;
+export const SHOP_AD_SALES_MULT = 1.15;
 
 export interface CampaignSpec {
   id: CampaignId;
@@ -65,6 +83,7 @@ export function createInitialMarketing(): MarketingState {
     influencerVisitDay: null,
     cruiseDay: null,
     cruiseDoneDay: null,
+    shopAds: [],
   };
 }
 
@@ -226,6 +245,43 @@ export function cruiseDueToday(state: IslandState, today: number): boolean {
   return state.marketing.cruiseDay === today && state.marketing.cruiseDoneDay !== today;
 }
 
+/** 가게 하나가 오늘 개별 홍보 중인지 */
+export function isShopPromoted(state: IslandState, shopId: string, today: number): boolean {
+  return (state.marketing.shopAds ?? []).some((ad) => ad.shopId === shopId && today <= ad.untilDay);
+}
+
+/** 오늘 개별 홍보 중인 가게 id 목록 (캔버스 배지 · 유입 가중치) */
+export function promotedShopIds(state: IslandState, today: number): string[] {
+  return (state.marketing.shopAds ?? []).filter((ad) => today <= ad.untilDay).map((ad) => ad.shopId);
+}
+
+export interface PromoteShopResult {
+  ok: boolean;
+  state: IslandState;
+  reason?: 'missing' | 'active' | 'coin';
+  cost?: number;
+}
+
+/** 마케팅 사무실 — 가게 하나 집중 홍보 시작 (400G · 오늘 하루 유입 ×2 · 판매 ×1.15 · todayAdSpend 누적) */
+export function promoteShop(state: IslandState, shopId: string): PromoteShopResult {
+  const shop = state.buildings.find((b) => b.id === shopId && shopDefAny(b.kind) !== undefined);
+  if (!shop) return { ok: false, state, reason: 'missing', cost: SHOP_AD_COST };
+  const today = absoluteDay(state.time);
+  if (isShopPromoted(state, shopId, today)) return { ok: false, state, reason: 'active', cost: SHOP_AD_COST };
+  if (state.resources.coin < SHOP_AD_COST) return { ok: false, state, reason: 'coin', cost: SHOP_AD_COST };
+  const funded = applyResourceDelta(state, { coin: -SHOP_AD_COST });
+  const ad: ShopAdState = { shopId, untilDay: today, startedOnDay: today, cost: SHOP_AD_COST };
+  const shopAds = [...(funded.marketing.shopAds ?? []).filter((a) => today <= a.untilDay && a.shopId !== shopId), ad];
+  const marketing: MarketingState = {
+    ...funded.marketing,
+    shopAds,
+    todayAdSpend: funded.marketing.todayAdSpend + SHOP_AD_COST,
+    totalAdSpend: funded.marketing.totalAdSpend + SHOP_AD_COST,
+  };
+  return { ok: true, state: { ...funded, marketing }, cost: SHOP_AD_COST };
+}
+
+
 /** 마케팅 시트의 준비 경고 — 지금 재고·직원으로 감당할 수 있는지 (GDD §9-3) */
 export interface ReadinessWarning {
   stock: number;
@@ -248,7 +304,7 @@ export function readinessFor(state: IslandState): ReadinessWarning {
   const regularLeft = Math.max(0, 3 - state.sim.nextRegularIndex);
   let occasionalLeft = 0;
   if (state.sim.nextOccasionalMinute !== null) {
-    occasionalLeft = Math.max(0, Math.floor((20 * 60 - state.sim.nextOccasionalMinute) / 90) + 1);
+    occasionalLeft = Math.max(0, Math.floor((CONTINUOUS_LAST_MINUTE - state.sim.nextOccasionalMinute) / CONTINUOUS_INTERVAL) + 1);
   }
   const level = state.island.level;
   void level;

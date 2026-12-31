@@ -3,12 +3,12 @@ import { useI18n } from '../lib/i18n';
 import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool } from './IslandCanvas';
 import {
   BuildSheet,
-  MarketingSheet,
-  MissionSheet,
+  ExpandSheet,
+  GatherSheet,
+  MarketingOfficeSheet,
   PreviewSheet,
   SettleSheet,
   ShopSheet,
-  StaffSheet,
   type PreviewKind,
 } from './IslandSheets';
 import { EndingScreen, FestivalTitle, IslandToast } from './IslandOverlays';
@@ -66,7 +66,17 @@ import {
   TRASH_CLEAN_COIN,
   TRASH_CLEAN_WARMTH,
 } from '../lib/island/shopOps';
-import { startCampaign } from '../lib/island/marketing';
+import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
+import {
+  convertIngredient,
+  convertMaterial,
+  cycleWorkerFocus,
+  hireWorker,
+  RESOURCE_INFO,
+  sellResource,
+  upgradeGather,
+  type UpgradeKey,
+} from '../lib/island/gather';
 import {
   activeFlowMode,
   festivalStatusFor,
@@ -76,7 +86,7 @@ import {
   weatherInflowMult,
   seasonInflowMult,
 } from '../lib/island/season';
-import { claimMission, missionSummary, rewardParts, tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
+import { tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
 import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
   BuildingKind,
@@ -84,6 +94,7 @@ import type {
   IngredientGrade,
   PerkId,
   RecoveryKey,
+  ResourceKind6,
   SkillAxis,
   SoundSettings,
 } from '../lib/island/types';
@@ -125,8 +136,8 @@ const audio = getIslandAudio();
 /** 계절 아이콘 — 상단 HUD 2줄 날짜 표시용 (텍스트 대신) */
 const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', autumn: '🍁', winter: '❄️' };
 
-/** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (팝업·시트 없음) */
-type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | 'mission' | null;
+/** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (Phase 13: 건설·채취·확장 + 가게/마케팅 사무실/정산/미리보기) */
+type DockKind = 'build' | 'gather' | 'expand' | 'shop' | 'marketing-office' | 'settle' | 'preview' | null;
 
 /** Phase 7 — 건설 도구 (배치된 항목은 이동 불가, 철거만) */
 type ToolState = CanvasTool | null;
@@ -228,9 +239,9 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     setDock((cur) => (cur === kind ? null : kind));
   }, []);
 
-  // Phase 7 — 건물 kind → 번역된 간판 이름 (가게 간판 그리기)
+  // Phase 7 — 건물 kind → 번역된 간판 이름 (가게 간판 그리기) · Phase 13 보관함·마케팅 사무실
   const labels = useMemo(() => {
-    const out: Record<string, string> = {};
+    const out: Record<string, string> = { warehouse: t('자원 보관함'), marketingOffice: t('마케팅 사무실'), 'marketing-office': t('마케팅 사무실') };
     for (const shop of SHOPS) out[shop.id] = t(shop.name);
     return out;
   }, [t]);
@@ -249,6 +260,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const protectedText = useCallback(
     (kind: BuildingKind) => {
       if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
+      if (kind === 'warehouse') return t('자원 보관함은 철거할 수 없어요');
+      if (kind === 'marketing-office') return t('마케팅 사무실은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
     },
@@ -361,9 +374,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       if (res.ok && res.resource) {
         update(() => res.state);
         audio.playSfx('gather');
-        showToast(t('{name} +{n}', { name: t(res.resource === 'wood' ? '목재' : '돌'), n: res.amount ?? 3 }));
+        const info = RESOURCE_INFO[res.resource] ?? { name: '목재', emoji: '🪵' };
+        showToast(t('{name} +{n} · 보관함으로', { name: t(info.name), n: res.amount ?? 1 }));
       } else if (res.reason === 'depleted') {
-        showToast(t('아직 재생 중이에요 · {n}일 뒤에 다시 채집할 수 있어요', { n: res.daysLeft ?? 1 }));
+        showToast(t('곧 다시 캘 수 있어요 · {n}분 남음', { n: res.minutesLeft ?? 1 }));
+      } else if (res.reason === 'full') {
+        showToast(t('보관함이 가득 찼어요 · 팔거나 옮겨 주세요'));
       }
     },
     [state, update, showToast, t],
@@ -456,11 +472,10 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
       setConfirmDemolish(false);
       setSelectedId(id);
       setShopId(id);
-      // 마케팅 오피스를 선택하면 도크에서 마케팅 패널이 열린다
-      const building = state.buildings.find((b) => b.id === id);
-      setDock(building?.kind === 'marketing-office' ? 'marketing' : 'shop');
+      // Phase 13 — 마케팅 사무실은 onMarketingTap → 'marketing-office' 패널로 열리고, 여기는 가게(5종+) 전용
+      setDock('shop');
     },
-    [state.buildings],
+    [],
   );
 
   /* ---------- Phase 8 — 가게 운영 핸들러 (직원 · 스킬 · 식자재 · 회복 액션 · 쓰레기) ---------- */
@@ -573,23 +588,123 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
-  const handleClaimMission = useCallback(
-    (missionId: string) => {
-      const res = claimMission(state, missionId);
-      if (!res.ok || !res.reward) return;
-      update(() => res.state);
-      audio.playSfx('coin');
-      const label = rewardParts(res.reward)
-        .map((part) =>
-          part.key === 'coin'
-            ? `+${formatNumber(part.amount)}G`
-            : `+${t(part.key === 'wood' ? '목재' : part.key === 'stone' ? '돌' : part.key === 'steel' ? '강철' : '유리')} ${part.amount}`,
-        )
-        .join(' · ');
-      showToast(t('미션 보상 수령 · {reward}', { reward: label }));
+  /* ---------- Phase 13 — 마케팅 사무실 가게별 홍보 · 자원 보관함 채취 · 판매/전환/업그레이드 · 일꾼 ---------- */
+
+  const handlePromoteShop = useCallback(
+    (targetShopId: string) => {
+      const res = promoteShop(state, targetShopId);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('notify');
+        showToast(t('오늘의 집중 홍보 시작 · 이 가게 유입 ×2 · 판매 +15%'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      } else if (res.reason === 'active') {
+        showToast(t('이미 오늘 홍보 중이에요'));
+      }
     },
     [state, update, showToast, t],
   );
+
+  const handleSell = useCallback(
+    (resource: ResourceKind6, qty: number | 'all') => {
+      const res = sellResource(state, resource, qty);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('coin');
+        showToast(t('{name} {n}개 판매 · +{coin}G', { name: t(RESOURCE_INFO[resource].name), n: res.qty, coin: formatNumber(res.coin) }));
+      } else {
+        showToast(t('팔 자원이 없어요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleConvertIngredient = useCallback(
+    (resource: ResourceKind6) => {
+      const res = convertIngredient(state, resource);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('place');
+        showToast(t('{name} {n}개 → {grade} 식자재 1칸', { name: t(RESOURCE_INFO[resource].name), n: res.qty, grade: t(res.grade === 'local' ? '로컬' : '기본') }));
+      } else if (res.reason === 'capacity') {
+        showToast(t('식자재 재고가 가득 찼어요'));
+      } else if (res.reason === 'empty') {
+        showToast(t('자원이 {n}개 있어야 바꿀 수 있어요', { n: 3 }));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleConvertMaterial = useCallback(
+    (resource: ResourceKind6) => {
+      const res = convertMaterial(state, resource);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('place');
+        const matName = res.material === 'wood' ? '목재' : res.material === 'stone' ? '돌' : '강철';
+        showToast(t('{name} {n}개 → {mat}(으)로', { name: t(RESOURCE_INFO[resource].name), n: res.qty, mat: t(matName) }));
+      } else {
+        showToast(t('바꿀 자원이 없어요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleUpgradeGather = useCallback(
+    (which: UpgradeKey) => {
+      const res = upgradeGather(state, which);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('levelup');
+        showToast(t('업그레이드 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
+      } else if (res.reason === 'max') {
+        showToast(t('최고 레벨이에요'));
+      } else {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleHireWorker = useCallback(() => {
+    const res = hireWorker(state);
+    if (res.ok) {
+      update(() => res.state);
+      audio.playSfx('coin');
+      showToast(t('일꾼 증원 완료 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
+    } else if (res.reason === 'max') {
+      showToast(t('일꾼 가득 찼어요'));
+    } else {
+      showToast(t('코인이 부족해요'));
+    }
+  }, [state, update, showToast, t]);
+
+  const handleCycleFocus = useCallback(
+    (workerId: string) => {
+      const res = cycleWorkerFocus(state, workerId);
+      if (res.ok && res.focus) {
+        update(() => res.state);
+        audio.playSfx('gather');
+        showToast(t('집중 자원 변경 · {name}', { name: t(RESOURCE_INFO[res.focus].name) }));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  const handleWarehouseTap = useCallback((_id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setDock('gather');
+  }, []);
+
+  const handleMarketingTap = useCallback((_id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setDock('marketing-office');
+  }, []);
 
   const handleTouchTap = useCallback(
     (touchId: number) => {
@@ -883,11 +998,15 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const todayAbs = absoluteDay(time);
   const flowMode = activeFlowMode(state.flow, todayAbs);
   const inflowNow = Math.round(weatherInflowMult(weather) * seasonInflowMult(time) * flowInflowMult(state.flow, todayAbs) * 100) / 100;
-  const mission = missionSummary(state);
+  // Phase 13 — 매력도 · 홍보 중인 가게
+  const appealValue = Math.round(state.appeal * 10) / 10;
+  const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
+  const promotedLabel = t('홍보 중');
 
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
-    { kind: 'staff' as const, label: t('직원'), icon: <StaffIcon />, cls: 'is-staff' },
+    { kind: 'gather' as const, label: t('채취'), icon: <GatherIcon />, cls: 'is-gather' },
+    { kind: 'expand' as const, label: t('확장'), icon: <ExpandIcon />, cls: 'is-expand' },
   ];
 
   return (
@@ -952,6 +1071,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           demolishConfirm={confirmDemolish}
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}
+          workers={state.gather.workers}
+          promotedIds={promotedIds}
+          promotedLabel={promotedLabel}
+          fxLabel={t}
+          onWarehouseTap={handleWarehouseTap}
+          onMarketingTap={handleMarketingTap}
         />
         {festivalTitleKey ? (
           <FestivalTitle emoji={festivalStatus.def.emoji} name={t(festivalStatus.def.name)} />
@@ -996,21 +1121,17 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.todayGuests}${t('명')}`} title={t('방문객')}>
             <span aria-hidden="true">👥</span><b>{state.sim.todayGuests}</b>
           </span>
-          {/* Phase 12 검수(v2.1.26) — 좁은 화면(≤500px)에서는 여기서 두 줄로 접힌다 (자원·날짜·시계·손님 / 미션·배속·조명·미리보기) */}
-          <span className="isl-hud-break" aria-hidden="true" />
-          <button
-            type="button"
-            className={mission.claimable > 0 ? 'isl-quest has-reward' : 'isl-quest'}
-            aria-label={`${t('초반 7일 미션')} ${mission.done}/${mission.total}`}
-            aria-pressed={dock === 'mission'}
-            data-mission-done={mission.done}
-            data-mission-claimable={mission.claimable}
-            title={mission.next ? t(mission.next.title) : t('모든 미션 완료')}
-            onClick={() => toggleDock('mission')}
+          {/* Phase 13 — 섬 매력도 ✨ (관광객 10점 만족도 ≥6 → ↑ · <6 → ↓) */}
+          <span
+            className="isl-hud-seg isl-hud-appeal"
+            aria-label={`${t('매력도')} ${appealValue}`}
+            title={`${t('매력도')} ${appealValue} · ${t('관광객 만족도 6점 이상이면 매력도가 올라가요')}`}
+            data-appeal={appealValue}
           >
-            <span aria-hidden="true">🎯</span><b>{mission.done}/{mission.total}</b>
-            {mission.claimable > 0 ? <i className="isl-mission-dot">{mission.claimable}</i> : null}
-          </button>
+            <span aria-hidden="true">✨</span><b>{appealValue}</b>
+          </span>
+          {/* Phase 12 검수(v2.1.26) — 좁은 화면(≤500px)에서는 여기서 두 줄로 접힌다 (자원·날짜·시계·손님·매력도 / 배속·조명·미리보기) */}
+          <span className="isl-hud-break" aria-hidden="true" />
           <button
             type="button"
             className="isl-hud-icon-btn"
@@ -1073,24 +1194,37 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             onStartLandDelete={startLandDeleteMode}
           />
         ) : null}
-        {dock === 'staff' ? (
-          <StaffSheet
+        {dock === 'gather' ? (
+          <GatherSheet
             state={state}
             onClose={closeDock}
             onToast={showToast}
-            onHire={handleHire}
-            onSkillUp={handleSkillUp}
-            onBuyRobot={handleBuyRobot}
-            onToggleRobot={handleToggleRobot}
-            onBuyAutoOrder={handleBuyAutoOrder}
-            onToggleAutoOrder={handleToggleAutoOrder}
+            onSell={handleSell}
+            onConvertIngredient={handleConvertIngredient}
+            onConvertMaterial={handleConvertMaterial}
+            onUpgrade={handleUpgradeGather}
+            onHireWorker={handleHireWorker}
+            onCycleFocus={handleCycleFocus}
           />
         ) : null}
-        {dock === 'marketing' ? (
-          <MarketingSheet state={state} onClose={closeDock} onToast={showToast} onStart={handleStartCampaign} />
+        {dock === 'marketing-office' ? (
+          <MarketingOfficeSheet
+            state={state}
+            onClose={closeDock}
+            onToast={showToast}
+            onStart={handleStartCampaign}
+            onPromoteShop={handlePromoteShop}
+          />
         ) : null}
-        {dock === 'mission' ? (
-          <MissionSheet state={state} onClose={closeDock} onToast={showToast} onClaim={handleClaimMission} />
+        {dock === 'expand' ? (
+          <ExpandSheet
+            state={state}
+            onClose={closeDock}
+            onToast={showToast}
+            onExpand={handleExpand}
+            onStartLand={startLandMode}
+            onStartLandDelete={startLandDeleteMode}
+          />
         ) : null}
         {dock === 'shop' ? (
           <ShopSheet
@@ -1106,6 +1240,10 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
             onLevelUp={handleLevelUp}
+            onBuyRobot={handleBuyRobot}
+            onToggleRobot={handleToggleRobot}
+            onBuyAutoOrder={handleBuyAutoOrder}
+            onToggleAutoOrder={handleToggleAutoOrder}
           />
         ) : null}
         {dock === 'settle' ? (
@@ -1262,13 +1400,25 @@ function BuildIcon() {
   );
 }
 
-function StaffIcon() {
+
+/** Phase 13 — 확장 탭 아이콘 */
+function ExpandIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="8" r="3.4" fill="currentColor" fillOpacity=".14" />
-      <path d="M5 20c.7-3.7 3.4-5.8 7-5.8s6.3 2.1 7 5.8" />
+      <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
+      <path d="M9 9h6v6H9z" fill="currentColor" fillOpacity=".14" />
     </svg>
   );
 }
 
+/** Phase 13 — 채취 탭 아이콘 (곡괭이) */
+function GatherIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      <path d="M5 19l9.5-9.5" />
+      <path d="M9.5 4.5c3.2-.4 6 1 7.9 3.9-2.4-1.4-5-1.7-7.6-1L9.5 4.5Z" fill="currentColor" fillOpacity=".16" />
+      <path d="M14.5 9.5c2.9 1.9 4.3 4.7 3.9 7.9l-2.9-2.9c.7-2.6.4-5.2-1-7.6l0 0Z" fill="currentColor" fillOpacity=".16" />
+    </svg>
+  );
+}
 

@@ -39,15 +39,27 @@ import {
   shuttleStops,
   type Landmasses,
 } from './archipelago';
-import { CRUISE_ARRIVAL_MINUTE, CRUISE_GUESTS, cruiseDueToday, marketingInflow } from './marketing';
-import { flowInflowMult, occasionalIntervalFor, seasonInflowMult, weatherInflowMult } from './season';
+import { CRUISE_ARRIVAL_MINUTE, CRUISE_GUESTS, cruiseDueToday, marketingInflow, isShopPromoted, SHOP_AD_ROUTING_MULT, CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, CONTINUOUS_MIN_GUESTS, CONTINUOUS_MAX_GUESTS } from './marketing';
+import { flowInflowMult, seasonInflowMult, weatherInflowMult } from './season';
+import {
+  appealDeltaFor,
+  appealDirection,
+  appealInflowMult,
+  clampAppeal,
+  guestFinalSatisfaction,
+  moodForSatisfaction,
+  ratingForSatisfaction,
+  visitSatisfaction,
+  entertainmentScore,
+} from './appeal';
+import { pickGuestComment } from './comments';
+import { advanceGather } from './gather';
 import {
   addTrashItem,
   classifyBadCause,
   consumeStockFromLots,
   freshStateOf,
   recentAverageRating,
-  rollMood,
   saleBreakdown,
   satisfactionBreakdown,
   serviceMinutesFor,
@@ -100,12 +112,19 @@ export const QUEUE_MAX_MULTIPLIER = 2;
 export const REGULAR_ARRIVAL_MINUTES = [10 * 60, 14 * 60, 18 * 60];
 /** 정기 돛단배 정원 3명 (GDD §10-G ③) */
 export const REGULAR_BOAT_SIZE = 3;
-/** 수시 선박 첫 도착 09:00 · 90게임분마다 · 20:00 까지 (GDD §10-G ③) */
-export const OCCASIONAL_FIRST_MINUTE = 9 * 60;
-export const OCCASIONAL_INTERVAL = 90;
-export const OCCASIONAL_LAST_MINUTE = 20 * 60;
-export const OCCASIONAL_MIN_GUESTS = 2;
-export const OCCASIONAL_MAX_GUESTS = 4;
+/** Phase 13 — 끊임없는 수시 배: 06:30 ~ 01:00 30게임분마다 2~3명 (배율로 스케일) */
+export const OCCASIONAL_FIRST_MINUTE = CONTINUOUS_FIRST_MINUTE;
+export const OCCASIONAL_INTERVAL = CONTINUOUS_INTERVAL;
+export const OCCASIONAL_LAST_MINUTE = CONTINUOUS_LAST_MINUTE;
+export const OCCASIONAL_MIN_GUESTS = CONTINUOUS_MIN_GUESTS;
+export const OCCASIONAL_MAX_GUESTS = CONTINUOUS_MAX_GUESTS;
+
+/** Phase 13 — 배 크기 등급: 작은 배 1~4 · 중간 배 5~14 · 큰 배 15명+ */
+export function boatSizeFor(passengers: number): 'small' | 'medium' | 'large' {
+  if (passengers <= 4) return 'small';
+  if (passengers <= 14) return 'medium';
+  return 'large';
+}
 
 /* ---------- Phase 10 — 교통 진화 (GDD §5-1 · §10-G ③) ---------- */
 /** 여객선 — Lv.3 해금 · 12명 · 11:00 · 16:00 */
@@ -571,6 +590,8 @@ export function chooseGuestShop(
     }
     if (season === 'winter' && (b.kind === 'onsen' || b.kind === 'bathhouse')) w *= 1.5;
     if (weather === 'rainbow' && b.kind === 'observatory') w *= 2;
+    // Phase 13 — 마케팅 사무실 가게별 개별 홍보: 그 가게 유입 가중치 ×2
+    if (isShopPromoted(state, b.id, absoluteDay(state.time))) w *= SHOP_AD_ROUTING_MULT;
     w *= 1 / (1 + queueLen / Math.max(1, rt.queueMax));
     if (w > 0) candidates.push({ b, w });
   }
@@ -626,6 +647,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let viralBoats = sim.viralBoats;
   let specialSpawned = sim.specialSpawned;
   let disembarked = 0;
+  let appeal = state.appeal;
+  let appealDelta = 0;
 
   /* ⓪ Lv.7 군도 셔틀 보트 — 30게임분마다 출발(정원 12명 · 무료) */
   let archipelago = state.archipelago;
@@ -676,7 +699,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     inflow.mult *
     weatherInflowMult(state.weather.today) *
     seasonInflowMult(state.time) *
-    flowInflowMult(state.flow, today);
+    flowInflowMult(state.flow, today) *
+    // Phase 13 — 섬 매력도: 낮은 매력도면 배가 작고 사람이 적게, 높으면 중간·큰 배로 스케일업
+    appealInflowMult(state.appeal);
   const spawnBoat = (
     kind: IslandBoat['kind'],
     baseSize: number,
@@ -710,6 +735,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       phase: 'arrive',
       timer: BOAT_ARRIVE_MINUTES,
       duration: BOAT_ARRIVE_MINUTES,
+      size: boatSizeFor(size),
       ...(specialQueue.length > 0 ? { specialQueue } : {}),
       ...(boosted ? { boosted: true } : {}),
       ...(extra.vip ? { vip: true } : {}),
@@ -720,7 +746,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     if (minute - REGULAR_ARRIVAL_MINUTES[nextRegularIndex] <= 1) spawnBoat('regular', REGULAR_BOAT_SIZE);
     nextRegularIndex += 1;
   }
-  const occasionalInterval = occasionalIntervalFor(state);
+  const occasionalInterval = CONTINUOUS_INTERVAL;
   while (nextOccasionalMinute !== null && nextOccasionalMinute <= minute) {
     const at = nextOccasionalMinute;
     const collidesWithRegular = REGULAR_ARRIVAL_MINUTES.includes(at);
@@ -858,7 +884,40 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     return { route: findRoute(state, from, goalTile) };
   };
 
-  const recordReview = (shopId: string, mood: ReviewMood, rating: number, text: string, cause: ReviewCause | undefined) => {
+  /** Phase 13 — 컴팩트 한줄평 말풍선 추가 (한 번에 최근 5개까지만 — 48×48 스트레스에도 부담 없게) */
+  const pushCommentFx = (
+    gx: number,
+    gy: number,
+    commentKey: string,
+    sat: number,
+    dir: 'up' | 'down' | 'same',
+  ) => {
+    let commentCount = 0;
+    for (const it of fx) if (it.kind === 'comment') commentCount += 1;
+    if (commentCount >= 5) {
+      let dropIdx = -1;
+      for (let i = 0; i < fx.length; i += 1) {
+        if (fx[i].kind === 'comment') {
+          dropIdx = i;
+          break;
+        }
+      }
+      if (dropIdx >= 0) fx.splice(dropIdx, 1);
+    }
+    fx.push({
+      id: nextId++,
+      kind: 'comment',
+      gx,
+      gy,
+      text: commentKey,
+      born: minute,
+      ttl: FX_BUBBLE_TTL,
+      sat,
+      appealDir: dir,
+    });
+  };
+
+  const recordReview = (shopId: string, mood: ReviewMood, rating: number, text: string, cause: ReviewCause | undefined, sat?: number) => {
     const clockMinute = Math.min(1439, minute % 1440);
     const date = { season: state.time.season, day: state.time.day, year: state.time.year, minute: clockMinute };
     const review: ReviewEntry = {
@@ -869,6 +928,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       text,
       at: date,
       ...(cause ? { cause } : {}),
+      ...(sat !== undefined ? { sat } : {}),
     };
     reviews = [review, ...reviews].slice(0, MAX_REVIEWS);
     const prevShop = shopRatings[shopId] ?? state.resources.reputation;
@@ -910,7 +970,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       special,
       vip: guest.vip,
     });
-    const mood = rollMood(rand(), breakdown.chance);
+    // Phase 13 — 10점 만점 만족도: 웨이팅·속도 / 음식·서비스 품질 / 유흥·즐길 거리
+    const waitedMinutes = Math.max(0, guest.waited ?? 0);
+    const satResult = visitSatisfaction(state, b, { waitedMinutes, grade, fresh });
+    const sat = satResult.score;
+    const mood: ReviewMood = moodForSatisfaction(sat);
     const sale: SaleBreakdown = saleBreakdown(state, b, { mood, grade, fresh, special, vip: guest.vip });
     coinEarned += sale.total;
     salesByShop[b.id] = (salesByShop[b.id] ?? 0) + sale.total;
@@ -931,11 +995,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     } else if (special === 'influencer' && mood === 'bad') {
       text = INFLUENCER_BAD_LINES[Math.floor(rand() * INFLUENCER_BAD_LINES.length)];
     }
-    recordReview(b.id, mood, MOOD_RATING[mood], text, cause);
+    recordReview(b.id, mood, ratingForSatisfaction(sat), text, cause, sat);
     // Phase 10 — ⭐5 입소문 체질: 광고 손님 악평 가중치 +20%/레벨 확률로 악평 1건 추가
     if (guest.boosted && mood === 'bad' && marketingPerkMultiplier(state.meta) > 1) {
       const extraChance = marketingPerkMultiplier(state.meta) - 1;
-      if (rand() < extraChance) recordReview(b.id, 'bad', 1, text, cause);
+      if (rand() < extraChance) recordReview(b.id, 'bad', 1, text, cause, sat);
     }
     if (special === 'critic' && mood === 'love' && (grade === 'premium' || grade === 'rare')) {
       shopRatings = {
@@ -946,9 +1010,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     }
     if (special && mood === 'bad') {
       for (let k = 1; k < SPECIAL_BAD_REVIEW_COUNT; k += 1) {
-        recordReview(b.id, 'bad', 1, text, cause);
+        recordReview(b.id, 'bad', 1, text, cause, sat);
       }
     }
+
+    // Phase 13 — 관광객 개인 누적 (떠날 때 최종 10점 만족도 → 매력도)
+    guest.satSum = (guest.satSum ?? 0) + sat;
+    guest.satCount = (guest.satCount ?? 0) + 1;
 
     guest.phase = 'react';
     guest.timer = REACT_MINUTES;
@@ -959,9 +1027,15 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     guest.special = undefined;
     guest.boosted = undefined;
     guest.vip = undefined;
-    guest.tx = guest.gx;
-    guest.ty = guest.gy; clearRoute(guest);
-    fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
+    guest.waited = undefined;
+    guest.queuedAt = undefined;
+    guest.gx = rt.windowSpot.x;
+    guest.gy = rt.windowSpot.y;
+    guest.tx = rt.windowSpot.x;
+    guest.ty = rt.windowSpot.y;
+    clearRoute(guest);
+    // Phase 13 — 컴팩트 한줄평 말풍선 (10점 만족도 + 랜덤 멘트)
+    pushCommentFx(rt.windowSpot.x, rt.windowSpot.y, pickGuestComment(sat, satResult, rand), sat, appealDirection(sat));
     fx.push({
       id: nextId++,
       kind: 'coin',
@@ -1007,6 +1081,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             guest.phase = 'queue';
             clearRoute(guest);
             guest.slot = waiting.length;
+            guest.queuedAt = minute;
             const spot = rt.slots[Math.min(guest.slot, rt.slots.length - 1)];
             guest.tx = spot.x;
             guest.ty = spot.y;
@@ -1064,9 +1139,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         const rt = runtimes.get(b.id);
         const windowSpot = rt ? rt.windowSpot : { x: guest.gx, y: guest.gy };
         const cond = pensionMorningCondition(state, b);
-        const mood = rollMood(rand(), cond.chance);
         const grade: IngredientGrade = guest.grade ?? 'basic';
         const fresh: FreshState = guest.fresh ?? freshStateOf(grade, null);
+        // Phase 13 — 10점 만족도 (펜션은 기다림 0 · 숙소 컨디션은 기존 chance 를 ± 로 반영)
+        const satBase = visitSatisfaction(state, b, { waitedMinutes: 0, grade, fresh });
+        const condShift = Math.round((cond.chance - 0.5) * 4);
+        const sat = Math.min(10, Math.max(1, satBase.score + condShift));
+        const mood = moodForSatisfaction(sat);
         const sale = saleBreakdown(state, b, { mood, grade, fresh, special: guest.special, vip: guest.vip });
         coinEarned += sale.total;
         salesByShop[b.id] = (salesByShop[b.id] ?? 0) + sale.total;
@@ -1079,7 +1158,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         let text = lines[Math.floor(rand() * lines.length)];
         if (guest.special === 'critic' && mood === 'bad') text = CRITIC_BAD_LINES[0];
         if (guest.special === 'influencer' && mood === 'bad') text = INFLUENCER_BAD_LINES[0];
-        recordReview(b.id, mood, MOOD_RATING[mood], text, cause);
+        recordReview(b.id, mood, ratingForSatisfaction(sat), text, cause, sat);
+        guest.satSum = (guest.satSum ?? 0) + sat;
+        guest.satCount = (guest.satCount ?? 0) + 1;
         guest.phase = 'react';
         guest.timer = REACT_MINUTES;
         guest.mood = mood;
@@ -1090,9 +1171,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.special = undefined;
         guest.boosted = undefined;
         guest.vip = undefined;
-        guest.tx = guest.gx;
-        guest.ty = guest.gy; clearRoute(guest);
-        fx.push({ id: nextId++, kind: 'bubble', gx: windowSpot.x, gy: windowSpot.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
+        guest.gx = windowSpot.x;
+        guest.gy = windowSpot.y;
+        guest.tx = windowSpot.x;
+        guest.ty = windowSpot.y;
+        pushCommentFx(windowSpot.x, windowSpot.y, pickGuestComment(sat, satBase, rand), sat, appealDirection(sat));
         fx.push({ id: nextId++, kind: 'coin', gx: windowSpot.x, gy: windowSpot.y, text: `+${sale.total}G`, born: minute, ttl: FX_COIN_TTL });
       }
     } else if (guest.phase === 'queue') {
@@ -1182,6 +1265,21 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     }
   }
   if (goneGuestIds.size > 0) {
+    // Phase 13 — 떠나는 관광객마다 최종 10점 만족도 → 섬 매력도 증감 (≥6 ↑ · <6 ↓) + 한줄평 말풍선
+    for (const gone of guests) {
+      if (!goneGuestIds.has(gone.id)) continue;
+      const finalSat = guestFinalSatisfaction(gone.satSum ?? 0, gone.satCount ?? 0, gone.soldOutHit === true);
+      appealDelta += appealDeltaFor(finalSat);
+      const dir = appealDirection(finalSat);
+      pushCommentFx(
+        gone.gx,
+        gone.gy,
+        pickGuestComment(finalSat, { soldOut: gone.soldOutHit === true, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 5 }, rand),
+        finalSat,
+        dir,
+      );
+    }
+    appeal = clampAppeal(state.appeal + appealDelta);
     guests = guests.filter((guest) => !goneGuestIds.has(guest.id));
     exitedGuests += goneGuestIds.size;
     // Phase 8 — 손님 10명이 떠날 때마다 쓰레기 1개 (GDD §10-G ④)
@@ -1205,14 +1303,23 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         const lots = inventory.shops[b.id]?.lots ?? [];
         const taken = consumeStockFromLots(lots, rt.stockUse);
         if (!taken.ok) {
-          recordReview(b.id, 'bad', 1, SOLD_OUT_REVIEW_TEXT, 'soldout');
+          const waited = Math.max(0, minute - (front.queuedAt ?? minute));
+          const soSat = visitSatisfaction(state, b, { waitedMinutes: waited, grade: 'basic', fresh: 'none', soldOut: true }).score;
+          recordReview(b.id, 'bad', ratingForSatisfaction(soSat), SOLD_OUT_REVIEW_TEXT, 'soldout', soSat);
+          front.satSum = (front.satSum ?? 0) + soSat;
+          front.satCount = (front.satCount ?? 0) + 1;
+          front.soldOutHit = true;
           front.phase = 'react';
           front.timer = REACT_MINUTES;
           front.mood = 'bad';
           front.slot = undefined;
-          front.tx = front.gx;
-          front.ty = front.gy; clearRoute(front);
-          fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
+          front.gx = rt.windowSpot.x;
+          front.gy = rt.windowSpot.y;
+          front.tx = rt.windowSpot.x;
+          front.ty = rt.windowSpot.y;
+    clearRoute(front);
+          front.queuedAt = undefined;
+          pushCommentFx(rt.windowSpot.x, rt.windowSpot.y, pickGuestComment(soSat, { soldOut: true, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 }, rand), soSat, appealDirection(soSat));
           continue;
         }
         inventory = { shops: { ...inventory.shops, [b.id]: { lots: taken.lots } } };
@@ -1239,14 +1346,23 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       const lots = inventory.shops[b.id]?.lots ?? [];
       const taken = consumeStockFromLots(lots, rt.stockUse);
       if (!taken.ok) {
-        recordReview(b.id, 'bad', 1, SOLD_OUT_REVIEW_TEXT, 'soldout');
+        const waited = Math.max(0, minute - (front.queuedAt ?? minute));
+        const soSat = visitSatisfaction(state, b, { waitedMinutes: waited, grade: 'basic', fresh: 'none', soldOut: true }).score;
+        recordReview(b.id, 'bad', ratingForSatisfaction(soSat), SOLD_OUT_REVIEW_TEXT, 'soldout', soSat);
+        front.satSum = (front.satSum ?? 0) + soSat;
+        front.satCount = (front.satCount ?? 0) + 1;
+        front.soldOutHit = true;
         front.phase = 'react';
         front.timer = REACT_MINUTES;
         front.mood = 'bad';
         front.slot = undefined;
-        front.tx = front.gx;
-        front.ty = front.gy; clearRoute(front);
-        fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
+        front.gx = rt.windowSpot.x;
+        front.gy = rt.windowSpot.y;
+        front.tx = rt.windowSpot.x;
+        front.ty = rt.windowSpot.y;
+    clearRoute(front);
+        front.queuedAt = undefined;
+        pushCommentFx(rt.windowSpot.x, rt.windowSpot.y, pickGuestComment(soSat, { soldOut: true, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 }, rand), soSat, appealDirection(soSat));
         continue;
       }
       inventory = { shops: { ...inventory.shops, [b.id]: { lots: taken.lots } } };
@@ -1257,8 +1373,14 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     front.phase = 'inside';
     front.timer = rt.serviceMinutes;
     front.slot = undefined;
-    front.tx = front.gx;
-    front.ty = front.gy; clearRoute(front);
+    // Phase 13 — 대기줄에선 뒤 입장까지 기다린 게임 분 (10점 만족도의 웨이팅 점수)
+    front.waited = Math.max(0, minute - (front.queuedAt ?? minute));
+    front.queuedAt = undefined;
+    front.gx = rt.windowSpot.x;
+    front.gy = rt.windowSpot.y;
+    front.tx = rt.windowSpot.x;
+    front.ty = rt.windowSpot.y;
+    clearRoute(front);
     front.grade = grade;
     front.fresh = fresh;
   }
@@ -1297,6 +1419,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     !marketingChanged &&
     !specialChanged &&
     !archChanged &&
+    appeal === state.appeal &&
     disembarked === 0 &&
     trash === state.trash &&
     Object.keys(salesByShop).length === 0 &&
@@ -1313,6 +1436,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     marketing,
     reputation: { shops: shopRatings, log: repLog },
     archipelago,
+    appeal,
     sim: {
       guests,
       boats,
@@ -1364,6 +1488,8 @@ export function advanceGuests(state: IslandState, fromMinute: number, toMinute: 
     next = stepMinute(next, minute);
     next = advanceMinuteEvents(next, minute);
     next = advanceAutomation(next, minute);
+    // Phase 13 — 일꾼 왕복 채취 (노드 ↔ 자원 보관함)
+    next = advanceGather(next, minute);
     next = evaluateEnding(next);
   }
   return next;

@@ -54,7 +54,12 @@ export type PropKind =
   | 'trash'
   | 'bridge'
   | 'shuttleStop'
-  | 'robot';
+  | 'robot'
+  | 'warehouse'
+  | 'marketingOffice'
+  | 'veggie'
+  | 'fish'
+  | 'worker';
 
 export interface PropDef {
   kind: PropKind;
@@ -82,6 +87,9 @@ export interface PropDef {
   nodeId?: string;
   /** Phase 7 — i18n 전 간판 이름 (한국어 키) */
   label?: string;
+  /** Phase 13 — 일꾼: 위상 · 실고 있는 자원 */
+  workerPhase?: string;
+  carryKind?: string;
 }
 
 /** 저녁에 따뜻하게 빛나는 자리 (world) */
@@ -554,21 +562,27 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         lights.push({ x: p.x, y: p.y - 22, r: 34, color: '255, 210, 130', alpha: 0.4 });
         break;
       }
+      case 'warehouse': {
+        // Phase 13 — 자원 보관함 (창고 건물)
+        props.push(
+          boxProp(
+            'warehouse',
+            { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: 26 },
+            { variant: 'warehouse', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 47) % 1000 },
+          ),
+        );
+        break;
+      }
       default:
         break;
     }
   }
 
-  // 7) 채집 노드 — 나무(목재) · 바위(돌), 재생 전이면 다른 그림
+  // 7) 자원 노드 6종 — 나무·돌·철광석·금광석·텃밭 채소·해안 물고기 (Phase 13: 고갈 없음)
   for (const n of nodes) {
     const c = tileCenter(n.x, n.y);
     const seed = hash2(n.x, n.y, 21) % 1000;
-    const depleted = n.readyOnDay > day;
     if (n.kind === 'tree') {
-      if (depleted) {
-        props.push(propAt('stump', n.x + 0.5, n.y + 0.55, { nodeId: n.id, scale: 0.9, seed }));
-        continue;
-      }
       const kind: PropKind = n.variant === 'pine' ? 'pine' : n.variant === 'palm' ? 'palm' : 'roundTree';
       props.push(
         propAt(kind, n.x + 0.5, n.y + 0.55, {
@@ -577,15 +591,20 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
           seed,
         }),
       );
-    } else {
+    } else if (n.kind === 'rock' || n.kind === 'iron' || n.kind === 'gold') {
       props.push(
         propAt('rock', c.x, c.y + 0.12, {
           nodeId: n.id,
-          variant: depleted ? 'depleted' : 'rock',
-          scale: depleted ? 0.42 : 1.0 + ((seed % 10) / 100),
+          variant: n.kind === 'rock' ? 'rock' : n.kind,
+          scale: 1.0 + ((seed % 10) / 100),
           seed,
         }),
       );
+    } else if (n.kind === 'veggie') {
+      props.push(propAt('veggie', n.x + 0.5, n.y + 0.62, { nodeId: n.id, variant: 'veggie', scale: 1, seed }));
+    } else {
+      // 해안 물고기 — 모래 해변의 낚시 자리
+      props.push(propAt('fish', n.x + 0.5, n.y + 0.62, { nodeId: n.id, variant: 'fish', scale: 1, seed }));
     }
   }
 

@@ -32,8 +32,29 @@ import { processingSlots } from '../lib/island/guests';
 import {
   CAMPAIGN_ORDER,
   campaignStatus,
+  isShopPromoted,
   readinessFor,
+  SHOP_AD_COST,
+  SHOP_AD_SALES_MULT,
 } from '../lib/island/marketing';
+import {
+  CONVERT_INGREDIENT_COST,
+  CONVERT_INGREDIENT_GRADE,
+  CONVERT_MATERIAL_KEY,
+  carryCap,
+  freeSpace,
+  gatherMinutes,
+  MAX_GATHER_LEVEL,
+  RESOURCE_INFO,
+  RESOURCE_ORDER,
+  totalStored,
+  upgradeCostFor,
+  warehouseCap,
+  workerHireCost,
+  workersByFocus,
+  type UpgradeKey,
+} from '../lib/island/gather';
+import { absoluteDay } from '../lib/island/layout';
 import { festivalStatusFor, offSeasonMarketMult, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
 import { missionSummary, rewardParts } from '../lib/island/missions';
 import {
@@ -118,8 +139,6 @@ const SKILL_EFFECT: Record<SkillAxis, string> = {
   service: '서비스 +0.8%p · 팁 +2%/Lv',
 };
 
-const SHOP_ORDER: string[] = SHOPS.map((shop) => shop.id);
-
 /* ---------- 공용 껍데기 — 하단 도크 트레이 (팝업·시트·모달 아님, GDD §13-2 v3.16) ---------- */
 
 interface IslandSheetProps {
@@ -174,7 +193,7 @@ function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
 
 const MOOD_FACE: Record<ReviewMood, string> = { love: '😍', ok: '😐', bad: '😤' };
 
-function ReviewList({ items }: { items: { mood: ReviewMood; text: string; cause?: ReviewCause }[] }) {
+function ReviewList({ items }: { items: { mood: ReviewMood; text: string; cause?: ReviewCause; sat?: number }[] }) {
   const { t } = useI18n();
   return (
     <ul className="isl-reviews">
@@ -183,6 +202,7 @@ function ReviewList({ items }: { items: { mood: ReviewMood; text: string; cause?
           <span className="isl-review-face" aria-hidden="true">{MOOD_FACE[review.mood]}</span>
           <span className="isl-review-text">
             {t(review.text)}
+            {review.sat !== undefined ? <b className="isl-review-sat"> {review.sat}/10</b> : null}
             {review.cause ? <small className="isl-review-cause"> · {t(CAUSE_LABEL[review.cause])}</small> : null}
           </span>
         </li>
@@ -579,159 +599,416 @@ function AutomationBlock({ state, onBuyRobot, onToggleRobot, onBuyAutoOrder, onT
   );
 }
 
-export function StaffSheet({
+/* ==========================================================================
+   ③ 마케팅 사무실 트레이 — ① 가게별 개별 홍보 ② 섬 전체 홍보 4채널 (Phase 13)
+   ========================================================================== */
+
+export function MarketingOfficeSheet({
   state,
   onClose,
   onToast,
-  onHire,
-  onSkillUp,
-  onBuyRobot,
-  onToggleRobot,
-  onBuyAutoOrder,
-  onToggleAutoOrder,
-}: SheetProps & StaffActions & AutomationActions) {
+  onStart,
+  onPromoteShop,
+}: SheetProps & { onStart: (id: CampaignId) => void; onPromoteShop: (shopId: string) => void }) {
   const { t } = useI18n();
-  void onToast;
-  const shops = state.buildings
-    .filter((b) => isShopKind(b.kind))
-    .sort((a, b) => SHOP_ORDER.indexOf(a.kind) - SHOP_ORDER.indexOf(b.kind));
+  const [tab, setTab] = useState<'shop' | 'island'>('shop');
+  const ready = readinessFor(state);
+  const band = seasonBandForDay(state.time.day);
+  const festival = festivalStatusFor(state.time);
+  const offMult = offSeasonMarketMult(state.time);
+  const today = absoluteDay(state.time);
+  const shops = state.buildings.filter((b) => isShopKind(b.kind));
+  const sellBonusPct = Math.round((SHOP_AD_SALES_MULT - 1) * 100);
 
   return (
     <IslandSheet
-      id="islStaffTitle"
-      title={`👥 ${t('직원')}`}
-      sub={t('가게마다 전용 직원이 있어요 · 스킬을 올리면 만족도가 좋아져요')}
-      className="isl-staff"
+      id="islMktTitle"
+      title={t('마케팅 사무실')}
+      sub={t('가게 하나를 집중 홍보하거나, 섬 전체에 광고를 돌려요')}
+      className="isl-mkt"
       onClose={onClose}
     >
-      <AutomationBlock
-        state={state}
-        onBuyRobot={onBuyRobot}
-        onToggleRobot={onToggleRobot}
-        onBuyAutoOrder={onBuyAutoOrder}
-        onToggleAutoOrder={onToggleAutoOrder}
-      />
-
-      {shops.map((building) => (
-        <StaffBlock key={building.id} state={state} building={building} onHire={onHire} onSkillUp={onSkillUp} />
-      ))}
-
+      <div className="isl-mkt-tabs" role="tablist" aria-label={t('마케팅 사무실')}>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'shop'}
+          className={tab === 'shop' ? 'isl-mkt-tab is-on' : 'isl-mkt-tab'}
+          data-mkt-tab="shop"
+          onClick={() => setTab('shop')}
+        >
+          {t('가게별 개별 홍보')}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === 'island'}
+          className={tab === 'island' ? 'isl-mkt-tab is-on' : 'isl-mkt-tab'}
+          data-mkt-tab="island"
+          onClick={() => setTab('island')}
+        >
+          {t('섬 전체 홍보')}
+        </button>
+      </div>
       <p className="isl-note">
-        <span aria-hidden="true">🏪</span>
-        {t('새 가게를 지으면 그 가게 전용 직원을 따로 고용해요 · 가게당 최대 3명')}
+        <span aria-hidden="true">💰</span>
+        {t('보유 코인')} {fmt(state.resources.coin)}G
       </p>
+
+      {tab === 'shop' ? (
+        <>
+          <p className="isl-note">
+            <span aria-hidden="true">📣</span>
+            {t('가게 하나를 고르면 오늘 하루 그 가게 유입 가중치 ×2 · 판매 +{pct}% · {cost}G', {
+              pct: sellBonusPct,
+              cost: fmt(SHOP_AD_COST),
+            })}
+          </p>
+          {shops.length === 0 ? (
+            <p className="isl-note">{t('아직 홍보할 가게가 없어요')}</p>
+          ) : (
+            <ul className="isl-promo-list">
+              {shops.map((shop) => {
+                const active = isShopPromoted(state, shop.id, today);
+                const canBuy = !active && state.resources.coin >= SHOP_AD_COST;
+                return (
+                  <li
+                    key={shop.id}
+                    className={active ? 'isl-promo-row is-active' : 'isl-promo-row'}
+                    data-promo-shop={shop.id}
+                    data-active={active ? '1' : '0'}
+                  >
+                    <span className="isl-promo-emoji" aria-hidden="true">{shopEmoji(shop.kind)}</span>
+                    <div className="isl-promo-mid">
+                      <b>{t(shop.name)} <small>Lv.{shop.level}</small></b>
+                      <small>
+                        {active
+                          ? t('오늘 홍보 중 · 유입 ×2 · 판매 +{pct}%', { pct: sellBonusPct })
+                          : t('유입 가중치 ×2 · 판매 +{pct}% · 오늘 하루', { pct: sellBonusPct })}
+                      </small>
+                    </div>
+                    <button
+                      type="button"
+                      className={active ? 'isl-mini-btn is-toggle is-on' : canBuy ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                      data-promote={shop.id}
+                      disabled={active}
+                      onClick={() => {
+                        if (active) return;
+                        if (!canBuy) onToast(t('코인이 부족해요'));
+                        else onPromoteShop(shop.id);
+                      }}
+                    >
+                      {active ? t('홍보 중') : `${fmt(SHOP_AD_COST)}G`}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="isl-mkt-season" data-band={band}>
+            <span className="isl-mkt-band">{t(SEASON_BAND_LABEL[band])}</span>
+            {offMult < 1
+              ? t('식자재 시세 60% 특가 · 유입 ×0.7')
+              : festival.active
+                ? t('축제일 · 유입 ×2.2 · 매출 ×1.3')
+                : band === 'peak'
+                  ? t('성수기 · 유입 ×1.4')
+                  : t('평수기 · 유입 ×1.0')}
+          </p>
+          <p className={ready.risky ? 'isl-mkt-ready is-risk' : 'isl-mkt-ready'} data-risky={ready.risky ? '1' : '0'}>
+            <span aria-hidden="true">{ready.risky ? '⚠️' : '✅'}</span>
+            {ready.risky
+              ? t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 품절·대기 폭발 위험', {
+                  n: ready.expectedGuests,
+                  s: ready.stock,
+                  k: ready.staff,
+                })
+              : t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 준비 OK', {
+                  n: ready.expectedGuests,
+                  s: ready.stock,
+                  k: ready.staff,
+                })}
+          </p>
+          <ul className="isl-mkt-list">
+            {CAMPAIGN_ORDER.map((id) => {
+              const channel = CHANNELS.find((item) => item.id === id)!;
+              const status = campaignStatus(state, id);
+              let statusText = t('홍보 시작');
+              if (status.active && status.activeDaysLeft > 0) {
+                statusText = t('적용 중 · {n}일 남음', { n: status.activeDaysLeft });
+              } else if (status.scheduledDay !== null) {
+                const left = status.scheduledDaysLeft ?? 0;
+                statusText =
+                  id === 'cruise'
+                    ? left <= 0
+                      ? t('오늘 크루즈 입항')
+                      : t('축제일 입항 예약 · {n}일 뒤', { n: left })
+                    : left <= 0
+                      ? t('오늘 인플루언서 방문')
+                      : t('내일 인플루언서 방문 예약');
+              } else if (status.cooldownLeft > 0) {
+                statusText = t('쿨다운 {n}일 남음', { n: status.cooldownLeft });
+              } else if (status.blocked === 'coin') {
+                statusText = t('코인이 부족해요');
+              }
+              const dataState = status.active
+                ? 'active'
+                : status.scheduledDay !== null
+                  ? 'scheduled'
+                  : status.cooldownLeft > 0
+                    ? 'cooldown'
+                    : status.canStart
+                      ? 'ready'
+                      : 'blocked';
+              return (
+                <li key={id} className={`isl-mkt-card tone-${channel.tone}`} data-campaign={id} data-state={dataState}>
+                  <span className="isl-mkt-ico" aria-hidden="true">{channel.emoji}</span>
+                  <div className="isl-mkt-mid">
+                    <div className="isl-mkt-top">
+                      <b className="isl-mkt-name">{t(channel.name)}</b>
+                      <span className="isl-cost-chip is-coin">{fmt(status.cost)}G</span>
+                    </div>
+                    <p className="isl-mkt-effect">{t(channel.effect)}</p>
+                    <div className="isl-mkt-foot">
+                      <span className="isl-mkt-term">{t(channel.term)}</span>
+                      <button
+                        type="button"
+                        className={status.canStart ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                        data-start={id}
+                        disabled={!status.canStart}
+                        onClick={() => {
+                          if (status.canStart) onStart(id);
+                          else if (status.blocked === 'coin') onToast(t('코인이 부족해요'));
+                          else if (status.blocked === 'cooldown') onToast(t('아직 쿨다운 중이에요 · {n}일 남음', { n: status.cooldownLeft }));
+                        }}
+                      >
+                        {statusText}
+                      </button>
+                    </div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </IslandSheet>
   );
 }
 
 /* ==========================================================================
-   ③ 마케팅 시트 — 전단지 · SNS · 인플루언서 · 크루즈 제휴 4채널 카드 (Phase 9: 실제 집행)
+   ③-2 자원 보관함 · 채취 트레이 (Phase 13) — 6종 자원 판매 · 전환 · 업그레이드 · 일꾼
    ========================================================================== */
 
-export function MarketingSheet({ state, onClose, onToast, onStart }: SheetProps & { onStart: (id: CampaignId) => void }) {
+interface GatherActions {
+  onSell: (resource: (typeof RESOURCE_ORDER)[number], qty: number | 'all') => void;
+  onConvertIngredient: (resource: (typeof RESOURCE_ORDER)[number]) => void;
+  onConvertMaterial: (resource: (typeof RESOURCE_ORDER)[number]) => void;
+  onUpgrade: (which: UpgradeKey) => void;
+  onHireWorker: () => void;
+  onCycleFocus: (workerId: string) => void;
+}
+
+export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredient, onConvertMaterial, onUpgrade, onHireWorker, onCycleFocus }: SheetProps & GatherActions) {
   const { t } = useI18n();
-  const ready = readinessFor(state);
-  const band = seasonBandForDay(state.time.day);
-  const festival = festivalStatusFor(state.time);
-  const offMult = offSeasonMarketMult(state.time);
+  void onToast;
+  const g = state.gather;
+  const cap = warehouseCap(g);
+  const total = totalStored(g);
+  const free = freeSpace(g);
+  const focusCounts = workersByFocus(g);
+  const nextHire = workerHireCost(g.workers.length);
+  const upgrades: { key: UpgradeKey; name: string; lv: number; desc: string; nextDesc: string }[] = [
+    {
+      key: 'speed',
+      name: '도구 강화',
+      lv: g.gatherSpeedLv,
+      desc: t('채취 주기 {n}게임분', { n: gatherMinutes(g) }),
+      nextDesc:
+        g.gatherSpeedLv >= MAX_GATHER_LEVEL
+          ? t('최고')
+          : t('채취 주기 {n}게임분', { n: [8, 7, 6, 5, 4][Math.min(4, g.gatherSpeedLv)] }),
+    },
+    {
+      key: 'carry',
+      name: '운반량 확장',
+      lv: g.carryLv,
+      desc: t('왕복 1회 운반 {n}개', { n: carryCap(g) }),
+      nextDesc:
+        g.carryLv >= MAX_GATHER_LEVEL
+          ? t('최고')
+          : t('왕복 1회 운반 {n}개', { n: [5, 8, 11, 14, 17][Math.min(4, g.carryLv)] }),
+    },
+    {
+      key: 'warehouse',
+      name: '보관함 확장',
+      lv: g.warehouseLv,
+      desc: t('최대 보관 {n}칸', { n: fmt(warehouseCap(g)) }),
+      nextDesc:
+        g.warehouseLv >= MAX_GATHER_LEVEL
+          ? t('최고')
+          : t('최대 보관 {n}칸', { n: fmt([150, 250, 400, 600, 900][Math.min(4, g.warehouseLv)]) }),
+    },
+  ];
 
   return (
     <IslandSheet
-      id="islMktTitle"
-      title={`📣 ${t('마케팅')}`}
-      sub={t('광고는 손님 수를 배수로 늘려요 · 준비가 됐을 때 쓰면 좋아요')}
-      className="isl-mkt"
+      id="islGatherTitle"
+      title={t('자원 보관함')}
+      sub={t('일꾼이 모은 자원 6종을 팔거나 식자재·자재로 바꿔요 · {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}
+      className="isl-gather"
       onClose={onClose}
+      headRight={<span className="isl-rating" data-gather-total={total} data-gather-cap={cap}>📦 {fmt(total)}/{fmt(cap)}</span>}
     >
-      <p className="isl-note">
-        <span aria-hidden="true">💰</span>
-        {t('보유 코인')} {fmt(state.resources.coin)}G
-      </p>
-      <p className="isl-mkt-season" data-band={band}>
-        <span className="isl-mkt-band">{t(SEASON_BAND_LABEL[band])}</span>
-        {offMult < 1
-          ? t('식자재 시세 60% 특가 · 유입 ×0.7')
-          : festival.active
-            ? t('축제일 · 유입 ×2.2 · 매출 ×1.3')
-            : band === 'peak'
-              ? t('성수기 · 유입 ×1.4')
-              : t('평수기 · 유입 ×1.0')}
-      </p>
-      <p className={ready.risky ? 'isl-mkt-ready is-risk' : 'isl-mkt-ready'} data-risky={ready.risky ? '1' : '0'}>
-        <span aria-hidden="true">{ready.risky ? '⚠️' : '✅'}</span>
-        {ready.risky
-          ? t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 품절·대기 폭발 위험', {
-              n: ready.expectedGuests,
-              s: ready.stock,
-              k: ready.staff,
-            })
-          : t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 준비 OK', {
-              n: ready.expectedGuests,
-              s: ready.stock,
-              k: ready.staff,
-            })}
-      </p>
-      <ul className="isl-mkt-list">
-        {CAMPAIGN_ORDER.map((id) => {
-          const channel = CHANNELS.find((item) => item.id === id)!;
-          const status = campaignStatus(state, id);
-          let statusText = '▶';
-          if (status.active && status.activeDaysLeft > 0) {
-            statusText = `✅ ${status.activeDaysLeft}일`;
-          } else if (status.scheduledDay !== null) {
-            const left = status.scheduledDaysLeft ?? 0;
-            statusText =
-              id === 'cruise'
-                ? left <= 0
-                  ? t('오늘 크루즈 입항')
-                  : t('축제일 입항 예약 · {n}일 뒤', { n: left })
-                : left <= 0
-                  ? t('오늘 인플루언서 방문')
-                  : t('내일 인플루언서 방문 예약');
-          } else if (status.cooldownLeft > 0) {
-            statusText = `⏳ ${status.cooldownLeft}일`;
-          } else if (status.blocked === 'coin') {
-            statusText = t('코인이 부족해요');
-          }
-          const dataState = status.active
-            ? 'active'
-            : status.scheduledDay !== null
-              ? 'scheduled'
-              : status.cooldownLeft > 0
-                ? 'cooldown'
-                : status.canStart
-                  ? 'ready'
-                  : 'blocked';
+      <div className="isl-gather-bar" role="img" aria-label={t('보관함 {n}/{max}칸', { n: fmt(total), max: fmt(cap) })}>
+        <i style={{ width: `${cap > 0 ? Math.min(100, Math.round((total / cap) * 100)) : 0}%` }} data-full={free <= 0 ? '1' : '0'} />
+      </div>
+
+      <ul className="isl-res-list">
+        {RESOURCE_ORDER.map((kind) => {
+          const info = RESOURCE_INFO[kind];
+          const count = g.store[kind] ?? 0;
+          const grade = CONVERT_INGREDIENT_GRADE[kind];
+          const matKey = CONVERT_MATERIAL_KEY[kind];
+          const workersHere = focusCounts[kind] ?? 0;
           return (
-            <li key={id} className={`isl-mkt-card tone-${channel.tone}`} data-campaign={id} data-state={dataState}>
-              <span className="isl-mkt-ico" aria-hidden="true">{channel.emoji}</span>
-              <div className="isl-mkt-mid">
-                <div className="isl-mkt-top">
-                  <b className="isl-mkt-name">{t(channel.name)}</b>
-                  <span className="isl-cost-chip is-coin">{fmt(status.cost)}G</span>
-                </div>
-                <p className="isl-mkt-effect">{t(channel.effect)}</p>
-                <div className="isl-mkt-foot">
-                  <span className="isl-mkt-term">{t(channel.term)}</span>
+            <li key={kind} className="isl-res-row" data-resource={kind} data-count={count}>
+              <span className="isl-res-ico" aria-hidden="true">{info.emoji}</span>
+              <div className="isl-res-mid">
+                <b className="isl-res-name">
+                  {t(info.name)} <em className="isl-res-count">{fmt(count)}</em>
+                  {workersHere > 0 ? <small className="isl-res-workers"> · {t('일꾼 {n}명', { n: workersHere })}</small> : null}
+                </b>
+                <small className="isl-res-price">{t('1개 {n}G', { n: info.price })}</small>
+              </div>
+              <div className="isl-res-acts">
+                <button
+                  type="button"
+                  className={count >= 1 ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                  data-sell-one={kind}
+                  disabled={count < 1}
+                  onClick={() => onSell(kind, 1)}
+                >
+                  {t('1개 팔기 · +{n}G', { n: info.price })}
+                </button>
+                <button
+                  type="button"
+                  className={count >= 1 ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                  data-sell-all={kind}
+                  disabled={count < 1}
+                  onClick={() => onSell(kind, 'all')}
+                >
+                  {t('전부 팔기 · +{n}G', { n: fmt(count * info.price) })}
+                </button>
+                {grade ? (
                   <button
                     type="button"
-                    className={status.canStart ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                    data-start={id}
-                    disabled={!status.canStart}
-                    onClick={() => {
-                      if (status.canStart) onStart(id);
-                      else if (status.blocked === 'coin') onToast(t('코인이 부족해요'));
-                      else if (status.blocked === 'cooldown') onToast(t('아직 쿨다운 중이에요 · {n}일 남음', { n: status.cooldownLeft }));
-                    }}
+                    className={count >= CONVERT_INGREDIENT_COST ? 'isl-mini-btn is-conv' : 'isl-mini-btn is-conv is-off'}
+                    data-convert-ing={kind}
+                    disabled={count < CONVERT_INGREDIENT_COST}
+                    onClick={() => onConvertIngredient(kind)}
                   >
-                    {statusText}
+                    {t('식자재 {n}개 → {grade} 1칸', { n: CONVERT_INGREDIENT_COST, grade: t(grade === 'local' ? '로컬' : '기본') })}
                   </button>
-                </div>
+                ) : null}
+                {matKey ? (
+                  <button
+                    type="button"
+                    className={count >= 1 ? 'isl-mini-btn is-conv' : 'isl-mini-btn is-conv is-off'}
+                    data-convert-mat={kind}
+                    disabled={count < 1}
+                    onClick={() => onConvertMaterial(kind)}
+                  >
+                    {t('건설 자재로 · {n}개 → {mat}', {
+                      n: count,
+                      mat: t(matKey === 'wood' ? '목재' : matKey === 'stone' ? '돌' : '강철'),
+                    })}
+                  </button>
+                ) : null}
               </div>
             </li>
           );
         })}
       </ul>
+
+      <section className="isl-card isl-gather-workers">
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('일꾼')} <small>{t('{n}/{max}명', { n: g.workers.length, max: 8 })}</small></h4>
+          {nextHire !== null ? (
+            <button
+              type="button"
+              className={state.resources.coin >= nextHire ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+              data-hire-worker="1"
+              data-cost={nextHire}
+              onClick={() => onHireWorker()}
+            >
+              {t('일꾼 증원 · {cost}G', { cost: fmt(nextHire) })}
+            </button>
+          ) : (
+            <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
+          )}
+        </div>
+        <ul className="isl-worker-list">
+          {g.workers.map((w) => {
+            const info = RESOURCE_INFO[w.focus];
+            return (
+              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus}>
+                <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
+                <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                <span className="isl-worker-focus">
+                  {info.emoji} {t(info.name)}
+                </span>
+                <button
+                  type="button"
+                  className="isl-mini-btn"
+                  data-cycle-focus={w.id}
+                  aria-label={t('집중 자원 바꾸기')}
+                  title={t('집중 자원 바꾸기')}
+                  onClick={() => onCycleFocus(w.id)}
+                >
+                  ↻ {t('바꾸기')}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <ul className="isl-upg-list">
+        {upgrades.map((u) => {
+          const cost = upgradeCostFor(g, u.key);
+          const canBuy = cost !== null && state.resources.coin >= cost;
+          return (
+            <li key={u.key} className="isl-upg-row" data-upgrade={u.key} data-lv={u.lv}>
+              <div className="isl-upg-mid">
+                <b>{t(u.name)} <small>Lv.{u.lv}</small></b>
+                <small>{u.desc} · {t('다음')} {u.nextDesc}</small>
+              </div>
+              {cost === null ? (
+                <span className="isl-mini-btn is-toggle is-on">{t('최고')}</span>
+              ) : (
+                <button
+                  type="button"
+                  className={canBuy ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                  data-upgrade-btn={u.key}
+                  data-cost={cost}
+                  onClick={() => onUpgrade(u.key)}
+                >
+                  {t('강화 · {cost}G', { cost: fmt(cost) })}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+
+      <p className="isl-note">
+        <span aria-hidden="true">💡</span>
+        {t('노드를 톡 탭하면 보너스 +1 · 일꾼은 노드와 보관함을 왕복하며 자동으로 모아요')}
+      </p>
     </IslandSheet>
   );
 }
@@ -935,6 +1212,38 @@ function ExpandSection({
 }
 
 /* ==========================================================================
+   ④-2 확장 시트 — 하단 도크 「확장」 탭 (Phase 13) · 건설 시트 안의 확장 섹션과 같은 내용
+   ========================================================================== */
+
+export function ExpandSheet({
+  state,
+  onClose,
+  onToast,
+  onExpand,
+  onStartLand,
+  onStartLandDelete,
+}: SheetProps & { onExpand: () => void; onStartLand: () => void; onStartLandDelete: () => void }) {
+  const { t } = useI18n();
+  return (
+    <IslandSheet
+      id="islExpandTitle"
+      title={t('확장')}
+      sub={t('섬을 넓히면 새 가게와 풍경이 열려요')}
+      className="isl-expand"
+      onClose={onClose}
+    >
+      <ExpandSection
+        state={state}
+        onToast={onToast}
+        onExpand={onExpand}
+        onStartLand={onStartLand}
+        onStartLandDelete={onStartLandDelete}
+      />
+    </IslandSheet>
+  );
+}
+
+/* ==========================================================================
    ⑤ 가게 관리 시트 — 테이크아웃 카페 탭 시 열림 (실제 상태: 카페·직원·재고·리뷰)
    ========================================================================== */
 
@@ -948,8 +1257,13 @@ export function ShopSheet({
   onBuyIngredient,
   onRecovery,
   onLevelUp,
+  onBuyRobot,
+  onToggleRobot,
+  onBuyAutoOrder,
+  onToggleAutoOrder,
 }: SheetProps &
-  StaffActions & {
+  StaffActions &
+  AutomationActions & {
     shopId: string;
     onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
     onRecovery: (key: RecoveryKey) => void;
@@ -1266,6 +1580,15 @@ export function ShopSheet({
           )}
         </section>
       ) : null}
+
+      {/* Phase 13 — 직원 탭이 사라져 자동화 도우미(청소 로봇·자동 발주)는 가게 관리 시트 안으로 들어왔다 */}
+      <AutomationBlock
+        state={state}
+        onBuyRobot={onBuyRobot}
+        onToggleRobot={onToggleRobot}
+        onBuyAutoOrder={onBuyAutoOrder}
+        onToggleAutoOrder={onToggleAutoOrder}
+      />
     </IslandSheet>
   );
 }

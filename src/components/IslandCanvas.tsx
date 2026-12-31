@@ -15,6 +15,7 @@ import type {
   ArchipelagoState,
   Building,
   GameSpeed,
+  GatherWorker,
   IslandBoat,
   IslandFx,
   IslandGrid,
@@ -71,6 +72,9 @@ interface IslandCanvasProps {
   ariaLabel: string;
   /** Phase 8 — 가게(5종) 탭 → 그 가게 관리 시트 */
   onShopTap?: (id: string) => void;
+  /** Phase 13 — 자원 보관함 탭 → 채취 트레이 · 마케팅 사무실 탭 → 마케팅 사무실 트레이 */
+  onWarehouseTap?: (id: string) => void;
+  onMarketingTap?: (id: string) => void;
   minute: number;
   speed: GameSpeed;
   paused: boolean;
@@ -122,6 +126,11 @@ interface IslandCanvasProps {
   demolishConfirm?: boolean;
   demolishLabel?: string;
   onDemolishTap?: () => void;
+  /** Phase 13 — 일꾼 · 홍보 배지 · 한줄평 번역 */
+  workers: GatherWorker[];
+  promotedIds: string[];
+  promotedLabel: string;
+  fxLabel: (key: string) => string;
 }
 
 const TAP_SLOP = 8;
@@ -384,6 +393,10 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         highlightTiles: L.highlightTiles,
         highlightKind: L.highlightKind,
         demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
+        workers: L.workers,
+        promotedIds: L.promotedIds,
+        promotedLabel: L.promotedLabel,
+        fxLabel: L.fxLabel,
       });
       S.frames += 1;
 
@@ -473,6 +486,14 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.shuttleTrips = L.archipelago ? String(L.archipelago.shuttle.trips) : '0';
       canvas.dataset.transport = L.transportStage;
       canvas.dataset.boatKinds = String(L.simBoats.length);
+      // Phase 13 — 배 크기 등급 · 일꾼 · 홍보 중인 가게 · 한줄평 말풍선 수
+      canvas.dataset.boatSizes = L.simBoats.map((b) => b.size ?? (b.total <= 4 ? 'small' : b.total <= 14 ? 'medium' : 'large')).join(',');
+      canvas.dataset.boatTotals = L.simBoats.map((b) => b.total).join(',');
+      canvas.dataset.workers = String(L.workers.length);
+      canvas.dataset.workerCarry = String(L.workers.filter((w) => w.carry > 0).length);
+      canvas.dataset.workerPhases = L.workers.map((w) => w.phase).join(',');
+      canvas.dataset.promoted = L.promotedIds.join(',');
+      canvas.dataset.comments = String(L.simFx.filter((f) => f.kind === 'comment').length);
       canvas.dataset.special = String(L.simGuests.filter((g) => g.special).length);
       canvas.dataset.touch = String(L.touchEvents.length);
       if (L.touchEvents.length > 0) {
@@ -696,7 +717,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
                 L.onNodeTap(hit.id);
               } else {
                 const building = L.buildings.find((b) => b.id === hit.id);
-                if (building && !L.editMode && (isShopKind(building.kind) || building.kind === 'marketing-office')) L.onShopTap?.(building.id);
+                if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
+                else if (building && !L.editMode && building.kind === 'warehouse') L.onWarehouseTap?.(building.id);
+                else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
                 else L.onBuildingTap(hit.id);
               }
             } else {

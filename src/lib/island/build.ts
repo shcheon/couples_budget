@@ -17,11 +17,12 @@
 import { EXPANSION, SHOPS } from './dummy';
 import { applyArchipelago, ARCHIPELAGO_LEVEL } from './archipelago';
 import { firstExpandDiscount, roundCostMult, shopUnlockFor } from './catalog';
-import { absoluteDay, baseTerrainAt, inBounds } from './layout';
+import { tapNode } from './gather';
+import { baseTerrainAt, inBounds } from './layout';
 import { applyMissionEvent } from './missions';
 import { applyResourceDelta } from './resources';
 import { buildIslandTiles } from './initialState';
-import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
+import type { Building, BuildingKind, IslandState, ResourceKind6, ResourcesState } from './types';
 
 export interface BuildCost {
   coin?: number;
@@ -226,7 +227,9 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
     building.kind === 'takeout-cafe' ||
     building.kind === 'dock' ||
     building.kind === 'bridge' ||
-    building.kind === 'shuttle-stop'
+    building.kind === 'shuttle-stop' ||
+    building.kind === 'warehouse' ||
+    building.kind === 'marketing-office'
   ) {
     return { ok: false, state, building, reason: 'protected' };
   }
@@ -249,38 +252,27 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
 
 /* ---------- 자재 채집 · 부두 상인 고급 자재 ---------- */
 
-/** 채집 한 번에 얻는 양 (GDD §10-G ②) */
-export const GATHER_YIELD = 3;
-/** 나무 재생 1일 · 바위 재생 2일 (GDD §10-G ②) */
-export const TREE_REGROW_DAYS = 1;
-export const ROCK_REGROW_DAYS = 2;
-/** 고급 자재 단가 (GDD §10-G ②) — 강철 12G · 유리 15G */
-export const MATERIAL_PRICES = { steel: 12, glass: 15 } as const;
-export type MaterialKey = keyof typeof MATERIAL_PRICES;
-
 export interface GatherResult {
   ok: boolean;
   state: IslandState;
-  resource?: 'wood' | 'stone';
+  resource?: ResourceKind6;
   amount?: number;
-  daysLeft?: number;
-  reason?: 'missing' | 'depleted';
+  minutesLeft?: number;
+  reason?: 'missing' | 'depleted' | 'full';
 }
 
-/** 나무·바위 노드를 톡 탭해 채집 — 목재 3 / 돌 3, 재생 쿨다운 */
+/**
+ * Phase 13 — 노드 퀵 탭 보너스 (자동 채취를 막지 않는다).
+ * 예전 Phase 7 의 목재 3 / 돌 3 + 일차 재생을 대신해, 6종 자원 각각 +1 을 보관함에 넣고
+ * 노드당 20게임분 쿨다운만 둔다 (실제 수급은 일꾼 왕복 채취 — gather.ts).
+ */
 export function tryGather(state: IslandState, nodeId: string): GatherResult {
-  const node = state.nodes.find((n) => n.id === nodeId);
-  if (!node) return { ok: false, state, reason: 'missing' };
-  const today = absoluteDay(state.time);
-  if (node.readyOnDay > today) {
-    return { ok: false, state, reason: 'depleted', daysLeft: node.readyOnDay - today };
-  }
-  const resource = node.kind === 'tree' ? 'wood' : 'stone';
-  const regrow = node.kind === 'tree' ? TREE_REGROW_DAYS : ROCK_REGROW_DAYS;
-  const funded = applyResourceDelta(state, { [resource]: GATHER_YIELD });
-  const nodes = funded.nodes.map((n) => (n.id === nodeId ? { ...n, readyOnDay: today + regrow } : n));
-  return { ok: true, state: { ...funded, nodes }, resource, amount: GATHER_YIELD };
+  return tapNode(state, nodeId);
 }
+
+/** 고급 자재 단가 (GDD §10-G ②) — 강철 12G · 유리 15G */
+export const MATERIAL_PRICES = { steel: 12, glass: 15 } as const;
+export type MaterialKey = keyof typeof MATERIAL_PRICES;
 
 export interface BuyResult {
   ok: boolean;
@@ -544,6 +536,20 @@ export function expandIsland(state: IslandState): ExpandResult {
     guests: sim.guests.map((g) => ({ ...g, gx: g.gx + ox, gy: g.gy + oy, tx: g.tx + ox, ty: g.ty + oy })),
     fx: sim.fx.map((f) => ({ ...f, gx: f.gx + ox, gy: f.gy + oy })),
   };
+  // Phase 13 — 일꾼 위치·경로도 함께 센터 이동
+  const gather = next.gather
+    ? {
+        ...next.gather,
+        workers: next.gather.workers.map((w) => ({
+          ...w,
+          gx: w.gx + ox,
+          gy: w.gy + oy,
+          tx: w.tx + ox,
+          ty: w.ty + oy,
+          route: w.route.map((p) => ({ x: p.x + ox, y: p.y + oy })),
+        })),
+      }
+    : next.gather;
 
   next = {
     ...next,
@@ -554,6 +560,7 @@ export function expandIsland(state: IslandState): ExpandResult {
     buildings,
     nodes,
     sim: shiftedSim,
+    gather,
   };
   // Phase 10 — Lv.7 확장: 부속 섬 군도(다리·셔틀 정류장·부두 둑)를 만든다
   if (island.level + 1 === ARCHIPELAGO_LEVEL) {

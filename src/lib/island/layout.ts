@@ -144,6 +144,8 @@ export function shopHeight(kind: Building['kind']): number {
     case 'garden':
     case 'ski':
       return 40;
+    case 'warehouse':
+      return 26;
     case 'bridge':
     case 'shuttle-stop':
       return 0;

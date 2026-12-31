@@ -12,11 +12,18 @@
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
 import { createInitialAutomation } from './automation';
 import { ensureArchipelago } from './archipelago';
+import { APPEAL_MAX, APPEAL_MIN, APPEAL_START } from './appeal';
 import { createInitialMeta, PERK_MAX_LEVEL, PERK_ORDER } from './catalog';
+import {
+  createInitialGather,
+  MAX_GATHER_LEVEL,
+  MAX_WORKERS,
+  RESOURCE_ORDER,
+} from './gather';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import { createInitialTouch } from './missions';
-import { createInitialMarketing } from './marketing';
+import { CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, createInitialMarketing } from './marketing';
 import { createInitialFlow, createInitialWeather, rollWeatherForDay } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
 import { SHOPS } from './dummy';
@@ -25,11 +32,14 @@ import {
   createInitialNodes,
   createInitialSave,
   createInitialState,
+  MARKETING_OFFICE_BUILDING_ID,
   SCHEMA_VERSION,
+  WAREHOUSE_BUILDING_ID,
 } from './initialState';
 import type {
   ArchipelagoState,
   AutomationState,
+  BoatSize,
   Building,
   CampaignId,
   CampaignState,
@@ -37,6 +47,8 @@ import type {
   FreshState,
   GameMeta,
   GameSettings,
+  GatherState,
+  GatherWorker,
   GuestPhase,
   GuestSimState,
   IngredientGrade,
@@ -59,12 +71,14 @@ import type {
   RecoveryState,
   ReputationLogEntry,
   ReputationState,
+  ResourceKind6,
   ResourceNode,
   ResourcesState,
   ReviewCause,
   ReviewEntry,
   ReviewMood,
   Season,
+  ShopAdState,
   SkillAxis,
   SpecialGuestKind,
   StaffMember,
@@ -164,6 +178,7 @@ const BUILDING_KINDS: Building['kind'][] = [
   'flowers',
   'bridge',
   'shuttle-stop',
+  'warehouse',
   'marketing-office',
 ];
 const SHOP_KINDS = new Set<string>(SHOPS.map((shop) => shop.id));
@@ -260,17 +275,22 @@ function normalizeBuilding(value: unknown, index: number): Building | null {
   return building;
 }
 
+const NODE_KINDS: ResourceNode['kind'][] = ['tree', 'rock', 'iron', 'gold', 'veggie', 'fish'];
+
 function normalizeNode(value: unknown, index: number): ResourceNode | null {
   if (!isRec(value)) return null;
-  const kind = value.kind === 'tree' || value.kind === 'rock' ? value.kind : null;
+  const kind = NODE_KINDS.includes(value.kind as ResourceNode['kind']) ? (value.kind as ResourceNode['kind']) : null;
   if (!kind) return null;
   return {
     id: str(value.id, `node-${kind}-${index + 1}`),
     kind,
     x: num(value.x, 0, { min: 0, max: 63, int: true }),
     y: num(value.y, 0, { min: 0, max: 63, int: true }),
-    variant: str(value.variant, kind === 'tree' ? 'round' : 'rock'),
-    readyOnDay: num(value.readyOnDay, 0, { min: 0, max: 100000, int: true }),
+    variant: str(value.variant, kind === 'tree' ? 'round' : kind),
+    readyOnDay: 0,
+    ...(typeof value.tapReadyAt === 'number' && Number.isFinite(value.tapReadyAt)
+      ? { tapReadyAt: Math.max(0, Math.round(value.tapReadyAt)) }
+      : {}),
   };
 }
 
@@ -357,6 +377,9 @@ function normalizeReview(value: unknown, index: number): ReviewEntry | null {
       minute: num(at.minute, 360, { min: 0, max: 1439, int: true }),
     },
     ...(isCause(value.cause) ? { cause: value.cause } : {}),
+    ...(typeof value.sat === 'number' && Number.isFinite(value.sat)
+      ? { sat: Math.min(10, Math.max(1, Math.round(value.sat))) }
+      : {}),
   };
 }
 
@@ -448,6 +471,20 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     guest.stayStartDay = num(value.stayStartDay, 0, { min: 0, max: 100000, int: true });
   }
   if (value.vip === true) guest.vip = true;
+  // Phase 13 — 대기 시간·10점 만족도 누적
+  if (typeof value.queuedAt === 'number' && Number.isFinite(value.queuedAt)) {
+    guest.queuedAt = num(value.queuedAt, 0, { min: 0, max: 14400, int: true });
+  }
+  if (typeof value.waited === 'number' && Number.isFinite(value.waited)) {
+    guest.waited = num(value.waited, 0, { min: 0, max: 1440, int: true });
+  }
+  if (typeof value.satSum === 'number' && Number.isFinite(value.satSum)) {
+    guest.satSum = num(value.satSum, 0, { min: 0, max: 1000, int: true });
+  }
+  if (typeof value.satCount === 'number' && Number.isFinite(value.satCount)) {
+    guest.satCount = num(value.satCount, 0, { min: 0, max: 100, int: true });
+  }
+  if (value.soldOutHit === true) guest.soldOutHit = true;
   return guest;
 }
 
@@ -470,6 +507,14 @@ function normalizeBoat(value: unknown, index: number): IslandBoat | null {
   const specialQueue = Array.isArray(value.specialQueue)
     ? value.specialQueue.filter(isSpecialKind).slice(0, 4)
     : undefined;
+  const size: BoatSize =
+    value.size === 'small' || value.size === 'medium' || value.size === 'large'
+      ? value.size
+      : total <= 4
+        ? 'small'
+        : total <= 14
+          ? 'medium'
+          : 'large';
   return {
     id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
     kind,
@@ -478,6 +523,7 @@ function normalizeBoat(value: unknown, index: number): IslandBoat | null {
     phase,
     timer: num(value.timer, duration, { min: 0, max: 200, int: true }),
     duration,
+    size,
     ...(specialQueue && specialQueue.length > 0 ? { specialQueue } : {}),
     ...(value.boosted === true ? { boosted: true } : {}),
     ...(value.vip === true ? { vip: true } : {}),
@@ -486,9 +532,9 @@ function normalizeBoat(value: unknown, index: number): IslandBoat | null {
 
 function normalizeFx(value: unknown, index: number): IslandFx | null {
   if (!isRec(value)) return null;
-  const kind = value.kind === 'bubble' || value.kind === 'coin' ? value.kind : null;
+  const kind = value.kind === 'bubble' || value.kind === 'coin' || value.kind === 'comment' ? value.kind : null;
   if (!kind) return null;
-  return {
+  const fx: IslandFx = {
     id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
     kind,
     gx: num(value.gx, 6.5, { min: -8, max: 64 }),
@@ -497,6 +543,9 @@ function normalizeFx(value: unknown, index: number): IslandFx | null {
     born: num(value.born, DAY_START_MINUTE, { min: 0, max: DAY_END_MINUTE, int: true }),
     ttl: num(value.ttl, 2, { min: 0.5, max: 10 }),
   };
+  if (typeof value.sat === 'number' && Number.isFinite(value.sat)) fx.sat = Math.min(10, Math.max(1, Math.round(value.sat)));
+  if (value.appealDir === 'up' || value.appealDir === 'down' || value.appealDir === 'same') fx.appealDir = value.appealDir;
+  return fx;
 }
 
 function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencerInvited: boolean): GuestSimState {
@@ -648,6 +697,18 @@ function normalizeMarketing(raw: unknown): MarketingState {
   const dayOrNull = (value: unknown): number | null =>
     typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : null;
   const ids: CampaignId[] = ['flyer', 'sns', 'influencer', 'cruise'];
+  const shopAds: ShopAdState[] = Array.isArray(raw.shopAds)
+    ? raw.shopAds
+        .filter(isRec)
+        .map((ad) => ({
+          shopId: str(ad.shopId, ''),
+          untilDay: num(ad.untilDay, 0, { min: -100000, max: 100000, int: true }),
+          startedOnDay: num(ad.startedOnDay, 0, { min: -100000, max: 100000, int: true }),
+          cost: num(ad.cost, 0, { min: 0 }),
+        }))
+        .filter((ad) => ad.shopId.length > 0)
+        .slice(0, 40)
+    : [];
   const out: MarketingState = {
     flyer: normalizeCampaign(raw.flyer),
     sns: normalizeCampaign(raw.sns),
@@ -659,6 +720,7 @@ function normalizeMarketing(raw: unknown): MarketingState {
     influencerVisitDay: dayOrNull(raw.influencerVisitDay),
     cruiseDay: dayOrNull(raw.cruiseDay),
     cruiseDoneDay: dayOrNull(raw.cruiseDoneDay),
+    shopAds,
   };
   for (const id of ids) {
     if (!isRec(raw[id])) out[id] = init[id];
@@ -788,6 +850,70 @@ function normalizeArchipelago(raw: unknown): ArchipelagoState | null {
   };
 }
 
+/** Phase 13 — 자원 6종 보관함 · 일꾼 · 업그레이드 정규화 */
+function normalizeStore(raw: unknown, fallback: Record<ResourceKind6, number>): Record<ResourceKind6, number> {
+  const r = isRec(raw) ? raw : {};
+  const out = { ...fallback };
+  for (const k of RESOURCE_ORDER) out[k] = num(r[k], fallback[k], { min: 0, int: true });
+  return out;
+}
+
+function normalizeWorker(value: unknown, index: number): GatherWorker | null {
+  if (!isRec(value)) return null;
+  const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
+  const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
+  const phase =
+    value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit'
+      ? value.phase
+      : 'toNode';
+  const route = Array.isArray(value.route)
+    ? value.route
+        .filter(isRec)
+        .map((p) => ({ x: num(p.x, 0, { min: -8, max: 64 }), y: num(p.y, 0, { min: -8, max: 64 }) }))
+        .slice(0, 120)
+    : [];
+  const carryKind = RESOURCE_ORDER.includes(value.carryKind as ResourceKind6)
+    ? (value.carryKind as ResourceKind6)
+    : null;
+  return {
+    id: str(value.id, `worker-${index + 1}`),
+    focus,
+    phase,
+    gx: num(value.gx, 10.5, { min: -8, max: 64 }),
+    gy: num(value.gy, 11.5, { min: -8, max: 64 }),
+    tx: num(value.tx, 10.5, { min: -8, max: 64 }),
+    ty: num(value.ty, 11.5, { min: -8, max: 64 }),
+    route,
+    wp: num(value.wp, 0, { min: 0, max: 120, int: true }),
+    timer: num(value.timer, 0, { min: 0, max: 600, int: true }),
+    carryKind,
+    carry: num(value.carry, 0, { min: 0, max: 100, int: true }),
+    nodeId: typeof value.nodeId === 'string' && value.nodeId ? value.nodeId : null,
+  };
+}
+
+function normalizeGather(raw: unknown): GatherState {
+  const init = createInitialGather();
+  if (!isRec(raw)) return init;
+  const workers = Array.isArray(raw.workers)
+    ? raw.workers.map(normalizeWorker).filter((w): w is GatherWorker => w !== null).slice(0, MAX_WORKERS)
+    : init.workers;
+  return {
+    store: normalizeStore(raw.store, init.store),
+    gatherSpeedLv: num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    carryLv: num(raw.carryLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    warehouseLv: num(raw.warehouseLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    workers,
+    nextWorkerNo: num(raw.nextWorkerNo, Math.max(init.nextWorkerNo, workers.length + 1), { min: 1, max: 999, int: true }),
+    totalGathered: normalizeStore(raw.totalGathered, init.totalGathered),
+  };
+}
+
+function normalizeAppeal(raw: unknown): number {
+  const v = num(raw, APPEAL_START, { min: APPEAL_MIN, max: APPEAL_MAX });
+  return Math.round(v * 100) / 100;
+}
+
 /**
  * 상태 하나를 검사해 빠진 칸을 기본값으로 메운다.
  * 상태 자체가 객체가 아니면 null (읽지 못한 저장으로 본다).
@@ -835,6 +961,9 @@ export function normalizeState(raw: unknown): IslandState | null {
   const meta = normalizeMeta(raw.meta);
   const automation = normalizeAutomation(raw.automation);
   const archipelago = normalizeArchipelago(raw.archipelago);
+  // Phase 13 — 자원 보관함·일꾼 · 섬 매력도
+  const gather = normalizeGather(raw.gather);
+  const appeal = normalizeAppeal(raw.appeal);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, null);
@@ -863,6 +992,8 @@ export function normalizeState(raw: unknown): IslandState | null {
     meta,
     automation,
     archipelago,
+    gather,
+    appeal,
   };
   // Phase 10 — 이미 Lv.7 인데 군도 정보가 없는 저장(v6)이면 군도를 만들어 준다
   return island.level >= 7 ? ensureArchipelago(state) : state;
@@ -882,6 +1013,73 @@ export function normalizeState(raw: unknown): IslandState | null {
  *  - v7 (Phase 10): meta(봉봉 스타·특전·회차) · automation(자동 발주·청소 로봇) · archipelago(Lv.7 군도) 추가
  *  - v8 (Phase 11): settings.sound 확장 — 마스터 enabled · volume · ambient · ambientVolume 추가
  */
+/** Phase 13 — 마이그레이션용 빈 타일 찾기 (건물·노드와 겹치지 않고 물이 아닌 곳) */
+function migrationFreeSpot(
+  island: Rec,
+  buildings: Rec[],
+  nodes: Rec[],
+  w: number,
+  h: number,
+  prefer: 'any' | 'beach' = 'any',
+): { x: number; y: number } | null {
+  const W = num(island.width, 16, { min: 4, max: 64, int: true });
+  const H = num(island.height, 16, { min: 4, max: 64, int: true });
+  const tiles = Array.isArray(island.tiles) ? (island.tiles as unknown[]) : [];
+  const terrain = (x: number, y: number): string => {
+    const row = tiles[y];
+    if (!Array.isArray(row)) return 'grass';
+    const t = row[x];
+    return typeof t === 'string' ? t : 'grass';
+  };
+  const occupied = (x: number, y: number): boolean => {
+    for (const b of buildings) {
+      const bx = num(b.x, 0, { int: true });
+      const by = num(b.y, 0, { int: true });
+      const bw = num(b.w, 1, { int: true });
+      const bh = num(b.h, 1, { int: true });
+      if (x >= bx && x < bx + bw && y >= by && y < by + bh) return true;
+    }
+    for (const n of nodes) {
+      if (num(n.x, -1, { int: true }) === x && num(n.y, -1, { int: true }) === y) return true;
+    }
+    return false;
+  };
+  const fits = (x: number, y: number, want: 'any' | 'beach'): boolean => {
+    if (x < 0 || y < 0 || x + w > W || y + h > H) return false;
+    for (let j = 0; j < h; j += 1) {
+      for (let i = 0; i < w; i += 1) {
+        const tx = x + i;
+        const ty = y + j;
+        const t = terrain(tx, ty);
+        if (t === 'water' || t === 'path') return false;
+        if (want === 'beach' && t !== 'sand') return false;
+        if (occupied(tx, ty)) return false;
+      }
+    }
+    return true;
+  };
+  if (prefer === 'beach') {
+    for (let y = 0; y < H; y += 1) for (let x = 0; x < W; x += 1) if (fits(x, y, 'beach')) return { x, y };
+    // v2.1.37 부터 모래 테두리가 없어졌다 — 물에 닿은 가장자리 잔디를 해안 자리로 쓴다
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        const shore =
+          terrain(x - 1, y) === 'water' || terrain(x + 1, y) === 'water' ||
+          terrain(x, y - 1) === 'water' || terrain(x, y + 1) === 'water' ||
+          x === 0 || y === 0 || x === W - 1 || y === H - 1;
+        if (shore && fits(x, y, 'any')) return { x, y };
+      }
+    }
+  }
+  for (let y = 1; y < H - h; y += 1) {
+    for (let x = 1; x < W - w; x += 1) {
+      if (terrain(x, y) === 'grass' && fits(x, y, 'any')) return { x, y };
+    }
+  }
+  for (let y = 0; y < H - h; y += 1) for (let x = 0; x < W - w; x += 1) if (fits(x, y, 'any')) return { x, y };
+  return null;
+}
+
 const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   2: (state) => {
     if (!isRec(state)) return state;
@@ -1017,7 +1215,172 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     next.settings = settings;
     return next;
   },
+  9: (state) => {
+    // Phase 13 — 자원 6종 노드 · 자원 보관함 · 마케팅 사무실 · gather · appeal · shopAds
+    //  · Lv.1 12×12 저장을 16×16 으로 센터 확장(기존 건물·노드·손님 좌표 보존) · 연속 수시 배 시간표로 전환
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    const islandRec = isRec(state.island) ? { ...state.island } : null;
+
+    /* ① Lv.1 12×12 → 16×16 센터 확장 */
+    let ox = 0;
+    let oy = 0;
+    let expanded12 = false;
+    if (
+      islandRec &&
+      islandRec.level === 1 &&
+      numeralWidth(islandRec.width) === 12 &&
+      numeralWidth(islandRec.height) === 12
+    ) {
+      const newW = 16;
+      const newH = 16;
+      ox = 2;
+      oy = 2;
+      expanded12 = true;
+      const oldTiles = Array.isArray(islandRec.tiles) ? (islandRec.tiles as unknown[]) : [];
+      const oldBuildings = Array.isArray(state.buildings) ? state.buildings.filter(isRec) : [];
+      const oldDock = oldBuildings.find((b) => b.kind === 'dock');
+      const dx0 = oldDock ? num(oldDock.x, 5, { int: true }) : 5;
+      const dy0 = oldDock ? num(oldDock.y, 11, { int: true }) : 11;
+      const dw = oldDock ? num(oldDock.w, 2, { int: true }) : 2;
+      const dh = oldDock ? num(oldDock.h, 1, { int: true }) : 1;
+      const tiles = buildIslandTiles(newW, newH);
+      for (let j = 0; j < 12; j += 1) {
+        const row = Array.isArray(oldTiles[j]) ? (oldTiles[j] as unknown[]) : [];
+        for (let i = 0; i < 12; i += 1) {
+          const t = row[i];
+          if (t !== 'grass' && t !== 'path') continue;
+          // 부두가 덮고 있던 타일은 새 부두 자리로 옮기므로 옛 자리는 잔디로 둔다
+          if (i >= dx0 && i < dx0 + dw && j >= dy0 && j < dy0 + dh) continue;
+          tiles[j + oy][i + ox] = t;
+        }
+      }
+      islandRec.width = newW;
+      islandRec.height = newH;
+      islandRec.tiles = tiles;
+      // 한 칸씩 산 땅 좌표(v2.1.31+)도 함께 센터 이동
+      if (Array.isArray(islandRec.reclaimedTiles)) {
+        islandRec.reclaimedTiles = (islandRec.reclaimedTiles as unknown[])
+          .filter((v): v is string => typeof v === 'string' && /^\d+,\d+$/.test(v))
+          .map((k) => {
+            const [x, y] = k.split(',').map(Number);
+            return `${x + ox},${y + oy}`;
+          });
+      }
+      next.island = islandRec;
+
+      const buildings = Array.isArray(state.buildings) ? state.buildings.filter(isRec).map((b) => ({ ...b })) : [];
+      next.buildings = buildings.map((b) =>
+        b.kind === 'dock'
+          ? { ...b, x: 7, y: 15, w: 2, h: 1 }
+          : { ...b, x: num(b.x, 0, { int: true }) + ox, y: num(b.y, 0, { int: true }) + oy },
+      );
+      const nodes = Array.isArray(state.nodes) ? state.nodes.filter(isRec).map((n) => ({ ...n })) : [];
+      next.nodes = nodes.map((n) => ({ ...n, x: num(n.x, 0, { int: true }) + ox, y: num(n.y, 0, { int: true }) + oy }));
+      if (Array.isArray(state.trash)) {
+        next.trash = state.trash
+          .filter(isRec)
+          .map((t) => ({ ...t, x: num(t.x, 0, { int: true }) + ox, y: num(t.y, 0, { int: true }) + oy }));
+      }
+      if (isRec(state.sim)) {
+        const sim: Rec = { ...state.sim };
+        if (Array.isArray(sim.guests)) {
+          sim.guests = sim.guests.filter(isRec).map((g) => ({
+            ...g,
+            gx: num(g.gx, 0) + ox,
+            gy: num(g.gy, 0) + oy,
+            tx: num(g.tx, 0) + ox,
+            ty: num(g.ty, 0) + oy,
+            route: undefined,
+            routeGoal: undefined,
+          }));
+        }
+        if (Array.isArray(sim.fx)) {
+          sim.fx = sim.fx.filter(isRec).map((f) => ({ ...f, gx: num(f.gx, 0) + ox, gy: num(f.gy, 0) + oy }));
+        }
+        next.sim = sim;
+      }
+      if (isRec(state.automation) && isRec(state.automation.robot)) {
+        const robot: Rec = { ...state.automation.robot };
+        robot.x = num(robot.x, 0) + ox;
+        robot.y = num(robot.y, 0) + oy;
+        next.automation = { ...state.automation, robot };
+      }
+    }
+    void expanded12;
+
+    /* ② 보관함 · 마케팅 사무실 건물 보충 */
+    const island = isRec(next.island) ? next.island : { width: 16, height: 16, tiles: [] };
+    const buildings: Rec[] = Array.isArray(next.buildings) ? next.buildings.filter(isRec).map((b) => ({ ...b })) : [];
+    if (!buildings.some((b) => b.kind === 'warehouse')) {
+      const spot = migrationFreeSpot(island, buildings, [], 2, 2) ?? { x: 10, y: 9 };
+      buildings.push({ id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '자원 보관함', x: spot.x, y: spot.y, w: 2, h: 2, level: 1 });
+    }
+    if (!buildings.some((b) => b.kind === 'marketing-office')) {
+      const spot = migrationFreeSpot(island, buildings, [], 2, 2) ?? { x: 11, y: 4 };
+      buildings.push({ id: MARKETING_OFFICE_BUILDING_ID, kind: 'marketing-office', name: '마케팅 사무실', x: spot.x, y: spot.y, w: 2, h: 2, level: 1 });
+    }
+    next.buildings = buildings;
+
+    /* ③ 자원 6종 노드 보충 (없는 종류만 3개씩 — 나무·돌은 기존 것 유지) */
+    const nodes: Rec[] = Array.isArray(next.nodes)
+      ? next.nodes.filter(isRec).map((n) => ({ ...n, readyOnDay: 0 }))
+      : createInitialNodes().map((n) => ({ ...n }));
+    const haveKinds = new Set(nodes.map((n) => n.kind));
+    const addKinds: Array<{ kind: ResourceNode['kind']; variant: string }> = [
+      { kind: 'iron', variant: 'iron' },
+      { kind: 'gold', variant: 'gold' },
+      { kind: 'veggie', variant: 'veggie' },
+      { kind: 'fish', variant: 'fish' },
+    ];
+    for (const add of addKinds) {
+      if (haveKinds.has(add.kind)) continue;
+      for (let k = 0; k < 3; k += 1) {
+        const spot = migrationFreeSpot(island, buildings, nodes, 1, 1, add.kind === 'fish' ? 'beach' : 'any');
+        if (!spot) break;
+        nodes.push({
+          id: `node-${add.kind}-m${k + 1}`,
+          kind: add.kind,
+          x: spot.x,
+          y: spot.y,
+          variant: add.variant,
+          readyOnDay: 0,
+        });
+      }
+    }
+    next.nodes = nodes;
+
+    /* ④ gather · appeal · marketing.shopAds */
+    if (!isRec(next.gather)) {
+      const wh = buildings.find((b) => b.kind === 'warehouse');
+      const start = wh
+        ? { x: num(wh.x, 10, { int: true }) + 0.5, y: num(wh.y, 9, { int: true }) + num(wh.h, 2, { int: true }) + 0.5 }
+        : { x: 10.5, y: 11.5 };
+      next.gather = createInitialGather(start);
+    }
+    if (typeof next.appeal !== 'number' || !Number.isFinite(next.appeal)) next.appeal = APPEAL_START;
+    const marketing: Rec = isRec(next.marketing) ? { ...next.marketing } : { ...createInitialMarketing() };
+    if (!Array.isArray(marketing.shopAds)) marketing.shopAds = [];
+    next.marketing = marketing;
+
+    /* ⑤ 수시 배 시간표를 Phase 13 연속 시간표로 전환 (지난 배를 몰아 부르지 않는다) */
+    if (isRec(next.sim)) {
+      const time = isRec(next.time) ? next.time : {};
+      const minute = typeof time.minute === 'number' && Number.isFinite(time.minute) ? time.minute : 360;
+      let nextAt: number | null = CONTINUOUS_FIRST_MINUTE;
+      if (minute >= CONTINUOUS_FIRST_MINUTE) {
+        nextAt = CONTINUOUS_FIRST_MINUTE + (Math.floor((minute - CONTINUOUS_FIRST_MINUTE) / CONTINUOUS_INTERVAL) + 1) * CONTINUOUS_INTERVAL;
+      }
+      if (nextAt !== null && nextAt > CONTINUOUS_LAST_MINUTE) nextAt = null;
+      next.sim = { ...next.sim, nextOccasionalMinute: nextAt };
+    }
+    return next;
+  },
 };
+
+function numeralWidth(v: unknown): number {
+  return typeof v === 'number' && Number.isFinite(v) ? v : -1;
+}
 
 function migrateState(state: unknown, fromVersion: number): unknown | null {
   let current = state;

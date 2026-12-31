@@ -43,9 +43,11 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
+import { WORKER_SPEED } from './gather';
 import type {
   ArchipelagoState,
   Building,
+  GatherWorker,
   IslandBoat,
   IslandFx,
   IslandGrid,
@@ -158,6 +160,13 @@ export interface IslandViewState {
   highlightKind?: 'buy' | 'delete';
   /** 선택한 배치 항목 위 철거 아이콘 — confirm이면 한 번 더 누르면 철거 */
   demolishIcon?: { confirm: boolean; label: string } | null;
+  /** Phase 13 — 일꾼 (노드 ↔ 보관함 왕복 채취) */
+  workers?: GatherWorker[];
+  /** Phase 13 — 마케팅 사무실 가게별 홍보 중인 가게 id · 배지 문구 */
+  promotedIds?: string[];
+  promotedLabel?: string;
+  /** Phase 13 — i18n 번역기 (한줄평 말풍선 텍스트) */
+  fxLabel?: (key: string) => string;
 }
 
 let SCENE: SceneData | null = null;
@@ -856,13 +865,22 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     });
   }
 
-  // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 10: 교통수단별 그림
+  // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 13: 인원수에 따른 배 크기 등급(작은·중간·큰 배)
   for (const boat of v.simBoats) {
     const pos = boatVisualPos(boat, v.extraMinutes, S);
     const w = iso(pos.x, pos.y);
     if (!inView(w.x, w.y, 140)) continue;
+    const size = boat.size ?? (boat.total <= 4 ? 'small' : boat.total <= 14 ? 'medium' : 'large');
     const variant =
-      boat.kind === 'ferry' ? 'ferry' : boat.kind === 'seaplane' ? 'seaplane' : boat.kind === 'balloon' ? 'balloon' : boat.kind === 'cruise' ? 'cruise' : 'sim';
+      boat.kind === 'seaplane'
+        ? 'seaplane'
+        : boat.kind === 'balloon'
+          ? 'balloon'
+          : size === 'large'
+            ? 'boatL'
+            : size === 'medium'
+              ? 'boatM'
+              : 'boat';
     list.push({
       kind: 'boat',
       x: w.x,
@@ -871,6 +889,41 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       seed: 1000 + boat.id * 131,
       variant,
     });
+  }
+
+  // Phase 13 — 일꾼 (노드 ↔ 자원 보관함 왕복 · 실고 있는 자원 번들 · 캐는 중 살짝 흔들)
+  if (v.workers && v.workers.length > 0) {
+    for (const worker of v.workers) {
+      const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
+      let gx = worker.gx;
+      let gy = worker.gy;
+      if (moving && v.extraMinutes > 0) {
+        const dx = worker.tx - worker.gx;
+        const dy = worker.ty - worker.gy;
+        const d = Math.hypot(dx, dy);
+        if (d > 1e-4) {
+          const step = Math.min(d, v.extraMinutes * WORKER_SPEED);
+          gx += (dx / d) * step;
+          gy += (dy / d) * step;
+        }
+      }
+      const w = iso(gx, gy);
+      if (!inView(w.x, w.y, 50)) continue;
+      const dir = worker.tx - gx - (worker.ty - gy);
+      const face: 1 | -1 = Math.abs(dir) > 0.05 ? (dir > 0 ? 1 : -1) : 1;
+      list.push({
+        kind: 'worker',
+        x: w.x,
+        y: w.y,
+        depth: w.y / HH + S.depthOffset + 0.03,
+        seed: 300 + Number(String(worker.id).replace(/\D/g, '')) || 301,
+        variant: worker.focus,
+        workerPhase: worker.phase,
+        carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
+        walk: moving,
+        face,
+      });
+    }
   }
 
   // Phase 10 — Lv.7 군도 셔틀 보트 (본섬 정류장 ↔ 셔틀 섬 정류장)
@@ -1005,10 +1058,33 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       case 'robot':
         drawRobot(ctx, p, t);
         break;
+      case 'worker':
+        drawWorker(ctx, p, t);
+        break;
+      case 'warehouse':
+      case 'marketingOffice':
+        drawShop(ctx, p, v);
+        break;
+      case 'veggie':
+        drawVeggie(ctx, p, t);
+        break;
+      case 'fish':
+        drawFish(ctx, p, t);
+        break;
       default:
         break;
     }
     if (bounce !== 1) ctx.restore();
+  }
+
+  // Phase 13 — 마케팅 사무실 가게별 홍보 배지 (홍보 중인 가게 위 작은 pill)
+  if (v.promotedIds && v.promotedIds.length > 0 && v.promotedLabel) {
+    for (const b of v.buildings) {
+      if (!v.promotedIds.includes(b.id)) continue;
+      const w = iso(b.x + 0.5, b.y + b.h);
+      if (!inView(w.x, w.y, 80)) continue;
+      drawPromoBadge(ctx, w.x, w.y - 52 - Math.sin(t * 2.4 + b.x) * 2, v.promotedLabel);
+    }
   }
 }
 
@@ -1260,6 +1336,15 @@ const SHOP_LOOKS: Record<string, ShopLook> = {
   ski: {
     wall: '#dfe9f2', wallShade: '#bccbd9', trim: '#4f6b85', roof: '#6f94b8', roofEdge: '#4e7195',
     awnA: '#3f80c2', awnB: '#f4fbff', sign: '#1e3a57',
+  },
+  // Phase 13 — 자원 보관함 · 마케팅 사무실 (상점 공용 그리기 재사용)
+  warehouse: {
+    wall: '#c89a63', wallShade: '#a97b48', trim: '#6f4a28', roof: '#8f5c34', roofEdge: '#6b4224',
+    awnA: '#e0a63a', awnB: '#fff3dd', sign: '#4a2c14',
+  },
+  marketingOffice: {
+    wall: '#bfe0e8', wallShade: '#9cc5d0', trim: '#2f6f86', roof: '#3f9ab8', roofEdge: '#2c748d',
+    awnA: '#f06292', awnB: '#fff5fa', sign: '#1f4452',
   },
 };
 
@@ -1851,15 +1936,16 @@ function bowFoam(ctx: CanvasRenderingContext2D, x: number, y: number, w: number,
 }
 
 function drawBoat(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  if (p.variant === 'ferry') return drawFerry(ctx, p, t);
+  // Phase 13 — 인원수 등급: 작은 배(1~4) 돛단배 · 중간 배(5~14) 여객선 · 큰 배(15명+) 크루즈
+  if (p.variant === 'ferry' || p.variant === 'boatM') return drawFerry(ctx, p, t);
   if (p.variant === 'seaplane') return drawSeaplane(ctx, p, t);
   if (p.variant === 'balloon') return drawBalloon(ctx, p, t);
-  if (p.variant === 'cruise') return drawCruise(ctx, p, t);
+  if (p.variant === 'cruise' || p.variant === 'boatL') return drawCruise(ctx, p, t);
   if (p.variant === 'shuttle') return drawShuttleBoat(ctx, p, t);
   return drawSailBoat(ctx, p, t);
 }
 
-/** Phase 10 — 여객선 (12명 · Lv.3): 흰 2층 여객선 몸체 */
+/** Phase 10/13 — 중간 배 (5~14명 · 여객선): 흰 1층 객실 + 조타실 + 굴뚝 (작은 돛단배보다 크고 큰 관광선보다 작다) */
 function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const { bob, tilt, swell } = boatFloat(p, t, 3.2, 1.15, 0.022);
   const x = p.x;
@@ -2210,6 +2296,252 @@ function drawRobot(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // 청소 브러시
   ctx.fillStyle = '#7fd0c0';
   ctx.fillRect(x - 13, y - 6, 5, 3);
+  ctx.restore();
+}
+
+/** Phase 13 — 일꾼 그리기: 작은 모자 쓴 일꾼 · 캐는 중 살짝 흔들 · 보관함으로 돌아갈 땐 머리 위 자원 번들 */
+function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const phase = p.workerPhase ?? 'toNode';
+  const gathering = phase === 'gather';
+  const bob = gathering ? Math.sin(t * 8 + p.seed) * 1.3 : p.walk ? Math.abs(Math.sin(t * 7 + p.seed)) * 1.4 : 0;
+  const y = p.y - bob;
+  const face = p.face ?? 1;
+  ctx.save();
+  groundShadow(ctx, x, p.y + 1.5, 7.5, 3.2, 0.2);
+  // 다리
+  ctx.strokeStyle = '#5a4634';
+  ctx.lineWidth = 2.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(x - 2.2, y - 6);
+  ctx.lineTo(x - 2.6, y - 0.5);
+  ctx.moveTo(x + 2.2, y - 6);
+  ctx.lineTo(x + 2.6, y - 0.5);
+  ctx.stroke();
+  // 몸통 (초록 작업복)
+  ctx.fillStyle = '#3f9a78';
+  rrPath(ctx, x - 5.2, y - 16, 10.4, 11, 3.4);
+  ctx.fill();
+  ctx.fillStyle = '#2e7a5f';
+  ctx.fillRect(x - 5.2, y - 9.5, 10.4, 2);
+  // 팔
+  ctx.strokeStyle = '#e8b98a';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  if (gathering) {
+    const swing = Math.sin(t * 9 + p.seed) * 2.4;
+    ctx.moveTo(x + face * 4, y - 13);
+    ctx.lineTo(x + face * 8.5, y - 9 + swing);
+  } else {
+    ctx.moveTo(x + face * 4, y - 13);
+    ctx.lineTo(x + face * 7.5, y - 8);
+  }
+  ctx.stroke();
+  // 얼굴
+  ctx.fillStyle = '#f6d3ad';
+  ctx.beginPath();
+  ctx.arc(x, y - 19.5, 4.4, 0, TAU);
+  ctx.fill();
+  // 밀집모자
+  ctx.fillStyle = '#e8c66a';
+  ctx.beginPath();
+  ctx.ellipse(x, y - 22.4, 6.4, 2.3, 0, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(x, y - 23.4, 3.7, Math.PI, 0);
+  ctx.fill();
+  ctx.fillStyle = '#c9a94c';
+  ctx.fillRect(x - 3.6, y - 24, 7.2, 1.2);
+  // 눈
+  ctx.fillStyle = '#3a2a1a';
+  ctx.beginPath();
+  ctx.arc(x + face * 1.3, y - 19.4, 0.75, 0, TAU);
+  ctx.arc(x + face * 3.0, y - 19.4, 0.75, 0, TAU);
+  ctx.fill();
+  // 실고 있는 자원 번들 (머리 위)
+  if (p.carryKind) {
+    const cy = y - 34 + Math.sin(t * 5 + p.seed) * 0.9;
+    ctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
+    ctx.strokeStyle = 'rgba(120, 95, 60, 0.55)';
+    ctx.lineWidth = 0.9;
+    rrPath(ctx, x - 9, cy - 7.5, 18, 13, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = resourceGlyphColor(p.carryKind);
+    if (p.carryKind === 'wood') {
+      ctx.fillRect(x - 5.5, cy - 2.8, 11, 4);
+      ctx.fillStyle = '#ecc18c';
+      ctx.beginPath();
+      ctx.arc(x + 5.5, cy - 0.8, 2, 0, TAU);
+      ctx.fill();
+    } else if (p.carryKind === 'fish') {
+      ctx.beginPath();
+      ctx.ellipse(x - 0.5, cy - 0.8, 5, 2.8, 0, 0, TAU);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(x + 4, cy - 0.8);
+      ctx.lineTo(x + 7.5, cy - 3.4);
+      ctx.lineTo(x + 7.5, cy + 1.8);
+      ctx.closePath();
+      ctx.fill();
+    } else if (p.carryKind === 'veggie') {
+      ctx.beginPath();
+      ctx.ellipse(x, cy - 0.8, 4.6, 3.6, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#2f8f4f';
+      ctx.fillRect(x - 1, cy - 4.6, 2, 2.6);
+    } else {
+      ctx.beginPath();
+      ctx.arc(x, cy - 0.8, 3.8, 0, TAU);
+      ctx.fill();
+      if (p.carryKind === 'gold' || p.carryKind === 'iron') {
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        ctx.beginPath();
+        ctx.arc(x - 1.2, cy - 2, 1.1, 0, TAU);
+        ctx.fill();
+      }
+    }
+  }
+  ctx.restore();
+}
+
+function resourceGlyphColor(kind: string): string {
+  switch (kind) {
+    case 'wood':
+      return '#a8693a';
+    case 'stone':
+      return '#8f9aa4';
+    case 'iron':
+      return '#5f7ba8';
+    case 'gold':
+      return '#f2b632';
+    case 'veggie':
+      return '#5cb85c';
+    case 'fish':
+      return '#4a9fd8';
+    default:
+      return '#999999';
+  }
+}
+
+/** Phase 13 — 텃밭 채소 노드: 흙상자에 줄줄이 자란 채소 */
+function drawVeggie(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const y = p.y;
+  const sway = Math.sin(t * 1.4 + p.seed) * 0.5;
+  ctx.save();
+  groundShadow(ctx, x, y + 1, 16, 6, 0.18);
+  // 흙상자 (아이소 사각형)
+  ctx.beginPath();
+  ctx.moveTo(x, y - 11);
+  ctx.lineTo(x + 15, y - 4);
+  ctx.lineTo(x, y + 3);
+  ctx.lineTo(x - 15, y - 4);
+  ctx.closePath();
+  ctx.fillStyle = '#8a5c38';
+  ctx.fill();
+  ctx.strokeStyle = '#6b4426';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(x, y - 13);
+  ctx.lineTo(x + 12, y - 7);
+  ctx.lineTo(x, y - 1);
+  ctx.lineTo(x - 12, y - 7);
+  ctx.closePath();
+  ctx.fillStyle = '#6e4a2c';
+  ctx.fill();
+  // 채소 줄 3개
+  for (let i = -1; i <= 1; i += 1) {
+    const cx = x + i * 7 + sway;
+    const cy = y - 7 - (i === 0 ? 0 : 1.5);
+    ctx.fillStyle = '#4fa64f';
+    ctx.beginPath();
+    ctx.arc(cx, cy - 3, 3.6, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#7fd07f';
+    ctx.beginPath();
+    ctx.arc(cx - 1, cy - 4.2, 2.4, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#f2a33a';
+    ctx.beginPath();
+    ctx.arc(cx + 1.6, cy - 1.6, 1.5, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Phase 13 — 해안 물고기 노드: 모래 해변의 낚시 자리 (통나무 말뚝 · 그물 · 파란 물고기) */
+function drawFish(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const y = p.y;
+  const bounce = Math.sin(t * 2.6 + p.seed) * 1.2;
+  ctx.save();
+  groundShadow(ctx, x, y + 1, 13, 5, 0.18);
+  // 낚시 말뚝
+  ctx.fillStyle = '#8a5a36';
+  ctx.fillRect(x - 11, y - 20, 3, 20);
+  ctx.fillStyle = '#6f4426';
+  ctx.fillRect(x - 12, y - 22, 5, 3);
+  // 그물 (삼각)
+  ctx.strokeStyle = 'rgba(90, 70, 40, 0.7)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(x - 9, y - 19);
+  ctx.lineTo(x + 12, y - 9);
+  ctx.lineTo(x - 9, y - 2);
+  ctx.closePath();
+  ctx.stroke();
+  for (let k = 1; k <= 3; k += 1) {
+    const tt = k / 4;
+    ctx.beginPath();
+    ctx.moveTo(x - 9 + (12 - -9) * 0.15 * k, y - 19 + 10 * tt);
+    ctx.lineTo(x - 9 + 21 * tt, y - 19 + 17 * tt);
+    ctx.stroke();
+  }
+  // 물고기 (튀는 중)
+  const fx = x + 4;
+  const fy = y - 12 + bounce;
+  ctx.fillStyle = '#4a9fd8';
+  ctx.beginPath();
+  ctx.ellipse(fx, fy, 7, 3.4, -0.3, 0, TAU);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(fx + 5.5, fy - 1.2);
+  ctx.lineTo(fx + 10, fy - 4.4);
+  ctx.lineTo(fx + 10, fy + 2.4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.arc(fx - 3.4, fy - 0.8, 1.1, 0, TAU);
+  ctx.fill();
+  // 물결 고리
+  ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.ellipse(x + 4, y - 2, 10 + bounce, 3.4, 0, 0, TAU);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/** Phase 13 — 개별 홍보 중인 가게 위 작은 배지 (홍보 중) */
+function drawPromoBadge(ctx: CanvasRenderingContext2D, x: number, y: number, label: string) {
+  ctx.save();
+  ctx.font = '800 9px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const tw = ctx.measureText(label).width;
+  const w = tw + 20;
+  ctx.fillStyle = 'rgba(240, 98, 146, 0.94)';
+  rrPath(ctx, x - w / 2, y - 9, w, 17, 8.5);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  ctx.fillRect(x - w / 2 + 4, y - 3, 3, 6);
+  ctx.fillRect(x - w / 2 + 8, y - 2, 2, 4);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText(label, x + 6, y + 0.5, w - 16);
   ctx.restore();
 }
 
@@ -3802,10 +4134,73 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       const scale = 0.55 + 0.45 * (1 - Math.pow(1 - pop, 3));
       const alpha = k > 0.78 ? Math.max(0, (1 - k) / 0.22) : 1;
       drawReactionBubble(ctx, p.x, p.y - 40 - k * 4, mood, scale, alpha);
+    } else if (fx.kind === 'comment') {
+      // Phase 13 — 작고 깔끔한 컴팩트 한줄평 pill (10점 만족도 + 랜덤 멘트 + 매력도 ↑↓), 부드러운 페이드아웃
+      const text = v.fxLabel ? v.fxLabel(fx.text) : fx.text;
+      const pop = Math.min(1, age * 6);
+      const scale = 0.72 + 0.28 * (1 - Math.pow(1 - pop, 3));
+      const alpha = k > 0.72 ? Math.max(0, (1 - k) / 0.28) : 1;
+      drawCommentBubble(ctx, p.x, p.y - 38 - k * 9, text, fx.sat ?? 0, fx.appealDir ?? 'same', scale, alpha);
     } else {
       const alpha = k > 0.62 ? Math.max(0, (1 - k) / 0.38) : 1;
       drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha);
     }
+  }
+  ctx.restore();
+}
+
+/** Phase 13 — 컴팩트 한줄평 말풍선: `와 존맛! 8/10 ↑` — 작은 폰트 · 작은 pill · 꼬리 */
+function drawCommentBubble(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  text: string,
+  sat: number,
+  dir: 'up' | 'down' | 'same',
+  scale: number,
+  alpha: number,
+) {
+  const happy = sat >= 6;
+  const border = happy ? '#ff7aa8' : '#e2663c';
+  const bg = happy ? 'rgba(255, 246, 250, 0.96)' : 'rgba(255, 243, 236, 0.96)';
+  const ink = happy ? '#5a2440' : '#6b2c14';
+  const arrow = dir === 'up' ? '↑' : dir === 'down' ? '↓' : '';
+  const arrowColor = dir === 'up' ? '#2f9a62' : '#c7481f';
+  const full = sat > 0 ? `${text} ${sat}/10${arrow ? ` ${arrow}` : ''}` : text;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(x, y);
+  ctx.scale(scale, scale);
+  ctx.font = '700 9px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const textW = ctx.measureText(full).width;
+  const w = Math.max(34, Math.min(150, textW + 14));
+  const h = 16;
+  // 꼬리
+  ctx.fillStyle = border;
+  ctx.beginPath();
+  ctx.moveTo(-4, h / 2 - 1);
+  ctx.lineTo(0, h / 2 + 6);
+  ctx.lineTo(5, h / 2 - 1);
+  ctx.closePath();
+  ctx.fill();
+  // pill
+  rrPath(ctx, -w / 2, -h / 2, w, h, 8);
+  ctx.fillStyle = border;
+  ctx.fill();
+  rrPath(ctx, -w / 2 + 1.4, -h / 2 + 1.4, w - 2.8, h - 2.8, 6.6);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  // 텍스트 (말풍선 안에 꽉 차게 — 넘치면 축소)
+  ctx.fillStyle = ink;
+  ctx.fillText(full, -w / 2 + 7, 0.5, w - 14);
+  if (arrow) {
+    // 화살표 색 포인트는 별도 강조 없이도 배경과 대비되도록 밑줄 점으로 표시
+    ctx.fillStyle = arrowColor;
+    ctx.beginPath();
+    ctx.arc(-w / 2 + 3.4, 0, 1.4, 0, TAU);
+    ctx.fill();
   }
   ctx.restore();
 }
