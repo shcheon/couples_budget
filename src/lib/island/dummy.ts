@@ -30,7 +30,6 @@ export interface DummyShop {
   wood?: number;
   stone?: number;
   steel?: number;
-  glass?: number;
   /** 단가 (G) */
   price: number;
   /** 처리 시간(초). 펜션은 stay = true */
@@ -86,12 +85,12 @@ export const SHOPS: DummyShop[] = [
   },
   {
     id: 'drip-coffee', emoji: '☕', name: '드립커피 가게', size: '2×2',
-    coin: 2200, wood: 18, stone: 12, glass: 8, price: 85, sec: 20, capacity: 3, capacityKey: '{n}명', skill: ['cook'],
+    coin: 2200, wood: 18, stone: 12, price: 85, sec: 20, capacity: 3, capacityKey: '{n}명', skill: ['cook'],
     stockUse: 1, category: 'cafe',
   },
   {
     id: 'souvenir', emoji: '🎁', name: '기념품점', size: '2×2',
-    coin: 1500, wood: 20, stone: 10, glass: 5, price: 55, sec: 7, capacity: 5, capacityKey: '{n}명', skill: ['service'],
+    coin: 1500, wood: 20, stone: 10, price: 55, sec: 7, capacity: 5, capacityKey: '{n}명', skill: ['service'],
     stockUse: 1, category: 'stay',
   },
   {
@@ -106,12 +105,12 @@ export const SHOPS: DummyShop[] = [
   },
   {
     id: 'western', emoji: '🍝', name: '양식집', size: '3×3',
-    coin: 6000, wood: 30, stone: 25, glass: 10, price: 150, sec: 22, capacity: 4, capacityKey: '{n}명', skill: ['service'],
+    coin: 6000, wood: 30, stone: 25, price: 150, sec: 22, capacity: 4, capacityKey: '{n}명', skill: ['service'],
     stockUse: 1, category: 'food',
   },
   {
     id: 'observatory', emoji: '🔭', name: '전망대', size: '3×3',
-    coin: 7000, stone: 30, steel: 25, glass: 20, price: 90, sec: 12, capacity: 8, capacityKey: '{n}명', skill: ['service'],
+    coin: 7000, stone: 30, steel: 25, price: 90, sec: 12, capacity: 8, capacityKey: '{n}명', skill: ['service'],
     stockUse: 0, category: 'stay',
   },
 
@@ -122,7 +121,7 @@ export const SHOPS: DummyShop[] = [
   },
   {
     id: 'pension', emoji: '🛏️', name: '펜션', size: '3×4',
-    coin: 10000, wood: 50, stone: 30, steel: 15, glass: 10, price: 320, stay: true, capacity: 4, capacityKey: '{n}팀', skill: ['service'],
+    coin: 10000, wood: 50, stone: 30, steel: 15, price: 320, stay: true, capacity: 4, capacityKey: '{n}팀', skill: ['service'],
     stockUse: 1, category: 'stay',
   },
   {
@@ -132,22 +131,22 @@ export const SHOPS: DummyShop[] = [
   },
   {
     id: 'museum', emoji: '🏛️', name: '박물관', size: '3×4',
-    coin: 9500, stone: 45, steel: 20, glass: 25, price: 100, sec: 22, capacity: 10, capacityKey: '{n}명', skill: ['service'],
+    coin: 9500, stone: 45, steel: 20, price: 100, sec: 22, capacity: 10, capacityKey: '{n}명', skill: ['service'],
     stockUse: 0, category: 'activity',
   },
   {
     id: 'pool', emoji: '🌊', name: '여름 한정 빠지', size: '4×4',
-    coin: 15000, wood: 60, steel: 25, glass: 15, price: 200, sec: 20, capacity: 12, capacityKey: '{n}명', skill: ['speed', 'service'],
+    coin: 15000, wood: 60, steel: 25, price: 200, sec: 20, capacity: 12, capacityKey: '{n}명', skill: ['speed', 'service'],
     stockUse: 0, category: 'activity', season: 'summer',
   },
   {
     id: 'garden', emoji: '🍁', name: '가을 식물원', size: '4×4',
-    coin: 13000, wood: 40, stone: 30, glass: 40, price: 120, sec: 18, capacity: 10, capacityKey: '{n}명', skill: ['service'],
+    coin: 13000, wood: 40, stone: 30, price: 120, sec: 18, capacity: 10, capacityKey: '{n}명', skill: ['service'],
     stockUse: 0, category: 'activity', season: 'autumn',
   },
   {
     id: 'ski', emoji: '🎿', name: '겨울 스키장', size: '4×4',
-    coin: 22000, wood: 50, steel: 50, glass: 20, price: 260, sec: 25, capacity: 14, capacityKey: '{n}명', skill: ['speed', 'service'],
+    coin: 22000, wood: 50, steel: 50, price: 260, sec: 25, capacity: 14, capacityKey: '{n}명', skill: ['speed', 'service'],
     stockUse: 0, category: 'activity', season: 'winter',
   },
 ];

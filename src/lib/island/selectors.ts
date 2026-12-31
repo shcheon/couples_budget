@@ -75,9 +75,9 @@ export function stockSummary(state: IslandState, building: Building): StockSumma
   return { total, capacity: stockCapacity(), byGrade, freshDaysLeft };
 }
 
-/** 자재 합계 — 목재 · 돌 · 강철 · 유리 */
+/** 자재 합계 — 목재 · 돌 · 강철 */
 export function totalMaterials(resources: ResourcesState): number {
-  return resources.wood + resources.stone + resources.steel + resources.glass;
+  return resources.wood + resources.stone + resources.steel;
 }
 
 /** 세 자리 쉼표 숫자 (ko-KR) */

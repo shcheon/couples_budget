@@ -85,7 +85,6 @@ export const START_RESOURCES: ResourcesState = {
   wood: 20,
   stone: 10,
   steel: 0,
-  glass: 0,
   warmth: 10,
   reputation: 3.0,
 };

@@ -3,11 +3,11 @@
  *
  * GDD 확정 규칙(§3 · §3-1 · §10-D · §10-G ②):
  *  - 자유 배치 + 겹침 검사: 물 타일·섬 밖·다른 건물/노드와 겹치면 배치 불가
- *  - 비용 차감: 건설 비용(코인·목재·돌·강철·유리)은 `applyResourceDelta` 로 차감 (0 하한)
+ *  - 비용 차감: 건설 비용(코인·목재·돌·강철)은 `applyResourceDelta` 로 차감 (0 하한)
  *  - 배치된 항목(건물·소품·길 전부)은 이동 불가, 철거만 가능
  *  - 철거 환급: 건설 코인의 50% · 자재의 30% (소수점 버림)
  *  - 채집: 나무 1그루 목재 3 (재생 1일) · 바위 1개 돌 3 (재생 2일)
- *  - 고급 자재: 강철 12G/개 · 유리 15G/개 (부두 상인, 목재·돌은 구매 불가)
+ *  - 고급 자재: 강철 12G/개 (부두 상인, 목재·돌은 구매 불가)
  *  - 땅 확장: 해안 바다 칸을 한 칸씩 사서 늘린다 (레벨 단계 없음)
  *
  * GDD 에 수치가 없는 조경·길 5종의 건설 비용은 Phase 7 기본값이다(현황 문서에 기록):
@@ -17,14 +17,13 @@ import { SHOPS } from './dummy';
 import { roundCostMult } from './catalog';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
-import type { Building, BuildingKind, IslandGuest, IslandState, RecoveryAction, ResourcesState } from './types';
+import type { Building, BuildingKind, IslandState, ResourcesState } from './types';
 
 export interface BuildCost {
   coin?: number;
   wood?: number;
   stone?: number;
   steel?: number;
-  glass?: number;
 }
 
 export interface BuildSpec {
@@ -47,7 +46,7 @@ export const LANDSCAPE_SPECS: BuildSpec[] = [
   { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: { coin: 200, wood: 15 }, category: 'landscape' },
   // 낚시터 — 자원 노드 아님. 해안에 지으면 일꾼이 낚시해 물고기를 저장고에 반납한다
   { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
-  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5, glass: 5 }, category: 'landscape' },
+  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5 }, category: 'landscape' },
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
   { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },
   { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: { coin: 30, wood: 3 }, category: 'landscape' },
@@ -70,7 +69,7 @@ export const SHOP_SPECS: BuildSpec[] = SHOPS.filter((shop) => !shop.owned).map((
     emoji: shop.emoji,
     w,
     h,
-    cost: { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel, glass: shop.glass },
+    cost: { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel },
     category: 'shop' as const,
   };
 });
@@ -87,8 +86,7 @@ export function canAfford(resources: ResourcesState, cost: BuildCost): boolean {
     resources.coin >= (cost.coin ?? 0) &&
     resources.wood >= (cost.wood ?? 0) &&
     resources.stone >= (cost.stone ?? 0) &&
-    resources.steel >= (cost.steel ?? 0) &&
-    resources.glass >= (cost.glass ?? 0)
+    resources.steel >= (cost.steel ?? 0)
   );
 }
 
@@ -98,7 +96,6 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
     wood: (cost.wood ?? 0) * sign,
     stone: (cost.stone ?? 0) * sign,
     steel: (cost.steel ?? 0) * sign,
-    glass: (cost.glass ?? 0) * sign,
   };
 }
 
@@ -113,7 +110,6 @@ export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost 
     wood: Math.round((cost.wood ?? 0) * mult),
     stone: Math.round((cost.stone ?? 0) * mult),
     steel: Math.round((cost.steel ?? 0) * mult),
-    glass: Math.round((cost.glass ?? 0) * mult),
   };
 }
 
@@ -185,9 +181,6 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
 function nextBuildingId(state: IslandState, kind: BuildingKind): string {
   const base = `bld-${kind}`;
   const used = new Set(state.buildings.map((b) => b.id));
-  // 시작 직원 1명·기본 식자재 30칸은 `bld-takeout-cafe` 키로 남아 있다 (initialState)
-  // — 새 게임에서 처음 짓는 테이크아웃 카페가 이 키를 이어받아 그 시작 세팅을 그대로 쓴다
-  if (kind === 'takeout-cafe' && !used.has(base)) return base;
   let n = 1;
   while (used.has(`${base}-${n}`)) n += 1;
   return `${base}-${n}`;
@@ -241,127 +234,24 @@ export interface DemolishResult {
   reason?: 'protected' | 'missing';
 }
 
-/** 가게 종류(19종)인가 — 철거 때 가게 전용 상태(직원·재고·평판 등)를 함께 정리한다 */
-function isShopBuilding(kind: BuildingKind): boolean {
-  return SHOPS.some((shop) => shop.id === kind);
-}
-
 /**
- * 철거 보호 판정 — 유저가 철거 버튼을 누른 건물은 **무조건 철거된다** (v2.1.66).
- *  - 테이크아웃 카페 · 부두 · 자원 보관소(시작 보관함·마지막 1채 포함) · 마케팅 사무실 · 모든 가게 · 소품 전부 철거 가능
- *  - 예외는 Lv.7 군도가 자동으로 만든 **다리(bridge) · 셔틀 정류장(shuttle-stop)** 뿐 — 다시 지을 수 없는
- *    시스템 구조물이라 보호하고, 화면에서도 철거 버튼을 아예 보여 주지 않는다 (거절 토스트 없음)
+ * Phase 14 — 철거 보호 판정.
+ *  - 테이크아웃 카페 · 부두 · 군도 구조물 · 시작 자원 보관함(bld-warehouse)은 항상 보호 (마케팅 사무실은 철거 가능)
+ *  - 추가로 지은 자원 보관소는 철거할 수 있지만, 보관소가 마지막 1채만 남으면 보호 (최소 1채 유지)
  */
 export function isDemolitionProtected(_state: IslandState, building: Building): boolean {
-  return building.kind === 'bridge' || building.kind === 'shuttle-stop';
+  if (
+    building.kind === 'takeout-cafe' ||
+    building.kind === 'dock' ||
+    building.kind === 'bridge' ||
+    building.kind === 'shuttle-stop'
+  ) {
+    return true;
+  }
+  return false;
 }
 
-/** 철거한 가게를 가리키던 손님 정리 — 걷던 손님은 새 가게를 고르거나 떠나고, 대기·체류 중이던 손님도
- *  다음 게임분부터 안전하게 다시 길을 잡는다 */
-function releaseGuestsFromShop(guests: IslandGuest[], shopId: string): IslandGuest[] {
-  return guests.map((guest) => {
-    if (guest.shopId !== shopId) return guest;
-    if (guest.phase === 'stay') {
-      // 펜션 1박 중이었으면 체크아웃하고 돌아간다
-      return { ...guest, shopId: undefined, phase: 'leave', wp: 0, route: undefined, routeGoal: undefined, tx: guest.gx, ty: guest.gy };
-    }
-    if (guest.phase === 'inside' || guest.phase === 'react') {
-      // 반응 중이면 반응이 끝난 뒤 다음 가게를 고르거나 떠난다
-      return { ...guest, shopId: undefined };
-    }
-    // walk · queue(· shuttle) — 가게 없이 걷기: 다음 게임분에 새 가게를 고르거나 떠난다
-    return {
-      ...guest,
-      shopId: undefined,
-      phase: 'walk',
-      slot: undefined,
-      waited: undefined,
-      route: undefined,
-      routeGoal: undefined,
-      wp: 0,
-    } as IslandGuest;
-  });
-}
-
-function clearShopFromRecovery(action: RecoveryAction, shopId: string): RecoveryAction {
-  if (action.shopId !== shopId) return action;
-  return { ...action, shopId: null, floorShop: null };
-}
-
-/**
- * 철거 뒤 뒷정리 — 철거한 건물을 가리키던 상태가 남아 새로 지은 건물에 붙거나(직원·재고·평판·홍보)
- * 일꾼·손님이 사라진 건물에 매달리지 않게 한다.
- */
-function cleanupAfterDemolish(state: IslandState, building: Building): IslandState {
-  const id = building.id;
-  let next = state;
-
-  // ① 돌길은 타일을 원래 지형으로 되돌린다 (바로 그 자리에 다시 지을 수 있게)
-  if (building.kind === 'stone-path') {
-    const base = baseTerrainAt(building.x, building.y, state.island.width, state.island.height);
-    next = withTile(next, building.x, building.y, base === 'water' ? 'grass' : base);
-  }
-
-  // ② 가게 전용 상태 — 이 가게 id 로 묶인 직원 · 재고 · 평판 · 홍보 · 회복 액션을 함께 지운다
-  if (isShopBuilding(building.kind)) {
-    if (next.staff.some((member) => member.shopId === id)) {
-      next = { ...next, staff: next.staff.filter((member) => member.shopId !== id) };
-    }
-    if (id in next.inventory.shops) {
-      const shops = { ...next.inventory.shops };
-      delete shops[id];
-      next = { ...next, inventory: { shops } };
-    }
-    if (id in next.reputation.shops) {
-      const shops = { ...next.reputation.shops };
-      delete shops[id];
-      next = { ...next, reputation: { ...next.reputation, shops } };
-    }
-    if ((next.marketing.shopAds ?? []).some((ad) => ad.shopId === id)) {
-      next = {
-        ...next,
-        marketing: { ...next.marketing, shopAds: (next.marketing.shopAds ?? []).filter((ad) => ad.shopId !== id) },
-      };
-    }
-    const apology = clearShopFromRecovery(next.recovery.apology, id);
-    const remodeling = clearShopFromRecovery(next.recovery.remodeling, id);
-    if (apology !== next.recovery.apology || remodeling !== next.recovery.remodeling) {
-      next = { ...next, recovery: { ...next.recovery, apology, remodeling } };
-    }
-  }
-
-  // ③ 텃밭 · 낚시터에서 일하던 일꾼 — 담당 건물이 사라졌으니 유휴로 (들고 있으면 먼저 납품)
-  const workers = next.gather?.workers ?? [];
-  if (workers.some((w) => w.nodeId === id)) {
-    next = {
-      ...next,
-      gather: {
-        ...next.gather,
-        workers: workers.map((w) => {
-          if (w.nodeId !== id) return w;
-          if (w.phase === 'toWarehouse' || w.phase === 'deposit') return { ...w, nodeId: null };
-          return {
-            ...w,
-            nodeId: null,
-            phase: w.carry > 0 ? 'toWarehouse' : 'idle',
-            route: [],
-            wp: 0,
-            timer: 0,
-          };
-        }),
-      },
-    };
-  }
-
-  // ④ 이 가게를 목표로 하던 손님 — 새 가게를 고르거나 떠나도록
-  if (next.sim.guests.some((g) => g.shopId === id)) {
-    next = { ...next, sim: { ...next.sim, guests: releaseGuestsFromShop(next.sim.guests, id) } };
-  }
-
-  return next;
-}
-
-/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 누를 수 있는 건물은 무조건 철거된다 */
+/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 테이크아웃 카페·부두는 안전 규칙으로 보호 */
 export function tryDemolishBuilding(state: IslandState, id: string): DemolishResult {
   const building = state.buildings.find((b) => b.id === id);
   if (!building) return { ok: false, state, reason: 'missing' };
@@ -370,24 +260,24 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
   }
   const spec = specFor(building.kind);
   const paid = spec ? scaledBuildCost(state, spec.cost) : {};
-  const refundOf = (value: number | undefined, rate: number) => Math.max(0, Math.floor((value ?? 0) * rate));
   const refund: BuildCost = {
-    coin: refundOf(paid.coin, 0.5),
-    wood: refundOf(paid.wood, 0.3),
-    stone: refundOf(paid.stone, 0.3),
-    steel: refundOf(paid.steel, 0.3),
-    glass: refundOf(paid.glass, 0.3),
+    coin: Math.floor((paid.coin ?? 0) * 0.5),
+    wood: Math.floor((paid.wood ?? 0) * 0.3),
+    stone: Math.floor((paid.stone ?? 0) * 0.3),
+    steel: Math.floor((paid.steel ?? 0) * 0.3),
   };
   let next = applyResourceDelta(state, refund);
   next = { ...next, buildings: next.buildings.filter((b) => b.id !== id) };
-  next = cleanupAfterDemolish(next, building);
+  if (building.kind === 'stone-path') {
+    next = withTile(next, building.x, building.y, (baseTerrainAt(building.x, building.y, state.island.width, state.island.height) === 'water' ? 'grass' : baseTerrainAt(building.x, building.y, state.island.width, state.island.height)));
+  }
   return { ok: true, state: next, refund, building };
 }
 
 /* ---------- 자재 채집 · 부두 상인 고급 자재 ---------- */
 
-/** 고급 자재 단가 (GDD §10-G ②) — 강철 12G · 유리 15G */
-export const MATERIAL_PRICES = { steel: 12, glass: 15 } as const;
+/** 고급 자재 단가 — 강철 12G */
+export const MATERIAL_PRICES = { steel: 12 } as const;
 export type MaterialKey = keyof typeof MATERIAL_PRICES;
 
 export interface BuyResult {
@@ -398,7 +288,7 @@ export interface BuyResult {
   reason?: 'coin';
 }
 
-/** 부두 상인에게 강철(12G)·유리(15G) 1개 구매 */
+/** 부두 상인에게 강철(12G) 1개 구매 */
 export function tryBuyMaterial(state: IslandState, material: MaterialKey): BuyResult {
   const price = MATERIAL_PRICES[material];
   if (state.resources.coin < price) return { ok: false, state, material, price, reason: 'coin' };
@@ -490,18 +380,6 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
     buildings: state.buildings.map(shiftPt),
     nodes: state.nodes.map(shiftPt),
     trash: state.trash.map(shiftPt),
-    // 일꾼도 함께 밀지 않으면 격자가 넓어진 뒤 엉뚱한 곳에서 걷는다 (위치·목적지·경로 전부)
-    gather: {
-      ...state.gather,
-      workers: state.gather.workers.map((w) => ({
-        ...w,
-        gx: w.gx + dx,
-        gy: w.gy + dy,
-        tx: w.tx + dx,
-        ty: w.ty + dy,
-        route: w.route.map((p) => ({ x: p.x + dx, y: p.y + dy })),
-      })),
-    },
     sim: {
       ...state.sim,
       guests: state.sim.guests.map((g) => ({

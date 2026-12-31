@@ -211,7 +211,7 @@ function normalizeResources(raw: unknown, init: ResourcesState): ResourcesState 
     wood: num(r.wood, init.wood, { min: 0 }),
     stone: num(r.stone, init.stone, { min: 0 }),
     steel: num(r.steel, init.steel, { min: 0 }),
-    glass: num(r.glass, init.glass, { min: 0 }),
+    // 옛 저장의 유리 자원은 제거됨 — 읽지 않는다
     warmth: num(r.warmth, init.warmth, { min: 0 }),
     reputation: num(r.reputation, init.reputation, { min: 1, max: 5 }),
   };

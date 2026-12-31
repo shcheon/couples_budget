@@ -37,7 +37,6 @@ import {
   NODE_KIND_LABEL,
   NODE_KIND_RESOURCE,
   RESOURCE_INFO,
-  RESOURCE_ORDER,
   workerCountAtNode,
   upgradeCostFor,
   upgradeLevel,
@@ -163,7 +162,7 @@ function IslandSheet({ id, title, sub, className, onClose, headRight, children }
 /* ---------- 건물 패널 우측 상단 철거 버튼 (모든 건물 동일) ---------- */
 
 export interface DemolishProps {
-  /** 철거 가능 여부 — 보호 건물은 버튼 자체를 숨긴다 (누를 수 있는 버튼은 절대 실패하지 않는다) */
+  /** 철거 가능 여부 — 보호 건물은 눌러도 이유만 안내 */
   canDemolish: boolean;
   /** 첫 탭 뒤 확인 상태 */
   confirm: boolean;
@@ -173,12 +172,11 @@ export interface DemolishProps {
 /** 철거 이미지 버튼 — 패널 우측 상단, 한 번 누르면 확인 상태로 바뀌고 다시 누르면 철거 */
 export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishProps) {
   const { t } = useI18n();
-  if (!canDemolish) return null;
-  const label = confirm ? t('정말 철거할까요?') : t('철거');
+  const label = confirm && canDemolish ? t('정말 철거할까요?') : t('철거');
   return (
     <button
       type="button"
-      className={`isl-demolish-btn${confirm ? ' is-confirm' : ''}`}
+      className={`isl-demolish-btn${confirm && canDemolish ? ' is-confirm' : ''}${canDemolish ? '' : ' is-protected'}`}
       aria-label={label}
       title={label}
       onClick={onDemolish}
@@ -191,7 +189,7 @@ export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishPro
         <circle cx="18.6" cy="2.2" r="1.4" fill="currentColor" stroke="none" />
         <path d="m9 14 2 2M11 14l-2 2" />
       </svg>
-      {confirm ? <span>{label}</span> : null}
+      {confirm && canDemolish ? <span>{label}</span> : null}
     </button>
   );
 }
@@ -232,7 +230,6 @@ function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
       {shop.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{shop.wood}</span> : null}
       {shop.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{shop.stone}</span> : null}
       {shop.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{shop.steel}</span> : null}
-      {shop.glass ? <span className="isl-cost-chip" title={t('유리')}>🪟{shop.glass}</span> : null}
     </>
   );
 }
@@ -368,7 +365,6 @@ export function BuildSheet({
                 {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
                 {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
                 {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
-                {spec.cost.glass ? <span className="isl-cost-chip" title={t('유리')}>🪟{spec.cost.glass}</span> : null}
               </div>
             </div>
             <button
@@ -385,16 +381,16 @@ export function BuildSheet({
       </>) : null}
       </>)}
 
-      {/* Phase 7 — 부두 상인 고급 자재 구매 (강철 12G · 유리 15G) */}
+      {/* 부두 상인 고급 자재 구매 (강철 12G) */}
       {category === 'props' && state.buildings.some((b) => b.kind === 'dock') ? <section className="isl-card isl-merchant">
         <h4 className="isl-sec-title">{t('부두 상인')}</h4>
-        <p className="isl-note">{t('강철 12G · 유리 15G로 고급 자재를 사요')}</p>
+        <p className="isl-note">{t('강철 12G로 고급 자재를 사요')}</p>
         <div className="isl-merchant-row">
-          {(['steel', 'glass'] as const).map((mat) => (
+          {(['steel'] as const).map((mat) => (
             <div key={mat} className="isl-merchant-item">
-              <span className="isl-shop-emoji" aria-hidden="true">{mat === 'steel' ? '🔩' : '🪟'}</span>
+              <span className="isl-shop-emoji" aria-hidden="true">{'🔩'}</span>
               <div className="isl-merchant-info">
-                <b>{t(mat === 'steel' ? '강철' : '유리')}</b>
+                <b>{t('강철')}</b>
                 <span>🪙{fmt(MATERIAL_PRICES[mat])}</span>
                 <small>🎒{state.resources[mat]}</small>
               </div>
@@ -403,7 +399,7 @@ export function BuildSheet({
                 className="isl-mini-btn is-buy"
                 data-material={mat}
                 onClick={() => onBuyMaterial(mat)}
-                aria-label={`${t(mat === 'steel' ? '강철' : '유리')} ${t('구매')} ${fmt(MATERIAL_PRICES[mat])}G`}
+                aria-label={`${t('강철')} ${t('구매')} ${fmt(MATERIAL_PRICES[mat])}G`}
               >
                 {t('구매')}
               </button>
@@ -650,6 +646,9 @@ export function MarketingOfficeSheet({
       <p className="isl-note">
         <span aria-hidden="true">💰</span>
         {t('보유 코인')} {fmt(state.resources.coin)}G
+        {' · '}
+        <span aria-hidden="true">✨</span>
+        {t('온기')} {fmt(state.resources.warmth)}
       </p>
 
       {tab === 'shop' ? (
@@ -804,16 +803,12 @@ interface GatherActions {
   onPickBuild: (kind: BuildingKind) => void;
   onUpgrade: (which: UpgradeKey) => void;
   onHireWorker: () => void;
-  onSetFocus: (workerId: string, resource: (typeof RESOURCE_ORDER)[number]) => void;
-  onUnassign: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker, onSetFocus, onUnassign, initialWorkerId }: SheetProps & GatherActions & { initialWorkerId?: string | null }) {
+export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
-  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(initialWorkerId ?? null);
-  const selectedWorker = g.workers.find((w) => w.id === selectedWorkerId) ?? g.workers[0];
   const nextHire = workerHireCost(g.workers.length);
 
   return (
@@ -825,7 +820,7 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
     >
       <section className="isl-card isl-gather-workers">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('인력 고용')} <small>{t('{n}/{max}명', { n: g.workers.length, max: 8 })}</small></h4>
+          <h4 className="isl-sec-title">{t('인력 고용')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
           {nextHire !== null ? (
             <button
               type="button"
@@ -843,52 +838,16 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
         <ul className="isl-worker-list">
           {g.workers.map((w) => {
             const info = RESOURCE_INFO[w.focus];
-            const selected = selectedWorker?.id === w.id;
             return (
-              <li key={w.id} className={selected ? 'isl-worker-row is-selected' : 'isl-worker-row'} data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''}>
-                <button
-                  type="button"
-                  className="isl-worker-pick"
-                  aria-pressed={selected}
-                  data-select-worker={w.id}
-                  onClick={() => setSelectedWorkerId(w.id)}
-                >
-                  <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
-                  <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
-                  <span className="isl-worker-focus">{w.nodeId ? `${info.emoji} ${t(info.name)}` : `💤 ${t('유휴')}`}</span>
-                </button>
+              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''}>
+                <span className="isl-worker-ico" aria-hidden="true">🧑‍🌾</span>
+                <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                <span className="isl-worker-focus">{w.nodeId ? `${info.emoji} ${t(info.name)}` : `💤 ${t('유휴')}`}</span>
               </li>
             );
           })}
         </ul>
-        {selectedWorker ? (
-          <div className="isl-worker-assign" data-assign-worker={selectedWorker.id}>
-            <div className="isl-worker-assign-head">
-              <span className="isl-worker-assign-label">{t('캘 자원 지정')}</span>
-              {selectedWorker.nodeId ? (
-                <button type="button" className="isl-mini-btn" data-unassign-worker={selectedWorker.id} onClick={() => onUnassign(selectedWorker.id)}>
-                  💤 {t('배치 해제')}
-                </button>
-              ) : null}
-            </div>
-            <div className="isl-worker-res-row">
-              {RESOURCE_ORDER.map((kind) => (
-                <button
-                  key={kind}
-                  type="button"
-                  className={selectedWorker.focus === kind ? 'isl-worker-res is-on' : 'isl-worker-res'}
-                  aria-pressed={selectedWorker.focus === kind}
-                  aria-label={t(RESOURCE_INFO[kind].name)}
-                  title={t(RESOURCE_INFO[kind].name)}
-                  data-assign-resource={kind}
-                  onClick={() => onSetFocus(selectedWorker.id, kind)}
-                >
-                  <span aria-hidden="true">{RESOURCE_INFO[kind].emoji}</span>
-                </button>
-              ))}
-            </div>
-          </div>
-        ) : null}
+        <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
       </section>
 
 
