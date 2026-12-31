@@ -243,6 +243,7 @@ export function buildingProp(b: Building): PropDef | null {
     case 'warehouse': return boxProp('warehouse', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: 26 },
       { variant: 'warehouse', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 47) % 1000 });
     case 'vegetable-garden': return propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, { buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000 });
+    case 'fishing-spot': return propAt('fish', b.x + b.w / 2, b.y + b.h / 2 + 0.12, { buildingId: b.id, variant: 'fish', scale: 1.9, seed: hash2(b.x, b.y, 59) % 1000 });
     default: return null;
   }
 }
@@ -635,6 +636,13 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         // 텃밭 건물 — 일꾼이 밭을 일구고 수확하면 골드가 쌓인다
         props.push(propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
           buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000,
+        }));
+        break;
+      }
+      case 'fishing-spot': {
+        // 낚시터 건물 — 일꾼이 낚시해 물고기를 보관함에 넣는다
+        props.push(propAt('fish', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
+          buildingId: b.id, variant: 'fish', scale: 1.9, seed: hash2(b.x, b.y, 59) % 1000,
         }));
         break;
       }

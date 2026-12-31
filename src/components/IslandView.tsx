@@ -206,8 +206,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (ending) setEnding(null);
-      else if (dock) setDock(null);
+      else if (dock) { setDock(null); setNodeId(null); setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
       else if (festivalPreview) setFestivalPreview(false);
+      else { setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
@@ -229,10 +230,17 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const closeDock = useCallback(() => {
     setDock(null);
     setNodeId(null);
+    // 패널을 닫으면 선택·철거 확인·일꾼 말풍선도 함께 닫는다 (말풍선만 남는 상태 방지)
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
   }, []);
   /** 같은 도크 아이콘 다시 탭하면 트레이 접기 */
   const toggleDock = useCallback((kind: Exclude<DockKind, null>) => {
     if (kind !== 'node') setNodeId(null);
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
     setDock((cur) => (cur === kind ? null : kind));
   }, []);
 
@@ -248,6 +256,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (reason === 'overlap') return t('겹치는 칸이 있어요');
       if (reason === 'cost') return t('코인·자재가 부족해요');
       if (reason === 'locked') return t('아직 열리지 않은 가게예요');
+      if (reason === 'coast') return t('부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요');
       if (reason === 'bounds' || reason === 'water') return t('물 위나 섬 밖에는 놓을 수 없어요');
       return t('여기에는 놓을 수 없어요');
     },
@@ -272,6 +281,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setDock(null);
     setEditMode(false);
     setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
     setTool({ type: 'place', kind, w: spec.w, h: spec.h });
   }, []);
 
@@ -279,6 +290,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setDock(null);
     setTool(null);
     setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
     setEditMode(true);
   }, []);
 
@@ -356,6 +369,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
     setConfirmDemolish(false);
     setDock(null);
+    setSelectedWorkerId(null);
     setSelectedId(id);
   }, []);
 
@@ -364,7 +378,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setSelectedWorkerId(null);
     setConfirmDemolish(false);
     setNodeId(null);
-    setDock((cur) => (cur === 'shop' || cur === 'node' ? null : cur));
+    setDock((cur) => (cur === 'shop' || cur === 'node' || cur === 'gather' || cur === 'marketing-office' ? null : cur));
   }, []);
 
   /** 맵 위 일꾼을 톡 탭하면 머리 위 말풍선만 뜬다 — 자원 보관함(채취) 패널은 열지 않는다 */
@@ -383,6 +397,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
     setEditMode(false);
     setSelectedId(null);
+    setSelectedWorkerId(null);
     setConfirmDemolish(false);
     setNodeId(id);
     setDock('node');
@@ -518,6 +533,12 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     handleDemolishIcon();
   }, [selectedBuilding, canDemolishSelected, showToast, protectedText, handleDemolishIcon]);
   const demolishProps = { canDemolish: canDemolishSelected, confirm: confirmDemolish, onDemolish: handlePanelDemolish };
+  // 철거 확인 상태는 3.5초 지나면 자동으로 풀린다 (한참 뒤 실수로 두 번째 탭 방지)
+  useEffect(() => {
+    if (!confirmDemolish) return;
+    const timer = window.setTimeout(() => setConfirmDemolish(false), 3500);
+    return () => window.clearTimeout(timer);
+  }, [confirmDemolish]);
 
   const handleBuyMaterial = useCallback(
     (material: MaterialKey) => {
@@ -537,6 +558,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setDock(null);
     setEditMode(false);
     setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
     setTool({ type: 'land', kind: 'land', w: 1, h: 1 });
   }, []);
 
@@ -544,6 +567,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setDock(null);
     setEditMode(false);
     setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
     setTool({ type: 'landDelete', kind: 'landDelete', w: 1, h: 1 });
   }, []);
 
@@ -552,6 +577,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       setTool(null);
       setEditMode(false);
       setConfirmDemolish(false);
+      setSelectedWorkerId(null);
       setSelectedId(id);
       setShopId(id);
       // Phase 13 — 마케팅 사무실은 onMarketingTap → 'marketing-office' 패널로 열리고, 여기는 가게(5종+) 전용
@@ -783,6 +809,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (resource === 'veggie') {
         showToast(t('먼저 건설에서 텃밭을 지어 주세요'));
       }
+      if (resource === 'fish') {
+        showToast(t('먼저 건설에서 낚시터를 지어 주세요'));
+      }
       return false;
     },
     [state, update, showToast, t],
@@ -803,6 +832,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
     setEditMode(false);
     setConfirmDemolish(false);
+    setSelectedWorkerId(null);
     setSelectedId(id);
     setDock('gather');
   }, []);
@@ -811,6 +841,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
     setEditMode(false);
     setConfirmDemolish(false);
+    setSelectedWorkerId(null);
     setSelectedId(id);
     setDock('marketing-office');
   }, []);
@@ -1142,7 +1173,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
           onWorkerTap={handleWorkerTap}
-          selectedWorkerId={selectedWorkerId}
+          selectedWorkerId={dock === null && !tool ? selectedWorkerId : null}
           onWorkerAssign={handleBubbleAssign}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
@@ -1160,7 +1191,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           transportStage={transportStage}
           highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
           highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
-          canDemolish={canDemolishSelected}
+          canDemolish={canDemolishSelected && dock === null && !tool}
           demolishConfirm={confirmDemolish}
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}

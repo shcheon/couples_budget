@@ -322,10 +322,22 @@ export function vegetableGardens(state: Pick<IslandState, 'buildings'>): Buildin
   return state.buildings.filter((b) => b.kind === 'vegetable-garden');
 }
 
-function nearestGarden(state: IslandState, from: Pt): Building | null {
+/** 낚시터 건물 목록 — 낚시터도 자원 노드가 아니라 해안에 짓는 건물이다 */
+export function fishingSpots(state: Pick<IslandState, 'buildings'>): Building[] {
+  return state.buildings.filter((b) => b.kind === 'fishing-spot');
+}
+
+/** 건물에서 캐는 자원 — 텃밭=채소, 낚시터=물고기 */
+const BUILDING_RESOURCE: Partial<Record<Building['kind'], ResourceKind6>> = {
+  'vegetable-garden': 'veggie',
+  'fishing-spot': 'fish',
+};
+
+function nearestWorkBuilding(state: IslandState, resource: ResourceKind6, from: Pt): Building | null {
   let best: Building | null = null;
   let bestD = Infinity;
-  for (const b of vegetableGardens(state)) {
+  for (const b of state.buildings) {
+    if (BUILDING_RESOURCE[b.kind] !== resource) continue;
     const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
     if (d < bestD) { bestD = d; best = b; }
   }
@@ -344,8 +356,8 @@ function targetOf(state: IslandState, targetId: string | null): GatherTarget | u
   if (!targetId) return undefined;
   const node = nodeOf(state, targetId);
   if (node) return { id: node.id, resource: NODE_KIND_RESOURCE[node.kind], node };
-  const building = state.buildings.find((b) => b.id === targetId && b.kind === 'vegetable-garden');
-  if (building) return { id: building.id, resource: 'veggie', building };
+  const building = state.buildings.find((b) => b.id === targetId && BUILDING_RESOURCE[b.kind]);
+  if (building) return { id: building.id, resource: BUILDING_RESOURCE[building.kind]!, building };
   return undefined;
 }
 
@@ -1011,16 +1023,16 @@ export function hireWorker(state: IslandState, nodeId?: string | null): HireWork
     let focus: ResourceKind6 = 'wood';
     let least = Infinity;
     for (const k of RESOURCE_ORDER) {
-      if (k === 'veggie' && vegetableGardens(state).length === 0) continue;
+      if ((k === 'veggie' || k === 'fish') && !nearestWorkBuilding(state, k, { x: state.island.width / 2, y: state.island.height / 2 })) continue;
       if ((counts[k] ?? 0) < least) {
         least = counts[k] ?? 0;
         focus = k;
       }
     }
     const center = { x: state.island.width / 2, y: state.island.height / 2 };
-    if (focus === 'veggie') {
-      const garden = nearestGarden(state, center);
-      if (garden) target = { id: garden.id, resource: 'veggie', building: garden };
+    if (focus === 'veggie' || focus === 'fish') {
+      const building = nearestWorkBuilding(state, focus, center);
+      if (building) target = { id: building.id, resource: focus, building };
     } else {
       const node = nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[focus], center);
       if (node) target = { id: node.id, resource: focus, node };
@@ -1078,12 +1090,12 @@ export function setWorkerFocus(state: IslandState, workerId: string, focus: Reso
   const g = state.gather;
   const cur = g.workers.find((w) => w.id === workerId);
   if (!cur) return { ok: false, state, reason: 'missing' };
-  // 텃밭(채소)은 자원 노드가 아니라 건설한 텃밭 건물에서 일군다
-  if (focus === 'veggie') {
-    const garden = nearestGarden(state, { x: cur.gx, y: cur.gy });
-    if (!garden) return { ok: false, state, focus, workerId, reason: 'no-node' };
-    const workers = g.workers.map((w) => (w.id === workerId ? startWorkingAt(w, garden.id, 'veggie') : w));
-    return { ok: true, state: { ...state, gather: { ...g, workers } }, focus, workerId, nodeId: garden.id };
+  // 텃밭(채소)·낚시터(물고기)는 자원 노드가 아니라 건설한 건물에서 일한다
+  if (focus === 'veggie' || focus === 'fish') {
+    const building = nearestWorkBuilding(state, focus, { x: cur.gx, y: cur.gy });
+    if (!building) return { ok: false, state, focus, workerId, reason: 'no-node' };
+    const workers = g.workers.map((w) => (w.id === workerId ? startWorkingAt(w, building.id, focus) : w));
+    return { ok: true, state: { ...state, gather: { ...g, workers } }, focus, workerId, nodeId: building.id };
   }
   const node = nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[focus], { x: cur.gx, y: cur.gy });
   if (!node) return { ok: false, state, focus, workerId, reason: 'no-node' };
@@ -1099,7 +1111,9 @@ export function cycleWorkerFocus(state: IslandState, workerId: string): FocusRes
   const startIdx = RESOURCE_ORDER.indexOf(cur.focus);
   for (let step = 1; step <= RESOURCE_ORDER.length; step += 1) {
     const next = RESOURCE_ORDER[(startIdx + step) % RESOURCE_ORDER.length];
-    if (next === 'veggie' ? vegetableGardens(state).length > 0 : nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[next], { x: cur.gx, y: cur.gy })) {
+    if (next === 'veggie' || next === 'fish'
+      ? !!nearestWorkBuilding(state, next, { x: cur.gx, y: cur.gy })
+      : nearestNodeOfKind(state.nodes, RESOURCE_NODE_KIND[next], { x: cur.gx, y: cur.gy })) {
       return setWorkerFocus(state, workerId, next);
     }
   }

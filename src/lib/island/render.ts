@@ -391,7 +391,6 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   drawLandHighlights(ctx, v);
   drawProps(ctx, S, v);
   drawGhost(ctx, v);
-  drawNameplate(ctx, v);
 
   ctx.restore();
 
@@ -404,6 +403,8 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
   drawNightAmbientFx(ctx, v);
 
+  // 선택 이름표·철거 말풍선은 화면 좌표 고정 크기로, 서로 겹치지 않게 쌓아 그린다
+  drawNameplate(ctx, v);
   drawDemolishIcon(ctx, v);
 
   // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
@@ -448,80 +449,137 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   }
 }
 
-/** 선택한 건물 위 이름표 — 팝업 대신 섬 위에 이름·대기를 띄운다 (GDD §13-2 v3.16) */
+/** 선택 말풍선 배치 — 이름표와 철거 말풍선이 겹치지 않게 화면 좌표로 쌓는다.
+ *  예전엔 이름표는 월드 좌표(줌 따라 크기 변함), 철거 아이콘은 화면 고정이라
+ *  줌에 따라 서로 겹치거나 멀어져 이상하게 보였다. */
+export interface DemolishBubbleRect { x: number; y: number; w: number; h: number; tailX: number; flipped: boolean }
+
+function demolishBubbleWidth(confirm: boolean, label: string): number {
+  if (!confirm) return 46;
+  let textW = 0;
+  for (const ch of label) textW += ch.charCodeAt(0) > 0x1100 ? 13 : 7.5;
+  return Math.max(118, Math.ceil(textW) + 52);
+}
+
+/** 건물 중심의 화면 좌표와 말풍선이 붙을 지붕 위 지점 */
+function buildingScreenAnchor(b: Building, camX: number, camY: number, zoom: number, width: number, height: number) {
+  const c = tileCenter(b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2);
+  const cx = width / 2 + (c.x - camX) * zoom;
+  const cy = height / 2 + height * 0.02 + (c.y - camY) * zoom;
+  const roofY = cy - Math.max(30, (44 + b.h * 9) * zoom);
+  return { cx, cy, roofY };
+}
+
+/** 철거 말풍선 사각형(화면 좌표) — 그리기와 캔버스 탭 판정이 같은 계산을 쓴다.
+ *  화면 가장자리·상단 HUD에 잘리지 않게 안쪽으로 붙이고, 위 공간이 없으면 건물 아래로 뒤집는다. */
+export function demolishBubbleRect(
+  b: Building, camX: number, camY: number, zoom: number, width: number, height: number,
+  confirm: boolean, label: string,
+): DemolishBubbleRect {
+  const { cx, cy, roofY } = buildingScreenAnchor(b, camX, camY, zoom, width, height);
+  const w = demolishBubbleWidth(confirm, label);
+  const h = 44;
+  // 이름표(높이 24) 위에 철거 말풍선 — 간격 8
+  let centerY = roofY - 14 - 8 - h / 2;
+  let flipped = false;
+  if (centerY - h / 2 < 92) {
+    flipped = true;
+    centerY = cy + Math.max(26, (30 + b.h * 7) * zoom) + 14 + 8 + h / 2;
+  }
+  const x = clamp(cx, w / 2 + 6, Math.max(w / 2 + 6, width - w / 2 - 6));
+  const y = clamp(centerY, 92 + h / 2, Math.max(92 + h / 2, height - 120));
+  return { x, y, w, h, tailX: clamp(cx, x - w / 2 + 16, x + w / 2 - 16), flipped };
+}
+
+/** 선택한 건물 위 이름표 — 화면 고정 크기, 철거 말풍선과 겹치지 않는 자리 */
 function drawNameplate(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   if (!v.selectedId) return;
   const b = v.buildings.find((item) => item.id === v.selectedId);
   if (!b) return;
-  const c = tileCenter(b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2);
+  const { cx, cy, roofY } = buildingScreenAnchor(b, v.camX, v.camY, v.zoom, v.width, v.height);
   const name = v.labels[b.kind] ?? b.name;
   const label = b.waiting !== undefined ? `${name} · ${b.waiting}` : name;
   ctx.save();
-  ctx.font = '700 11px system-ui, sans-serif';
-  const tw = ctx.measureText(label).width + 18;
-  const x = c.x - tw / 2;
-  const y = c.y - 58 - b.h * 8;
-  ctx.fillStyle = 'rgba(25, 31, 40, 0.88)';
-  rrPath(ctx, x, y, tw, 22, 11);
+  ctx.font = '700 12px system-ui, sans-serif';
+  const tw = Math.min(v.width - 16, ctx.measureText(label).width + 20);
+  // 철거 말풍선이 뒤집혔으면 이름표도 건물 아래쪽에 함께 둔다
+  const demolish = v.demolishIcon
+    ? demolishBubbleRect(b, v.camX, v.camY, v.zoom, v.width, v.height, v.demolishIcon.confirm, v.demolishIcon.label)
+    : null;
+  const flipped = demolish ? demolish.flipped : roofY - 26 < 92;
+  const centerY = flipped
+    ? cy + Math.max(26, (30 + b.h * 7) * v.zoom) + 14
+    : roofY - 14;
+  const x = clamp(cx, tw / 2 + 6, Math.max(tw / 2 + 6, v.width - tw / 2 - 6));
+  const y = clamp(centerY, 100, Math.max(100, v.height - 110));
+  ctx.shadowColor = 'rgba(60, 35, 10, 0.28)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 2;
+  ctx.fillStyle = 'rgba(255, 251, 240, 0.97)';
+  rrPath(ctx, x - tw / 2, y - 12, tw, 24, 12);
   ctx.fill();
-  ctx.strokeStyle = 'rgba(255, 214, 84, 0.9)';
-  ctx.lineWidth = 1.2;
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = 'rgba(190, 140, 60, 0.75)';
+  ctx.lineWidth = 1.4;
   ctx.stroke();
-  ctx.fillStyle = '#fff7dd';
+  ctx.fillStyle = '#5a3d16';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(label, c.x, y + 11.5);
+  ctx.fillText(label, x, y + 0.5, tw - 14);
   ctx.restore();
 }
 
-/** 철거 아이콘 중심(화면 좌표) — 캔버스 탭 판정과 같은 계산을 쓴다 */
-export function demolishIconCenter(
-  b: Building, camX: number, camY: number, zoom: number, width: number, height: number,
-): { x: number; y: number } {
-  const c = tileCenter(b.x + (b.w - 1) / 2, b.y + (b.h - 1) / 2);
-  return {
-    x: width / 2 + (c.x - camX) * zoom,
-    y: height / 2 + height * 0.02 + (c.y - camY) * zoom - Math.max(64, (74 + b.h * 8) * zoom),
-  };
-}
-
-/** 선택한 배치 항목(건물·소품·길 전부) 위에 뜨는 철거 아이콘 — 화면 좌표 고정 크기 */
+/** 선택한 배치 항목 위에 뜨는 철거 말풍선 — 둥근 말풍선 + 건물 쪽 꼬리, 화면 고정 크기 */
 function drawDemolishIcon(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   if (!v.demolishIcon || !v.selectedId) return;
   const b = v.buildings.find((item) => item.id === v.selectedId);
   if (!b) return;
-  const c = demolishIconCenter(b, v.camX, v.camY, v.zoom, v.width, v.height);
   const confirm = v.demolishIcon.confirm;
-  ctx.save();
-  ctx.font = '700 13px system-ui, sans-serif';
   const label = confirm ? v.demolishIcon.label : '';
-  const w = confirm ? Math.max(64, ctx.measureText(label).width + 44) : 44;
-  const h = 44;
-  const x = c.x - w / 2;
-  const y = c.y - h / 2;
-  ctx.fillStyle = confirm ? '#dc2626' : 'rgba(220, 38, 38, 0.92)';
-  ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = '#fff7dd';
+  const r = demolishBubbleRect(b, v.camX, v.camY, v.zoom, v.width, v.height, confirm, label);
+  const x = r.x - r.w / 2;
+  const y = r.y - r.h / 2;
+  ctx.save();
+  ctx.shadowColor = 'rgba(90, 20, 10, 0.32)';
+  ctx.shadowBlur = 7;
+  ctx.shadowOffsetY = 3;
+  // 꼬리 — 건물(이름표) 쪽을 가리킨다
+  ctx.fillStyle = confirm ? '#dc2626' : '#e2483a';
+  ctx.beginPath();
+  if (r.flipped) {
+    ctx.moveTo(r.tailX - 8, y + 2); ctx.lineTo(r.tailX + 8, y + 2); ctx.lineTo(r.tailX, y - 9);
+  } else {
+    ctx.moveTo(r.tailX - 8, y + r.h - 2); ctx.lineTo(r.tailX + 8, y + r.h - 2); ctx.lineTo(r.tailX, y + r.h + 9);
+  }
+  ctx.closePath();
+  ctx.fill();
+  rrPath(ctx, x, y, r.w, r.h, 15);
+  ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.shadowOffsetY = 0;
+  ctx.strokeStyle = 'rgba(255, 248, 235, 0.95)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  ctx.stroke();
   // 휴지통 아이콘 (뚜껑·몸통·줄)
-  const ix = confirm ? x + 20 : c.x;
+  const ix = confirm ? x + 23 : r.x;
   ctx.strokeStyle = '#ffffff';
   ctx.lineWidth = 2.2;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(ix - 9, c.y - 8); ctx.lineTo(ix + 9, c.y - 8);
-  ctx.moveTo(ix - 3, c.y - 12); ctx.lineTo(ix + 3, c.y - 12);
-  ctx.moveTo(ix - 7, c.y - 5); ctx.lineTo(ix - 5.5, c.y + 11);
-  ctx.lineTo(ix + 5.5, c.y + 11); ctx.lineTo(ix + 7, c.y - 5);
-  ctx.moveTo(ix - 2.5, c.y - 1); ctx.lineTo(ix - 2, c.y + 7);
-  ctx.moveTo(ix + 2.5, c.y - 1); ctx.lineTo(ix + 2, c.y + 7);
+  ctx.moveTo(ix - 9, r.y - 7); ctx.lineTo(ix + 9, r.y - 7);
+  ctx.moveTo(ix - 3, r.y - 11); ctx.lineTo(ix + 3, r.y - 11);
+  ctx.moveTo(ix - 7, r.y - 4); ctx.lineTo(ix - 5.5, r.y + 11);
+  ctx.lineTo(ix + 5.5, r.y + 11); ctx.lineTo(ix + 7, r.y - 4);
+  ctx.moveTo(ix - 2.5, r.y); ctx.lineTo(ix - 2, r.y + 7);
+  ctx.moveTo(ix + 2.5, r.y); ctx.lineTo(ix + 2, r.y + 7);
   ctx.stroke();
   if (confirm) {
+    ctx.font = '800 13px system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, x + 36, c.y + 0.5);
+    ctx.fillText(label, x + 40, r.y + 0.5);
   }
   ctx.restore();
 }
@@ -1181,7 +1239,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 }
 
 const RESOURCE_BADGE: Record<string, string> = {
-  tree: '🪵', rock: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥕', fish: '🐟',
+  tree: '🪵', rock: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥬', fish: '🐟',
 };
 
 /** 자원 노드 머리 위 배지 — 흰 원 + 자원 이모지, 살짝 둥실 */

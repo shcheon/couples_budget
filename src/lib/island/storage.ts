@@ -178,6 +178,7 @@ const BUILDING_KINDS: Building['kind'][] = [
   'shuttle-stop',
   'warehouse',
   'vegetable-garden',
+  'fishing-spot',
   'marketing-office',
 ];
 const SHOP_KINDS = new Set<string>(SHOPS.map((shop) => shop.id));
@@ -943,7 +944,7 @@ export function normalizeState(raw: unknown): IslandState | null {
   const nodes = (Array.isArray(raw.nodes)
     ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
     : init.nodes
-  ).filter((n) => n.kind !== 'veggie'); // 텃밭은 자원 노드가 아니라 건설 건물 — 옛 텃밭 노드는 제거
+  ).filter((n) => n.kind !== 'veggie' && n.kind !== 'fish'); // 텃밭·낚시터는 자원 노드가 아니라 건설 건물 — 옛 노드는 제거
   const staff = Array.isArray(raw.staff)
     ? raw.staff.map(normalizeStaff).filter((s): s is StaffMember => s !== null)
     : init.staff;
@@ -1330,7 +1331,6 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     const addKinds: Array<{ kind: ResourceNode['kind']; variant: string }> = [
       { kind: 'iron', variant: 'iron' },
       { kind: 'gold', variant: 'gold' },
-      { kind: 'fish', variant: 'fish' },
     ];
     for (const add of addKinds) {
       if (haveKinds.has(add.kind)) continue;
@@ -1590,7 +1590,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
           return Math.max(Math.abs(nx - x), Math.abs(ny - y)) >= minGap;
         });
       const usedZoneTiles = new Set<string>();
-      for (const kind of ['tree', 'rock', 'iron', 'gold', 'fish'] as const) {
+      for (const kind of ['tree', 'rock', 'iron', 'gold'] as const) {
         const res = kindToResource[kind];
         const target = NODE_TARGETS[res as keyof typeof NODE_TARGETS] ?? 0;
         let have = nodesNow.filter((n) => n.kind === kind).length;

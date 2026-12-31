@@ -215,6 +215,12 @@ export function BuildingSheet({ building, onClose, demolish }: { building: Build
       {building.kind === 'vegetable-garden' ? (
         <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 밭을 일구고 수확해 골드가 쌓여요')}</p>
       ) : null}
+      {building.kind === 'fishing-spot' ? (
+        <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 보관함에 넣어요')}</p>
+      ) : null}
+      {building.kind === 'dock' ? (
+        <p className="isl-note">{t('관광객 배가 이 부두로 들어와요')}</p>
+      ) : null}
       <p className="isl-note">{t('철거하면 건설 비용 일부를 돌려받아요')}</p>
     </IslandSheet>
   );
@@ -354,7 +360,7 @@ export function BuildSheet({
         🗑️ {t('제거')}
       </button>
       <ul className="isl-land-list">
-        {LANDSCAPE_SPECS.map((spec) => (
+        {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock')).map((spec) => (
           <li key={spec.kind} className="isl-land-card">
             <span className="isl-shop-emoji" aria-hidden="true">{spec.emoji}</span>
             <div className="isl-build-mid">
@@ -385,7 +391,7 @@ export function BuildSheet({
       </>)}
 
       {/* Phase 7 — 부두 상인 고급 자재 구매 (강철 12G · 유리 15G) */}
-      {category === 'props' ? <section className="isl-card isl-merchant">
+      {category === 'props' && state.buildings.some((b) => b.kind === 'dock') ? <section className="isl-card isl-merchant">
         <h4 className="isl-sec-title">{t('부두 상인')}</h4>
         <p className="isl-note">{t('강철 12G · 유리 15G로 고급 자재를 사요')}</p>
         <div className="isl-merchant-row">
@@ -1184,7 +1190,7 @@ export function ShopSheet({
   const restStock = Math.max(0, stock.capacity - stock.total);
   const needsStock = shopNeedsStock(building.kind);
   const soldOut = needsStock && stock.total === 0;
-  const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 12);
+  const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 5);
   const byGrade = stockByGrade(state, building.id);
   const stockProfile = shopStockProfile(building.kind);
   const stockSection = shopStockSection(building.kind);
@@ -1514,7 +1520,8 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
   const adSpend = state.marketing.todayAdSpend;
   const extraSales = state.marketing.todayExtraSales;
   const net = revenue - adSpend;
-  const highlights = state.reviews.slice(0, 3);
+  const highlights = state.reviews.slice(0, 5);
+  const [reviewsOpen, setReviewsOpen] = useState(true);
   const guests = state.sim.todayGuests;
 
   return (
@@ -1550,15 +1557,30 @@ export function SettleSheet({ state, isDayEnd, onClose, onNextDay }: SettleSheet
         </div>
       </dl>
 
-      <h4 className="isl-sec-title">{t('리뷰 하이라이트')}</h4>
-      {highlights.length > 0 ? (
-        <ReviewList items={highlights} />
-      ) : (
-        <p className="isl-note">
-          <span aria-hidden="true">💬</span>
-          {t('아직 리뷰가 없어요')}
-        </p>
-      )}
+      <div className="isl-shop-acts">
+        <button
+          type="button"
+          className="isl-btn is-ghost"
+          aria-expanded={reviewsOpen}
+          aria-controls="islSettleReviews"
+          onClick={() => setReviewsOpen((open) => !open)}
+        >
+          {reviewsOpen ? t('리뷰 접기') : t('리뷰 보기')}
+        </button>
+      </div>
+      {reviewsOpen ? (
+        <section id="islSettleReviews">
+          <h4 className="isl-sec-title">{t('최근 리뷰')}</h4>
+          {highlights.length > 0 ? (
+            <ReviewList items={highlights} />
+          ) : (
+            <p className="isl-note">
+              <span aria-hidden="true">💬</span>
+              {t('아직 리뷰가 없어요')}
+            </p>
+          )}
+        </section>
+      ) : null}
 
       {isDayEnd ? (
         <button type="button" className="isl-btn is-primary isl-block-btn" onClick={onNextDay}>
