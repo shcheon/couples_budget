@@ -44,7 +44,6 @@ import {
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
 import { WORKER_SPEED } from './gather';
-import { ZONE_INFO, ZONE_ORDER, zoneLabelAnchor, zoneRects } from './zones';
 import type {
   ArchipelagoState,
   Building,
@@ -166,10 +165,8 @@ export interface IslandViewState {
   /** Phase 13 — 마케팅 사무실 가게별 홍보 중인 가게 id · 배지 문구 */
   promotedIds?: string[];
   promotedLabel?: string;
-  /** Phase 13 — i18n 번역기 (한줄평 말풍선 · 구역 팻말 텍스트) */
+  /** Phase 13 — i18n 번역기 (한줄평 말풍선 텍스트) */
   fxLabel?: (key: string) => string;
-  /** Phase 14 — 자원 노드 시트를 연 노드 id (강조 표시) */
-  selectedNodeId?: string | null;
 }
 
 let SCENE: SceneData | null = null;
@@ -211,10 +208,10 @@ function seaLayer(w: number, h: number, dpr: number): HTMLCanvasElement | Offscr
   if (!g2) return null;
   g2.setTransform(dpr, 0, 0, dpr, 0, 0);
   const g = g2.createLinearGradient(w * 0.1, 0, w * 0.35, h);
-  g.addColorStop(0, '#43b6c6');
-  g.addColorStop(0.4, '#279dc5');
-  g.addColorStop(0.78, '#1b89b6');
-  g.addColorStop(1, '#177aa9');
+  g.addColorStop(0, '#7fd8d2');
+  g.addColorStop(0.4, '#4fc3c9');
+  g.addColorStop(0.78, '#35a8bd');
+  g.addColorStop(1, '#2b96ad');
   g2.fillStyle = g;
   g2.fillRect(0, 0, w, h);
   const rg = g2.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
@@ -385,7 +382,6 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   ctx.translate(-v.camX, -v.camY);
 
   drawSelection(ctx, v);
-  drawNodeSelection(ctx, v);
   drawLandHighlights(ctx, v);
   drawProps(ctx, S, v);
   drawGhost(ctx, v);
@@ -401,10 +397,6 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
   drawNightAmbientFx(ctx, v);
-
-  // Phase 14 — 구역 팻말(🌲 숲 · ⛰️ 광산 · 🥬 텃밭 · 🐟 낚시터) · 노드별 배치 일꾼 배지 (화면 고정 크기)
-  drawZoneTags(ctx, v);
-  drawNodeWorkerBadges(ctx, v);
 
   drawDemolishIcon(ctx, v);
 
@@ -448,91 +440,6 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       drawTileOutline(ctx, b.x + i, b.y + j, 'rgba(255, 214, 84, 0.26)', 'rgba(255, 252, 220, 0.95)', 1.8);
     }
   }
-}
-
-/** Phase 14 — 자원 노드 시트를 연 노드 타일 강조 (금색 테두리) */
-function drawNodeSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  if (!v.selectedNodeId) return;
-  const node = v.nodes.find((n) => n.id === v.selectedNodeId);
-  if (!node) return;
-  drawTileOutline(ctx, node.x, node.y, 'rgba(255, 214, 84, 0.28)', 'rgba(255, 252, 220, 0.96)', 1.9);
-}
-
-/** Phase 14 — 구역 팻말 (화면 좌표 고정 크기 pill) — 한눈에 '여기가 숲, 광산, 텃밭, 낚시터' */
-function drawZoneTags(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  const { width: w, height: h, dpr } = v;
-  const rects = zoneRects(v.island.width, v.island.height);
-  const t = v.fxLabel ?? ((k: string) => k);
-  ctx.save();
-  for (const id of ZONE_ORDER) {
-    const info = ZONE_INFO[id];
-    const anchor = zoneLabelAnchor(rects[id]);
-    const p = iso(anchor.x, anchor.y);
-    const sx = w / 2 + (p.x - v.camX) * v.zoom;
-    const sy = h / 2 + h * 0.02 + (p.y - v.camY) * v.zoom - 6;
-    if (sx < -60 || sx > w + 60 || sy < -30 || sy > h + 30) continue;
-    const label = `${info.emoji} ${t(info.name)}`;
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '800 10.5px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const tw = ctx.measureText(label).width;
-    const bw = tw + 14;
-    const bh = 18;
-    ctx.globalAlpha = 0.94;
-    ctx.fillStyle = 'rgba(24, 38, 32, 0.72)';
-    rrPath(ctx, sx - bw / 2, sy - bh / 2, bw, bh, 9);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 248, 224, 0.72)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.fillStyle = '#fff8e6';
-    ctx.fillText(label, sx, sy + 0.5, bw - 8);
-  }
-  ctx.restore();
-}
-
-/** Phase 14 — 맵 위 자원 노드 옆 배치된 일꾼 수 작은 배지 (예: 2) — 화면 좌표 고정 크기 원형 */
-function drawNodeWorkerBadges(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  if (!v.workers || v.workers.length === 0) return;
-  // 아주 멀리 축소했을 때(52×52+ 전체 보기)는 배지끼리 겹쳐 지저분하므로 숨긴다 — 확대하면 다시 보인다
-  if (v.zoom < 0.2) return;
-  const counts: Record<string, number> = {};
-  for (const wk of v.workers) {
-    if (!wk.nodeId) continue;
-    counts[wk.nodeId] = (counts[wk.nodeId] ?? 0) + 1;
-  }
-  const ids = Object.keys(counts);
-  if (ids.length === 0) return;
-  const { width: w, height: h, dpr } = v;
-  const halfW = w / 2 / v.zoom + 40;
-  const halfH = h / 2 / v.zoom + 60;
-  ctx.save();
-  for (const node of v.nodes) {
-    const n = counts[node.id];
-    if (!n) continue;
-    const p = tileCenter(node.x, node.y);
-    if (Math.abs(p.x - v.camX) > halfW || Math.abs(p.y - v.camY) > halfH) continue;
-    const sx = w / 2 + (p.x - v.camX) * v.zoom + 9;
-    const sy = h / 2 + h * 0.02 + (p.y - v.camY) * v.zoom - 13;
-    const selected = v.selectedNodeId === node.id;
-    const label = String(n);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = '800 9.5px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    const r = selected ? 9 : 7.5;
-    ctx.beginPath();
-    ctx.arc(sx, sy, r, 0, TAU);
-    ctx.fillStyle = selected ? 'rgba(255, 214, 84, 0.99)' : 'rgba(255, 185, 46, 0.97)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.95)';
-    ctx.lineWidth = 1.3;
-    ctx.stroke();
-    ctx.fillStyle = '#3d2606';
-    ctx.fillText(label, sx, sy + 0.4, r * 2 - 3);
-  }
-  ctx.restore();
 }
 
 /** 선택한 건물 위 이름표 — 팝업 대신 섬 위에 이름·대기를 띄운다 (GDD §13-2 v3.16) */
@@ -708,10 +615,10 @@ function drawSea(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     ctx.drawImage(seaBg as CanvasImageSource, 0, 0, w, h);
   } else {
     const g = ctx.createLinearGradient(w * 0.1, 0, w * 0.35, h);
-    g.addColorStop(0, '#43b6c6');
-    g.addColorStop(0.4, '#279dc5');
-    g.addColorStop(0.78, '#1b89b6');
-    g.addColorStop(1, '#177aa9');
+    g.addColorStop(0, '#7fd8d2');
+    g.addColorStop(0.4, '#4fc3c9');
+    g.addColorStop(0.78, '#35a8bd');
+    g.addColorStop(1, '#2b96ad');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
 
@@ -818,28 +725,18 @@ function drawShore(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 
 function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData) {
   // 흙 절벽 3단 단면
-  ctx.fillStyle = '#7d5236';
+  ctx.fillStyle = '#a9744f';
   ctx.fill(S.cliffLow);
-  ctx.fillStyle = '#9d6b45';
+  ctx.fillStyle = '#c08a5c';
   ctx.fill(S.cliffMid);
-  ctx.fillStyle = '#c08a57';
+  ctx.fillStyle = '#d9a877';
   ctx.fill(S.cliffTop);
 
   // 잔디 체커
-  ctx.fillStyle = '#abda87';
+  ctx.fillStyle = '#b7e39a';
   ctx.fill(S.grassA);
-  ctx.fillStyle = '#8fcc77';
+  ctx.fillStyle = '#9bd67f';
   ctx.fill(S.grassB);
-
-  // Phase 14 — 구역 바닥 힌트 (숲=이끼빛 초록 · 광산=자갈 회색 · 텃밭=흙 갈색 · 낚시터=해안 청록)
-  for (const zp of S.zonePaths) {
-    const info = ZONE_INFO[zp.id as keyof typeof ZONE_INFO];
-    if (!info) continue;
-    ctx.fillStyle = info.tint;
-    ctx.fill(zp.path);
-    ctx.fillStyle = info.tintAlt;
-    ctx.fill(zp.altPath);
-  }
 
   // 잔디 가장자리 — 모서리에 겹친 둥근 풀잎
   for (const b of S.fringe) {
@@ -2917,28 +2814,28 @@ function drawRoundTree(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const cx = x + sway;
   const cy = y - 34 * s;
   // 어두운 밑동
-  ctx.fillStyle = '#3e8a53';
+  ctx.fillStyle = '#4da364';
   for (const [ox, oy, r] of [[0, 4, 19], [-13, 9, 12], [13, 9, 12]] as const) {
     ctx.beginPath();
     ctx.arc(cx + ox * s, cy + oy * s, r * s, 0, TAU);
     ctx.fill();
   }
   // 중간 톤
-  ctx.fillStyle = '#4fa660';
+  ctx.fillStyle = '#63b873';
   for (const [ox, oy, r] of [[-4, 0, 15.5], [10, 3, 10.5], [-12, 4, 9]] as const) {
     ctx.beginPath();
     ctx.arc(cx + (ox + (rng() - 0.5) * 3) * s, cy + oy * s, r * s, 0, TAU);
     ctx.fill();
   }
   // 밝은 잎
-  ctx.fillStyle = '#67bb6f';
+  ctx.fillStyle = '#7cc984';
   for (const [ox, oy, r] of [[-8, -4, 9], [2, 1, 7.5]] as const) {
     ctx.beginPath();
     ctx.arc(cx + (ox + (rng() - 0.5) * 2) * s, cy + oy * s, r * s, 0, TAU);
     ctx.fill();
   }
   // 하이라이트
-  ctx.fillStyle = '#8ad485';
+  ctx.fillStyle = '#a5e09b';
   ctx.beginPath();
   ctx.arc(cx - 10 * s, cy - 7 * s, 4.6 * s, 0, TAU);
   ctx.arc(cx - 2 * s, cy - 5 * s, 3.2 * s, 0, TAU);
@@ -3023,7 +2920,7 @@ function drawPalm(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     const py = dx;
     const tipx = dx * len;
     const tipy = dy * len + len * 0.34;
-    ctx.fillStyle = i % 2 === 0 ? '#3d985a' : '#57b36c';
+    ctx.fillStyle = i % 2 === 0 ? '#55aa68' : '#72c07f';
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.quadraticCurveTo(dx * len * 0.5 + px * 7.5 * s, dy * len * 0.5 + py * 7.5 * s - 3 * s, tipx, tipy);
@@ -3048,18 +2945,18 @@ function drawBush(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const y = p.y;
   const sway = Math.sin(t * 1.1 + p.seed) * 0.5;
   groundShadow(ctx, x, y + 1.5, 12 * s, 5.5 * s, 0.16);
-  ctx.fillStyle = '#3f8d55';
+  ctx.fillStyle = '#57a96b';
   for (const [ox, oy, r] of [[0, -5, 8.5], [-7, -3, 6.2], [7, -3, 6.2]] as const) {
     ctx.beginPath();
     ctx.arc(x + ox * s + sway, y + oy * s, r * s, 0, TAU);
     ctx.fill();
   }
-  ctx.fillStyle = '#5ab068';
+  ctx.fillStyle = '#74bf7e';
   ctx.beginPath();
   ctx.arc(x - 2 * s + sway, y - 7 * s, 5.4 * s, 0, TAU);
   ctx.arc(x + 5 * s + sway, y - 5 * s, 3.6 * s, 0, TAU);
   ctx.fill();
-  ctx.fillStyle = '#82cd80';
+  ctx.fillStyle = '#9bda96';
   ctx.beginPath();
   ctx.arc(x - 4 * s + sway, y - 9 * s, 2.4 * s, 0, TAU);
   ctx.fill();
