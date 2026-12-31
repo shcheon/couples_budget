@@ -67,6 +67,7 @@ import {
   convertIngredient,
   convertMaterial,
   setWorkerFocus,
+  setWorkerJob,
   hireWorker,
   RESOURCE_INFO,
   sellResource,
@@ -154,6 +155,7 @@ export default function IslandView() {
   const [tool, setTool] = useState<ToolState>(null);
   const [editMode, setEditMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
   const [shopId, setShopId] = useState<string>('bld-takeout-cafe');
   const fxIdRef = useRef(1);
@@ -345,6 +347,14 @@ export default function IslandView() {
     setSelectedId(null);
     setConfirmDemolish(false);
     setDock((cur) => (cur === 'shop' ? null : cur));
+  }, []);
+
+  const handleWorkerTap = useCallback((id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setSelectedWorkerId(id);
+    setDock('gather');
   }, []);
 
   const handleNodeTap = useCallback(() => {
@@ -994,6 +1004,9 @@ export default function IslandView() {
           onTileTap={handleTileTap}
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
+          onWorkerTap={handleWorkerTap}
+          selectedWorkerId={selectedWorkerId}
+          onWorkerAssign={(id, kind) => handleSetFocus(id, kind as never)}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
           season={time.season}
@@ -1127,6 +1140,8 @@ export default function IslandView() {
             onUpgrade={handleUpgradeGather}
             onHireWorker={handleHireWorker}
             onSetFocus={handleSetFocus}
+            initialWorkerId={selectedWorkerId}
+            onSetJob={(id, job) => { const res = setWorkerJob(state, id, job); if (res.ok) { update(() => res.state); showToast(t('직업 전향 완료')); } }}
           />
         ) : null}
         {dock === 'marketing-office' ? (

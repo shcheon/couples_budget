@@ -122,6 +122,8 @@ export interface GatherWorker {
   id: string;
   /** 집중 채취 자원 6종 */
   focus: ResourceKind6;
+  /** 직업 — 나무꾼/어부/채집가/광부, 맞는 자원 채취 보너스 */
+  job?: 'lumberjack' | 'fisher' | 'gatherer' | 'miner';
   phase: 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;

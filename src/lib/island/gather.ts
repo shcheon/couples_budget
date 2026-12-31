@@ -339,7 +339,7 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       const done = ww.route.length === 0 || moveAlongRoute(ww, ww.route, WORKER_SPEED);
       if (done) {
         ww.phase = 'gather';
-        ww.timer = gatherMins;
+        ww.timer = jobBonus(ww) ? Math.max(1, Math.ceil(gatherMins / 2)) : gatherMins;
         ww.tx = ww.gx;
         ww.ty = ww.gy;
       }
@@ -348,7 +348,7 @@ export function advanceGather(state: IslandState, _minute: number): IslandState 
       ww.timer -= 1;
       if (ww.timer <= 0) {
         ww.carryKind = ww.focus;
-        ww.carry = carryMax;
+        ww.carry = carryMax + (jobBonus(ww) ? 1 : 0);
         ww.phase = 'toWarehouse';
         ww.route = routeTo(state, { x: ww.gx, y: ww.gy }, whTile);
         ww.wp = 0;
@@ -582,6 +582,25 @@ export interface FocusResult {
   state: IslandState;
   focus?: ResourceKind6;
   reason?: 'missing';
+}
+
+export const WORKER_JOBS = [
+  { id: 'lumberjack', name: '나무꾼', emoji: '🪓', resources: ['wood'] },
+  { id: 'fisher', name: '어부', emoji: '🎣', resources: ['fish'] },
+  { id: 'gatherer', name: '채집가', emoji: '🧺', resources: ['veggie'] },
+  { id: 'miner', name: '광부', emoji: '⛏️', resources: ['stone', 'iron', 'gold'] },
+] as const;
+export type WorkerJob = (typeof WORKER_JOBS)[number]['id'];
+export function jobBonus(w: GatherWorker): boolean {
+  const job = WORKER_JOBS.find((j) => j.id === w.job);
+  return !!job && (job.resources as readonly string[]).includes(w.focus);
+}
+export function setWorkerJob(state: IslandState, workerId: string, job: WorkerJob): FocusResult {
+  const g = state.gather;
+  const idx = g.workers.findIndex((w) => w.id === workerId);
+  if (idx < 0) return { ok: false, state, reason: 'missing' };
+  const workers = g.workers.map((w, i) => (i === idx ? { ...w, job } : w));
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, focus: g.workers[idx].focus };
 }
 
 /** 일꾼 한 명의 집중 자원을 바꾼다 — 노드로 다시 출발 */
