@@ -26,6 +26,7 @@ import {
   shopUnlockFor,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
+import { shopStockItem, shopStockProfile, shopStockSection } from '../lib/island/shopStockNames';
 import { processingSlots } from '../lib/island/guests';
 import {
   CAMPAIGN_ORDER,
@@ -40,6 +41,7 @@ import {
   CONVERT_INGREDIENT_GRADE,
   CONVERT_MATERIAL_KEY,
   carryCap,
+  findIngredientTarget,
   freeSpace,
   gatherMinutes,
   MAX_GATHER_LEVEL,
@@ -64,8 +66,6 @@ import {
 } from '../lib/island/selectors';
 import {
   freshLotsSummary,
-  gradeEmoji,
-  gradeName,
   hireCostFor,
   isShopKind,
   marketPriceFor,
@@ -289,6 +289,7 @@ export function BuildSheet({
           const prevName = unlock.prevId ? SHOPS.find((x) => x.id === unlock.prevId)?.name ?? unlock.prevId : '';
           const seasonDef = shopSeason(shop.id);
           const stockUse = shopStockUse(shop.id);
+          const stockSection = shopStockSection(shop.id);
           return (
             <li key={shop.id} className={`isl-build-card${open ? '' : ' is-locked-card'}`} data-shop={shop.id} data-unlock={unlock.status} data-built={builtCount}>
               <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
@@ -311,7 +312,7 @@ export function BuildSheet({
                   <span title={shop.stay ? t('1박 체류') : t('처리시간')}>{shop.stay ? '🌙1' : `⏱️${shop.sec ?? 0}`}</span>
                   <span title={t('수용')}>👥{shop.capacity}</span>
                   <span title={t('주력')}>{shop.skill.map((key) => SKILLS[key].emoji).join('')}</span>
-                  <span title={t('식자재')}>🍽️{stockUse}</span>
+                  <span title={t(stockSection.name)} data-stock-ico={shop.id}>{stockSection.emoji}{stockUse}</span>
                 </p>
               </div>
               {owned ? (
@@ -516,10 +517,11 @@ interface AutomationActions {
 }
 
 /** Phase 10 — 자동화 도우미 (Lv.3 해금): 청소 로봇 2,500G · 자동 발주 도우미 3,000G + ON/OFF 토글 */
-function AutomationBlock({ state, onBuyRobot, onToggleRobot, onBuyAutoOrder, onToggleAutoOrder }: { state: IslandState } & AutomationActions) {
+function AutomationBlock({ state, shopKind, onBuyRobot, onToggleRobot, onBuyAutoOrder, onToggleAutoOrder }: { state: IslandState; shopKind: string } & AutomationActions) {
   const { t } = useI18n();
   const unlocked = true; // 자동화 해금 게이트 없음
   const auto = state.automation;
+  const autoBasicItem = shopStockItem(shopKind, 'basic');
   return (
     <section className="isl-card isl-automation" aria-label={t('자동화 도우미')} data-automation-unlocked={unlocked ? '1' : '0'}>
       <h4 className="isl-sec-title">🤖 {t('자동화 도우미')}</h4>
@@ -563,7 +565,7 @@ function AutomationBlock({ state, onBuyRobot, onToggleRobot, onBuyAutoOrder, onT
           <span className="isl-auto-emoji" aria-hidden="true">📦</span>
           <div className="isl-auto-mid">
             <b>{t('자동 발주 도우미')}</b>
-            <small>{t('재고 20% 이하 시 기본 식자재 자동 발주 · 시세 1.2배 초과면 내일로')}</small>
+            <small>{t('재고 20% 이하 시 {item} 자동 발주 · 시세 1.2배 초과면 내일로', { item: t(autoBasicItem.name) })}</small>
             {auto.autoOrder.owned ? (
               <small className="isl-auto-count">{t('발주 {n}칸 · {c}G 사용', { n: auto.autoOrderCount, c: fmt(auto.autoOrderSpent) })}</small>
             ) : null}
@@ -817,6 +819,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
   const free = freeSpace(g);
   const focusCounts = workersByFocus(g);
   const nextHire = workerHireCost(g.workers.length);
+  const ingredientTarget = findIngredientTarget(state);
   const upgrades: { key: UpgradeKey; name: string; lv: number; desc: string; nextDesc: string }[] = [
     {
       key: 'speed',
@@ -868,6 +871,7 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
           const info = RESOURCE_INFO[kind];
           const count = g.store[kind] ?? 0;
           const grade = CONVERT_INGREDIENT_GRADE[kind];
+          const convItem = grade ? shopStockItem(ingredientTarget?.kind, grade) : null;
           const matKey = CONVERT_MATERIAL_KEY[kind];
           const workersHere = focusCounts[kind] ?? 0;
           return (
@@ -904,10 +908,16 @@ export function GatherSheet({ state, onClose, onToast, onSell, onConvertIngredie
                     type="button"
                     className={count >= CONVERT_INGREDIENT_COST ? 'isl-mini-btn is-conv' : 'isl-mini-btn is-conv is-off'}
                     data-convert-ing={kind}
+                    data-convert-to={ingredientTarget?.kind ?? 'takeout-cafe'}
+                    data-convert-item={convItem?.name ?? ''}
                     disabled={count < CONVERT_INGREDIENT_COST}
+                    title={t('{shop} 재고로 전환', { shop: t(ingredientTarget?.name ?? '테이크아웃 카페') })}
                     onClick={() => onConvertIngredient(kind)}
                   >
-                    {t('식자재 {n}개 → {grade} 1칸', { n: CONVERT_INGREDIENT_COST, grade: t(grade === 'local' ? '로컬' : '기본') })}
+                    {t('{item} 1칸 · {n}개', {
+                      n: CONVERT_INGREDIENT_COST,
+                      item: t(convItem?.name ?? (grade === 'local' ? '로컬' : '기본')),
+                    })}
                   </button>
                 ) : null}
                 {matKey ? (
@@ -1211,6 +1221,8 @@ export function ShopSheet({
   const soldOut = needsStock && stock.total === 0;
   const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 12);
   const byGrade = stockByGrade(state, building.id);
+  const stockProfile = shopStockProfile(building.kind);
+  const stockSection = shopStockSection(building.kind);
   const freshLots = freshLotsSummary(state, building.id);
   const causes = rootCauseSummary(state, building.id);
   const discards = state.opsLog.filter((entry) => entry.kind === 'freshDiscard' && entry.shopId === building.id).slice(0, 2);
@@ -1281,7 +1293,7 @@ export function ShopSheet({
       {soldOut ? (
         <p className="isl-soldout-note" role="status" data-soldout="1">
           <span aria-hidden="true">🚫</span>
-          {t('품절 · 식자재를 채워 주세요')}
+          {t('품절 · {item} 채워 주세요', { item: t(stockProfile.grades.basic.name) })}
         </p>
       ) : null}
 
@@ -1297,13 +1309,15 @@ export function ShopSheet({
           <h4 className="isl-sec-title">{t('재고')}</h4>
           <p className="isl-note" data-nostock="1">
             <span aria-hidden="true">✨</span>
-            {t('식자재 없이 운영되는 시설이에요 · 품절·헛걸음 없음')}
+            {t('이 시설은 재고 품목 없이 운영돼요 · 품절·헛걸음 없음')}
           </p>
         </section>
       ) : (
       <section className="isl-shop-block">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('재고')}</h4>
+          <h4 className="isl-sec-title" data-stock-section={building.kind}>
+            <span aria-hidden="true">{stockSection.emoji}</span> {t(stockSection.name)}
+          </h4>
           <b className="isl-stock-count">{t('{n}/{max}칸', { n: stock.total, max: stock.capacity })}</b>
         </div>
         <div
@@ -1321,12 +1335,15 @@ export function ShopSheet({
           {restStock > 0 ? <span className="isl-stock-seg is-rest" style={{ flexGrow: restStock }} /> : null}
         </div>
         <ul className="isl-stock-legend">
-          {GRADES.map((grade) => (
-            <li key={grade.id}>
-              <i style={{ background: grade.color }} aria-hidden="true" />
-              {grade.emoji} {t(grade.name)} <b>{stock.byGrade[grade.id]}</b>
-            </li>
-          ))}
+          {GRADES.map((grade) => {
+            const item = stockProfile.grades[grade.id];
+            return (
+              <li key={grade.id} data-grade={grade.id} title={t(grade.name)}>
+                <i style={{ background: grade.color }} aria-hidden="true" />
+                {item.emoji} {t(item.name)} <b>{stock.byGrade[grade.id]}</b>
+              </li>
+            );
+          })}
         </ul>
 
         {/* Phase 8 — 신선도: 프리미엄·특산만 (5일 최상 → 6일 하락 → 7일 폐기) */}
@@ -1338,7 +1355,7 @@ export function ShopSheet({
           ) : (
             freshLots.map((lot) => (
               <span key={lot.grade} className={`isl-fresh-row is-${lot.state}`} data-fresh-grade={lot.grade} data-fresh-days={lot.freshDaysLeft}>
-                <em>{gradeEmoji(lot.grade)} {t(gradeName(lot.grade))}</em>
+                <em>{stockProfile.grades[lot.grade].emoji} {t(stockProfile.grades[lot.grade].name)}</em>
                 <b>{`D-${lot.freshDaysLeft}`}</b>
                 <span>{lot.state === 'degraded' ? `⚠ ${t('신선도 하락 · 보정 절반')}` : t('신선도 최상')}</span>
                 <small>{t('{n}칸', { n: lot.qty })}</small>
@@ -1349,7 +1366,7 @@ export function ShopSheet({
         {discards.map((entry) => (
           <p key={entry.id} className="isl-discard-note">
             <span aria-hidden="true">♻️</span>
-            {t('{grade} 식자재 {qty}칸이 신선도 만료로 폐기됐어요', { grade: t(gradeName(entry.grade)), qty: entry.qty })}
+            {t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', { grade: t(stockProfile.grades[entry.grade].name), qty: entry.qty })}
           </p>
         ))}
         <div className="isl-fresh">
@@ -1364,7 +1381,9 @@ export function ShopSheet({
       {needsStock ? (
       <section className="isl-shop-block">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('식자재 구매')}</h4>
+          <h4 className="isl-sec-title" data-buy-section={building.kind}>
+            <span aria-hidden="true">{stockSection.emoji}</span> {t('{section} 구매', { section: t(stockSection.name) })}
+          </h4>
           <span className="isl-market-label">{t('오늘의 시세')}</span>
         </div>
         <div className="isl-grade-grid">
@@ -1373,6 +1392,7 @@ export function ShopSheet({
             const trend = marketTrendFor(state, grade.id);
             const trendLabel =
               trend === 'up' ? t('어제보다 비싸요') : trend === 'down' ? t('어제보다 싸요') : t('어제와 같아요');
+            const item = stockProfile.grades[grade.id];
             return (
               <button
                 key={grade.id}
@@ -1381,12 +1401,13 @@ export function ShopSheet({
                 data-grade={grade.id}
                 data-price={price}
                 data-trend={trend}
+                data-item={item.name}
                 onClick={() => onBuyIngredient(building.id, grade.id)}
-                aria-label={`${t(grade.name)} ${t('1칸 구매')} ${price}G · ${trendLabel}`}
-                title={trendLabel}
+                aria-label={`${t(item.name)} ${t('1칸 구매')} ${price}G · ${trendLabel}`}
+                title={`${trendLabel} · ${t(grade.name)}`}
               >
-                <span className="isl-grade-emoji" aria-hidden="true">{grade.emoji}</span>
-                <span className="isl-grade-name">{t(grade.name)}</span>
+                <span className="isl-grade-emoji" aria-hidden="true">{item.emoji}</span>
+                <span className="isl-grade-name">{t(item.name)}</span>
                 <b className="isl-grade-price">
                   {price}G
                   <small className={`isl-trend is-${trend}`} aria-hidden="true">
@@ -1487,6 +1508,7 @@ export function ShopSheet({
       {/* Phase 13 — 직원 탭이 사라져 자동화 도우미(청소 로봇·자동 발주)는 가게 관리 시트 안으로 들어왔다 */}
       <AutomationBlock
         state={state}
+        shopKind={building.kind}
         onBuyRobot={onBuyRobot}
         onToggleRobot={onToggleRobot}
         onBuyAutoOrder={onBuyAutoOrder}

@@ -58,7 +58,6 @@ import {
   buyIngredient,
   buyRecovery,
   cleanTrash,
-  gradeName,
   hireStaff,
   skillUpStaff,
   soldOutShopIds,
@@ -66,6 +65,7 @@ import {
   TRASH_CLEAN_WARMTH,
 } from '../lib/island/shopOps';
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
+import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   convertIngredient,
   convertMaterial,
@@ -511,7 +511,9 @@ export default function IslandView() {
       if (res.ok) {
         update(() => res.state);
         audio.playSfx('coin');
-        showToast(t('{grade} +1칸 · {cost}G', { grade: t(gradeName(grade)), cost: formatNumber(res.price ?? 0) }));
+        const target = state.buildings.find((b) => b.id === targetShopId);
+        const item = shopStockItem(target?.kind, grade);
+        showToast(t('{grade} +1칸 · {cost}G', { grade: t(item.name), cost: formatNumber(res.price ?? 0) }));
       } else if (res.reason === 'capacity') {
         showToast(t('재고가 가득 찼어요'));
       } else if (res.reason === 'coin') {
@@ -619,7 +621,14 @@ export default function IslandView() {
       if (res.ok) {
         update(() => res.state);
         audio.playSfx('place');
-        showToast(t('{name} {n}개 → {grade} 식자재 1칸', { name: t(RESOURCE_INFO[resource].name), n: res.qty, grade: t(res.grade === 'local' ? '로컬' : '기본') }));
+        const target = state.buildings.find((b) => b.id === res.shopId);
+        const item = shopStockItem(target?.kind, res.grade ?? 'basic');
+        showToast(t('{name} {n}개 → {shop} {item} 1칸', {
+          name: t(RESOURCE_INFO[resource].name),
+          n: res.qty,
+          shop: t(target?.name ?? '테이크아웃 카페'),
+          item: t(item.name),
+        }));
       } else if (res.reason === 'capacity') {
         showToast(t('식자재 재고가 가득 찼어요'));
       } else if (res.reason === 'empty') {
@@ -920,9 +929,11 @@ export default function IslandView() {
         entry.at.day === next.time.day,
     );
     if (discarded) {
+      const target = next.buildings.find((b) => b.id === discarded.shopId);
+      const item = shopStockItem(target?.kind, discarded.grade);
       showToast(
-        t('{grade} 식자재 {qty}칸이 신선도 만료로 폐기됐어요', {
-          grade: t(gradeName(discarded.grade)),
+        t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', {
+          grade: t(item.name),
           qty: discarded.qty,
         }),
       );
