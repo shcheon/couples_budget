@@ -78,6 +78,7 @@ import {
   upgradeGather,
   workerHireCost,
   workerSpeed,
+  gatherMinutes,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { festivalStatusFor } from '../lib/island/season';
@@ -1151,12 +1152,13 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           transportStage={transportStage}
           highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
           highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
-          canDemolish={canDemolishSelected && dock === null && !tool}
+          canDemolish={canDemolishSelected && selectedBuilding?.kind !== 'warehouse' && dock === null && !tool}
           demolishConfirm={confirmDemolish}
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}
           workers={state.gather.workers}
           workerSpeed={workerSpeed(state.gather)}
+          workerGatherMinutes={gatherMinutes(state.gather)}
           selectedNodeId={dock === 'node' ? nodeId : null}
           promotedIds={promotedIds}
           promotedLabel={promotedLabel}

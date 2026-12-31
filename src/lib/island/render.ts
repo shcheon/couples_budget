@@ -168,6 +168,8 @@ export interface IslandViewState {
   /** Phase 13 — 일꾼 (노드 ↔ 보관함 왕복 채취) */
   workers?: GatherWorker[];
   workerSpeed?: number;
+  /** 채취 1회 총 시간 (게임 분) — 진행바 계산용 */
+  workerGatherMinutes?: number;
   selectedNodeId?: string | null;
   /** Phase 13 — 마케팅 사무실 가게별 홍보 중인 가게 id · 배지 문구 */
   promotedIds?: string[];
@@ -948,8 +950,10 @@ function drawFlowerCluster(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
   const t = v.time;
+  // 부두(항구)가 없으면 배는 아예 그리지 않는다 — 장식용 정박 배 소품 포함
+  const hasDock = v.buildings.some((b) => b.kind === 'dock');
   // Phase 6 — 배가 접안 중이면 고정 배 소품은 숨긴다 (같은 자리에 두 척이 겹치지 않게)
-  const list: PropDef[] = v.simBoats.length > 0 ? S.props.filter((p) => p.kind !== 'boat') : S.props.slice();
+  const list: PropDef[] = !hasDock || v.simBoats.length > 0 ? S.props.filter((p) => p.kind !== 'boat') : S.props.slice();
 
   // 화면 밖 컬링 — 손님·배·연출이 많아져도 보이는 것만 그린다
   const halfW = v.width / 2 / v.zoom;
@@ -999,7 +1003,6 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 
   // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 13: 인원수에 따른 배 크기 등급(작은·중간·큰 배)
   // 부두(항구)가 없으면 배 자체가 나타나지 않는다 — 철거 직후 남은 배도 그리지 않는다
-  const hasDock = v.buildings.some((b) => b.kind === 'dock');
   for (const boat of hasDock ? v.simBoats : []) {
     const pos = boatVisualPos(boat, v.extraMinutes, S);
     const w = iso(pos.x, pos.y);
@@ -1044,6 +1047,10 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         seed: 300 + Number(String(worker.id).replace(/\D/g, '')) || 301,
         variant: worker.focus,
         workerPhase: worker.phase,
+        gatherProgress:
+          worker.phase === 'gather'
+            ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutes ?? 5)))
+            : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
         walk: moving,
         face,
@@ -2880,6 +2887,24 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
         ctx.arc(upperX - 1.2, cy - 2, 1.1, 0, TAU);
         ctx.fill();
       }
+    }
+  }
+  // 채취 중 — 머리 위 프로그레스바 (얼마나 캤는지)
+  if (gathering && p.gatherProgress !== undefined) {
+    const bw = 26;
+    const bh = 4.6;
+    const bx = x - bw / 2;
+    const by = headY - 34;
+    ctx.fillStyle = 'rgba(58, 42, 26, 0.55)';
+    rrPath(ctx, bx - 1, by - 1, bw + 2, bh + 2, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
+    rrPath(ctx, bx, by, bw, bh, 2.3);
+    ctx.fill();
+    if (p.gatherProgress > 0) {
+      ctx.fillStyle = '#57b96a';
+      rrPath(ctx, bx, by, Math.max(bh, bw * p.gatherProgress), bh, 2.3);
+      ctx.fill();
     }
   }
   ctx.restore();

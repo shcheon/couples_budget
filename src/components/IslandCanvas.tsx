@@ -144,6 +144,7 @@ interface IslandCanvasProps {
   /** Phase 13 — 일꾼 · 홍보 배지 · 한줄평 번역 */
   workers: GatherWorker[];
   workerSpeed?: number;
+  workerGatherMinutes?: number;
   /** Phase 14 — 자원 노드 시트를 연 노드 id (강조) */
   selectedNodeId?: string | null;
   promotedIds: string[];
@@ -425,6 +426,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
         workers: L.workers,
         workerSpeed: L.workerSpeed,
+        workerGatherMinutes: L.workerGatherMinutes,
         selectedNodeId: L.selectedNodeId ?? null,
         promotedIds: L.promotedIds,
         promotedLabel: L.promotedLabel,
