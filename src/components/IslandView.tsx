@@ -15,7 +15,6 @@ import {
 } from './IslandSheets';
 import { EndingScreen, FestivalBanner, IslandToast } from './IslandOverlays';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
-import { BAND_LABEL_KEYS } from '../lib/island/lighting';
 import {
   displayMinute,
   isDayEnd,
@@ -24,21 +23,6 @@ import {
   withSpeed,
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
-import { createInitialState } from '../lib/island/initialState';
-import {
-  endingStatus,
-  nextRoundMeta,
-  offSeasonShopIds,
-  spendStarOnPerk,
-  tryLevelUpBuilding,
-} from '../lib/island/catalog';
-import {
-  buyAutoOrder,
-  buyRobot,
-  toggleAutoOrder,
-  toggleRobot,
-} from '../lib/island/automation';
-import { transportInfo } from '../lib/island/guests';
 import { formatClock, formatNumber, formatRating, totalMaterials } from '../lib/island/selectors';
 import {
   checkPlacement,
@@ -71,13 +55,10 @@ import {
   activeFlowMode,
   festivalStatusFor,
   flowInflowMult,
-  SEASON_BAND_LABEL,
-  seasonBandForDay,
   WEATHER_EMOJI,
   WEATHER_LABEL,
   weatherInflowMult,
   seasonInflowMult,
-  offSeasonMarketMult,
 } from '../lib/island/season';
 import { claimMission, missionSummary, rewardParts, tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
 import { useIslandGame } from '../lib/island/useIslandGame';
@@ -88,7 +69,6 @@ import type {
   IngredientGrade,
   Lighting,
   LightingOverride,
-  PerkId,
   RecoveryKey,
   SkillAxis,
 } from '../lib/island/types';
@@ -118,6 +98,9 @@ interface IslandViewProps {
 
 const SPEEDS: GameSpeed[] = [1, 2, 4];
 
+/** 계절 아이콘 — 상단 HUD 2줄 날짜 표시용 (텍스트 대신) */
+const SEASON_EMOJI: Record<string, string> = { spring: '🌸', summer: '🌊', autumn: '🍁', winter: '❄️' };
+
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (팝업·시트 없음) */
 type DockKind = 'build' | 'staff' | 'marketing' | 'expand' | 'shop' | 'settle' | 'preview' | 'mission' | null;
 
@@ -131,7 +114,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const { t } = useI18n();
   // Phase 4 — 게임 상태와 localStorage 저장 (초기 상태는 GDD §3-2)
   const { state, update, reset } = useIslandGame();
-  const { time, resources, island } = state;
+  const { time, resources } = state;
   // 도크 모드 상태 (화면 상태만) — 아이콘 탭으로 도크 안에서 전환
   const [dock, setDock] = useState<DockKind>(null);
   const [confirmDemolish, setConfirmDemolish] = useState(false);
@@ -141,9 +124,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const dayKey = `${time.year}-${time.season}-${time.day}`;
   const [festivalDismissedKey, setFestivalDismissedKey] = useState<string | null>(null);
   const [festivalPreview, setFestivalPreview] = useState(false);
-  const [ending, setEnding] = useState<'real' | 'preview' | null>(null);
-  /** 실제 엔딩 연출은 이번 회차에 한 번만 자동으로 연다 (새로고침 후 다시 열지 않도록) */
-  const endingShownRef = useRef<string | null>(null);
+  const [ending, setEnding] = useState(false);
   const [toast, setToast] = useState<{ id: number; text: string } | null>(null);
   const toastTimer = useRef<number | null>(null);
   // Phase 7 — 건설 모드 · 이동 · 편집 선택 · 건설 연출
@@ -171,7 +152,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (ending) setEnding(null);
+      if (ending) setEnding(false);
       else if (dock) setDock(null);
       else if (festivalPreview) setFestivalPreview(false);
     };
@@ -196,7 +177,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     (reason: PlacementError) => {
       if (reason === 'overlap') return t('겹치는 칸이 있어요');
       if (reason === 'cost') return t('코인·자재가 부족해요');
-      if (reason === 'locked') return t('아직 열리지 않은 가게예요');
       if (reason === 'bounds' || reason === 'water') return t('물 위나 섬 밖에는 놓을 수 없어요');
       return t('여기에는 놓을 수 없어요');
     },
@@ -204,11 +184,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   );
 
   const protectedText = useCallback(
-    (kind: BuildingKind) => {
-      if (kind === 'takeout-cafe') return t('기본 가게는 철거할 수 없어요');
-      if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 옮기거나 철거할 수 없어요');
-      return t('부두는 옮기거나 철거할 수 없어요');
-    },
+    (kind: BuildingKind) =>
+      kind === 'takeout-cafe' ? t('기본 가게는 철거할 수 없어요') : t('부두는 옮기거나 철거할 수 없어요'),
     [t],
   );
 
@@ -313,8 +290,8 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const startMove = useCallback(() => {
     if (!selectedBuilding) return;
-    if (selectedBuilding.kind === 'dock' || selectedBuilding.kind === 'bridge' || selectedBuilding.kind === 'shuttle-stop') {
-      showToast(protectedText(selectedBuilding.kind));
+    if (selectedBuilding.kind === 'dock') {
+      showToast(protectedText('dock'));
       return;
     }
     setTool({ type: 'move', buildingId: selectedBuilding.id, kind: selectedBuilding.kind, w: selectedBuilding.w, h: selectedBuilding.h });
@@ -509,108 +486,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     [state, update, showToast, t],
   );
 
-  /* ---------- Phase 10 — 시설 레벨업 · 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
-
-  const handleLevelUp = useCallback(
-    (targetShopId: string) => {
-      const res = tryLevelUpBuilding(state, targetShopId);
-      if (res.ok) {
-        update(() => res.state);
-        showToast(t('레벨업 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
-      } else if (res.reason === 'max') {
-        showToast(t('최고 레벨이에요'));
-      } else {
-        showToast(t('코인·자재가 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleBuyRobot = useCallback(() => {
-    const res = buyRobot(state);
-    if (res.ok) {
-      update(() => res.state);
-      showToast(t('청소 로봇 영입 · 쓰레기를 알아서 치워요'));
-    } else if (res.reason === 'locked') showToast(t('섬 Lv.3에 열려요'));
-    else showToast(t('코인이 부족해요'));
-  }, [state, update, showToast, t]);
-
-  const handleToggleRobot = useCallback(() => {
-    const res = toggleRobot(state);
-    if (res.ok) {
-      update(() => res.state);
-      showToast(res.state.automation.robot.enabled ? t('청소 로봇 ON') : t('청소 로봇 OFF'));
-    }
-  }, [state, update, showToast, t]);
-
-  const handleBuyAutoOrder = useCallback(() => {
-    const res = buyAutoOrder(state);
-    if (res.ok) {
-      update(() => res.state);
-      showToast(t('자동 발주 도우미 영입 · 재고가 줄면 알아서 발주해요'));
-    } else if (res.reason === 'locked') showToast(t('섬 Lv.3에 열려요'));
-    else showToast(t('코인이 부족해요'));
-  }, [state, update, showToast, t]);
-
-  const handleToggleAutoOrder = useCallback(() => {
-    const res = toggleAutoOrder(state);
-    if (res.ok) {
-      update(() => res.state);
-      showToast(res.state.automation.autoOrder.enabled ? t('자동 발주 ON') : t('자동 발주 OFF'));
-    }
-  }, [state, update, showToast, t]);
-
-  const handleSpendStar = useCallback(
-    (perkId: PerkId) => {
-      const res = spendStarOnPerk(state, perkId);
-      if (res.ok) {
-        update(() => res.state);
-        showToast(t('특전 강화 · ⭐ {n} 남음', { n: res.state.meta.stars }));
-      } else if (res.reason === 'stars') {
-        showToast(t('봉봉 스타가 부족해요'));
-      } else if (res.reason === 'max') {
-        showToast(t('최고'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  // 뉴게임+ — 지금 저장은 백업해 두고, 별·특전·회차만 계승한 새 섬으로 (기존 저장 안전 초기화)
-  const handleNewGamePlus = useCallback(() => {
-    try {
-      window.localStorage.setItem('rb_bongbong_island_save_ng_backup', JSON.stringify(state));
-    } catch {
-      /* 백업에 실패해도 진행은 계속한다 */
-    }
-    const fresh = createInitialState(nextRoundMeta(state.meta));
-    update(() => fresh);
-    setEnding(null);
-    setDock(null);
-    setTool(null);
-    setEditMode(false);
-    setSelectedId(null);
-    showToast(t('뉴게임+ 시작 · {n}회차 · 별·특전 계승', { n: fresh.meta.round }));
-  }, [state, update, showToast, t]);
-
-  // 실제 엔딩 달성 감지 → 엔딩 성적표를 자동으로 한 번 연다
-  useEffect(() => {
-    const seenKey = `${state.meta.round}:${state.meta.endingSeenRound}`;
-    if (endingShownRef.current === null) {
-      endingShownRef.current = seenKey;
-      return;
-    }
-    if (state.meta.endingSeenRound === state.meta.round && state.meta.endingSeenRound > 0 && endingShownRef.current !== seenKey) {
-      endingShownRef.current = seenKey;
-      if (endingStatus(state).achieved) setEnding('real');
-    }
-  }, [state]);
-
   // 미리보기 트레이에서 고른 화면 열기 — 트레이를 먼저 닫고 정산 트레이·축제 배너·엔딩 트레이를 연다
   const pickPreview = useCallback((kind: PreviewKind) => {
     setDock(null);
     if (kind === 'settle') setDock('settle');
     else if (kind === 'festival') setFestivalPreview(true);
-    else setEnding('preview');
+    else setEnding(true);
   }, []);
 
   // Phase 5 — 재생/일시정지. 02:00 에서는 정산 트레이를 다시 연다 (그 전에는 시계가 흐르지 않는다)
@@ -637,6 +518,12 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     },
     [update],
   );
+
+  // 조명 아이콘 한 개를 탭할 때마다 자동 → 낮 → 저녁 → 자동 순환
+  const cycleLighting = useCallback(() => {
+    const cur = state.settings.lightingOverride;
+    changeLighting(cur === null ? 'day' : cur === 'day' ? 'evening' : null);
+  }, [state.settings.lightingOverride, changeLighting]);
 
   // 02:00 에 닿으면 시계가 멈추고 하루 정산 트레이가 자동으로 열린다 (하루에 한 번)
   useEffect(() => {
@@ -681,39 +568,18 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
 
   const lighting = time.lighting;
   const lightingOverride = state.settings.lightingOverride;
-  // Phase 6 — 가게 안에 손님이 있으면 창문을 밝히고 김을 낸다 · Phase 10 — 19종 전체
+  // Phase 6 — 가게 안에 손님이 있으면 창문을 밝히고 김을 낸다
   const cafeBusy = state.sim.guests.some((guest) => guest.phase === 'inside');
-  const busyShopIds = useMemo(() => {
-    const ids = new Set<string>();
-    for (const guest of state.sim.guests) {
-      if ((guest.phase === 'inside' || guest.phase === 'react' || guest.phase === 'stay') && guest.shopId) ids.add(guest.shopId);
-    }
-    return [...ids];
-  }, [state.sim.guests]);
-  const stayCounts = useMemo(() => {
-    const out: Record<string, number> = {};
-    for (const guest of state.sim.guests) {
-      if (guest.phase === 'stay' && guest.shopId) out[guest.shopId] = (out[guest.shopId] ?? 0) + 1;
-    }
-    return out;
-  }, [state.sim.guests]);
-  const offSeasonIds = useMemo(() => offSeasonShopIds(state), [state]);
-  const transportStage = transportInfo(state).stage;
-  const robotPos = state.automation.robot.owned && state.automation.robot.enabled
-    ? { x: state.automation.robot.x, y: state.automation.robot.y }
-    : null;
   const seasonName = t(SEASON_LABEL_KEYS[time.season]);
   const dateLabel = t('{season} {day}일', { season: seasonName, day: time.day });
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
   const clockLabel = formatClock(displayMinute(time.minute));
-  const islandSize = `${island.width}×${island.height}`;
   const materialTotal = totalMaterials(resources);
   const materialBreakdown = `${t('목재')} ${resources.wood} · ${t('돌')} ${resources.stone} · ${t('강철')} ${resources.steel} · ${t('유리')} ${resources.glass}`;
 
   // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 미션 트래커
   const weather = state.weather.today;
   const weatherLabel = t(WEATHER_LABEL[weather]);
-  const band = seasonBandForDay(time.day);
   const festivalStatus = festivalStatusFor(time);
   const showFestivalBanner = festivalPreview || festivalDismissedKey !== dayKey;
   const festivalWhen = festivalStatus.active ? t('오늘 개최 · 매출 ×1.3') : t('21~22일 개최 · 재고 준비!');
@@ -722,8 +588,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
   const flowMode = activeFlowMode(state.flow, todayAbs);
   const inflowNow = Math.round(weatherInflowMult(weather) * seasonInflowMult(time) * flowInflowMult(state.flow, todayAbs) * 100) / 100;
   const mission = missionSummary(state);
-  const offMult = offSeasonMarketMult(time);
-  const bandSummary = offMult < 1 ? t('비수기 · 시세 60%') : festivalStatus.active ? t('축제일') : t(SEASON_BAND_LABEL[band]);
 
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
@@ -770,13 +634,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           season={time.season}
           touchEvents={state.touch.events}
           onTouchTap={handleTouchTap}
-          busyShopIds={busyShopIds}
-          stayCounts={stayCounts}
-          offSeasonIds={offSeasonIds}
-          offSeasonLabel={t('시즌 휴업 · 준비 중')}
-          robot={robotPos}
-          archipelago={state.archipelago}
-          transportStage={transportStage}
         />
         {/* Phase 9 — 계절 축제 배너: 실제 날짜에서 계산 (평소 D-day · 21~22일 축제 모드) */}
         {showFestivalBanner ? (
@@ -794,34 +651,57 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
         ) : null}
       </div>
 
-      {/* 상단 HUD — 자원 필 · 날짜/배속 필 (섬 위에 떠 있는 게임 표시줄) */}
+      {/* 상단 HUD — 딱 두 줄. 1줄 자원+미션, 2줄 날짜·시계·날씨·손님+배속·조명·미리보기.
+          텍스트 라벨 없이 아이콘+숫자만 (뜻은 aria-label/title). */}
       <header className="isl-hud">
-        <div className="isl-hud-row" role="group" aria-label={t('자원')}>
-          <span className="isl-hud-pill" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}>
-            <CoinIcon /><b>{formatNumber(resources.coin)}G</b>
+        <div className="isl-hud-row">
+          <span className="isl-hud-bar" role="group" aria-label={t('자원')}>
+            <span className="isl-hud-seg" aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`} title={t('코인')}>
+              <CoinIcon /><b>{formatNumber(resources.coin)}</b>
+            </span>
+            <span className="isl-hud-seg" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
+              <WoodIcon /><b>{formatNumber(materialTotal)}</b>
+            </span>
+            <span className="isl-hud-seg" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`} title={t('온기')}>
+              <WarmIcon /><b>{formatNumber(resources.warmth)}</b>
+            </span>
+            <span className="isl-hud-seg" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`} title={t('평판')}>
+              <StarIcon /><b>{formatRating(resources.reputation)}</b>
+            </span>
           </span>
-          <span className="isl-hud-pill" aria-label={`${t('자재')} ${materialBreakdown}`} title={materialBreakdown}>
-            <WoodIcon /><b>{formatNumber(materialTotal)}</b>
-          </span>
-          <span className="isl-hud-pill" aria-label={`${t('온기')} ${formatNumber(resources.warmth)}`}>
-            <WarmIcon /><b>{formatNumber(resources.warmth)}</b>
-          </span>
-          <span className="isl-hud-pill" aria-label={`${t('평판')} ${formatRating(resources.reputation)}`}>
-            <StarIcon /><b>{formatRating(resources.reputation)}</b>
-          </span>
+          <button
+            type="button"
+            className={mission.claimable > 0 ? 'isl-quest has-reward' : 'isl-quest'}
+            aria-label={`${t('초반 7일 미션')} ${mission.done}/${mission.total}`}
+            aria-pressed={dock === 'mission'}
+            data-mission-done={mission.done}
+            data-mission-claimable={mission.claimable}
+            title={mission.next ? t(mission.next.title) : t('모든 미션 완료')}
+            onClick={() => toggleDock('mission')}
+          >
+            <span aria-hidden="true">🎯</span><b>{mission.done}/{mission.total}</b>
+            {mission.claimable > 0 ? <i className="isl-mission-dot">{mission.claimable}</i> : null}
+          </button>
         </div>
         <div className="isl-hud-row">
-          <span className="isl-hud-pill isl-when">
-            <span className="isl-day">{dateLabel}</span>
-            <span className={time.paused ? 'isl-clock is-paused' : 'isl-clock'}>{clockLabel}</span>
-            <span
-              className="isl-weather"
-              data-weather={weather}
-              aria-label={`${t('날씨')} ${weatherLabel}`}
-              title={weatherLabel}
-            >
-              {WEATHER_EMOJI[weather]}
+          <span className="isl-hud-bar" role="status">
+            <span className="isl-hud-seg" aria-label={dateLabel} title={dateLabel}>
+              <span aria-hidden="true">{SEASON_EMOJI[time.season]}</span><b>{time.day}</b>
             </span>
+            <span className={time.paused ? 'isl-hud-seg isl-clock is-paused' : 'isl-hud-seg isl-clock'}>
+              <b>{clockLabel}</b>
+            </span>
+            <span className="isl-hud-seg" aria-label={`${t('날씨')} ${weatherLabel}`} title={weatherLabel}>
+              <span aria-hidden="true">{WEATHER_EMOJI[weather]}</span>
+              {flowMode === 'rush' ? <b className="isl-flow-num is-rush">×1.8</b>
+                : flowMode === 'slump' ? <b className="isl-flow-num is-slump">×0.4</b>
+                : inflowNow !== 1 ? <b className="isl-flow-num">×{inflowNow}</b> : null}
+            </span>
+            <span className="isl-hud-seg" aria-label={`${t('방문객')} ${state.sim.todayGuests}${t('명')}`} title={t('방문객')}>
+              <span aria-hidden="true">👥</span><b>{state.sim.todayGuests}</b>
+            </span>
+          </span>
+          <span className="isl-hud-bar isl-hud-controls">
             <span className="isl-speed" role="group" aria-label={t('배속')}>
               <button
                 type="button"
@@ -845,102 +725,36 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
                 </button>
               ))}
             </span>
+            <button
+              type="button"
+              className="isl-hud-icon-btn"
+              aria-label={`${t('조명 전환')} · ${lightingOverride === null ? t('시간대 자동 조명') : t(lightingOverride === 'day' ? '낮' : '저녁')}`}
+              title={t('조명 전환')}
+              onClick={cycleLighting}
+            >
+              {lightingOverride === 'day' ? <SunIcon /> : lightingOverride === 'evening' ? <MoonIcon /> : <BandIcon band={lighting} />}
+            </button>
+            {!tool && !editMode ? (
+              <button
+                type="button"
+                className={dock === 'preview' ? 'isl-hud-icon-btn is-on' : 'isl-hud-icon-btn'}
+                aria-label={t('미리보기')}
+                aria-pressed={dock === 'preview'}
+                title={t('미리보기')}
+                onClick={() => toggleDock('preview')}
+              >
+                <IconEye />
+              </button>
+            ) : null}
           </span>
-          <span className="isl-hud-pill isl-size-pill-hud" aria-label={`${t('섬 크기')} ${islandSize}`}>{islandSize}</span>
-        </div>
-        {/* 좌측 트래커 — Phase 9: 미션 배지 (탭하면 도크 미션 트레이) */}
-        <div className="isl-hud-row" role="status">
-          <button
-            type="button"
-            className={mission.claimable > 0 ? 'isl-quest has-reward' : 'isl-quest'}
-            aria-label={`${t('초반 7일 미션')} ${mission.done}/${mission.total} · ${t('방문객')} ${state.sim.todayGuests}${t('명')}`}
-            aria-pressed={dock === 'mission'}
-            data-mission-done={mission.done}
-            data-mission-claimable={mission.claimable}
-            title={mission.next ? t(mission.next.title) : t('모든 미션 완료')}
-            onClick={() => toggleDock('mission')}
-          >
-            <span aria-hidden="true">🎯</span> {t('미션')} {mission.done}/{mission.total}
-            {mission.claimable > 0 ? <i className="isl-mission-dot">{mission.claimable}</i> : null}
-          </button>
         </div>
       </header>
-
-      {/* Phase 9 — 상태 칩 (러시/급감 · 계절 구간 · 오늘 유입 배수) — 도크 바로 위 왼쪽 */}
-      <div className="isl-status-chips" role="status">
-        {flowMode === 'rush' ? (
-          <span className="isl-flow is-rush" data-flow="rush">🔥 {t('러시 모드')} · {t('유입 ×1.8')}</span>
-        ) : flowMode === 'slump' ? (
-          <span className="isl-flow is-slump" data-flow="slump">📉 {t('손님 급감')} · {t('유입 ×0.4')}</span>
-        ) : null}
-        <span className="isl-band-chip" data-band={band}>
-          {bandSummary}
-        </span>
-        {inflowNow !== 1 && flowMode === 'none' ? (
-          <span className="isl-inflow-chip" data-inflow={String(inflowNow)}>
-            {t('오늘 유입 ×{m}', { m: inflowNow })}
-          </span>
-        ) : null}
-      </div>
-
-      {/* 우측 미니 버튼 — 조명 · 미리보기 */}
-      <div className="isl-light" role="group" aria-label={t('조명 전환')}>
-        <button
-          type="button"
-          className={lightingOverride === null ? 'isl-light-btn is-auto is-on' : 'isl-light-btn is-auto'}
-          aria-pressed={lightingOverride === null}
-          aria-label={`${t('시간대 자동 조명')} · ${t(BAND_LABEL_KEYS[lighting])}`}
-          onClick={() => changeLighting(null)}
-        >
-          <BandIcon band={lighting} />
-          <span>{t(BAND_LABEL_KEYS[lighting])}</span>
-        </button>
-        <button
-          type="button"
-          className={lightingOverride === 'day' ? 'isl-light-btn is-on' : 'isl-light-btn'}
-          aria-pressed={lightingOverride === 'day'}
-          onClick={() => changeLighting('day')}
-        >
-          <SunIcon />
-          <span>{t('낮')}</span>
-        </button>
-        <button
-          type="button"
-          className={lightingOverride === 'evening' ? 'isl-light-btn is-on' : 'isl-light-btn'}
-          aria-pressed={lightingOverride === 'evening'}
-          onClick={() => changeLighting('evening')}
-        >
-          <MoonIcon />
-          <span>{t('저녁')}</span>
-        </button>
-      </div>
-      {!tool && !editMode ? (
-        <button
-          type="button"
-          className={dock === 'preview' ? 'isl-preview-btn is-on' : 'isl-preview-btn'}
-          aria-label={t('미리보기')}
-          aria-pressed={dock === 'preview'}
-          onClick={() => toggleDock('preview')}
-        >
-          <IconEye />
-          <span>{t('미리보기')}</span>
-        </button>
-      ) : null}
 
       {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
 
       {/* 하단 도킹 메뉴 — 상시 고정, 아이콘 탭하면 도크 안에서 패널 전환 */}
       <div className="isl-dock">
-        {ending ? (
-          <EndingScreen
-            state={state}
-            preview={ending === 'preview'}
-            onClose={() => setEnding(null)}
-            onToast={showToast}
-            onNewGamePlus={handleNewGamePlus}
-            onSpendStar={handleSpendStar}
-          />
-        ) : null}
+        {ending ? <EndingScreen onClose={() => setEnding(false)} onToast={showToast} /> : null}
 
         {tool ? (
           <div className="isl-tool-banner" role="status" data-tool={tool.type}>
@@ -1017,17 +831,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           />
         ) : null}
         {dock === 'staff' ? (
-          <StaffSheet
-            state={state}
-            onClose={closeDock}
-            onToast={showToast}
-            onHire={handleHire}
-            onSkillUp={handleSkillUp}
-            onBuyRobot={handleBuyRobot}
-            onToggleRobot={handleToggleRobot}
-            onBuyAutoOrder={handleBuyAutoOrder}
-            onToggleAutoOrder={handleToggleAutoOrder}
-          />
+          <StaffSheet state={state} onClose={closeDock} onToast={showToast} onHire={handleHire} onSkillUp={handleSkillUp} />
         ) : null}
         {dock === 'marketing' ? (
           <MarketingSheet state={state} onClose={closeDock} onToast={showToast} onStart={handleStartCampaign} />
@@ -1051,7 +855,6 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
             onSkillUp={handleSkillUp}
             onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
-            onLevelUp={handleLevelUp}
           />
         ) : null}
         {dock === 'settle' ? (
