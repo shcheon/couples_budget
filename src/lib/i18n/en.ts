@@ -847,6 +847,8 @@ export const en: Record<string, string> = {
   "잠깐 쉬어 가기 좋은 곳이에요": "A nice place to rest for a moment",
   "웨이팅이 너무 길어서 그냥 나옴…": "The wait was too long, so I just left…",
   "줄이 길어서 지쳤어요": "The line was so long I got tired",
+  "줄이 너무 길어서 그냥 나왔어요…": "The line was too long, so I left…",
+  "영업이 끝나서 주문을 못 받았어요…": "They had closed, so I could not order…",
   "기다린 것에 비해 아쉬웠어요": "Not worth the wait",
   "겹치는 칸이 있어요": "That spot overlaps something",
   "코인·자재가 부족해요": "Not enough coins or materials",

@@ -749,7 +749,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       const L = liveRef.current;
-      const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+      const rawDt = Math.max(0, (now - last) / 1000);
+      const dt = Math.min(0.05, rawDt);
       last = now;
       // 날씨 파티클은 일시정지·reduce 모드에서도 계속 움직인다 (비가 계속 와야 한다)
       S.weatherTime += dt;
@@ -758,7 +759,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       if (!S.reduce) S.ambientTime += dt;
       if (!S.paused && !S.reduce) {
         S.time += dt * S.speed;
-        S.extra = Math.min(0.95, S.extra + dt * S.speed);
+        // 보간은 실제 경과를 그대로 쌓는다 — 프레임이 끊겼다고 dt 를 깎으면
+        // 분이 바뀔 때 손님이 그만큼 튀어 순간이동처럼 보인다 (표시 위치 스무딩이 최종 방어)
+        S.extra = Math.min(0.98, S.extra + Math.min(0.5, rawDt) * S.speed);
       }
       // 시계 분이 바뀌면 보간 초기화
       if (L.minute !== S.minute) {

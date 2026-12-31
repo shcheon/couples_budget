@@ -238,7 +238,9 @@ function normalizeIsland(raw: unknown, init: IslandGrid): IslandGrid {
   const reclaimedTiles = Array.isArray(r.reclaimedTiles)
     ? [...new Set(r.reclaimedTiles.filter((v): v is string => typeof v === 'string' && /^\d+,\d+$/.test(v)))].slice(0, 4096)
     : [];
-  return { level, width, height, tiles, reclaimed, reclaimedTiles };
+  const originX = num(r.originX, 0, { min: -4096, max: 4096, int: true });
+  const originY = num(r.originY, 0, { min: -4096, max: 4096, int: true });
+  return { level, width, height, tiles, reclaimed, reclaimedTiles, originX, originY };
 }
 
 function normalizeBuilding(value: unknown, index: number): Building | null {
@@ -448,6 +450,12 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     guest.stayStartDay = num(value.stayStartDay, 0, { min: 0, max: 100000, int: true });
   }
   if (value.vip === true) guest.vip = true;
+  if (typeof value.waited === 'number' && Number.isFinite(value.waited)) {
+    guest.waited = num(value.waited, 0, { min: 0, max: 600, int: true });
+  }
+  if (typeof value.serviceTotal === 'number' && Number.isFinite(value.serviceTotal)) {
+    guest.serviceTotal = num(value.serviceTotal, 1, { min: 1, max: 600, int: true });
+  }
   return guest;
 }
 

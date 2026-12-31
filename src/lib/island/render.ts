@@ -248,7 +248,7 @@ function sceneKey(v: IslandViewState): string {
     .map((b) => `${b.id}:${b.kind}:${b.x},${b.y},${b.w},${b.h}:${b.name}`)
     .join('|');
   const nSig = v.nodes.map((n) => `${n.id}:${n.x},${n.y}:${n.readyOnDay}`).join('|');
-  return `${v.island.width}x${v.island.height}:${v.rasterDay}:${tilesSig}:${bSig}:${nSig}`;
+  return `${v.island.width}x${v.island.height}@${v.island.originX ?? 0},${v.island.originY ?? 0}:${v.rasterDay}:${tilesSig}:${bSig}:${nSig}`;
 }
 
 export function getScene(): SceneData {
@@ -393,6 +393,7 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
   drawSpecialBadges(ctx, S, v);
+  drawCookingPills(ctx, S, v);
   if (v.touchEvents.length > 0) drawTouchEvents(ctx, S, v);
 
   // Phase 6 — 반응 말풍선 · 코인 팝업은 조명 위에 또렷하게 그린다
@@ -830,11 +831,18 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   const inView = (x: number, y: number, margin = 70) =>
     Math.abs(x - v.camX) <= halfW + margin && Math.abs(y - v.camY) <= halfH + margin;
 
-  // 손님 — inside(가게 안)·stay(펜션 1박)·셔틀 탑승 중은 그리지 않는다
+  // 손님 — stay(펜션 1박)·셔틀 탑승 중만 그리지 않는다.
+  // inside(주문·조리 대기)는 창구 앞에 서 있는 모습 그대로 보여 준다 (사라졌다 나타나면 순간이동처럼 보인다)
+  const frameDt = guestFrameDt(v);
+  const seenGuests = new Set<number>();
   for (const g of v.simGuests) {
-    if (g.phase === 'inside' || g.phase === 'stay') continue;
-    if (g.phase === 'shuttle' && g.rideTimer !== undefined) continue;
-    const pos = guestVisualPos(g, v.extraMinutes, S);
+    seenGuests.add(g.id);
+    if (g.phase === 'stay') continue;
+    if (g.phase === 'shuttle' && g.rideTimer !== undefined) {
+      guestDisplay.delete(g.id); // 셔틀에서 내릴 때 바다를 가로질러 미끄러지지 않게
+      continue;
+    }
+    const pos = smoothedGuestPos(g, v, S, frameDt);
     const w = iso(pos.x, pos.y);
     if (!inView(w.x, w.y, 60)) continue;
     const walking =
@@ -844,6 +852,9 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     // 화면 x 는 (gx - gy) 에 비례한다 — 향하는 쪽으로 고개를 돌린다
     const dir = g.tx - pos.x - (g.ty - pos.y);
     const face: 1 | -1 = Math.abs(dir) > 0.05 ? (dir > 0 ? 1 : -1) : 1;
+    // 하선 직후에는 살짝 페이드인 — 배에서 뿅 나타나지 않게
+    const age = v.minute + v.extraMinutes - g.born;
+    const alpha = age >= 0 && age < 0.6 ? Math.max(0.15, age / 0.6) : 1;
     list.push({
       kind: 'char',
       x: w.x,
@@ -853,7 +864,11 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       variant: `guest${g.look}`,
       walk: walking,
       face,
+      alpha,
     });
+  }
+  for (const id of guestDisplay.keys()) {
+    if (!seenGuests.has(id)) guestDisplay.delete(id);
   }
 
   // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 10: 교통수단별 그림
@@ -937,6 +952,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       ctx.scale(bounce, bounce);
       ctx.translate(-p.x, -p.y);
     }
+    if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = p.alpha;
     switch (p.kind) {
       case 'shop':
       case 'cafe':
@@ -1008,6 +1024,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       default:
         break;
     }
+    if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = 1;
     if (bounce !== 1) ctx.restore();
   }
 }
@@ -1142,6 +1159,61 @@ function guestVisualPos(guest: IslandGuest, extraMinutes: number, S: SceneData):
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+/**
+ * 손님 표시 위치 캐시 — 시뮬레이션은 1게임분(현실 1초) 단위로 뛰고 보간(extra)이
+ * 프레임 끊김에 어긋나면 그만큼 순간이동처럼 보인다. 표시 위치는 목표를 향해
+ * 걸음 속도 상한으로만 움직여 어떤 경우에도 튀지 않는다.
+ */
+const guestDisplay = new Map<number, { x: number; y: number }>();
+let guestDisplayClock = -1;
+let guestDisplayGrid = '';
+
+function guestFrameDt(v: IslandViewState): number {
+  const clock = v.weatherTime ?? v.time;
+  const grid = `${v.island.width}x${v.island.height}`;
+  if (grid !== guestDisplayGrid) {
+    // 땅 구매·확장으로 좌표가 통째로 밀린 프레임 — 섬과 함께 스냅한다
+    guestDisplayGrid = grid;
+    guestDisplay.clear();
+  }
+  const dt = guestDisplayClock < 0 ? 0 : Math.min(0.1, Math.max(0, clock - guestDisplayClock));
+  guestDisplayClock = clock;
+  return dt;
+}
+
+function smoothedGuestPos(
+  guest: IslandGuest,
+  v: IslandViewState,
+  S: SceneData,
+  frameDt: number,
+): { x: number; y: number } {
+  const target = guestVisualPos(guest, v.extraMinutes, S);
+  const cur = guestDisplay.get(guest.id);
+  if (!cur || v.reduceMotion) {
+    guestDisplay.set(guest.id, { ...target });
+    return target;
+  }
+  const dx = target.x - cur.x;
+  const dy = target.y - cur.y;
+  const d = Math.hypot(dx, dy);
+  if (d > 3) {
+    // 셔틀 하선 같은 정당한 재배치는 스냅
+    cur.x = target.x;
+    cur.y = target.y;
+    return cur;
+  }
+  // 걷는 속도(최대 1.35칸/초)보다 조금 빠르게 따라잡되, 한 프레임에 튀지는 않는다
+  const maxStep = frameDt * 2.4;
+  if (d <= maxStep) {
+    cur.x = target.x;
+    cur.y = target.y;
+  } else if (maxStep > 0) {
+    cur.x += (dx / d) * maxStep;
+    cur.y += (dy / d) * maxStep;
+  }
+  return cur;
+}
 
 /** 배가 지금 단계에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 */
 function boatVisualPos(boat: IslandBoat, extraMinutes: number, S: SceneData): { x: number; y: number } {
@@ -3377,8 +3449,8 @@ function drawSpecialBadges(ctx: CanvasRenderingContext2D, S: SceneData, v: Islan
   const halfW = w / 2 / v.zoom + 60;
   const halfH = h / 2 / v.zoom + 80;
   for (const g of v.simGuests) {
-    if (!g.special || g.phase === 'inside') continue;
-    const pos = guestVisualPos(g, v.extraMinutes, S);
+    if (!g.special || g.phase === 'stay') continue;
+    const pos = guestDisplay.get(g.id) ?? guestVisualPos(g, v.extraMinutes, S);
     const p = iso(pos.x, pos.y);
     if (Math.abs(p.x - v.camX) > halfW || Math.abs(p.y - v.camY) > halfH) continue;
     const sx = w / 2 + (p.x - v.camX) * v.zoom;
@@ -3446,6 +3518,67 @@ function drawSpecialBadges(ctx: CanvasRenderingContext2D, S: SceneData, v: Islan
       ctx.lineTo(6.7, -6);
       ctx.closePath();
       ctx.fill();
+    }
+    ctx.restore();
+  }
+}
+
+/**
+ * 주문 접수 → 조리 진행 표시 — 창구에서 기다리는 손님 머리 위에 단계 아이콘과 진행 바.
+ * 첫 1게임분은 주문 접수(🧾), 나머지는 조리(🍳)이며 바가 차면 수령한다.
+ */
+function drawCookingPills(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
+  const { width: w, height: h, dpr } = v;
+  for (const g of v.simGuests) {
+    if (g.phase !== 'inside') continue;
+    const total = Math.max(1, g.serviceTotal ?? g.timer);
+    const elapsed = Math.min(total, Math.max(0, total - g.timer + v.extraMinutes));
+    const ordering = elapsed < 1;
+    const pos = guestDisplay.get(g.id) ?? guestVisualPos(g, v.extraMinutes, S);
+    const p = iso(pos.x, pos.y);
+    const sx = w / 2 + (p.x - v.camX) * v.zoom;
+    const sy = h / 2 + h * 0.02 + (p.y - v.camY) * v.zoom - 46 * v.zoom;
+    if (sx < -40 || sx > w + 40 || sy < -30 || sy > h + 30) continue;
+    const bob = ordering ? 0 : Math.sin(v.time * 7 + g.id * 1.7) * 1.4; // 조리 중 들썩이는 모션
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(sx, sy + bob);
+    // 알약 배경
+    ctx.fillStyle = 'rgba(255, 251, 240, 0.96)';
+    ctx.strokeStyle = ordering ? '#c9a86a' : '#e08a3c';
+    ctx.lineWidth = 1.2;
+    rrPath(ctx, -17, -11, 34, 22, 11);
+    ctx.fill();
+    ctx.stroke();
+    ctx.font = '11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(ordering ? '🧾' : '🍳', -8, -1);
+    // 진행 바
+    const k = Math.min(1, elapsed / total);
+    ctx.fillStyle = 'rgba(120, 90, 60, 0.22)';
+    rrPath(ctx, 0, -3.5, 13, 5, 2.5);
+    ctx.fill();
+    ctx.fillStyle = ordering ? '#c9a86a' : '#f08c2e';
+    if (k > 0.04) {
+      rrPath(ctx, 0, -3.5, Math.max(3, 13 * k), 5, 2.5);
+      ctx.fill();
+    }
+    // 조리 김 — 위로 솔솔
+    if (!ordering) {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.85)';
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      for (let i = 0; i < 2; i += 1) {
+        const ph = (v.time * 0.9 + i * 0.5 + g.id * 0.13) % 1;
+        const x = -11 + i * 6;
+        ctx.globalAlpha = (1 - ph) * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(x, -12 - ph * 7);
+        ctx.quadraticCurveTo(x + 2.4, -15 - ph * 7, x, -18 - ph * 7);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
     }
     ctx.restore();
   }

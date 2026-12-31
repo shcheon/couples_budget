@@ -371,15 +371,17 @@ export function queueSlotsFor(
     }
   }
   if (dir) {
-    let cx = entrance.x;
-    let cy = entrance.y;
+    // 줄 간격 0.55칸 — 한 칸씩 띄우면 줄이 아니라 흩어진 사람들처럼 보인다
+    const STEP = 0.55;
+    let px = slots[0].x;
+    let py = slots[0].y;
     while (slots.length < count) {
-      const nx = cx + dir[0];
-      const ny = cy + dir[1];
-      if (!isWalkableTile(layout, nx, ny)) break;
-      cx = nx;
-      cy = ny;
-      slots.push({ x: cx + 0.5, y: cy + 0.5 });
+      const nx = px + dir[0] * STEP;
+      const ny = py + dir[1] * STEP;
+      if (!isWalkableTile(layout, Math.floor(nx), Math.floor(ny))) break;
+      px = nx;
+      py = ny;
+      slots.push({ x: px, y: py });
       if (slots.length > 64) break;
     }
   }

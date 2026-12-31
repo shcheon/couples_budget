@@ -298,6 +298,12 @@ export interface IslandGrid {
   reclaimed?: number;
   /** 한 칸씩 산 땅 좌표 "x,y" 목록 — 땅 지우기는 이 칸만 가능 (옛 저장에는 없음) */
   reclaimedTiles?: string[];
+  /**
+   * 잔디 텍스처 패턴 원점 — 북·서쪽 땅을 사거나 확장해 좌표가 밀려도
+   * 패턴 좌표(타일 + origin)가 그대로라 기존 잔디 무늬가 바뀌지 않는다 (옛 저장에는 없음)
+   */
+  originX?: number;
+  originY?: number;
 }
 
 /** 배치된 건물·시설 */
@@ -543,6 +549,10 @@ export interface IslandGuest {
   stayStartDay?: number;
   /** Phase 10 — 열기구 VIP 손님 */
   vip?: boolean;
+  /** 대기줄에서 기다린 게임 분 — 인내 한계를 넘으면 줄을 떠나 이탈한다 */
+  waited?: number;
+  /** 주문·조리 전체 시간 (게임 분) — inside 진행 표시(주문 접수 → 조리) 기준 */
+  serviceTotal?: number;
 }
 
 /** Phase 6 — 부두에 들어오고 나가는 배 한 척 (Phase 10: 여객선·수상비행기·열기구 추가) */

@@ -76,6 +76,8 @@ export interface PropDef {
   /** Phase 6 — 걸어가는 손님 */
   walk?: boolean;
   face?: 1 | -1;
+  /** 손님 등장 페이드인 투명도 (0~1) */
+  alpha?: number;
   /** Phase 7 — 원본 건물 id (탭·바운스 연출 연결) */
   buildingId?: string;
   /** Phase 7 — 원본 채집 노드 id */
@@ -202,6 +204,10 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   const H = island.height;
   setGridSize(W, H);
   const tiles = island.tiles;
+  // 잔디 텍스처 패턴 좌표 — 땅을 사서 격자가 밀려도 origin 이 반대로 밀려 무늬가 그대로다
+  const originX = island.originX ?? 0;
+  const originY = island.originY ?? 0;
+  const tileRng = (i: number, j: number, salt: number) => mulberry32(hash2(i + originX, j + originY, salt));
 
   const isLand = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water';
@@ -244,7 +250,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       const c = tileCenter(i, j);
       addDiamond(shadowPath, c.x, c.y + CLIFF + 5, 5);
       if (isGrass(i, j)) {
-        addDiamond((i + j) % 2 === 0 ? grassA : grassB, c.x, c.y, 0.6);
+        addDiamond((i + originX + j + originY) % 2 === 0 ? grassA : grassB, c.x, c.y, 0.6);
       }
       // 절벽면 (물 쪽으로 떨어지는 앞쪽 두 면)
       if (!isLand(i + 1, j)) {
@@ -326,13 +332,13 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   for (const n of nodes) mark(n.x, n.y);
   for (let j = 0; j < H; j += 1) for (let i = 0; i < W; i += 1) if (tiles[j][i] === 'path') mark(i, j);
 
-  // 3) 잔디 가장자리 프린지 · 풀숲 · 모래 점
-  const rng = mulberry32(20261230 ^ (W * 131 + H * 17));
+  // 3) 잔디 가장자리 프린지 · 풀숲 · 모래 점 — 타일마다 패턴 좌표 시드라 땅을 사도 기존 무늬가 안 바뀐다
   const fringe: FringeBlob[] = [];
   const GRASS_COLORS = ['#abda87', '#8fcc77'];
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
       if (!isGrass(i, j)) continue;
+      const rng = tileRng(i, j, 21);
       const c = tileCenter(i, j);
       const nbrs: [number, number][] = [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1]];
       for (const [ni, nj] of nbrs) {
@@ -343,7 +349,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
           const bx = c.x + (nc.x - c.x) * t + (rng() - 0.5) * 4;
           const by = c.y + (nc.y - c.y) * t + (rng() - 0.5) * 2.5;
           const r = 3.2 + rng() * 3.4;
-          fringe.push({ x: bx + (c.x - bx) * 0.25, y: by + (c.y - by) * 0.25, r, color: GRASS_COLORS[(i + j + s) % 2] });
+          fringe.push({ x: bx + (c.x - bx) * 0.25, y: by + (c.y - by) * 0.25, r, color: GRASS_COLORS[(i + originX + j + originY + s) % 2] });
         }
       }
     }
@@ -352,6 +358,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
       if (!isGrass(i, j) || occupied.has(`${i},${j}`)) continue;
+      const rng = tileRng(i, j, 22);
       const c = tileCenter(i, j);
       const n = 1 + Math.floor(rng() * 2);
       for (let k = 0; k < n; k += 1) {
@@ -371,6 +378,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
       if (!isLand(i, j) || isGrass(i, j)) continue;
+      const rng = tileRng(i, j, 23);
       const c = tileCenter(i, j);
       for (let k = 0; k < 4; k += 1) {
         const x = c.x + (rng() - 0.5) * (TILE_W - 14);
@@ -383,10 +391,10 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   // 4) 돌길 — `tiles[y][x] === 'path'` 인 타일마다 살짝 비뚤어진 깃돌
   const stones: StoneDef[] = [];
-  const stoneRng = mulberry32(7719);
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
       if (tiles[j][i] !== 'path') continue;
+      const stoneRng = tileRng(i, j, 24);
       const c = tileCenter(i, j);
       const p = new Path2D();
       const hw = TILE_W / 2 - 4.2;
@@ -423,7 +431,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
       if (!isGrass(i, j) || occupied.has(`${i},${j}`)) continue;
-      const h = hash2(i, j, 7);
+      const h = hash2(i + originX, j + originY, 7);
       if (h % 100 >= 9) continue;
       const c = tileCenter(i, j);
       flowers.push({

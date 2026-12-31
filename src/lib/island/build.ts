@@ -374,6 +374,9 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
     ...state,
     island: {
       ...island, width, height, tiles,
+      // 패턴 원점을 반대로 밀어 기존 잔디 텍스처가 그대로 유지되게 한다
+      originX: (island.originX ?? 0) - dx,
+      originY: (island.originY ?? 0) - dy,
       reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + dx},${y + dy}`; }),
     },
     buildings: state.buildings.map(shiftPt),
@@ -381,7 +384,12 @@ function padGrid(state: IslandState, dx: number, dy: number, dw: number, dh: num
     trash: state.trash.map(shiftPt),
     sim: {
       ...state.sim,
-      guests: state.sim.guests.map((g) => ({ ...g, gx: g.gx + dx, gy: g.gy + dy, tx: g.tx + dx, ty: g.ty + dy })),
+      guests: state.sim.guests.map((g) => ({
+        ...g,
+        gx: g.gx + dx, gy: g.gy + dy, tx: g.tx + dx, ty: g.ty + dy,
+        // 경로 좌표도 함께 밀지 않으면 손님이 옛 자리로 되돌아 걷는다
+        ...(g.route ? { route: g.route.map((p) => ({ x: p.x + dx, y: p.y + dy })) } : {}),
+      })),
       fx: state.sim.fx.map((f) => ({ ...f, gx: f.gx + dx, gy: f.gy + dy })),
     },
     touch: { ...state.touch, events: state.touch.events.map(shiftPt) },
@@ -541,7 +549,11 @@ export function expandIsland(state: IslandState): ExpandResult {
   const sim = next.sim;
   const shiftedSim = {
     ...sim,
-    guests: sim.guests.map((g) => ({ ...g, gx: g.gx + ox, gy: g.gy + oy, tx: g.tx + ox, ty: g.ty + oy })),
+    guests: sim.guests.map((g) => ({
+      ...g,
+      gx: g.gx + ox, gy: g.gy + oy, tx: g.tx + ox, ty: g.ty + oy,
+      ...(g.route ? { route: g.route.map((p) => ({ x: p.x + ox, y: p.y + oy })) } : {}),
+    })),
     fx: sim.fx.map((f) => ({ ...f, gx: f.gx + ox, gy: f.gy + oy })),
   };
 
@@ -549,6 +561,8 @@ export function expandIsland(state: IslandState): ExpandResult {
     ...next,
     island: {
       level: island.level + 1, width: newW, height: newH, tiles, reclaimed: island.reclaimed ?? 0,
+      originX: (island.originX ?? 0) - ox,
+      originY: (island.originY ?? 0) - oy,
       reclaimedTiles: (island.reclaimedTiles ?? []).map((k) => { const [x, y] = k.split(',').map(Number); return `${x + ox},${y + oy}`; }),
     },
     buildings,
