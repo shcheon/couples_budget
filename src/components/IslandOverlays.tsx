@@ -145,22 +145,11 @@ export function EndingScreen({ state, preview, onClose, onToast, onNewGamePlus, 
             const maxed = lv >= PERK_MAX_LEVEL;
             const canUpgrade = !preview && stars > 0 && !maxed;
             return (
-              <li key={id} className={`isl-perk is-lv${lv}`} data-perk={id} data-perk-lv={lv}>
-                <span className="isl-perk-emoji" aria-hidden="true">{perk.emoji}</span>
-                <div className="isl-perk-mid">
-                  <b className="isl-perk-name">{t(perk.name)}</b>
-                  <span className="isl-perk-effect">{t(lv >= 1 ? perk.effect2 : perk.effect)}</span>
-                </div>
-                <span className="isl-perk-pips" aria-hidden="true">
-                  {Array.from({ length: PERK_MAX_LEVEL }, (_, index) => (
-                    <i key={index} className={index < lv ? 'is-on' : undefined} />
-                  ))}
-                </span>
+              <li key={id} data-perk={id} data-perk-lv={lv}>
                 <button
                   type="button"
-                  className={canUpgrade ? 'isl-mini-btn is-perk' : 'isl-mini-btn is-off is-perk'}
+                  className={`isl-perk isl-tap-row is-lv${lv}${canUpgrade || preview ? '' : ' is-off'}`}
                   data-perk-up={id}
-                  disabled={preview ? false : !canUpgrade}
                   onClick={() => {
                     if (preview) onToast(t('이 성적표는 미리보기 · 엔딩 조건을 모두 채우면 떠요'));
                     else if (maxed) onToast(t('최고'));
@@ -168,7 +157,17 @@ export function EndingScreen({ state, preview, onClose, onToast, onNewGamePlus, 
                     else onSpendStar(id);
                   }}
                 >
-                  {maxed ? t('최고') : `⭐ ${t('강화')}`}
+                  <span className="isl-perk-emoji" aria-hidden="true">{perk.emoji}</span>
+                  <span className="isl-perk-mid">
+                    <b className="isl-perk-name">{t(perk.name)}</b>
+                    <span className="isl-perk-effect">{t(lv >= 1 ? perk.effect2 : perk.effect)}</span>
+                  </span>
+                  <span className="isl-perk-pips" aria-hidden="true">
+                    {Array.from({ length: PERK_MAX_LEVEL }, (_, index) => (
+                      <i key={index} className={index < lv ? 'is-on' : undefined} />
+                    ))}
+                  </span>
+                  <span className="isl-tap-cost">{maxed ? t('최고') : '⭐1'}</span>
                 </button>
               </li>
             );
