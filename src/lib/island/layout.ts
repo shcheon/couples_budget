@@ -32,9 +32,9 @@ export interface TileXY {
 
 /** 대기줄 자리 수 — 수용 3명 × 2 상한 (GDD §10-G ③) */
 export const QUEUE_SPOTS = 6;
-/** 잔디·모래 1칸 이동 속도 (칸/게임분) — 잔디 1칸/게임 2분, 돌길 ×1.6 (GDD §10-G ③) */
-export const GRASS_TILES_PER_MINUTE = 0.5;
-export const PATH_TILES_PER_MINUTE = 0.8;
+/** 잔디·모래 1칸 이동 속도 (칸/게임분=현실 초) — 배속 없이도 시원하게 걷도록 상향, 돌길이 더 빠르다 */
+export const GRASS_TILES_PER_MINUTE = 0.9;
+export const PATH_TILES_PER_MINUTE = 1.35;
 /** 다익스트라 비용 — 돌길은 1/1.6 배로 싸게 */
 const PATH_COST = 1 / 1.6;
 const GROUND_COST = 1;
@@ -291,11 +291,42 @@ export function findRoute(
     cur = prev[cur];
   }
   cells.reverse();
-  return cells.map((idx) => {
+  const pts = cells.map((idx) => {
     const x = idx % W;
     const y = (idx - x) / W;
     return { x: x + 0.5, y: y + 0.5 };
   });
+  return smoothRoute(layout, from, pts);
+}
+
+/** 경로 다듬기 — 타일 한가운데를 지그재그로 밟지 않게, 시야가 트인 구간은 대각선으로 곧게 잇는다 */
+function smoothRoute(
+  layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
+  from: Pt,
+  pts: Pt[],
+): Pt[] {
+  if (pts.length <= 1) return pts;
+  const clear = (a: Pt, b: Pt) => {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const steps = Math.max(1, Math.ceil(d / 0.2));
+    for (let i = 1; i < steps; i += 1) {
+      const x = a.x + ((b.x - a.x) * i) / steps;
+      const y = a.y + ((b.y - a.y) * i) / steps;
+      if (!isWalkableTile(layout, Math.floor(x), Math.floor(y))) return false;
+    }
+    return true;
+  };
+  const out: Pt[] = [];
+  let anchor = from;
+  let i = 0;
+  while (i < pts.length) {
+    let j = i;
+    while (j + 1 < pts.length && clear(anchor, pts[j + 1])) j += 1;
+    out.push(pts[j]);
+    anchor = pts[j];
+    i = j + 1;
+  }
+  return out;
 }
 
 /** 카페 입구 · 창구 자리 · 대기줄 6자리 (지금 배치에서 계산) */
@@ -351,7 +382,12 @@ export function queueSlotsFor(
       if (slots.length > 64) break;
     }
   }
-  while (slots.length < count) slots.push({ ...slots[slots.length - 1] });
+  // 줄이 막혀 더 못 이어지면 같은 자리에 겹치지 않게 옆으로 조금씩 벌려 선다
+  while (slots.length < count) {
+    const last = slots[slots.length - 1];
+    const n = slots.length;
+    slots.push({ x: last.x + ((n % 3) - 1) * 0.34, y: last.y + Math.floor(n / 3) * 0.3 });
+  }
   return {
     entrance,
     windowSpot: { x: entrance.x + 0.5, y: entrance.y + 0.08 },

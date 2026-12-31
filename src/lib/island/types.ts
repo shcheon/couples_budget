@@ -512,6 +512,10 @@ export interface IslandGuest {
   slot?: number;
   /** 지금 걸어가는 경로의 다음 지점 번호 (walk · leave) */
   wp: number;
+  /** 지금 따라 걷는 경로 (매 분 다시 계산하지 않아 되돌아가지 않는다) */
+  route?: { x: number; y: number }[];
+  /** 경로의 목적지 키 — 바뀌면 경로를 다시 계산한다 */
+  routeGoal?: string;
   /** 손님이 섬에 내린 게임 분 */
   born: number;
   /** Phase 8 — 입장할 때 소모한 식자재 등급 (inside 일 때) */

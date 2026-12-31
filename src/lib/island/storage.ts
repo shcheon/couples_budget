@@ -176,7 +176,7 @@ const isBuildingKind = (value: unknown): value is Building['kind'] =>
 
 function normalizeTime(raw: unknown, init: TimeState): TimeState {
   const r = isRec(raw) ? raw : {};
-  const speed = r.speed === 1 || r.speed === 2 || r.speed === 4 ? r.speed : init.speed;
+  const speed = 1 as const; // 배속 제거 — 옛 저장의 2x/4x도 1x로
   return {
     season: isSeason(r.season) ? r.season : init.season,
     day: num(r.day, init.day, { min: 1, max: 28, int: true }),

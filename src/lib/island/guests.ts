@@ -449,11 +449,11 @@ function moveToward(
 }
 
 /** 경로(waypoint 배열)를 따라 남은 이동량을 소모한다 — 지금 타일 속도(돌길 ×1.6)로 */
-function advanceAlongRoute(state: IslandState, guest: IslandGuest, route: Pt[], gameMinutes: number): { done: boolean } {
+function advanceAlongRoute(state: IslandState, guest: IslandGuest, gameMinutes: number): { done: boolean } {
+  const route = guest.route ?? [];
   let budget = gameMinutes * speedAtTile(state.island, guest.gx, guest.gy);
-  let idx = 0;
   while (budget > 1e-9) {
-    const target = route[idx];
+    const target = route[guest.wp];
     if (!target) return { done: true };
     guest.tx = target.x;
     guest.ty = target.y;
@@ -462,12 +462,36 @@ function advanceAlongRoute(state: IslandState, guest: IslandGuest, route: Pt[], 
     guest.gy = res.y;
     if (res.arrived) {
       budget -= res.moved;
-      idx += 1;
+      guest.wp += 1;
     } else {
       budget = 0;
     }
   }
-  return { done: idx >= route.length };
+  return { done: guest.wp >= route.length };
+}
+
+/** 목적지가 같으면 저장된 경로를 계속 따라간다 — 매 분 재계산해 되돌아가는 움직임 방지 */
+function ensureRoute(
+  guest: IslandGuest,
+  goalKey: string,
+  plan: () => { route: Pt[]; stopId?: string; destStopId?: string },
+): { stopId?: string; destStopId?: string } {
+  if (guest.route && guest.routeGoal?.startsWith(`${goalKey}|`) && guest.wp < guest.route.length) {
+    const stop = guest.routeGoal.slice(goalKey.length + 1).split(':');
+    return stop[0] === 'stop' ? { stopId: stop[1], destStopId: stop[2] } : {};
+  }
+  const made = plan();
+  guest.route = made.route;
+  guest.wp = 0;
+  guest.routeGoal =
+    made.stopId && made.destStopId ? `${goalKey}|stop:${made.stopId}:${made.destStopId}` : `${goalKey}|`;
+  return made;
+}
+
+function clearRoute(guest: IslandGuest) {
+  guest.route = undefined;
+  guest.routeGoal = undefined;
+  guest.wp = 0;
 }
 
 /* ---------- Phase 10 — 다중 가게 손님 배분 ---------- */
@@ -750,8 +774,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guests.push({
           id: nextId++,
           look: Math.floor(rand() * GUEST_LOOK_COUNT),
-          gx: dock.dockEnd.x,
-          gy: dock.dockEnd.y,
+          gx: dock.dockEnd.x + (((nextId * 37) % 5) - 2) * 0.14,
+          gy: dock.dockEnd.y + (((nextId * 53) % 5) - 2) * 0.1,
           tx: dock.dockEnd.x,
           ty: dock.dockEnd.y,
           phase: 'walk',
@@ -939,10 +963,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     guest.special = undefined;
     guest.boosted = undefined;
     guest.vip = undefined;
-    guest.gx = rt.windowSpot.x;
-    guest.gy = rt.windowSpot.y;
-    guest.tx = rt.windowSpot.x;
-    guest.ty = rt.windowSpot.y;
+    guest.tx = guest.gx;
+    guest.ty = guest.gy; clearRoute(guest);
     fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
     fx.push({
       id: nextId++,
@@ -972,8 +994,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         if (guest.visitsLeft === undefined) guest.visitsLeft = rollExtraVisits(rand);
         rt = runtimes.get(alt.id)!;
       }
-      const plan = routeToward(guest, rt.entrance);
-      const { done } = advanceAlongRoute(state, guest, plan.route, 1);
+      const plan = ensureRoute(guest, `shop:${rt.b.id}`, () => routeToward(guest, rt.entrance));
+      const { done } = advanceAlongRoute(state, guest, 1);
       if (done) {
         if (plan.stopId && plan.destStopId) {
           // 셔틀 정류장에 도착 — 셔틀을 기다린다
@@ -987,6 +1009,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           const waiting = queueOf(rt.b.id);
           if (waiting.length < rt.queueMax) {
             guest.phase = 'queue';
+            clearRoute(guest);
             guest.slot = waiting.length;
             const spot = rt.slots[Math.min(guest.slot, rt.slots.length - 1)];
             guest.tx = spot.x;
@@ -1071,10 +1094,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.special = undefined;
         guest.boosted = undefined;
         guest.vip = undefined;
-        guest.gx = windowSpot.x;
-        guest.gy = windowSpot.y;
-        guest.tx = windowSpot.x;
-        guest.ty = windowSpot.y;
+        guest.tx = guest.gx;
+        guest.ty = guest.gy; clearRoute(guest);
         fx.push({ id: nextId++, kind: 'bubble', gx: windowSpot.x, gy: windowSpot.y, text: mood, born: minute, ttl: FX_BUBBLE_TTL });
         fx.push({ id: nextId++, kind: 'coin', gx: windowSpot.x, gy: windowSpot.y, text: `+${sale.total}G`, born: minute, ttl: FX_COIN_TTL });
       }
@@ -1130,20 +1151,37 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       }
     } else {
       // leave — 부두로 돌아가 사라진다 (다른 섬이면 셔틀로 본섬까지)
-      const plan = routeToward(guest, dock.dockTile);
-      if (plan.stopId && plan.destStopId) {
-        const { done } = advanceAlongRoute(state, guest, plan.route, 1);
-        if (done) {
-          guest.phase = 'shuttle';
-          guest.atStop = plan.stopId;
-          guest.destStop = plan.destStopId;
-          guest.rideTimer = undefined;
-          guest.tx = guest.gx;
-          guest.ty = guest.gy;
-        }
-      } else {
-        const { done } = advanceAlongRoute(state, guest, plan.route, 1);
-        if (done) goneGuestIds.add(guest.id);
+      const plan = ensureRoute(guest, 'dock', () => routeToward(guest, dock.dockTile));
+      const { done } = advanceAlongRoute(state, guest, 1);
+      if (done && plan.stopId && plan.destStopId) {
+        guest.phase = 'shuttle';
+        guest.atStop = plan.stopId;
+        guest.destStop = plan.destStopId;
+        guest.rideTimer = undefined;
+        guest.tx = guest.gx;
+        guest.ty = guest.gy;
+        clearRoute(guest);
+      } else if (done) {
+        goneGuestIds.add(guest.id);
+      }
+    }
+  }
+  // 겹침 분리 — 너무 붙은 손님끼리 살짝 밀어내 한 덩어리로 겹쳐 보이지 않게
+  for (let i = 0; i < guests.length; i += 1) {
+    const a = guests[i];
+    if (a.phase === 'inside' || a.phase === 'stay') continue;
+    for (let j = i + 1; j < guests.length; j += 1) {
+      const b = guests[j];
+      if (b.phase === 'inside' || b.phase === 'stay') continue;
+      const dx = b.gx - a.gx;
+      const dy = b.gy - a.gy;
+      const d = Math.hypot(dx, dy);
+      if (d < 0.32) {
+        const push = (0.32 - Math.max(d, 0.01)) / 2;
+        const ux = d > 0.01 ? dx / d : ((a.id + b.id) % 2 === 0 ? 1 : -1);
+        const uy = d > 0.01 ? dy / d : 0.4;
+        a.gx -= ux * push; a.gy -= uy * push;
+        b.gx += ux * push; b.gy += uy * push;
       }
     }
   }
@@ -1176,10 +1214,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           front.timer = REACT_MINUTES;
           front.mood = 'bad';
           front.slot = undefined;
-          front.gx = rt.windowSpot.x;
-          front.gy = rt.windowSpot.y;
-          front.tx = rt.windowSpot.x;
-          front.ty = rt.windowSpot.y;
+          front.tx = front.gx;
+          front.ty = front.gy; clearRoute(front);
           fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
           continue;
         }
@@ -1190,10 +1226,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       }
       front.phase = 'stay';
       front.slot = undefined;
-      front.gx = rt.windowSpot.x;
-      front.gy = rt.windowSpot.y;
-      front.tx = rt.windowSpot.x;
-      front.ty = rt.windowSpot.y;
+      front.tx = front.gx;
+      front.ty = front.gy; clearRoute(front);
       front.grade = grade;
       front.fresh = fresh;
       front.stayStartDay = today;
@@ -1214,10 +1248,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         front.timer = REACT_MINUTES;
         front.mood = 'bad';
         front.slot = undefined;
-        front.gx = rt.windowSpot.x;
-        front.gy = rt.windowSpot.y;
-        front.tx = rt.windowSpot.x;
-        front.ty = rt.windowSpot.y;
+        front.tx = front.gx;
+        front.ty = front.gy; clearRoute(front);
         fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
         continue;
       }
@@ -1229,10 +1261,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     front.phase = 'inside';
     front.timer = rt.serviceMinutes;
     front.slot = undefined;
-    front.gx = rt.windowSpot.x;
-    front.gy = rt.windowSpot.y;
-    front.tx = rt.windowSpot.x;
-    front.ty = rt.windowSpot.y;
+    front.tx = front.gx;
+    front.ty = front.gy; clearRoute(front);
     front.grade = grade;
     front.fresh = fresh;
   }

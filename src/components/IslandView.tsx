@@ -36,7 +36,6 @@ import {
   isDayEnd,
   withLightingOverride,
   withPaused,
-  withSpeed,
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber, formatRating } from '../lib/island/selectors';
@@ -792,18 +791,13 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
     }
   }, []);
 
-  // 배속 버튼 하나 — 누를 때마다 1x → 2x → 4x → 일시정지 순환 (02:00 엔 정산 트레이)
-  const cycleSpeed = useCallback(() => {
+  // 일시정지 버튼 하나 — 배속은 없고 재생/일시정지만 (02:00 엔 정산 트레이)
+  const togglePause = useCallback(() => {
     if (isDayEnd(time.minute)) {
       setDock('settle');
       return;
     }
-    update((current) => {
-      if (current.time.paused) return withPaused(withSpeed(current, 1), false);
-      if (current.time.speed === 1) return withSpeed(current, 2);
-      if (current.time.speed === 2) return withSpeed(current, 4);
-      return withPaused(current, true);
-    });
+    update((current) => withPaused(current, !current.time.paused));
   }, [update, time.minute]);
 
   // 조명 — 자동(시간대) 또는 낮/저녁 미리보기 오버라이드 (settings.lightingOverride 저장)
@@ -932,7 +926,7 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
           onShopTap={openShopDock}
           minute={time.minute}
-          speed={time.speed}
+          speed={1}
           paused={time.paused}
           simGuests={state.sim.guests}
           simBoats={state.sim.boats}
@@ -1033,11 +1027,11 @@ export default function IslandView({ onOpenMenu }: IslandViewProps) {
           <button
             type="button"
             className={time.paused ? 'isl-speed-btn is-paused' : 'isl-speed-btn'}
-            aria-label={time.paused ? t('재생') : t('배속 {speed}x', { speed: time.speed })}
-            title={t('배속')}
-            onClick={cycleSpeed}
+            aria-label={time.paused ? t('재생') : t('일시정지')}
+            title={time.paused ? t('재생') : t('일시정지')}
+            onClick={togglePause}
           >
-            {time.paused ? <PauseIcon /> : <><PlayIcon /><b>{time.speed}x</b></>}
+            {time.paused ? <PlayIcon /> : <PauseIcon />}
           </button>
           <button
             type="button"

@@ -297,11 +297,17 @@ export function shuttleBoatPos(stops: ShuttleStops, shuttle: ShuttleState, extra
   const d = Math.max(1, SHUTTLE_RIDE_MINUTES);
   const elapsed = SHUTTLE_RIDE_MINUTES - Math.max(0, shuttle.timer) + extraMinutes;
   const k = Math.min(1, Math.max(0, elapsed / d));
-  const eased = 0.5 - Math.cos(Math.PI * k) / 2;
-  if (shuttle.phase === 'out') {
-    return { x: from.x + (to.x - from.x) * eased, y: from.y + (to.y - from.y) * eased };
-  }
-  return { x: to.x + (from.x - to.x) * eased, y: to.y + (from.y - to.y) * eased };
+  const eased = 0.5 - Math.cos(Math.PI * k) / 2; // 양끝 가속·감속
+  const a = shuttle.phase === 'out' ? from : to;
+  const b = shuttle.phase === 'out' ? to : from;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const dist = Math.hypot(dx, dy) || 1;
+  const bend = Math.sin(Math.PI * eased) * Math.min(1.2, dist * 0.1); // 살짝 휘는 항로
+  return {
+    x: a.x + dx * eased + (-dy / dist) * bend,
+    y: a.y + dy * eased + (dx / dist) * bend,
+  };
 }
 
 /** 렌더용 — 섬 이름표 대신 쓰는 결정적 장식 시드 */

@@ -1062,17 +1062,33 @@ function drawStump(ctx: CanvasRenderingContext2D, p: PropDef) {
 function guestVisualPos(guest: IslandGuest, extraMinutes: number, S: SceneData): { x: number; y: number } {
   const moving = guest.phase === 'walk' || guest.phase === 'leave' || guest.phase === 'queue';
   if (!moving || extraMinutes <= 0) return { x: guest.gx, y: guest.gy };
-  const dx = guest.tx - guest.gx;
-  const dy = guest.ty - guest.gy;
-  const d = Math.hypot(dx, dy);
   const tileX = Math.floor(guest.gx);
   const tileY = Math.floor(guest.gy);
   const onPath =
     tileY >= 0 && tileY < S.gridH && tileX >= 0 && tileX < S.gridW && S.tiles[tileY][tileX] === 'path';
-  const speed = onPath ? 0.8 : 0.5;
-  const step = Math.min(d, extraMinutes * speed);
-  if (d < 1e-6) return { x: guest.gx, y: guest.gy };
-  return { x: guest.gx + (dx / d) * step, y: guest.gy + (dy / d) * step };
+  let budget = extraMinutes * (onPath ? 1.35 : 0.9);
+  let x = guest.gx;
+  let y = guest.gy;
+  // 저장된 경로를 그대로 따라 미리 걷는다 — 모서리에서 멈췄다 튀는 움직임 방지
+  const targets =
+    guest.route && guest.wp < guest.route.length ? guest.route.slice(guest.wp) : [{ x: guest.tx, y: guest.ty }];
+  for (const target of targets) {
+    const dx = target.x - x;
+    const dy = target.y - y;
+    const d = Math.hypot(dx, dy);
+    if (d < 1e-6) continue;
+    if (d <= budget) {
+      x = target.x;
+      y = target.y;
+      budget -= d;
+    } else {
+      x += (dx / d) * budget;
+      y += (dy / d) * budget;
+      budget = 0;
+      break;
+    }
+  }
+  return { x, y };
 }
 
 const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
@@ -1082,12 +1098,23 @@ function boatVisualPos(boat: IslandBoat, extraMinutes: number, S: SceneData): { 
   const duration = Math.max(1, boat.duration);
   const progress = Math.min(1, Math.max(0, 1 - boat.timer / duration + extraMinutes / duration));
   if (boat.phase === 'docked') return { x: S.boatDock.x, y: S.boatDock.y };
+  // 직선이 아니라 살짝 휘는 항로로 — 접안은 감속, 출항은 가속
+  const curve = (from: { x: number; y: number }, to: { x: number; y: number }, k: number) => {
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const bend = Math.sin(Math.PI * k) * Math.min(1.6, d * 0.12);
+    return {
+      x: lerp(from.x, to.x, k) + (-dy / d) * bend,
+      y: lerp(from.y, to.y, k) + (dx / d) * bend,
+    };
+  };
   if (boat.phase === 'arrive') {
-    const k = 1 - Math.pow(1 - progress, 2.2); // 부드럽게 감속하며 접안
-    return { x: lerp(S.boatFar.x, S.boatDock.x, k), y: lerp(S.boatFar.y, S.boatDock.y, k) };
+    const k = 1 - Math.pow(1 - progress, 2.4); // 부드럽게 감속하며 접안
+    return curve(S.boatFar, S.boatDock, k);
   }
-  const k = Math.pow(progress, 1.8); // 천천히 출발해 멀어진다
-  return { x: lerp(S.boatDock.x, S.boatFar.x, k), y: lerp(S.boatDock.y, S.boatFar.y, k) };
+  const k = Math.pow(progress, 2); // 천천히 출발해 멀어진다
+  return curve(S.boatDock, S.boatFar, k);
 }
 
 /* ---------- 가게 (5종 공용 — 카페·샌드위치·베이커리·한식·삼겹살) ---------- */

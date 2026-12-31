@@ -5,7 +5,7 @@
  *  - 현실 10초 = 게임 10분 → 1x 에서 현실 1초 = 게임 1분
  *  - 하루는 06:00 → 02:00 (게임 20시간 = 1,200게임분 = 1x 현실 20분)
  *  - 시계 표시는 10분 단위로 뚝딱뚝딱 (`displayMinute`)
- *  - 배속 1x / 2x / 4x — 배속만큼 게임 분이 빨리 흐른다
+ *  - 배속 없음 — 항상 1x, 일시정지만 있다
  *  - 02:00 에 닿으면 시계를 멈추고(`paused = true`) 하루 정산을 연다
  *  - `다음 날 시작` → 다음 날 06:00, 일일 카운터 리셋, 시계 재개
  *  - 한 계절 28일 — 겨울 28일 다음 날은 다음 해 봄 1일, 연도 +1 (GDD §10-G ①)
@@ -14,7 +14,7 @@
  * 00:00~02:00 은 1440~1560 으로 이어서 센다. 표시할 때만 1440 으로 나눈 나머지를 쓴다.
  */
 import { effectiveLighting } from './lighting';
-import type { GameSpeed, IslandState, Season } from './types';
+import type { IslandState, Season } from './types';
 
 /** 하루 시작 06:00 (분) */
 export const DAY_START_MINUTE = 6 * 60;
@@ -41,10 +41,10 @@ export function displayMinute(minute: number): number {
   return Math.floor(minute / CLOCK_DISPLAY_STEP) * CLOCK_DISPLAY_STEP;
 }
 
-/** 현실 경과(ms) × 배속 → 흘러야 할 게임 분 (소수 포함) */
-export function gameMinutesForRealMs(realMs: number, speed: GameSpeed): number {
+/** 현실 경과(ms) → 흘러야 할 게임 분 (소수 포함, 항상 1x) */
+export function gameMinutesForRealMs(realMs: number): number {
   if (realMs <= 0) return 0;
-  return (realMs * speed) / REAL_MS_PER_GAME_MINUTE;
+  return realMs / REAL_MS_PER_GAME_MINUTE;
 }
 
 /**
@@ -86,12 +86,6 @@ export function withLightingOverride(state: IslandState, override: IslandState['
     settings,
     time: { ...state.time, lighting },
   };
-}
-
-/** 배속 바꾸기 — 1x / 2x / 4x */
-export function withSpeed(state: IslandState, speed: GameSpeed): IslandState {
-  if (state.time.speed === speed) return state;
-  return { ...state, time: { ...state.time, speed } };
 }
 
 /** 재생 / 일시정지 — 02:00 에서는 재생해도 흐르지 않는다 (정산을 먼저 마쳐야 한다) */

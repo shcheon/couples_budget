@@ -139,7 +139,7 @@ export function useIslandGame(): IslandGame {
         accum = 0;
         return;
       }
-      accum += gameMinutesForRealMs(dt, time.speed);
+      accum += gameMinutesForRealMs(dt);
       if (accum < 1) return;
       const whole = Math.floor(accum);
       accum -= whole;
