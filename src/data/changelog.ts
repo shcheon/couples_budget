@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+  "version": "v2.1.79",
+  "date": "2027-01-01",
+  "title": "건설 항목 전부 비용 오른쪽 배치",
+  "items": [
+    "[Change] 건설 항목 전부(음식점·카페·관광·숙박·소품·시설과 자원 탭 텃밭·낚시터·저장고)의 건설 비용을 항목 오른쪽에 표시"
+  ]
+},
+{
   "version": "v2.1.78",
   "date": "2027-01-01",
   "title": "짓기·강화 버튼 제거 — 항목 자체를 눌러 실행",
