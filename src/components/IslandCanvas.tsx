@@ -79,6 +79,24 @@ function drawResourceIcon(ctx: CanvasRenderingContext2D, icon: string, x: number
   ctx.fillText(icon, x, y);
 }
 
+/**
+ * 모닥불 탭 판정 — 실제로 그려진 범위(돌 둘레 타원 + 불꽃) 안을 눌렀을 때만 잡힌다.
+ * 예전처럼 타일 위로 44px 를 훑으면 모닥불 근처 땅·둘레에 앉은 일꾼을 눌러도
+ * 모닥불이 열려서, 모닥불 자체를 눌렀을 때만 클릭되게 그림 크기에 맞춘다
+ * (render.ts drawCampfire: 돌 둘레 반경 x 21+돌 6, 불꽃 높이 약 17).
+ */
+function campfireAtPoint(buildings: Building[], wx: number, wy: number): Building | undefined {
+  for (const b of buildings) {
+    if (b.kind !== 'campfire') continue;
+    const c = isoPoint(b.x + b.w / 2, b.y + b.h / 2);
+    const dx = wx - c.x;
+    const ground = (dx / 27) ** 2 + ((wy - (c.y + 1)) / 13) ** 2 <= 1;
+    const flame = (dx / 11) ** 2 + ((wy - (c.y - 8)) / 11) ** 2 <= 1;
+    if (ground || flame) return b;
+  }
+  return undefined;
+}
+
 function singleBand(band: Lighting): LightingWeights {
   const weights = {} as LightingWeights;
   for (const b of LIGHTING_BANDS) weights[b] = b === band ? 1 : 0;
@@ -1056,7 +1074,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               canvas.style.cursor = 'pointer';
             } else {
               const hit = hitTest({ island: L.island, buildings: L.buildings, nodes: L.nodes }, w.x, w.y, !L.editMode, L.editMode);
-              canvas.style.cursor = hit ? 'pointer' : '';
+              canvas.style.cursor = hit || (!L.editMode && campfireAtPoint(L.buildings, w.x, w.y)) ? 'pointer' : '';
             }
           }
         }
@@ -1188,18 +1206,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             !L.editMode,
             L.editMode,
           );
-          // 2027-01-01 — 모닥불 히트박스(불꽃 포함해 위로 lift 만큼 올려 찾는다).
-          // 모닥불 둘레에 유휴 일꾼들이 앉아 있어도 모닥불 본체를 탭하면 건물 시트(모닥불 이동)가 열려야 한다.
-          let campfireAt: Building | undefined;
-          if (!L.editMode) {
-            for (let lift = 0; lift <= 44; lift += 4) {
-              const g = gridFromWorld(w.x, w.y + lift, L.island.width, L.island.height);
-              const gx = Math.floor(g.x);
-              const gy = Math.floor(g.y);
-              const cf = L.buildings.find((bb) => bb.kind === 'campfire' && gx >= bb.x && gx < bb.x + bb.w && gy >= bb.y && gy < bb.y + bb.h);
-              if (cf) { campfireAt = cf; break; }
-            }
-          }
+          // 모닥불은 그려진 본체(돌 둘레·불꽃)를 눌렀을 때만 잡힌다 — 근처 땅이나
+          // 둘레에 앉은 일꾼을 눌렀는데 모닥불이 열리면 안 된다.
+          const campfireAt = !L.editMode ? campfireAtPoint(L.buildings, w.x, w.y) : undefined;
           if (touchHit !== null) {
             L.onTouchTap(touchHit);
           } else if (trashHit) {
@@ -1208,17 +1217,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             // 2027-01-01 — 자원 노드를 탭하면 잔여량 미니 팝업만. 일꾼이 옆에 서 있어도
             // (기본 줌에서는 일꾼과 노드가 화면에서 10px 남짓) 노드 탭이 일꾼에게 가려지지 않게 노드 우선
             L.onNodeTap(hit.id);
-          } else if (campfireAt) {
-            // 모닥불 본체/불꽃 탭 — 둘레에 앉은 일꾼보다 모닥불을 우선해 시트를 연다
+          } else if (campfireAt && !(workerHit && workerDist < 16)) {
+            // 모닥불 본체/불꽃 탭 — 시트를 연다. 단, 앞줄에 앉은 일꾼 몸통을
+            // 정확히 눌렀으면(몸통 중심 16px 안) 그 일꾼이 우선이다.
             L.onBuildingTap(campfireAt.id);
           } else if (workerHit && L.onWorkerTap) {
-            // 모닥불 주변에 불을 쫀는 일꾼이 앉아 있어도 모닥불 타일 자체를 누르면 모닥불을 연다
-            const directB = L.buildings.find((b) => b.kind === 'campfire' && tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h);
-            if (directB && !L.editMode) {
-              L.onBuildingTap(directB.id);
-            } else {
-              L.onWorkerTap(workerHit.id);
-            }
+            L.onWorkerTap(workerHit.id);
           } else {
             if (hit) {
               const building = L.buildings.find((b) => b.id === hit.id);
