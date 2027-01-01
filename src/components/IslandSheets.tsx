@@ -238,9 +238,11 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
         <>
           <p className="isl-note">{t('모닥불 곁에서 쉬는 일꾼들이 이 자리로 모여요')}</p>
           {onMove ? (
-            <div className="isl-node-acts">
-              <button type="button" className="isl-btn is-primary" data-move-building={building.id} onClick={onMove}>
-                🔥 {t('모닥불 이동')}
+            /* 2027-01-01 — 모닥불 이동은 하단 시트 안의 큰 주 버튼 하나로만 (다른 곳에 떠 있는 이동 버튼 없음) */
+            <div className="isl-campfire-move">
+              <button type="button" className="isl-btn is-primary isl-campfire-move-btn" data-move-building={building.id} onClick={onMove}>
+                <span className="isl-campfire-move-emoji" aria-hidden="true">🔥</span>
+                <span>{t('모닥불 이동')}</span>
               </button>
             </div>
           ) : null}
