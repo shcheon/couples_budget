@@ -74,7 +74,6 @@ import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   fireWorker,
   hireWorker,
-  isTargetOccupied,
   moveWorkerToNode,
   nodeRemaining,
   NODE_CAPACITY,
@@ -908,20 +907,13 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         else showToast(t('캘 대상이 없어요'));
         return;
       }
-      // 노드 1개 = 일꾼 1명 독점 — 다른 일꾼이 점유하지 않은 빈 노드를 먼저 고른다
-      const freeTargets = targets.filter((tg) => !isTargetOccupied(state, tg.id, workerId));
-      if (freeTargets.length === 0) {
-        showToast(t('빈 {name} 노드가 없어요', { name: t(RESOURCE_INFO[resource].name) }));
-        return;
-      }
-      const nearest = freeTargets.reduce((best, cur) =>
+      // 스타크래프트식 — 이미 다른 일꾼이 채취 중인 노드에도 배정할 수 있다.
+      // 도착하면 빈 같은 종류 노드로 자동 분산되고, 없으면 노드 옆에서 순서를 기다린다
+      const nearest = targets.reduce((best, cur) =>
         (cur.x - worker.gx) ** 2 + (cur.y - worker.gy) ** 2 < (best.x - worker.gx) ** 2 + (best.y - worker.gy) ** 2 ? cur : best,
       );
       const res = moveWorkerToNode(state, workerId, nearest.id);
-      if (!res.ok) {
-        if (res.reason === 'occupied') showToast(t('이미 다른 일꾼이 채취 중이에요'));
-        return;
-      }
+      if (!res.ok) return;
       update(() => res.state);
       audio.playSfx('gather');
       setSelectedWorkerId(null);

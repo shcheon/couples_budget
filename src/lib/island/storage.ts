@@ -21,6 +21,7 @@ import {
   NODE_CAPACITY,
   nodeRemaining,
   RESOURCE_ORDER,
+  RESOURCE_NODE_KIND,
 } from './gather';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
@@ -854,7 +855,7 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
   const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
   const phase =
-    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit'
+    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'wait' || value.phase === 'toWarehouse' || value.phase === 'deposit'
       ? value.phase
       : 'toNode';
   const route = Array.isArray(value.route)
@@ -880,6 +881,9 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
     carryKind,
     carry: num(value.carry, 0, { min: 0, max: 100, int: true }),
     nodeId: typeof value.nodeId === 'string' && value.nodeId ? value.nodeId : null,
+    ...(typeof value.waitSince === 'number' && Number.isFinite(value.waitSince)
+      ? { waitSince: Math.max(0, Math.round(value.waitSince)) }
+      : {}),
   };
 }
 
@@ -889,28 +893,9 @@ function normalizeGather(raw: unknown): GatherState {
   const parsedWorkers = Array.isArray(raw.workers)
     ? raw.workers.map(normalizeWorker).filter((w): w is GatherWorker => w !== null).slice(0, MAX_WORKERS)
     : init.workers;
-  // 노드 1개 = 일꾼 1명 독점 — 옛 저장에 같은 노드에 2명 이상 배정돼 있으면 첫 번째 1명만 남기고
-  // 나머지는 유휴(idle, 모닥불로 집합)로 안전하게 정리한다
-  const seenNodes = new Set<string>();
-  const deduped = parsedWorkers.map((w) => {
-    if (!w.nodeId) return w;
-    if (!seenNodes.has(w.nodeId)) {
-      seenNodes.add(w.nodeId);
-      return w;
-    }
-    const carrying = w.carry > 0 && !!w.carryKind;
-    return {
-      ...w,
-      nodeId: null,
-      phase: (carrying ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
-      route: [],
-      wp: 0,
-      timer: 0,
-      tx: w.gx,
-      ty: w.gy,
-    };
-  });
-  const workers = deduped.length > 0 ? deduped : init.workers;
+  // 스타크래프트식 다중 배치 — 같은 노드에 여러 일꾼이 배정·대기할 수 있으므로 옛 저장의 중복 배치도 그대로 살린다.
+  // (한 노드에 동시에 게이지를 채우는 활성 채취자는 1명뿐 — 첫 틱에 advanceGather 가 대기열로 정리한다)
+  const workers = parsedWorkers.length > 0 ? parsedWorkers : init.workers;
   // 자원 6종별 채취 강화 — 새 저장은 `resourceLv`, 옛 저장(통합 `gatherSpeedLv`)은 그 레벨을 6종에 그대로 물려준다
   // ( "채취강화는 자원별로" 개편 — 기존에 올려 둔 강화 손실 없음 )
   const legacySpeedLv = num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true });
@@ -1121,25 +1106,47 @@ export function normalizeState(raw: unknown): IslandState | null {
   const archipelago = normalizeArchipelago(raw.archipelago);
   // Phase 13 — 자원 보관함·일꾼 · 섬 매력도
   const gatherRaw = normalizeGather(raw.gather);
-  // 사라진 노드를 담당하던 일꾼은 안전하게 배치 해제 — 들고 있으면 먼저 저장고로, 아니면 유휴(모닥불)로
-  const liveNodeIds = new Set(nodes.map((n) => n.id));
+  // 사라진 노드를 담당하던 일꾼은 같은 종류의 남은 노드로 자동 재할당 — 들고 있으면 먼저 저장고로(납품 후 그 노드로),
+  // 같은 종류가 하나도 없을 때만 배치 해제(유휴 → 모닥불)한다.
+  const liveNodeIds = new Set<string>([
+    ...nodes.map((n) => n.id),
+    ...buildings.filter((b) => b.kind === 'vegetable-garden' || b.kind === 'fishing-spot').map((b) => b.id),
+  ]);
+  const nearestLiveTargetId = (focus: ResourceKind6, gx: number, gy: number): string | null => {
+    if (focus === 'veggie' || focus === 'fish') {
+      const want = focus === 'veggie' ? 'vegetable-garden' : 'fishing-spot';
+      let best: { id: string; d: number } | null = null;
+      for (const b of buildings) {
+        if (b.kind !== want) continue;
+        const d = Math.hypot(b.x + b.w / 2 - gx, b.y + b.h / 2 - gy);
+        if (!best || d < best.d) best = { id: b.id, d };
+      }
+      return best ? best.id : null;
+    }
+    const wantKind = RESOURCE_NODE_KIND[focus];
+    let best: { id: string; d: number } | null = null;
+    for (const n of nodes) {
+      if (n.kind !== wantKind || nodeRemaining(n) <= 0) continue;
+      const d = Math.hypot(n.x + 0.5 - gx, n.y + 0.5 - gy);
+      if (!best || d < best.d) best = { id: n.id, d };
+    }
+    return best ? best.id : null;
+  };
   const gather: GatherState = gatherRaw.workers.some((w) => w.nodeId && !liveNodeIds.has(w.nodeId))
     ? {
         ...gatherRaw,
-        workers: gatherRaw.workers.map((w) =>
-          w.nodeId && !liveNodeIds.has(w.nodeId)
-            ? {
-                ...w,
-                nodeId: null,
-                phase: (w.carry > 0 && w.carryKind ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
-                route: [],
-                wp: 0,
-                timer: 0,
-                tx: w.gx,
-                ty: w.gy,
-              }
-            : w,
-        ),
+        workers: gatherRaw.workers.map((w) => {
+          if (!w.nodeId || liveNodeIds.has(w.nodeId)) return w;
+          const nextId = nearestLiveTargetId(w.focus, w.gx, w.gy);
+          if (w.carry > 0 && w.carryKind) {
+            // 들고 있으면 저장고로 그대로 출발 — 납품 뒤 nextId 가 있으면 그 노드로 복귀한다
+            return { ...w, nodeId: nextId, phase: 'toWarehouse' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined };
+          }
+          if (!nextId) {
+            return { ...w, nodeId: null, phase: 'idle' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined, tx: w.gx, ty: w.gy };
+          }
+          return { ...w, nodeId: nextId, phase: 'toNode' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined, tx: w.gx, ty: w.gy };
+        }),
       }
     : gatherRaw;
   const appeal = normalizeAppeal(raw.appeal);

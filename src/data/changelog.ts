@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.1.99",
+    "date": "2027-01-02",
+    "title": "스타크래프트식 다중 일꾼 채취·대기·바통터치",
+    "items": [
+      "[Feat] 스타크래프트식 다중 일꾼 채취·대기열 — 같은 노드에 여러 일꾼 배정 가능, 실제 게이지를 채우는 활성 채취자는 항상 1명. 이미 활성 채취자가 있는 노드에 도착하면 빈 같은 종류 노드로 자동 분산, 없으면 노드 옆 대기 자리에서 FIFO로 기다리다가 앞 일꾼이 저장고로 출발하는 바로 그 틱에 1순위가 바통을 이어받아 채취 시작 (gather.ts advanceGather · wait/waitSince · beginWait/beginGather · 후처리 승계 · promoteWaiters)",
+      "[Feat] 노드 소진 시 활성·대기·복귀 일꾼 전원을 같은 종류 남은 노드로 자동 재할당 — 빈 곳 우선 → 다 차 있으면 가장 가까운 노드에서 대기 → 같은 종류가 없으면 저장고 납품 후 모닥불(warm) 복귀. 들고 있던 짐(carry)은 보존해 먼저 납품 (gather.ts reassign · depositNow · 후처리)",
+      "[Fix] 노드 1개=일꾼 1명 독점 제약 제거 — 말풍선 자원 지시·고용·이동·포커스·assignWorkerToNode에서 occupied 거부 제거, 저장 로드 시 중복 배치 유지 및 사라진 노드 담당자는 같은 종류로 재할당, 해고·배치 해제·명령 변경 즉시 대기 1순위 승계 (gather.ts · storage.ts normalizeGather/normalizeState · IslandView.tsx handleBubbleAssign)",
+      "[UI] 대기 중인 일꾼은 노드 둘레 대기 자리에서 도끼·곡괭이 스윙 없이 준비 자세로 서서 기다리고, 자원 탭 일꾼 목록에 ⏳ 순서를 기다리는 중 표시 (한·영·일·중) (render.ts drawWorker · motion.ts · IslandSheets.tsx · i18n)"
+    ]
+  },
+  {
     "version": "v2.1.98",
     "date": "2027-01-02",
     "title": "일꾼·손님 방향별 모습 — 위 뒷모습·아래 앞모습·좌우 옆모습",

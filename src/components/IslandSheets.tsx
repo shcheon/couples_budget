@@ -906,10 +906,12 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
             const info = RESOURCE_INFO[w.focus];
             return (
               <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
-                <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : '🧑‍🌾'}</span>
+                <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : '🧑‍🌾'}</span>
                 <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
                 <span className="isl-worker-focus">
-                  {w.nodeId
+                  {w.phase === 'wait'
+                    ? <>⏳ {t('순서를 기다리는 중')}</>
+                    : w.nodeId
                     ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
                     : w.phase === 'warm'
                       ? `🔥 ${t('불 쬐는 중')}`

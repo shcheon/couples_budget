@@ -441,6 +441,14 @@ export function desiredWorkerFace(
   moveDX?: number,
   moveDY?: number,
 ): Face | 0 {
+  if (worker.phase === 'wait') {
+    // 대기 자리로 걸어가는 중이면 가는 방향, 자리에 서면 담당 노드를 바라본다
+    if (moveDX !== undefined && moveDY !== undefined && Math.hypot(moveDX, moveDY) > 0.05) {
+      return facingFromDelta(moveDX, moveDY, 0.25);
+    }
+    if (!lookAt) return 0;
+    return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
+  }
   if (worker.phase === 'gather' || worker.phase === 'deposit' || worker.phase === 'warm') {
     if (!lookAt) return 0;
     return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
