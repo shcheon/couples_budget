@@ -1,0 +1,233 @@
+/**
+ * 봉봉 아일랜드 — 일꾼 이동·채취 모션의 순수 수학 (2027-01-01 개편).
+ *
+ * 배경: 현실 1초 = 게임 10분(10배속)이 된 뒤로 시뮬레이션은 게임 분(0.1초)마다 뛰는데,
+ * 화면 애니메이션까지 그 속도를 그대로 따라가면 뚝뚝 끊기고 도구질은 한 번도 끝나지 않는다.
+ * 그래서 **모션의 위상은 실시간(초) 기준의 보기 좋은 리듬**으로 돌리고,
+ * 언제 캐고 언제 옮기는지(시뮬레이션)만 게임 분을 따른다.
+ * 여기 있는 함수는 모두 순수 함수다 — 렌더(render.ts)와 말풍선·검증(IslandCanvas.tsx)이 같은 값을 쓴다.
+ */
+import type { Building, ResourceNode } from './types';
+
+export type Face = 1 | -1;
+export const TAU_M = Math.PI * 2;
+
+/* ---------- 걷기 ---------- */
+
+/** 걷기 한 사이클(왼발·오른발 두 걸음) 주기 — 초당 2.2사이클(약 4.4걸음/초)의 종종걸음 */
+export const WALK_STRIDE_HZ = 2.2;
+export const WALK_STRIDE_OMEGA = TAU_M * WALK_STRIDE_HZ;
+
+/** 걷기 위상(rad) — 실시간 t 와 일꾼 seed 로만 정해진다 */
+export function walkStride(t: number, seed: number): number {
+  return t * WALK_STRIDE_OMEGA + (seed % 97) * 0.61;
+}
+
+/** 걷기 몸통 바운스(px, 위로 +) — 한 걸음마다 한 번 통통 튄다 */
+export function walkBob(t: number, seed: number): number {
+  return Math.abs(Math.sin(walkStride(t, seed))) * 1.5;
+}
+
+/** 마지막 발이 땅에 닿은 뒤 흐른 몫 0~1 — 발걸음 먼지가 이 위상에 맞춰 옅어진다 */
+export function walkStepFraction(t: number, seed: number): number {
+  const p = walkStride(t, seed) % Math.PI;
+  return (p < 0 ? p + Math.PI : p) / Math.PI;
+}
+
+/* ---------- 채취 도구질 (나무·돌·철·금) ---------- */
+
+/** 한 번 휘두르는 주기 — 초당 2.1회 (게임에서 한 번 캐는 0.5초 동안 한 번은 온전히 휘두른다) */
+export const GATHER_SWING_HZ = 2.1;
+/** 도구가 노드에 닿는 사이클 위상 (0~1) */
+export const SWING_IMPACT = 0.76;
+const WINDUP_END = 0.52;
+const RECOVER_START = 0.86;
+const SWING_REST = -0.85; // 앞아래로 살짝 든 준비 자세
+const SWING_TOP = -1.55; // 머리 위로 치켜든 자세 (자루가 얼굴을 가리지 않게 앞쪽으로)
+const SWING_DOWN = 0.82; // 노드에 내리찍은 자세
+
+export interface SwingPose {
+  /** 사이클 위상 0~1 */
+  cycle: number;
+  /** 도구 각도(rad) — 앞(+u)·아래(+v) 기준 */
+  angle: number;
+  /** 들어 올림 0~1 */
+  windup: number;
+  /** 내리찍음 0~1 */
+  down: number;
+  /** 타격 직후 반동 0~1 (닿는 순간 1 → 다음 휘두름 전 0) */
+  hit: number;
+  /** 타격 이후 흐른 몫 0~1 (타격 전이면 -1) — 조각·먼지가 이 값으로 흩어진다 */
+  after: number;
+  /** 지금 막 내려찍은 순간인가 */
+  impact: boolean;
+}
+
+export function swingPhase(t: number, seed: number): number {
+  const p = (t * GATHER_SWING_HZ + (seed % 89) * 0.173) % 1;
+  return p < 0 ? p + 1 : p;
+}
+
+export function gatherSwing(t: number, seed: number): SwingPose {
+  const c = swingPhase(t, seed);
+  let angle: number;
+  let windup = 0;
+  let down = 0;
+  if (c < WINDUP_END) {
+    const k = c / WINDUP_END;
+    const e = 1 - Math.pow(1 - k, 3); // 천천히 올렸다가 정점에서 잠깐 멈춰
+    angle = SWING_REST + (SWING_TOP - SWING_REST) * e;
+    windup = e;
+  } else if (c < SWING_IMPACT) {
+    const k = (c - WINDUP_END) / (SWING_IMPACT - WINDUP_END);
+    const e = k * k; // 빠르게 가속하며 내리찍는다
+    angle = SWING_TOP + (SWING_DOWN - SWING_TOP) * e;
+    windup = 1 - e;
+    down = e;
+  } else if (c < RECOVER_START) {
+    const k = (c - SWING_IMPACT) / (RECOVER_START - SWING_IMPACT);
+    angle = SWING_DOWN - 0.08 * Math.sin(k * Math.PI); // 맞은 뒤 살짝 튕겨 오른다
+    down = 1;
+  } else {
+    const k = (c - RECOVER_START) / (1 - RECOVER_START);
+    const e = k * k * (3 - 2 * k);
+    angle = SWING_DOWN + (SWING_REST - SWING_DOWN) * e;
+    down = 1 - e;
+  }
+  const after = c >= SWING_IMPACT ? (c - SWING_IMPACT) / (1 - SWING_IMPACT) : -1;
+  const hit = after >= 0 ? Math.exp(-after * 3.9) : 0;
+  return { cycle: c, angle, windup, down, hit, after, impact: after >= 0 && after < 0.14 };
+}
+
+/* ---------- 채소 수확 (허리 굽히기 + 호미질) ---------- */
+
+export interface VeggiePose {
+  cycle: number;
+  /** 허리를 굽힌 정도 0~1 */
+  bend: number;
+  /** 잡아 당기는 순간의 탄력 0~1 */
+  tug: number;
+  hit: number;
+  after: number;
+}
+
+export function veggiePose(t: number, seed: number): VeggiePose {
+  const c = swingPhase(t, seed);
+  let bend: number;
+  if (c < 0.45) {
+    const k = c / 0.45;
+    bend = k * k * (3 - 2 * k); // 허리를 굽힌다
+  } else if (c < 0.62) {
+    const k = (c - 0.45) / 0.17;
+    bend = 1 - 0.45 * (k * k * (3 - 2 * k)); // 잡아 당겨 살짝 일어선다
+  } else {
+    const k = (c - 0.62) / 0.38;
+    bend = 0.55 * (1 - k * k * (3 - 2 * k)); // 다시 선다
+  }
+  const after = c >= 0.45 ? (c - 0.45) / (1 - 0.45) : -1;
+  const hit = after >= 0 ? Math.exp(-after * 3.2) : 0;
+  const tug = c >= 0.45 && c < 0.7 ? Math.sin(((c - 0.45) / 0.25) * Math.PI) : 0;
+  return { cycle: c, bend, tug, hit, after };
+}
+
+/* ---------- 물고기 낚시 (낚싯대 + 찌) ---------- */
+
+export interface RodPose {
+  /** 낚싯대 각도(rad) — 앞(+u)·아래(+v) 기준, 위로 치켜든 음수 */
+  angle: number;
+  /** 찌가 물리는 반동 0~1 */
+  dip: number;
+  /** 찌의 느린 흔들림(px) */
+  bob: number;
+  after: number;
+}
+
+export function rodPose(t: number, seed: number): RodPose {
+  const sw = gatherSwing(t, seed * 0.5 + 7); // 찌가 물리는 리듬도 실시간 위상
+  const sway = Math.sin(t * 1.6 + (seed % 89) * 0.4) * 0.05;
+  return {
+    angle: -0.95 + sway + 0.14 * sw.hit, // 물릴 때 낚싯대 끝이 살짝 꺾인다
+    dip: sw.hit,
+    bob: Math.sin(t * 2.2 + (seed % 89) * 0.31) * 0.8,
+    after: sw.after,
+  };
+}
+
+/* ---------- 몸통 바운스 (렌더 · 말풍선 공용) ---------- */
+
+/** 일꾼의 몸통이 위(+)/아래(-)로 움직이는 양(px). 말풍선·연출이 그림과 같은 값을 쓴다 */
+export function workerBodyBob(phase: string, kind: string, t: number, seed: number): number {
+  if (phase === 'gather') {
+    if (kind === 'fish') return 0;
+    if (kind === 'veggie') return -0.9 * veggiePose(t, seed).bend; // 굽히면 내려앉는다
+    const sw = gatherSwing(t, seed);
+    return 0.3 * sw.windup - 0.9 * sw.down; // 들어 올리면 살짝 서고 내리찍으면 주저앉는다
+  }
+  if (phase === 'toNode' || phase === 'toWarehouse') return walkBob(t, seed);
+  return 0;
+}
+
+/* ---------- 방향 (아이소메트릭 좌우) ---------- */
+
+/** 일꾼 seed — 'worker-12' → 312 (그림·말풍선·노드 타격 위상이 모두 이 값을 쓴다) */
+export function workerSeed(id: string): number {
+  const n = Number(String(id).replace(/\D/g, ''));
+  return 300 + (Number.isFinite(n) && n > 0 ? n : 1);
+}
+
+/**
+ * 격자 좌표 변화량(dx, dy)이 화면에서 어느 쪽으로 보이는지 — 아이소 화면 x 는 (dx - dy) 에 비례한다.
+ * 화면상 거의 세로로만 움직일 때(|dx-dy| 가 작을 때)는 0 을 돌려 "아무 쪽이나 좋다"고 알린다.
+ */
+export function facingFromDelta(dx: number, dy: number, deadZone = 0.25): Face | 0 {
+  const len = Math.hypot(dx, dy);
+  if (len < 1e-6) return 0;
+  const sx = dx - dy;
+  if (Math.abs(sx) < len * deadZone) return 0;
+  return sx > 0 ? 1 : -1;
+}
+
+/** 채취 중 바라볼 대상(담당 노드·텃밭·낚시터)의 격자 좌표 — 없으면 null */
+export function lookTargetFor(
+  worker: { nodeId?: string | null },
+  nodes: ResourceNode[],
+  buildings: Building[],
+): { x: number; y: number } | null {
+  const id = worker.nodeId;
+  if (!id) return null;
+  const n = nodes.find((node) => node.id === id);
+  if (n) return { x: n.x + 0.5, y: n.y + 0.5 };
+  const b = buildings.find((building) => building.id === id);
+  if (b) return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  return null;
+}
+
+/**
+ * 일꾼이 바라보면 좋은 쪽(1 오른쪽 · -1 왼쪽 · 0 아무 쪽이나).
+ *  - 채취·들고 대기(gather·deposit): 담당 노드를 향해 선다
+ *  - 이동(toNode·toWarehouse): 가는 방향(표시 위치가 목표를 향해 움직이는 방향)
+ *  - 유휴(idle): 0 — 전에 보던 쪽을 그대로 둔다
+ */
+export function desiredWorkerFace(
+  worker: { phase: string; tx?: number; ty?: number; nodeId?: string | null },
+  x: number,
+  y: number,
+  lookAt: { x: number; y: number } | null = null,
+  moveDX?: number,
+  moveDY?: number,
+): Face | 0 {
+  if (worker.phase === 'gather' || worker.phase === 'deposit') {
+    if (!lookAt) return 0;
+    return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
+  }
+  if (worker.phase === 'toNode' || worker.phase === 'toWarehouse') {
+    let dx = moveDX ?? (worker.tx ?? x) - x;
+    let dy = moveDY ?? (worker.ty ?? y) - y;
+    if (Math.hypot(dx, dy) < 0.02) {
+      dx = (worker.tx ?? x) - x;
+      dy = (worker.ty ?? y) - y;
+    }
+    return facingFromDelta(dx, dy, 0.25);
+  }
+  return 0;
+}

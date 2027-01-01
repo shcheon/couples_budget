@@ -99,6 +99,11 @@ export interface PropDef {
   carryKind?: string;
   /** 채취 진행률 0~1 (머리 위 프로그레스바) */
   gatherProgress?: number;
+  /** 일꾼 걷는 방향(월드 단위 벡터) — 발걸음 먼지가 뒤로 흩날리게 */
+  moveX?: number;
+  moveY?: number;
+  /** 이 노드·건물을 캐고 있는 일꾼의 seed — 도구가 닿는 순간 노드가 흔들리게 (render.ts) */
+  gathererSeed?: number;
   /** 배에 타고 있는 승객 수 (입항·정박 중 표시) */
   passengers?: number;
   /** 배가 이동 중인지 (물살 자국 표시) */
@@ -668,7 +673,6 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   // 7) 자원 노드 — 나무·돌·철광석·금광석·해안 물고기 (텃밭은 건설 건물)
   for (const n of nodes) {
-    const c = tileCenter(n.x, n.y);
     const seed = hash2(n.x, n.y, 21) % 1000;
     if (n.kind === 'tree') {
       const kind: PropKind = n.variant === 'pine' ? 'pine' : n.variant === 'palm' ? 'palm' : 'roundTree';
@@ -683,7 +687,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       );
     } else if (n.kind === 'rock' || n.kind === 'iron' || n.kind === 'gold') {
       props.push(
-        propAt('rock', c.x, c.y + 0.12, {
+        // propAt 은 격자 좌표를 받는다 — 예전엔 이미 월드 좌표인 c.x·c.y 를 넘겨 광석 노드가
+        // 섬 밖(먼 아래)에 그려져 보이지 않았다 (2027-01-01 수정: 다른 노드처럼 격자 좌표로)
+        propAt('rock', n.x + 0.5, n.y + 0.51, {
           nodeId: n.id,
           resourceKind: n.kind,
           nodeRemaining: Math.max(0, Math.min(100000, Math.round(n.remaining ?? 100000))),

@@ -45,6 +45,17 @@ import {
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
 import { RESOURCE_INFO, workerDisplayPos } from './gather';
+import {
+  gatherSwing,
+  veggiePose,
+  rodPose,
+  walkStride,
+  walkStepFraction,
+  workerSeed,
+  workerBodyBob,
+  lookTargetFor,
+  type SwingPose,
+} from './motion';
 import type {
   ArchipelagoState,
   Building,
@@ -1030,21 +1041,38 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     });
   }
 
-  // Phase 13 — 일꾼 (노드 ↔ 자원 보관함 왕복 · 실고 있는 자원 번들 · 캐는 중 살짝 흔들)
+  // Phase 13 — 일꾼 (노드 ↔ 자원 보관함 왕복 · 자원 상자 · 자원별 채취 동작)
+  const gathererSeeds = new Map<string, number>();
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
       const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
-      const { x: gx, y: gy } = workerDisplayPos(worker, v.extraMinutes, v.workerSpeed, v.time, `${v.island.width}x${v.island.height}`, v.reduceMotion);
+      // 채취·들고 대기 중에는 담당 노드를 바라본다 — 표시 위치·방향을 한 번에 받는다
+      const look = worker.phase === 'gather' || worker.phase === 'deposit' ? lookTargetFor(worker, v.nodes, v.buildings) : null;
+      const dp = workerDisplayPos(worker, v.extraMinutes, v.workerSpeed, v.time, `${v.island.width}x${v.island.height}`, v.reduceMotion, look);
+      const gx = dp.x;
+      const gy = dp.y;
       const w = iso(gx, gy);
+      // 채취 중이면 대상 노드·건물이 도구 타격에 맞춰 흔들리도록 seed 를 넘긴다
+      if (worker.phase === 'gather' && worker.nodeId) gathererSeeds.set(worker.nodeId, workerSeed(worker.id));
       if (!inView(w.x, w.y, 50)) continue;
-      const dir = worker.tx - gx - (worker.ty - gy);
-      const face: 1 | -1 = Math.abs(dir) > 0.05 ? (dir > 0 ? 1 : -1) : 1;
+      // 걷는 방향(월드 단위 벡터) — 발걸음 먼지가 뒤로 흩날리게
+      let moveX = 0;
+      let moveY = 0;
+      if (moving) {
+        const wdx = ((worker.tx - gx) - (worker.ty - gy)) * HW;
+        const wdy = ((worker.tx - gx) + (worker.ty - gy)) * HH;
+        const wl = Math.hypot(wdx, wdy);
+        if (wl > 1e-4) {
+          moveX = wdx / wl;
+          moveY = wdy / wl;
+        }
+      }
       list.push({
         kind: 'worker',
         x: w.x,
         y: w.y,
         depth: w.y / HH + S.depthOffset + 0.03,
-        seed: 300 + Number(String(worker.id).replace(/\D/g, '')) || 301,
+        seed: workerSeed(worker.id),
         variant: worker.focus,
         workerPhase: worker.phase,
         gatherProgress:
@@ -1053,8 +1081,19 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
         walk: moving,
-        face,
+        face: dp.face,
+        moveX,
+        moveY,
       });
+    }
+    if (gathererSeeds.size > 0) {
+      for (let i = 0; i < list.length; i += 1) {
+        const p = list[i];
+        const id = p.nodeId ?? p.buildingId;
+        if (!id) continue;
+        const gs = gathererSeeds.get(id);
+        if (gs !== undefined) list[i] = { ...p, gathererSeed: gs };
+      }
     }
   }
 
@@ -2661,254 +2700,448 @@ export function workerIdleHeadOffset(t: number, seed: number, allowStretch = tru
   };
 }
 
-/** Phase 13 — 일꾼 그리기: 작은 모자 쓴 일꾼 · 캐는 중 살짝 흔들 · 보관함으로 돌아갈 땐 머리 위 자원 번들 */
-function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const x = p.x;
-  const phase = p.workerPhase ?? 'toNode';
-  const gathering = phase === 'gather';
-  const bob = gathering ? Math.sin(t * 8 + p.seed) * 1.3 : p.walk ? Math.abs(Math.sin(t * 7 + p.seed)) * 1.4 : 0;
-  const y = p.y - bob;
-  const face = p.face ?? 1;
-  // 대기 중(서 있을 때) — 숨쉬기·흔들림·둘러보기·기지개·깜빡임. 자원 들고 있으면 기지개는 쉰다
-  const idle = !gathering && !p.walk;
-  const m = idle ? idleMotion(t, p.seed, !p.carryKind && phase !== 'deposit') : IDLE_NEUTRAL;
-  const upperX = x + m.sway * 0.7;
-  const upperY = y - m.breathe * 0.45 - m.stretch * 1.6;
-  const headX = upperX + m.look * 0.9;
-  const headY = upperY - m.stretch * 0.6;
-  ctx.save();
-  groundShadow(ctx, x, p.y + 1.5, 7.5, 3.2, 0.2);
-  // 다리 — 발은 땅에 붙이고 골반만 대기 흔들림을 따라간다
-  ctx.strokeStyle = '#5a4634';
-  ctx.lineWidth = 2.2;
+/** Phase 13 (2027-01-01 개편) — 일꾼 그리기: 걷기·채취·운반이 모두 실시간 리듬으로 움직이는 작은 작업복 캐릭터 */
+function armStroke(ctx: CanvasRenderingContext2D, sx: number, sy: number, hx: number, hy: number, w = 2.2) {
+  ctx.strokeStyle = '#e8b98a';
+  ctx.lineWidth = w;
   ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(upperX - 2.2, y - 6);
-  ctx.lineTo(x - 2.6, y - 0.5);
-  ctx.moveTo(upperX + 2.2, y - 6);
-  ctx.lineTo(x + 2.6, y - 0.5);
+  ctx.moveTo(sx, sy);
+  ctx.lineTo(hx, hy);
   ctx.stroke();
+}
+
+/** 운반 중인 자원 상자 — 몸 앞에 두 손으로 든 작은 나무 상자 (자원 글리프 포함) */
+function drawCarriedCrate(ctx: CanvasRenderingContext2D, kind: string, cx: number, cy: number) {
+  const w = 16;
+  const h = 12;
+  ctx.save();
+  ctx.fillStyle = '#cf9350';
+  rrPath(ctx, cx - w / 2, cy - h / 2, w, h, 2.6);
+  ctx.fill();
+  ctx.strokeStyle = '#8a5a33';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  // 널빤지 선
+  ctx.strokeStyle = 'rgba(120, 78, 38, 0.55)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(cx - w / 2 + 1.2, cy - 1.6);
+  ctx.lineTo(cx + w / 2 - 1.2, cy - 1.6);
+  ctx.moveTo(cx - 3.6, cy - h / 2 + 0.8);
+  ctx.lineTo(cx - 3.6, cy + h / 2 - 0.8);
+  ctx.moveTo(cx + 3.8, cy - h / 2 + 0.8);
+  ctx.lineTo(cx + 3.8, cy + h / 2 - 0.8);
+  ctx.stroke();
+  // 자원 글리프
+  const gy = cy - 0.4;
+  if (kind === 'wood') {
+    ctx.fillStyle = '#a8693a';
+    ctx.beginPath();
+    ctx.arc(cx - 3.6, gy, 2.2, 0, TAU);
+    ctx.arc(cx + 0.2, gy - 0.3, 2.4, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ecc18c';
+    ctx.beginPath();
+    ctx.arc(cx - 3.6, gy, 1.0, 0, TAU);
+    ctx.arc(cx + 0.2, gy - 0.3, 1.1, 0, TAU);
+    ctx.fill();
+  } else if (kind === 'fish') {
+    ctx.fillStyle = '#4a9fd8';
+    ctx.beginPath();
+    ctx.ellipse(cx - 0.4, gy, 4.6, 2.5, -0.15, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(cx + 3.4, gy);
+    ctx.lineTo(cx + 6.2, gy - 2.4);
+    ctx.lineTo(cx + 6.2, gy + 2.4);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === 'veggie') {
+    ctx.fillStyle = '#5cb85c';
+    ctx.beginPath();
+    ctx.ellipse(cx, gy, 3.6, 2.8, 0.2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#2f8f4f';
+    ctx.fillRect(cx - 0.9, gy - 4.2, 1.8, 2.2);
+  } else {
+    // 돌·철·금 — 각진 광석 덩이
+    ctx.fillStyle = kind === 'gold' ? '#f2b632' : kind === 'iron' ? '#5f7ba8' : '#8f9aa4';
+    ctx.beginPath();
+    ctx.moveTo(cx - 3.6, gy + 1.8);
+    ctx.lineTo(cx - 2.6, gy - 2.0);
+    ctx.lineTo(cx + 0.6, gy - 3.0);
+    ctx.lineTo(cx + 3.2, gy - 0.8);
+    ctx.lineTo(cx + 2.4, gy + 2.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.7)';
+    ctx.beginPath();
+    ctx.arc(cx - 1.4, gy - 1.6, 1.1, 0, TAU);
+    ctx.fill();
+  }
+  // 손 — 상자 옆을 감싼다
+  ctx.fillStyle = '#e8b98a';
+  ctx.beginPath();
+  ctx.arc(cx - 5.4, cy - 1.0, 1.9, 0, TAU);
+  ctx.arc(cx + 5.4, cy + 0.6, 1.7, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Phase 13 (2027-01-01 개편) — 일꾼 그리기.
+ * 로컬 좌표(발밑 원점 · +x 바라보는 앞 · +y 아래)로 옮겨 그려 좌우 반전(face)과 몸통 기울기(lean)를
+ * 한 번만 적용한다. 걷기는 두 다리를 번갈아 내딛고 팔을 반대로 흔들며 몸이 통통 튄다(먼지 퍼프는 아주 옅게).
+ * 채취는 자원별 동작이 다르다 — 나무 도끼질 · 광석 곡괭이질(들어 올렸다 빠르게 내리찍기),
+ * 채소 허리 굽히기+호미질, 물고기 낚싯대 드리우기+찌. 자원을 들고 갈 땐 몸 앞에 상자를 안정적으로 든다.
+ */
+function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const x = p.x;
+  const y = p.y;
+  const phase = p.workerPhase ?? 'toNode';
+  const gathering = phase === 'gather';
+  const walking = !!p.walk && !gathering;
+  const carrying = !!p.carryKind;
+  const idle = !gathering && !walking;
+  const toolKind = p.variant ?? 'wood';
+  const face: 1 | -1 = p.face ?? 1;
+  const seed = p.seed;
+
+  // ---------- 모션 값 (실시간 위상) ----------
+  const bob = workerBodyBob(phase, toolKind, t, seed); // 위(+)/아래(-)
+  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit') : IDLE_NEUTRAL;
+  const stride = walkStride(t, seed);
+  const swing: SwingPose | null = gathering && toolKind !== 'fish' && toolKind !== 'veggie' ? gatherSwing(t, seed) : null;
+  const veg = gathering && toolKind === 'veggie' ? veggiePose(t, seed) : null;
+  const rod = gathering && toolKind === 'fish' ? rodPose(t, seed) : null;
+
+  // 몸 기울기(앞으로 +) — 걷기는 살짝 앞으로, 도구질은 내리찍을 때, 채소는 허리를 굽힌다
+  let lean = 0;
+  if (walking) lean = 0.05 + 0.03 * Math.sin(stride * 2) + (carrying ? -0.06 : 0);
+  else if (swing) lean = 0.04 + 0.2 * swing.down;
+  else if (veg) lean = 0.06 + 0.78 * veg.bend;
+  else if (idle) lean = idleM.sway * 0.02;
+
+  // ---------- 그림자 · 발걸음 먼지 (땅에 고정) ----------
+  groundShadow(ctx, x, y + 1.5, 7.5 + (carrying ? 1.8 : 0), 3.2, 0.2);
+  if (walking && (p.moveX || p.moveY)) {
+    const a = walkStepFraction(t, seed);
+    const mx = p.moveX ?? 0;
+    const my = p.moveY ?? 0;
+    const alpha = 0.24 * (1 - a) * (1 - a);
+    if (alpha > 0.01) {
+      const px = x - mx * (1.5 + 8.5 * a);
+      const py = y + 1.4 - my * (1.5 + 8.5 * a) * 0.5;
+      ctx.fillStyle = `rgba(228, 211, 180, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(px - my * 2.0, py, 1.5 + 2.0 * a, 0.9 + 1.0 * a, 0, 0, TAU);
+      ctx.ellipse(px + my * 2.2, py + 0.5, 1.1 + 1.4 * a, 0.7 + 0.7 * a, 0, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  ctx.save();
+  ctx.translate(x, y - bob);
+  ctx.scale(face, 1); // 로컬 좌표: 원점=발밑, +x=바라보는 앞, +y=아래
+
+  const hipY = -6.2;
+  ctx.lineCap = 'round';
+
+  // ---------- 다리 ----------
+  let nearFoot = { x: 2.2, y: 0.1 };
+  let farFoot = { x: -2.0, y: 0.1 };
+  if (walking) {
+    const a = Math.sin(stride) * 0.55;
+    nearFoot = { x: Math.sin(a) * 6.3, y: hipY + Math.cos(a) * 6.3 };
+    farFoot = { x: Math.sin(-a) * 6.3, y: hipY + Math.cos(-a) * 6.3 };
+  } else if (gathering || carrying) {
+    nearFoot = { x: 3.0, y: 0.2 };
+    farFoot = { x: -2.6, y: 0.2 };
+  }
+  const leg = (fx: number, fy: number, color: string, w: number) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.beginPath();
+    ctx.moveTo(0, hipY);
+    ctx.lineTo(fx, fy);
+    ctx.stroke();
+    ctx.fillStyle = '#3d2d1f';
+    ctx.beginPath();
+    ctx.ellipse(fx + 0.9, fy, 2.0, 1.1, 0, 0, TAU);
+    ctx.fill();
+  };
+  leg(farFoot.x, farFoot.y, '#4a3828', 2.1);
+  leg(nearFoot.x, nearFoot.y, '#5a4634', 2.4);
+
+  // ---------- 상체 (골반 기준으로 기울인다) ----------
+  ctx.save();
+  ctx.translate(0, hipY);
+  ctx.rotate(lean);
+
+  const shX = 3.2;
+  const shY = -8.6;
+
+  // 먼 쪽 팔 (몸 뒤) — 하는 일에 맞춰 미리 정한다
+  if (swing) {
+    armStroke(ctx, -3.0, -8.4, -5.8, -4.2 + swing.windup * 1.6, 2.1);
+  } else if (carrying) {
+    // 상자를 받치는 먼 쪽 팔 (상자에 가려진다)
+    armStroke(ctx, -3.2, shY, 9.0, -4.8 + (walking ? Math.sin(stride) * 0.3 : 0), 2.1);
+  } else if (veg) {
+    armStroke(ctx, -3.0, -8.4, -1.6 + 2.4 * veg.bend, -2.0 + 3.2 * veg.bend, 2.1);
+  } else if (rod) {
+    armStroke(ctx, -2.6, -8.0, 1.6, -5.6, 2.1);
+  } else if (idle) {
+    // 대기 팔 — 숨쉬기에 맞춰 살랑이고, 기지개 때는 머리 위로
+    for (const side of [-1, 1] as const) {
+      const sx0 = side * 3.1;
+      const restX = side * 6.3;
+      const restY = -2.4 + idleM.breathe * 0.6 * side;
+      const upX = side * 4.6;
+      const upY = -21.5;
+      armStroke(ctx, sx0, -8.4, restX + (upX - restX) * idleM.stretch, restY + (upY - restY) * idleM.stretch, 2.1);
+    }
+  } else if (walking) {
+    // 걷기 — 다리와 반대로 흔드는 먼 쪽 팔
+    const a = -Math.sin(stride) * 0.6;
+    armStroke(ctx, -3.1, -8.4, -3.1 + Math.sin(a) * 6.0, -8.4 + Math.cos(a) * 6.0, 2.1);
+  }
+
   // 몸통 (초록 작업복) — 기지개 때는 살짝 길어진다
   ctx.fillStyle = '#3f9a78';
-  rrPath(ctx, upperX - 5.2, upperY - 16 - m.stretch * 0.8, 10.4, 11 + m.stretch * 0.8, 3.4);
+  rrPath(ctx, -5.2, -10.6 - idleM.stretch * 0.6, 10.4, 11.2 + idleM.stretch * 0.6, 3.4);
   ctx.fill();
   ctx.fillStyle = '#2e7a5f';
-  ctx.fillRect(upperX - 5.2, upperY - 9.5, 10.4, 2);
-  // 팔 + 도구 — 캐는 중에는 자원별 도구를 크게 휘두른다 (도끼·곡괭이·호미·낚싯대)
-  const toolKind = p.variant ?? 'wood';
-  if (gathering) {
-    // 휘두르기 주기: 들어 올렸다가 빠르게 내리찍고, 닿는 순간 파편이 튄다
-    const cycle = (t * 1.6 + p.seed * 0.37) % 1;
-    const raise = cycle < 0.55 ? cycle / 0.55 : 1 - (cycle - 0.55) / 0.45;
-    const swingAngle = -2.15 + raise * 1.75; // 머리 위에서 대상 쪽으로 내리찍는 각도
-    const shoulderX = x + face * 4;
-    const shoulderY = y - 13;
-    const handX = shoulderX + Math.cos(swingAngle) * face * 6.5;
-    const handY = shoulderY + Math.sin(swingAngle) * 6.5;
-    // 반대 팔은 균형 잡듯 뒤로
-    ctx.strokeStyle = '#e8b98a';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x - face * 4, y - 13);
-    ctx.lineTo(x - face * 7.5, y - 8 - raise * 1.5);
-    ctx.stroke();
-    // 도구 자루 (손에서 이어짐)
-    const toolLen = toolKind === 'fish' ? 17 : 12;
-    const tipX = handX + Math.cos(swingAngle) * face * toolLen;
-    const tipY = handY + Math.sin(swingAngle) * toolLen;
-    ctx.strokeStyle = '#8a5a33';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(handX - Math.cos(swingAngle) * face * 2.5, handY - Math.sin(swingAngle) * 2.5);
-    ctx.lineTo(tipX, tipY);
-    ctx.stroke();
-    // 도구 머리
-    if (toolKind === 'wood') {
-      // 도끼날
-      ctx.fillStyle = '#b9c4cc';
-      ctx.beginPath();
-      ctx.moveTo(tipX, tipY);
-      ctx.lineTo(tipX + face * 5.5, tipY - 2.5);
-      ctx.lineTo(tipX + face * 5.5, tipY + 3.5);
-      ctx.lineTo(tipX, tipY + 2);
-      ctx.closePath();
-      ctx.fill();
-    } else if (toolKind === 'veggie') {
-      // 호미날
-      ctx.strokeStyle = '#9aa4ad';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(tipX, tipY);
-      ctx.lineTo(tipX + face * 4.5, tipY + 3);
-      ctx.stroke();
-    } else if (toolKind === 'fish') {
-      // 낚싯줄 + 찌
-      ctx.strokeStyle = 'rgba(240,248,255,0.9)';
-      ctx.lineWidth = 0.9;
-      ctx.beginPath();
-      ctx.moveTo(tipX, tipY);
-      ctx.quadraticCurveTo(tipX + face * 4, tipY + 8, tipX + face * 6, tipY + 15);
-      ctx.stroke();
-      ctx.fillStyle = '#ff6b6b';
-      ctx.beginPath();
-      ctx.arc(tipX + face * 6, tipY + 15, 1.7, 0, TAU);
-      ctx.fill();
-    } else {
-      // 곡괭이 — 양쪽으로 휜 머리
-      ctx.strokeStyle = '#8d99a5';
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.moveTo(tipX - face * 5, tipY - 3.5);
-      ctx.quadraticCurveTo(tipX, tipY + 1.5, tipX + face * 5.5, tipY - 2);
-      ctx.stroke();
-    }
-    // 휘두르는 팔 (도구 위에)
-    ctx.strokeStyle = '#e8b98a';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.moveTo(shoulderX, shoulderY);
-    ctx.lineTo(handX, handY);
-    ctx.stroke();
-    // 내리찍는 순간 파편 — 자원 색 조각이 튀어 떨어진다
-    if (cycle >= 0.5 && cycle < 0.92) {
-      const k = (cycle - 0.5) / 0.42;
-      const chipColors: Record<string, string> = {
-        wood: '#c98d54', stone: '#9a9a9a', iron: '#55585e', gold: '#f2b632', veggie: '#6fbf5a', fish: '#7fc4e8',
-      };
-      ctx.fillStyle = chipColors[toolKind] ?? '#c9b18a';
-      for (let i = 0; i < 5; i += 1) {
-        const ang = -0.4 - i * 0.42;
-        const dist = 3 + k * (7 + i * 1.8);
-        const cxp = tipX + face * Math.cos(ang) * dist;
-        const cyp = tipY + Math.sin(ang) * dist * 0.7 + k * k * 9;
-        ctx.globalAlpha = 1 - k * 0.85;
-        ctx.beginPath();
-        ctx.arc(cxp, cyp, 1.5 - k * 0.5, 0, TAU);
-        ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-      // 닿는 순간의 반짝임
-      if (cycle < 0.62) {
-        ctx.strokeStyle = 'rgba(255, 236, 170, 0.95)';
-        ctx.lineWidth = 1.6;
-        const r = 3 + (cycle - 0.5) * 34;
-        for (let i = 0; i < 4; i += 1) {
-          const a = (i / 4) * TAU + 0.5;
-          ctx.beginPath();
-          ctx.moveTo(tipX + Math.cos(a) * r * 0.45, tipY + Math.sin(a) * r * 0.45);
-          ctx.lineTo(tipX + Math.cos(a) * r, tipY + Math.sin(a) * r);
-          ctx.stroke();
-        }
-      }
-    }
-  } else if (idle) {
-    // 대기 팔 — 양팔이 숨쉬기에 맞춰 살랑이고, 기지개 때는 머리 위로 쭉 올라간다
-    ctx.strokeStyle = '#e8b98a';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    for (const side of [-1, 1] as const) {
-      const restX = upperX + side * 7.5;
-      const restY = upperY - 8 + m.breathe * 0.7 * side;
-      const upX = upperX + side * 5.5;
-      const upY = upperY - 27;
-      ctx.beginPath();
-      ctx.moveTo(upperX + side * 4, upperY - 13);
-      ctx.lineTo(restX + (upX - restX) * m.stretch, restY + (upY - restY) * m.stretch);
-      ctx.stroke();
-    }
-  } else {
-    ctx.strokeStyle = '#e8b98a';
-    ctx.lineWidth = 2.2;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(x + face * 4, y - 13);
-    ctx.lineTo(x + face * 7.5, y - 8);
-    ctx.stroke();
-  }
-  // 얼굴 — 대기 중에는 둘러보는 쪽으로 머리가 살짝 돌아간다
+  ctx.fillRect(-5.2, -3.3, 10.4, 2);
+
+  // 머리 — 대기 중에는 둘러보는 쪽으로 살짝 움직인다
+  const hx = 0.4 + idleM.look * 0.9;
+  const hy = -13.9 - idleM.stretch * 0.5 + idleM.breathe * 0.3;
   ctx.fillStyle = '#f6d3ad';
   ctx.beginPath();
-  ctx.arc(headX, headY - 19.5, 4.4, 0, TAU);
+  ctx.arc(hx, hy, 4.4, 0, TAU);
   ctx.fill();
   // 밀집모자
   ctx.fillStyle = '#e8c66a';
   ctx.beginPath();
-  ctx.ellipse(headX, headY - 22.4, 6.4, 2.3, m.look * 0.08, 0, TAU);
+  ctx.ellipse(hx, hy - 2.9, 6.4, 2.3, idleM.look * 0.08, 0, TAU);
   ctx.fill();
   ctx.beginPath();
-  ctx.arc(headX, headY - 23.4, 3.7, Math.PI, 0);
+  ctx.arc(hx, hy - 3.9, 3.7, Math.PI, 0);
   ctx.fill();
   ctx.fillStyle = '#c9a94c';
-  ctx.fillRect(headX - 3.6, headY - 24, 7.2, 1.2);
+  ctx.fillRect(hx - 3.6, hy - 4.5, 7.2, 1.2);
   // 눈 — 깜빡이거나 기지개 켤 때는 감는다
-  if (m.blink || m.stretch > 0.55) {
+  if (idleM.blink || idleM.stretch > 0.55) {
     ctx.strokeStyle = '#3a2a1a';
     ctx.lineWidth = 0.9;
-    ctx.lineCap = 'round';
-    for (const ex of [face * 1.3, face * 3.0]) {
+    for (const ex of [1.3, 3.0]) {
       ctx.beginPath();
-      ctx.moveTo(headX + ex + m.look * 1.1 - 0.8, headY - 19.4);
-      ctx.lineTo(headX + ex + m.look * 1.1 + 0.8, headY - 19.4);
+      ctx.moveTo(hx + ex + idleM.look * 1.1 - 0.8, hy + 0.1);
+      ctx.lineTo(hx + ex + idleM.look * 1.1 + 0.8, hy + 0.1);
       ctx.stroke();
     }
   } else {
     ctx.fillStyle = '#3a2a1a';
     ctx.beginPath();
-    ctx.arc(headX + face * 1.3 + m.look * 1.1, headY - 19.4, 0.75, 0, TAU);
-    ctx.arc(headX + face * 3.0 + m.look * 1.1, headY - 19.4, 0.75, 0, TAU);
+    ctx.arc(hx + 1.3 + idleM.look * 1.1, hy + 0.1, 0.75, 0, TAU);
+    ctx.arc(hx + 3.0 + idleM.look * 1.1, hy + 0.1, 0.75, 0, TAU);
     ctx.fill();
   }
-  // 실고 있는 자원 번들 (머리 위)
-  if (p.carryKind) {
-    const cy = upperY - 34 + Math.sin(t * 5 + p.seed) * 0.9;
-    ctx.fillStyle = 'rgba(255, 252, 240, 0.92)';
-    ctx.strokeStyle = 'rgba(120, 95, 60, 0.55)';
-    ctx.lineWidth = 0.9;
-    rrPath(ctx, upperX - 9, cy - 7.5, 18, 13, 5);
-    ctx.fill();
+
+  // ---------- 하는 일별 앞쪽 팔·도구 ----------
+  if (swing) {
+    const armLen = 7.0;
+    const toolLen = toolKind === 'wood' ? 12.5 : 12;
+    const th = swing.angle;
+    // 들어 올릴수록 어깨가 앞·위로 — 자루가 얼굴을 가로지르지 않고 머리 위로 치켜 올라간다
+    const shoulderX = shX + 3.6 * swing.windup;
+    const shoulderY = shY - 2.4 * swing.windup;
+    const handX = shoulderX + Math.cos(th) * armLen;
+    const handY = shoulderY + Math.sin(th) * armLen;
+    const tipX = handX + Math.cos(th) * toolLen;
+    const tipY = handY + Math.sin(th) * toolLen;
+    // 도구 (손을 중심으로 각도만큼 돌려 그린다)
+    ctx.save();
+    ctx.translate(handX, handY);
+    ctx.rotate(th);
+    ctx.strokeStyle = '#8a5a33';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-2.8, 0);
+    ctx.lineTo(toolLen, 0);
     ctx.stroke();
-    ctx.fillStyle = resourceGlyphColor(p.carryKind);
-    if (p.carryKind === 'wood') {
-      ctx.fillRect(upperX - 5.5, cy - 2.8, 11, 4);
-      ctx.fillStyle = '#ecc18c';
+    if (toolKind === 'wood') {
+      // 도끼날
+      ctx.fillStyle = '#b9c4cc';
       ctx.beginPath();
-      ctx.arc(upperX + 5.5, cy - 0.8, 2, 0, TAU);
-      ctx.fill();
-    } else if (p.carryKind === 'fish') {
-      ctx.beginPath();
-      ctx.ellipse(upperX - 0.5, cy - 0.8, 5, 2.8, 0, 0, TAU);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.moveTo(upperX + 4, cy - 0.8);
-      ctx.lineTo(upperX + 7.5, cy - 3.4);
-      ctx.lineTo(upperX + 7.5, cy + 1.8);
+      ctx.moveTo(toolLen - 2.0, -1.4);
+      ctx.lineTo(toolLen + 4.4, -3.8);
+      ctx.lineTo(toolLen + 5.0, 3.2);
+      ctx.lineTo(toolLen - 2.0, 2.0);
       ctx.closePath();
       ctx.fill();
-    } else if (p.carryKind === 'veggie') {
-      ctx.beginPath();
-      ctx.ellipse(x, cy - 0.8, 4.6, 3.6, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#2f8f4f';
-      ctx.fillRect(upperX - 1, cy - 4.6, 2, 2.6);
+      ctx.strokeStyle = '#7b8791';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
     } else {
+      // 곡괭이 — 자루 끝에서 양쪽으로 휜 쇠머리
+      ctx.strokeStyle = '#8d99a5';
+      ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(x, cy - 0.8, 3.8, 0, TAU);
-      ctx.fill();
-      if (p.carryKind === 'gold' || p.carryKind === 'iron') {
-        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+      ctx.moveTo(toolLen - 5.0, -3.2);
+      ctx.quadraticCurveTo(toolLen + 0.4, 1.6, toolLen + 4.8, -2.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(toolLen - 3.2, -1.9);
+      ctx.quadraticCurveTo(toolLen + 0.4, 0.7, toolLen + 3.2, -1.5);
+      ctx.stroke();
+    }
+    ctx.restore();
+    // 휘두르는 팔 (도구 자루를 쥔 손까지)
+    armStroke(ctx, shoulderX, shoulderY, handX, handY, 2.4);
+    // 타격 순간 파편 — 자원 색 조각이 튀었다 흩어진다
+    if (swing.after >= 0 && swing.after < 1) {
+      const a2 = swing.after;
+      const chipColors: Record<string, string[]> = {
+        wood: ['#c98d54', '#8a5a33', '#6fbf5a'],
+        stone: ['#b9b9b9', '#d9d9d9', '#8f8f8f'],
+        iron: ['#aab0b8', '#d5dae0', '#7d8087'],
+        gold: ['#f6c945', '#ffe9a6', '#d99a16'],
+      };
+      const cols = chipColors[toolKind] ?? chipColors.stone;
+      for (let i = 0; i < 4; i += 1) {
+        const ang = -1.2 + i * 0.46;
+        const dist = 2 + a2 * (6 + i * 1.7);
+        const px = tipX + Math.cos(ang) * dist;
+        const py = tipY + Math.sin(ang) * dist + a2 * a2 * 8;
+        ctx.globalAlpha = Math.max(0, 1 - a2) * 0.95;
+        ctx.fillStyle = cols[i % cols.length];
         ctx.beginPath();
-        ctx.arc(upperX - 1.2, cy - 2, 1.1, 0, TAU);
+        ctx.arc(px, py, 1.5 * (1 - a2 * 0.45), 0, TAU);
         ctx.fill();
       }
+      ctx.globalAlpha = 1;
+      if (swing.impact) {
+        // 닿는 순간의 짧은 반짝임
+        ctx.strokeStyle = 'rgba(255, 238, 176, 0.9)';
+        ctx.lineWidth = 1.4;
+        const r = 2.5 + a2 * 16;
+        for (let i = 0; i < 4; i += 1) {
+          const a3 = (i / 4) * TAU + 0.6;
+          ctx.beginPath();
+          ctx.moveTo(tipX + Math.cos(a3) * r * 0.45, tipY + Math.sin(a3) * r * 0.45);
+          ctx.lineTo(tipX + Math.cos(a3) * r, tipY + Math.sin(a3) * r);
+          ctx.stroke();
+        }
+      }
     }
+  } else if (veg) {
+    // 채소 — 허리를 굽히고 호미로 캐낸 뒤 잡아 당긴다
+    const armA = 0.25 + 0.85 * veg.bend;
+    const handX = shX + Math.cos(armA) * 6.2;
+    const handY = shY + Math.sin(armA) * 6.2;
+    ctx.save();
+    ctx.translate(handX, handY);
+    ctx.rotate(armA + 0.45);
+    ctx.strokeStyle = '#8a5a33';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(-2.2, 0);
+    ctx.lineTo(8.5, 0);
+    ctx.stroke();
+    ctx.strokeStyle = '#9aa4ad';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(8.5, 0);
+    ctx.lineTo(11.0, 2.6);
+    ctx.stroke();
+    ctx.restore();
+    armStroke(ctx, shX, shY, handX, handY, 2.4);
+    if (veg.after >= 0 && veg.after < 1) {
+      const a2 = veg.after;
+      for (let i = 0; i < 3; i += 1) {
+        const ang = -1.5 + i * 0.5;
+        const dist = 2 + a2 * (5 + i * 1.8);
+        ctx.globalAlpha = Math.max(0, 1 - a2) * 0.95;
+        ctx.fillStyle = i === 1 ? '#8a5c38' : '#5cb85c';
+        ctx.beginPath();
+        ctx.arc(handX + Math.cos(ang) * dist, handY + Math.sin(ang) * dist + a2 * a2 * 7, 1.4, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  } else if (rod) {
+    // 물고기 — 낚싯대를 앞으로 치켜들고 찌를 물가에 드리운다
+    const groundY = -hipY; // 이 프레임에서 땅(물가) 높이
+    const handX = 2.6;
+    const handY = -6.0;
+    const rodLen = 19;
+    const tipX = handX + Math.cos(rod.angle) * rodLen;
+    const tipY = handY + Math.sin(rod.angle) * rodLen;
+    ctx.strokeStyle = '#8a5a33';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.moveTo(handX - Math.cos(rod.angle) * 3, handY - Math.sin(rod.angle) * 3);
+    ctx.lineTo(tipX, tipY);
+    ctx.stroke();
+    // 낚싯줄 — 찌까지 살짝 늘어졌다
+    const bobY = groundY - 0.6 + rod.bob + rod.dip * 1.8;
+    const bobX = tipX + 2.6;
+    ctx.strokeStyle = 'rgba(246, 250, 255, 0.85)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(tipX, tipY);
+    ctx.quadraticCurveTo(tipX + 3.2, (tipY + bobY) / 2, bobX, bobY);
+    ctx.stroke();
+    // 물결 고리 — 천천히 퍼지고, 물릴 때 진해진다
+    const rip = ((t * 1.05 + (seed % 83) * 0.17) % 1 + 1) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.5 * (1 - rip) * (0.6 + 0.4 * rod.dip)).toFixed(3)})`;
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(bobX, groundY + 0.6, 3 + rip * 6, 1.2 + rip * 2.2, 0, 0, TAU);
+    ctx.stroke();
+    if (rod.dip > 0.25) {
+      ctx.strokeStyle = `rgba(255,255,255,${(0.6 * rod.dip).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.ellipse(bobX, groundY + 0.6, 2 + (1 - rod.dip) * 4, 0.8 + (1 - rod.dip) * 1.4, 0, 0, TAU);
+      ctx.stroke();
+    }
+    // 찌 (빨강·흰색)
+    ctx.fillStyle = '#ff6b6b';
+    ctx.beginPath();
+    ctx.arc(bobX, bobY - 0.6, 1.7, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(bobX, bobY - 0.6, 1.7, 0, Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = '#3a2a1a';
+    ctx.lineWidth = 0.6;
+    ctx.stroke();
+    armStroke(ctx, shX, shY, handX, handY, 2.4);
+  } else if (carrying) {
+    // 자원 상자 — 두 손으로 복부 앞에 안정적으로 든다 (몸이 튀면 같이 따라 움직인다)
+    const swayX = walking ? Math.sin(stride) * 0.35 : idleM.breathe * 0.25;
+    drawCarriedCrate(ctx, p.carryKind!, 6.2 + swayX, -1.4 + idleM.breathe * 0.2);
+    armStroke(ctx, shX, shY, 4.6 + swayX, -4.6, 2.3);
+  } else if (walking) {
+    // 걷기 — 다리와 반대로 흔드는 앞쪽 팔
+    const a = Math.sin(stride) * 0.6;
+    armStroke(ctx, shX, shY, shX + Math.sin(a) * 6.0, shY + Math.cos(a) * 6.0, 2.3);
   }
-  // 채취 중 — 머리 위 프로그레스바 (얼마나 캤는지)
+  ctx.restore(); // 상체
+  ctx.restore(); // 일꾼 전체
+
+  // ---------- 채취 중 머리 위 게이지 ----------
   if (gathering && p.gatherProgress !== undefined) {
     const bw = 26;
     const bh = 4.6;
     const bx = x - bw / 2;
-    const by = headY - 34;
+    const by = y - bob - 35;
     ctx.fillStyle = 'rgba(58, 42, 26, 0.55)';
     rrPath(ctx, bx - 1, by - 1, bw + 2, bh + 2, 3);
     ctx.fill();
@@ -2921,26 +3154,39 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.fill();
     }
   }
-  ctx.restore();
 }
 
-function resourceGlyphColor(kind: string): string {
-  switch (kind) {
-    case 'wood':
-      return '#a8693a';
-    case 'stone':
-      return '#8f9aa4';
-    case 'iron':
-      return '#5f7ba8';
-    case 'gold':
-      return '#f2b632';
-    case 'veggie':
-      return '#5cb85c';
-    case 'fish':
-      return '#4a9fd8';
-    default:
-      return '#999999';
+/** 채취 중인 노드의 타격 위상 — 도구가 닿는 순간 노드가 살짝 흔들리고 조각이 튄다 */
+function nodeHitPose(p: PropDef, t: number): { hit: number; after: number } | null {
+  if (p.gathererSeed === undefined) return null;
+  if (p.resourceKind === 'veggie') {
+    const v = veggiePose(t, p.gathererSeed);
+    return v.after >= 0 ? { hit: v.hit, after: v.after } : null;
   }
+  if (p.resourceKind === 'fish') {
+    const r = rodPose(t, p.gathererSeed);
+    return r.after >= 0 ? { hit: r.dip, after: r.after } : null;
+  }
+  const s = gatherSwing(t, p.gathererSeed);
+  return s.after >= 0 ? { hit: s.hit, after: s.after } : null;
+}
+
+/** 노드 타격 조각(나뭇잎·돌가루·금가루) — 타격 직후 after 0~1 동안 위쪽으로 흩어져 떨어진다 */
+function drawNodeHitSpecks(ctx: CanvasRenderingContext2D, cx: number, cy: number, after: number, colors: string[]): void {
+  ctx.save();
+  for (let i = 0; i < colors.length; i += 1) {
+    const side = i % 2 === 0 ? 1 : -1;
+    const ang = -Math.PI / 2 + side * (0.3 + i * 0.2);
+    const dist = 2 + after * (8 + i * 2.2);
+    const px = cx + Math.cos(ang) * dist;
+    const py = cy + Math.sin(ang) * dist * 0.75 + after * after * 7;
+    ctx.globalAlpha = Math.max(0, 0.95 * (1 - after));
+    ctx.fillStyle = colors[i];
+    ctx.beginPath();
+    ctx.arc(px, py, 1.5 - after * 0.6, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 /** Phase 13 — 텃밭 채소 노드: 흙상자에 줄줄이 자란 채소 */
@@ -2948,7 +3194,14 @@ function drawVeggie(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
   const sway = Math.sin(t * 1.4 + p.seed) * 0.5;
+  const hitPose = nodeHitPose(p, t);
+  const shaking = hitPose !== null && hitPose.hit > 0.01;
   ctx.save();
+  if (shaking) {
+    ctx.translate(x, y);
+    ctx.rotate(0.03 * hitPose!.hit * Math.sin(hitPose!.after * 40));
+    ctx.translate(-x, -y);
+  }
   groundShadow(ctx, x, y + 1, 16, 6, 0.18);
   // 흙상자 (아이소 사각형)
   ctx.beginPath();
@@ -2987,6 +3240,7 @@ function drawVeggie(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.arc(cx + 1.6, cy - 1.6, 1.5, 0, TAU);
     ctx.fill();
   }
+  if (shaking && hitPose!.after < 1) drawNodeHitSpecks(ctx, x, y - 8, hitPose!.after, ['#5cb85c', '#8a5c38', '#7fd07f']);
   ctx.restore();
 }
 
@@ -2994,8 +3248,18 @@ function drawVeggie(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 function drawFish(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
-  const bounce = Math.sin(t * 2.6 + p.seed) * 1.2;
+  const hitPose = nodeHitPose(p, t);
+  const hit = hitPose ? hitPose.hit : 0;
+  const bounce = Math.sin(t * 2.6 + p.seed) * 1.2 + hit * 1.6;
   ctx.save();
+  if (hit > 0.01) {
+    // 물릴 때 낚시 자리가 살짝 출렁 — 물결 고리가 한 번 더 퍼진다
+    ctx.strokeStyle = `rgba(255,255,255,${(0.65 * hit).toFixed(3)})`;
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(x + 4, y - 2, 10 + (1 - hit) * 8, 3.4 + (1 - hit) * 2.6, 0, 0, TAU);
+    ctx.stroke();
+  }
   groundShadow(ctx, x, y + 1, 13, 5, 0.18);
   // 낚시 말뚝
   ctx.fillStyle = '#8a5a36';
@@ -3209,6 +3473,15 @@ function drawRoundTree(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
   const sway = Math.sin(t * 0.8 + p.seed) * 1.4 * s;
+  const hitPose = nodeHitPose(p, t);
+  const shaking = hitPose !== null && hitPose.hit > 0.01;
+  ctx.save();
+  if (shaking) {
+    // 도끼가 닿는 순간 나무가 살짝 흔들린다
+    ctx.translate(x, y);
+    ctx.rotate(0.045 * hitPose!.hit * Math.sin(hitPose!.after * 42));
+    ctx.translate(-x, -y);
+  }
   groundShadow(ctx, x + 1, y + 1.5, 21 * s, 9.5 * s, 0.2);
 
   // 줄기
@@ -3259,6 +3532,8 @@ function drawRoundTree(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.arc(cx - 10 * s, cy - 7 * s, 4.6 * s, 0, TAU);
   ctx.arc(cx - 2 * s, cy - 5 * s, 3.2 * s, 0, TAU);
   ctx.fill();
+  if (shaking && hitPose!.after < 1) drawNodeHitSpecks(ctx, x, cy - 4 * s, hitPose!.after, ['#6fbf5a', '#4da364', '#8fdb93']);
+  ctx.restore();
 }
 
 function drawPine(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
@@ -3266,6 +3541,15 @@ function drawPine(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
   const sway = Math.sin(t * 0.7 + p.seed) * 0.9 * s;
+  const hitPose = nodeHitPose(p, t);
+  const shaking = hitPose !== null && hitPose.hit > 0.01;
+  ctx.save();
+  if (shaking) {
+    // 도끼가 닿는 순간 소나무가 살짝 흔들린다
+    ctx.translate(x, y);
+    ctx.rotate(0.045 * hitPose!.hit * Math.sin(hitPose!.after * 42));
+    ctx.translate(-x, -y);
+  }
   groundShadow(ctx, x + 1, y + 1.5, 16 * s, 7.5 * s, 0.2);
 
   ctx.fillStyle = '#7d5030';
@@ -3295,6 +3579,8 @@ function drawPine(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.closePath();
     ctx.fill();
   }
+  if (shaking && hitPose!.after < 1) drawNodeHitSpecks(ctx, x, y - 24 * s, hitPose!.after, ['#6fae7c', '#3a9266', '#9fdca8']);
+  ctx.restore();
 }
 
 function drawPalm(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
@@ -3302,6 +3588,14 @@ function drawPalm(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
   const sway = Math.sin(t * 0.9 + p.seed) * 1.6;
+  const hitPose = nodeHitPose(p, t);
+  const shaking = hitPose !== null && hitPose.hit > 0.01;
+  ctx.save();
+  if (shaking) {
+    ctx.translate(x, y);
+    ctx.rotate(0.04 * hitPose!.hit * Math.sin(hitPose!.after * 42));
+    ctx.translate(-x, -y);
+  }
   groundShadow(ctx, x + 2, y + 1, 18 * s, 8 * s, 0.18);
 
   // 굽은 줄기
@@ -3356,6 +3650,8 @@ function drawPalm(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ellipseFill(ctx, -2.4 * s, 1.6 * s, 2.4 * s, 2.4 * s, '#7a4a27');
   ellipseFill(ctx, 2.6 * s, 2.4 * s, 2.4 * s, 2.4 * s, '#8c5a33');
   ctx.restore();
+  if (shaking && hitPose!.after < 1) drawNodeHitSpecks(ctx, x + 5 * s, y - 30 * s, hitPose!.after, ['#6fae7c', '#55aa68', '#9fdca8']);
+  ctx.restore();
 }
 
 function drawBush(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
@@ -3396,6 +3692,15 @@ function drawRock(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
   const water = p.variant === 'water';
+  const hitPose = nodeHitPose(p, t);
+  const shaking = hitPose !== null && hitPose.hit > 0.01;
+  if (shaking) {
+    // 곡괭이가 닿는 순간 광석이 살짝 튀고 불꽃·돌가루가 흩어진다
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(0.03 * hitPose!.hit * Math.sin(hitPose!.after * 46));
+    ctx.translate(-x, -y);
+  }
   if (water) {
     // 물위의 잔물결
     const pulse = 1 + Math.sin(t * 1.4 + p.seed) * 0.06;
@@ -3472,6 +3777,17 @@ function drawRock(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.beginPath();
   ctx.ellipse(x + 1 * s, y + 1.5 * s, 7 * s, 2.0 * s, 0.05, 0, TAU);
   ctx.fill();
+  if (shaking) {
+    if (hitPose!.after < 1) {
+      const spark = ore === 'gold'
+        ? ['#ffe07a', '#f6c945', '#fff6c8', '#ffd34d']
+        : ore === 'iron'
+          ? ['#d7dbe2', '#aab0b8', '#fff6c8', '#c8ccd4']
+          : ['#dcdcdc', '#b9b9b9', '#fff6c8', '#cfcfcf'];
+      drawNodeHitSpecks(ctx, x, y - 7 * s, hitPose!.after, spark);
+    }
+    ctx.restore();
+  }
 }
 
 function drawLantern(ctx: CanvasRenderingContext2D, p: PropDef) {

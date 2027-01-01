@@ -19,7 +19,9 @@
  *
  * 여기 있는 함수는 모두 순수 함수다 (원래 상태를 건드리지 않고 새 상태를 돌려준다).
  */
+import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import { findEntranceTile, findRoute, type Pt, type TileXY } from './layout';
+import { desiredWorkerFace, type Face } from './motion';
 import { applyResourceDelta } from './resources';
 import { UPGRADE_FIELD, upgradeLevel, type UpgradeKey } from './upgrades';
 import type {
@@ -171,12 +173,38 @@ export function workerVisualPos(worker: GatherWorker, extraMinutes: number, spee
 }
 
 /**
- * 일꾼 표시 위치 캐시 — 시뮬레이션은 1게임분 단위로 뛰고 보간(extra)이 미리 당겨 그리므로,
- * 걷던 중 자원을 바꾸면 다음 분에 반대 방향으로 뛰어 순간이동처럼 보였다.
- * 표시 위치는 목표를 향해 걸음 속도 상한으로만 움직여 현재 위치에서 방향을 틀어 걸어간다.
- * 같은 프레임(clock)에 여러 번 불러도 한 번만 전진한다 (그림·말풍선·탭 판정 공유).
+ * 일꾼 표시 위치·방향 캐시.
+ * 시뮬레이션은 1게임분(현실 0.1초) 단위로 뛰고 `extraMinutes` 가 그 사이를 미리 당겨 그린다.
+ * 예전에는 표시 위치를 `max(2.6, 속도×1.5)칸/초` 상한으로만 좁혀 따라갔는데,
+ * 1초 = 게임 10분이 된 뒤로 일꾼은 실제 8칸/초로 걸어 목표가 표시를 앞질렀고,
+ * 4칸 넘게 벌어질 때마다 목표로 스냅해 순간이동처럼 보였다.
+ * 이제는 **짧은 시상수(35ms)의 지수 스무딩**으로 목표를 따라가 — 속도 상한이 없어 앞지르지 않고,
+ * 모서리를 꺾어도 미끄러지듯 부드럽게 붙는다. 같은 프레임(clock)에 여러 번 불러도 한 번만 전진한다
+ * (그림·말풍선·탭 판정·검증 데이터가 모두 이 값을 공유).
+ *
+ * 방향(face)도 여기서 함께 정한다 — 채취 중에는 담당 노드를 즉시 바라보고, 이동 중에는
+ * 70ms 동안 같은 방향이 유지돼야 좌우를 바꿔 타일 모서리에서 깜빡이지 않는다.
  */
-const workerDisplay = new Map<string, { x: number; y: number; clock: number; grid: string }>();
+interface WorkerDisplay {
+  x: number;
+  y: number;
+  clock: number;
+  grid: string;
+  face: Face;
+  faceCand: Face | 0;
+  faceSince: number;
+}
+const workerDisplay = new Map<string, WorkerDisplay>();
+/** 표시 위치가 목표를 따라가는 시상수(초) — 8칸/초로 걷는 일꾼 뒤로 반 칸 안쪽만 남는다 */
+const DISPLAY_TAU = 0.035;
+/** 이동 중 좌우 방향을 확정하기까지 기다리는 시간(초) — 모서리에서 깜빡임 방지 */
+const FACE_HOLD = 0.07;
+
+export interface WorkerDisplayPoint {
+  x: number;
+  y: number;
+  face: Face;
+}
 
 export function workerDisplayPos(
   worker: GatherWorker,
@@ -185,34 +213,58 @@ export function workerDisplayPos(
   clock: number,
   gridKey = '',
   reduceMotion = false,
-): { x: number; y: number } {
+  lookAt: { x: number; y: number } | null = null,
+): WorkerDisplayPoint {
   const spd = speed ?? WORKER_SPEED;
   const target = workerVisualPos(worker, extraMinutes, spd);
   const cur = workerDisplay.get(worker.id);
   if (!cur || cur.grid !== gridKey || reduceMotion) {
-    workerDisplay.set(worker.id, { x: target.x, y: target.y, clock, grid: gridKey });
-    return target;
+    const face = desiredWorkerFace(worker, target.x, target.y, lookAt) || 1;
+    workerDisplay.set(worker.id, { x: target.x, y: target.y, clock, grid: gridKey, face, faceCand: 0, faceSince: clock });
+    return { x: target.x, y: target.y, face };
   }
   const dt = Math.min(0.1, Math.max(0, clock - cur.clock));
   cur.clock = clock;
   const dx = target.x - cur.x;
   const dy = target.y - cur.y;
   const d = Math.hypot(dx, dy);
-  if (d > 4) {
-    // 땅 구매·초기화 같은 정당한 재배치는 스냅
+  if (d > 3) {
+    // 땅 구매·초기화·저장 불러오기 같은 정당한 재배치는 스냅
     cur.x = target.x;
     cur.y = target.y;
-    return cur;
+    cur.face = desiredWorkerFace(worker, cur.x, cur.y, lookAt) || cur.face;
+    cur.faceCand = 0;
+    cur.faceSince = clock;
+    return { x: cur.x, y: cur.y, face: cur.face };
   }
-  const maxStep = dt * Math.max(2.6, spd * 1.5);
-  if (d <= maxStep) {
-    cur.x = target.x;
-    cur.y = target.y;
-  } else if (maxStep > 0) {
-    cur.x += (dx / d) * maxStep;
-    cur.y += (dy / d) * maxStep;
+  if (d > 1e-5 && dt > 0) {
+    // 35ms 지수 스무딩 — 다만 출발·방향 전환 때 한 프레임에 너무 크게 튀지 않도록
+    // 실제 이동 속도의 1.5배(최소 14칸/초)로만 따라간다 (평소 속도 8칸/초보다 빨라 지연은 안 쌓인다)
+    const k = 1 - Math.exp(-dt / DISPLAY_TAU);
+    const maxStep = dt * Math.max(14, spd * GAME_MINUTES_PER_REAL_SECOND * 1.5);
+    const step = Math.min(d * k, maxStep);
+    cur.x += (dx / d) * step;
+    cur.y += (dy / d) * step;
   }
-  return cur;
+  const want = desiredWorkerFace(worker, cur.x, cur.y, lookAt, dx, dy);
+  if (want !== 0) {
+    if (want === cur.face) {
+      cur.faceCand = 0;
+    } else if (worker.phase === 'gather' || worker.phase === 'deposit') {
+      // 채취 중 — 담당 노드를 향해 즉시 돌아선다
+      cur.face = want;
+      cur.faceCand = 0;
+      cur.faceSince = clock;
+    } else if (cur.faceCand !== want) {
+      cur.faceCand = want;
+      cur.faceSince = clock;
+    } else if (clock - cur.faceSince >= FACE_HOLD) {
+      cur.face = want;
+      cur.faceCand = 0;
+      cur.faceSince = clock;
+    }
+  }
+  return { x: cur.x, y: cur.y, face: cur.face };
 }
 export type { UpgradeKey } from './upgrades';
 export { upgradeLevel, shopSpeedMult, shopRevenueMult, marketingEffectMult, boatTransportMult } from './upgrades';
