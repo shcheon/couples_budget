@@ -865,11 +865,9 @@ interface GatherActions {
   onUpgradeResource: (kind: ResourceKind6) => void;
   onHireWorker: () => void;
   onFireWorker: (workerId: string) => void;
-  /** 배치된 일꾼을 빼서 유휴로 (노드 탭은 잔여량만 보여 주므로 여기서 관리) */
-  onUnassignWorker: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResource, onHireWorker, onFireWorker, onUnassignWorker }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResource, onHireWorker, onFireWorker }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
@@ -887,50 +885,35 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
       <section className="isl-card isl-gather-workers">
         <div className="isl-block-head">
           <h4 className="isl-sec-title">{t('인력 고용')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
-          {nextHire !== null ? (
+          <span style={{ display: 'flex', gap: 6 }}>
+            {nextHire !== null ? (
+              <button
+                type="button"
+                className={state.resources.coin >= nextHire ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                data-hire-worker="1"
+                data-cost={nextHire}
+                onClick={() => onHireWorker()}
+              >
+                {t('인력 고용 · {cost}G', { cost: fmt(nextHire) })}
+              </button>
+            ) : (
+              <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
+            )}
             <button
               type="button"
-              className={state.resources.coin >= nextHire ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-              data-hire-worker="1"
-              data-cost={nextHire}
-              onClick={() => onHireWorker()}
+              className={g.workers.length > 1 ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+              data-fire-worker="1"
+              disabled={g.workers.length <= 1}
+              onClick={() => {
+                const idle = [...g.workers].reverse().find((w) => !w.nodeId);
+                const target = idle ?? g.workers[g.workers.length - 1];
+                if (target) onFireWorker(target.id);
+              }}
             >
-              {t('인력 고용 · {cost}G', { cost: fmt(nextHire) })}
+              {t('해고')}
             </button>
-          ) : (
-            <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
-          )}
+          </span>
         </div>
-        <ul className="isl-worker-list">
-          {g.workers.map((w) => {
-            const info = RESOURCE_INFO[w.focus];
-            return (
-              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
-                <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : '🧑‍🌾'}</span>
-                <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
-                <span className="isl-worker-focus">
-                  {w.nodeId
-                    ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
-                    : w.phase === 'warm'
-                      ? `🔥 ${t('불 쬐는 중')}`
-                      : w.phase === 'toCampfire'
-                        ? `🚶 ${t('모닥불로 가는 중')}`
-                        : `💤 ${t('유휴')}`}
-                </span>
-                {w.nodeId ? (
-                  <button type="button" className="isl-mini-btn" data-unassign-worker={w.id} onClick={() => onUnassignWorker(w.id)}>
-                    {t('일꾼 빼기')}
-                  </button>
-                ) : null}
-                {g.workers.length > 1 ? (
-                  <button type="button" className="isl-mini-btn" data-fire-worker={w.id} onClick={() => onFireWorker(w.id)}>
-                    {t('해고')}
-                  </button>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
         <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
         <p className="isl-note">{t('노드를 누르면 남은 자원 숫자만 보여요')}</p>
       </section>
