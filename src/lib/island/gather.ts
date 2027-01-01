@@ -145,8 +145,12 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
   marketing: [350, 800, 1600, 3200],
   boat: [500, 1100, 2200, 4400],
 };
-/** 일꾼 생산 비용 — 2번째부터 [250, 500, 1000, 2000, 3500, 5000] */
-export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
+/**
+ * 일꾼 고용 비용 — 2027-01-01 사용자 요청 "인력고용은 10g으로 바꿔줘":
+ * 2번째 일꾼부터 최대 인원(MAX_WORKERS)까지 **항상 10G 고정** (예전 단계별 [250, 500, 1000, 2000, 3500, 5000] 폐지).
+ */
+export const WORKER_HIRE_COST = 10;
+export const WORKER_HIRE_COSTS = [WORKER_HIRE_COST] as const;
 /**
  * 일꾼 이동 속도 (칸 / 게임 분).
  * 2027-01-01 1차: "이동속도도 너무 빨라 줄여" — 0.8 → 0.2칸/게임분(현실 초당 2.0칸).
@@ -441,7 +445,7 @@ export function idleWorkers(g: Pick<GatherState, 'workers'>): GatherWorker[] {
 export function workerHireCost(workerCount: number): number | null {
   if (workerCount >= MAX_WORKERS) return null;
   if (workerCount < START_WORKERS) return 0;
-  return WORKER_HIRE_COSTS[Math.min(WORKER_HIRE_COSTS.length - 1, workerCount - START_WORKERS)];
+  return WORKER_HIRE_COST; // 2027-01-01 — 단계 구분 없이 항상 10G 고정
 }
 
 /** 업그레이드 다음 단계 비용 — 만렙이면 null */
@@ -913,6 +917,30 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
     }
   }
 
+  // 2027-01-01 사용자 요청 "일꾼이 캐던 자원이 소진되면 다른 같은 종류의 다른 자원을 찾아서 캐도록해"
+  // 담당 노드·텃밭·낚시터가 소진·제거됐을 때 갈 곳: 같은 자원 종류 · 아직 남아 있고(remaining > 0) ·
+  // 다른 일꾼이 점유하지 않은(1노드=1일꾼 독점) 대상 중 지금 위치에서 가장 가까운 것. 없으면 null.
+  const nearestRetargetOf = (resource: ResourceKind6, from: { x: number; y: number }, selfId: string): { id: string; resource: ResourceKind6 } | null => {
+    const list = workers ?? g.workers;
+    const occupied = (id: string) => list.some((w) => w.id !== selfId && w.nodeId === id);
+    let best: { id: string; resource: ResourceKind6 } | null = null;
+    let bestD = Infinity;
+    for (const n of state.nodes) {
+      if (NODE_KIND_RESOURCE[n.kind] !== resource) continue;
+      if (remainingOf(n) <= 0) continue;
+      if (occupied(n.id)) continue;
+      const d = distTiles(n.x + 0.5, n.y + 0.5, from.x, from.y);
+      if (d < bestD) { bestD = d; best = { id: n.id, resource }; }
+    }
+    for (const b of state.buildings) {
+      if (BUILDING_RESOURCE[b.kind] !== resource) continue;
+      if (occupied(b.id)) continue;
+      const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
+      if (d < bestD) { bestD = d; best = { id: b.id, resource }; }
+    }
+    return best;
+  };
+
   for (let i = 0; i < g.workers.length; i += 1) {
     const orig = g.workers[i];
     let ww: GatherWorker | null = null;
@@ -936,18 +964,26 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       w.route = [];
       w.wp = 0;
       w.timer = 0;
-      if (w.nodeId && targetOf(state, w.nodeId)) {
-        // 담당 노드 잔량이 다 떨어졌으면 복귀하지 않고 유휴가 된다
+      if (w.nodeId) {
         const t = targetOf(state, w.nodeId);
-        const depleted = !!t?.node && remainingOf(t.node) <= 0;
+        // 담당 노드가 잔량 0 이거나 사라졌으면 같은 종류의 가장 가까운 빈 노드로 자동 전환한다 (없으면 유휴 → 모닥불)
+        const depleted = !t || (!!t.node && remainingOf(t.node) <= 0);
         if (depleted) {
-          w.nodeId = null;
-          w.phase = 'idle';
+          const nextT = nearestRetargetOf(t ? t.resource : w.focus, { x: w.gx, y: w.gy }, w.id);
+          if (nextT) {
+            w.nodeId = nextT.id;
+            w.focus = nextT.resource;
+            w.phase = 'toNode';
+            w.tx = w.gx;
+            w.ty = w.gy;
+          } else {
+            w.nodeId = null;
+            w.phase = 'idle';
+          }
         } else {
           w.phase = 'toNode';
         }
       } else {
-        w.nodeId = null;
         w.phase = 'idle';
       }
     };
@@ -1097,12 +1133,24 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
 
     if (orig.phase === 'toNode') {
       const target = targetOf(state, orig.nodeId);
-      if (!target) {
+      // 2027-01-01 — 향하던 노드가 그 사이 소진·제거됐으면 같은 종류의 가장 가까운 빈 노드로 자동 전환 (없으면 유휴 → 모닥불)
+      const dead = !target || (!!target.node && remainingOf(target.node) <= 0);
+      if (dead) {
         const w = touch();
-        w.nodeId = null;
-        w.phase = 'idle';
+        const nextT = nearestRetargetOf(target ? target.resource : orig.focus, { x: orig.gx, y: orig.gy }, orig.id);
         w.route = [];
         w.wp = 0;
+        w.timer = 0;
+        if (nextT) {
+          w.nodeId = nextT.id;
+          w.focus = nextT.resource;
+          w.phase = 'toNode';
+          w.tx = orig.gx;
+          w.ty = orig.gy;
+        } else {
+          w.nodeId = null;
+          w.phase = 'idle';
+        }
         continue;
       }
       const w = touch();
@@ -1122,22 +1170,24 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       }
     } else if (orig.phase === 'gather') {
       const target = targetOf(state, orig.nodeId);
-      if (!target) {
+      // 2027-01-01 — 캐던 노드가 소진·제거됐으면 같은 종류의 가장 가까운 빈 같은 종류 노드로 자동 전환 (없으면 유휴 → 모닥불)
+      const dead = !target || (!!target.node && remainingOf(target.node) <= 0);
+      if (dead) {
         const w = touch();
-        w.nodeId = null;
-        w.phase = 'idle';
-        w.route = [];
-        w.wp = 0;
-        continue;
-      }
-      // 노드 잔량이 다 떨어졌으면 캐지 않고 유휴가 된다
-      if (target.node && remainingOf(target.node) <= 0) {
-        const w = touch();
-        w.nodeId = null;
-        w.phase = 'idle';
+        const nextT = nearestRetargetOf(target ? target.resource : orig.focus, { x: orig.gx, y: orig.gy }, orig.id);
         w.route = [];
         w.wp = 0;
         w.timer = 0;
+        if (nextT) {
+          w.nodeId = nextT.id;
+          w.focus = nextT.resource;
+          w.phase = 'toNode';
+          w.tx = orig.gx;
+          w.ty = orig.gy;
+        } else {
+          w.nodeId = null;
+          w.phase = 'idle';
+        }
         continue;
       }
       // 게이지(채취 시간)가 한 번 다 차면 정량을 한 번에 들고 나른다

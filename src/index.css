@@ -16255,3 +16255,53 @@ html[data-theme='dark'] .isl-game button.isl-land-card:disabled .isl-cost-line.i
   background: rgba(220, 38, 38, .32); color: #ff9e90;
   box-shadow: inset 0 0 0 1.2px rgba(248, 113, 113, .65);
 }
+
+/* ==========================================================================
+   봉봉 아일랜드 v2.1.91 — 건설 탭 카드 건물 이름 좌측 정렬
+   ========================================================================== */
+/* 2027-01-01 사용자 요청 — "건설탭에서 건물이름은 좌측으로 옮겨줘"
+   건설 탭 카드(가게 · 소품/시설)에서 이모지 옆 건물 이름을 카드 가운데가 아닌 왼쪽에 붙인다.
+   세로 자원 비용(우측 정렬·11px tabular-nums)과 자원 부족 비활성 스타일은 그대로 둔다 */
+.isl-game .isl-tray .isl-build-card .isl-build-top,
+.isl-game .isl-tray .isl-land-card .isl-build-top {
+  justify-content: flex-start;
+  text-align: left;
+}
+.isl-game .isl-tray .isl-build-card .isl-build-mid,
+.isl-game .isl-tray .isl-land-card .isl-build-mid {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+/* ==========================================================================
+   봉봉 아일랜드 v2.1.91 — 자원 탭: [일꾼 고용 · 10G] + [해고] · 해고 목록 · 카메라 포커스
+   ========================================================================== */
+.isl-game .isl-hire-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.isl-game .isl-hire-row .isl-mini-btn {
+  min-height: 44px; margin: 0; padding: 0 14px; border-radius: 14px;
+  font-size: 14px; font-weight: 800; white-space: nowrap;
+}
+.isl-game .isl-hire-row .isl-hire-btn { flex: 1 1 auto; }
+.isl-game .isl-hire-row .isl-fire-toggle { flex: none; background: #fff3f1; color: #b42318; box-shadow: inset 0 0 0 1.5px rgba(220, 38, 38, .35), 0 3px 0 rgba(160, 40, 30, .25); }
+.isl-game .isl-hire-row .isl-fire-toggle.is-on { background: #dc2626; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(140, 20, 12, .5), 0 3px 0 rgba(120, 20, 12, .45); }
+.isl-game .isl-hire-row .isl-fire-toggle:disabled,
+.isl-game .isl-hire-row .isl-fire-toggle.is-off { opacity: .45; filter: grayscale(.6); cursor: default; }
+.isl-game .isl-fire-list { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.isl-game .isl-fire-row {
+  display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 14px;
+  background: var(--card, #fffdf8); box-shadow: inset 0 0 0 1.2px var(--line-2, rgba(169, 116, 63, .25));
+}
+.isl-game .isl-worker-pick {
+  flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px;
+  margin: 0; padding: 4px 2px; border: 0; background: transparent;
+  text-align: left; cursor: pointer; font: inherit; color: inherit;
+}
+.isl-game .isl-worker-pick .isl-worker-name { flex: none; }
+.isl-game .isl-worker-pick .isl-worker-focus { flex: 1 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.isl-game .isl-fire-btn { flex: none; margin: 0; background: #dc2626; color: #fff; font-weight: 800; box-shadow: 0 3px 0 rgba(120, 20, 12, .45); }
+.isl-game .isl-fire-btn:disabled { opacity: .4; }
+html[data-theme='dark'] .isl-game .isl-fire-row { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, .12); }
+html[data-theme='dark'] .isl-game .isl-hire-row .isl-fire-toggle { background: rgba(220, 38, 38, .2); color: #fca5a5; }
+html[data-theme='dark'] .isl-game .isl-hire-row .isl-fire-toggle.is-on { background: #dc2626; color: #fff; }

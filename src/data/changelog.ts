@@ -14,6 +14,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.1.91",
+    "date": "2027-01-01",
+    "title": "모닥불 철거 아이콘 숨김 · 건설 탭 이름 좌측 정렬 · 소진 시 같은 종류 자원 자동 전환 · 도끼/곡괭이 모션 분리 · 인력 고용 10G",
+    "items": [
+      "[Change] 모닥불은 철거할 수 없게 보호하고 위에 뜨던 철거 아이콘 말풍선도 없앴다 — 모닥불을 탭하면 하단 시트에 큰 [🔥 모닥불 이동] 버튼만 남기고(시트 헤더 철거 버튼·환급 안내 제거), isDemolitionProtected(campfire) 로 tryDemolishBuilding 도 항상 거부한다(모닥불은 철거할 수 없어요 · 4개 언어). 이동은 그대로 가능. 일반 건물(가게·사무실·보관함·소품)의 철거 말풍선·철거와 v2.1.90 기능은 그대로 (IslandView.tsx · IslandSheets.tsx · build.ts · i18n)",
+      "[Change] 건설 탭 카드(가게 · 소품/시설)의 건물 이름을 왼쪽 정렬 — 이모지 옆 이름을 카드 가운데가 아닌 왼쪽에 붙였다. 세로 자원 비용(우측 정렬 · 11px tabular-nums)과 자원 부족 비활성 스타일, 크기 표기 제거는 그대로 (index.css .isl-build-top)",
+      "[Feat] 일꾼이 캐던 자원이 소진되면 같은 종류의 다른 자원을 찾아 캔다 — 담당 노드 잔량이 0이 되거나 사라지면 같은 자원 종류 · 잔량 > 0 · 다른 일꾼이 점유하지 않은(1노드=1일꾼 독점) 노드 중 현재 위치에서 가장 가까운 곳으로 자동 전환해 이동·채취를 이어 간다. 짐(carry>0)을 들고 있으면 저장고에 먼저 납품한 뒤 전환하고, 같은 종류 빈 노드가 하나도 없을 때만 모닥불(warm)로 복귀 (gather.ts advanceGather · nearestRetargetOf)",
+      "[Change] 나무는 도끼질 · 돌·철·금은 곡괭이질로 도구 실루엣·궤적·리듬·타격 파티클을 확실히 분리 — 나무는 넓은 쐐기형 은색 도끼날+갈색 자루로 짧은 백스윙 → 빠른 대각선 컷(1.9Hz) 뒤 나무 조각·잎 파편, 광석은 양끝이 뾰족하게 휘어진 곡괭이 머리로 머리 위로 크게 들어 올렸다 강하게 내려찍고 타격 순간 살짝 멈춘다(히트스톱 · 1.55Hz). 돌=회백 파편, 철=주황 불꽃, 금=노란 반짝임 (motion.ts axeSwing·pickSwing·toolSwing · render.ts drawAxeTool·drawPickTool·drawToolHitFx)",
+      "[Change] 인력 고용 비용을 10G 고정으로 — 2번째 일꾼부터 최대 50명까지 단계별 [250, 500, 1000, 2000, 3500, 5000] 대신 항상 10G. 코인 부족 판정·고용 버튼 표시·토스트·4개 언어 문구도 10G 기준으로 동일 (gather.ts WORKER_HIRE_COST · workerHireCost)"
+    ]
+  },
+  {
     "version": "v2.1.90",
     "date": "2027-01-01",
     "title": "픽셀아트 일렁임 제거(고해상도 렌더 복구) · 노드 숫자 배지 숨김 · 모닥불 이동 버튼 강화",

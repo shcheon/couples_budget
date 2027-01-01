@@ -1257,6 +1257,7 @@ export const en: Record<string, string> = {
   "자원 보관함은 철거할 수 없어요": "The Resource Warehouse can't be demolished",
   "마케팅 사무실은 철거할 수 없어요": "The Marketing Office can't be demolished",
   "군도 구조물은 철거할 수 없어요": "Archipelago structures can't be demolished",
+  "모닥불은 철거할 수 없어요": "The campfire can't be demolished",
   "부두는 철거할 수 없어요": "The dock can't be demolished",
   "땅 사기": "Buy land",
   "제거": "Remove",
@@ -1480,4 +1481,6 @@ export const en: Record<string, string> = {
   "이미 다른 일꾼이 채취 중이에요": "Another worker is already gathering here",
   "빈 {name} 노드가 없어요": "No free {name} node available",
   "{season} {d}일": "{season} {d}",
+  "저장고로 이동": "Hauling to storage",
+  "지도에서 이 일꾼 보기": "Show this worker on the map",
 };

@@ -296,7 +296,8 @@ function isShopBuilding(kind: BuildingKind): boolean {
  *    시스템 구조물이라 보호하고, 화면에서도 철거 버튼을 아예 보여 주지 않는다 (거절 토스트 없음)
  */
 export function isDemolitionProtected(_state: IslandState, building: Building): boolean {
-  return building.kind === 'bridge' || building.kind === 'shuttle-stop';
+  // 2027-01-01 사용자 요청 "모닥불은 제거 안되게해줘" — 모닥불은 철거 불가(이동만 가능). 군도 다리·셔틀 정류장도 보호
+  return building.kind === 'campfire' || building.kind === 'bridge' || building.kind === 'shuttle-stop';
 }
 
 /** 철거한 가게를 가리키던 손님 정리 — 걷던 손님은 새 가게를 고르거나 떠나고, 대기·체류 중이던 손님도
