@@ -31,8 +31,11 @@ import {
 } from '../lib/island/marketing';
 import {
   carryCap,
-  gatherMinutes,
+  formatGatherSeconds,
+  gatherSeconds,
+  gatherSecondsAt,
   idleWorkers,
+  MAX_GATHER_LEVEL,
   MAX_WORKERS,
   NODE_CAPACITY,
   nodeRemaining,
@@ -807,6 +810,11 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
   void onToast;
   const g = state.gather;
   const nextHire = workerHireCost(g.workers.length);
+  // 채취 시간은 현실 초로 보여 준다 — 지금(10초) → 강화 후(8초) (만렙이면 지금만)
+  const speedLv = upgradeLevel(g, 'speed');
+  const speedNow = formatGatherSeconds(gatherSeconds(g));
+  const speedNext = speedLv < MAX_GATHER_LEVEL ? formatGatherSeconds(gatherSecondsAt(speedLv + 1)) : null;
+  const speedValue = speedNext !== null ? t('{a}초 → {b}초', { a: speedNow, b: speedNext }) : t('{n}초', { n: speedNow });
   const assignedByNode: Record<string, number> = {};
   for (const w of g.workers) {
     if (w.nodeId) assignedByNode[w.nodeId] = (assignedByNode[w.nodeId] ?? 0) + 1;
@@ -925,7 +933,7 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
         <ul className="isl-res-list">
           {([
             { key: 'carry' as const, icon: '🎒', label: t('채취량 증가'), value: t('1회 {n}개', { n: carryCap(g) }) },
-            { key: 'speed' as const, icon: '⏱️', label: t('채취시간 단축'), value: t('{n}게임분', { n: gatherMinutes(g) }) },
+            { key: 'speed' as const, icon: '⏱️', label: t('채취시간 단축'), value: speedValue },
             { key: 'workerSpeed' as const, icon: '🏃', label: t('인부 속도 증가'), value: t('속도 {n}', { n: workerSpeed(g).toFixed(2).replace(/0+$/, '').replace(/\.$/, '') }) },
           ]).map((row) => {
             const cost = upgradeCostFor(g, row.key);
@@ -994,8 +1002,9 @@ export function NodeSheet({
   const idle = idleWorkers(g).length;
   const resource = NODE_KIND_RESOURCE[node.kind];
   const info = RESOURCE_INFO[resource];
-  const cycleMinutes = gatherMinutes(g);
-  const perWorker = cycleMinutes > 0 ? carryCap(g) / cycleMinutes : 0;
+  // 채취 주기는 현실 초 — 분당 수확량은 현실 1분(60초) 동안의 양으로 환산한다
+  const cycleSeconds = gatherSeconds(g);
+  const perWorker = cycleSeconds > 0 ? (carryCap(g) * 60) / cycleSeconds : 0;
   const assigned = workerCountAtNode(g, node.id);
   const working = g.workers.length - idle;
   const otherAssigned = working - assigned;
@@ -1036,8 +1045,8 @@ export function NodeSheet({
         </li>
         <li data-node-stat="speed" data-per-worker={perWorker} data-per-minute={totalPerMinute}>
           <span aria-hidden="true">⛏️</span>
-          <b>{t('채취 {m}게임분 주기 · 1회 {c}개', { m: gatherMinutes(g), c: carryCap(g) })}</b>
-          <small>{t('일꾼 1명당 +{a}/분 · 지금 {n}명 +{b}/분', { a: perWorkerStr, n: assigned, b: totalPerMinute })}</small>
+          <b>{t('채취 {s}초 주기 · 1회 {c}개', { s: formatGatherSeconds(cycleSeconds), c: carryCap(g) })}</b>
+          <small>{t('일꾼 1명당 분당 +{a}개 · 지금 {n}명 +{b}개', { a: perWorkerStr, n: assigned, b: totalPerMinute })}</small>
         </li>
       </ul>
 
