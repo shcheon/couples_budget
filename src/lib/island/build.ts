@@ -14,15 +14,25 @@
  *  돌길 5G·돌 1 / 가로등 40G·목재 2 / 벤치 30G·목재 3 / 나무 20G·목재 1 / 꽃 15G.
  */
 import { SHOPS } from './dummy';
+import { roundCostMult } from './catalog';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
 import type { Building, BuildingKind, IslandGuest, IslandState, RecoveryAction, ResourcesState } from './types';
 
+/**
+ * 건설 비용 — 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게":
+ * **코인(coin) · 돌(stone) · 철광석(steel) 3종만** 쓴다. (목재 wood 는 비용에서 제거)
+ * ResourcesState 의 철광석 키는 `steel` (일꾼이 캐는 철광석 iron → 보관 자원 steel) 과 같다.
+ */
 export interface BuildCost {
   coin?: number;
-  wood?: number;
   stone?: number;
   steel?: number;
+}
+
+/** 건설 비용 단일 소스 — 코인·돌·철광석만. 예전 목재(wood) 몫은 돌(stone)로 합산해 옮긴다 (목재 요구 제거) */
+export function buildCost(coin = 0, stone = 0, steel = 0, legacyWood = 0): BuildCost {
+  return { coin, stone: stone + legacyWood, steel };
 }
 
 export interface BuildSpec {
@@ -39,19 +49,19 @@ export interface BuildSpec {
 /** GDD 에 없는 조경·길 6종 건설 비용 (Phase 7 기본값 · Phase 14 자원 보관소 추가) */
 export const LANDSCAPE_SPECS: BuildSpec[] = [
   // 저장고 — 자원 탭에서만 건설. 텃밭·낚시터 수확물을 반납하면 코인이 된다 (패널 기능 없음)
-  { kind: 'warehouse', name: '저장고', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
-  { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
+  { kind: 'warehouse', name: '저장고', emoji: '📦', w: 2, h: 2, cost: buildCost(200, 8, 0, 15), category: 'landscape' },
+  { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: buildCost(150, 0, 0, 10), category: 'landscape' },
   // 부두 — 초반 기본 건물 아님. 지어야 관광객 배가 들어온다 (남쪽 해안에 하나만)
-  { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: { coin: 200, wood: 15 }, category: 'landscape' },
+  { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: buildCost(200, 0, 0, 15), category: 'landscape' },
   // 낚시터 — 자원 노드 아님. 해안에 지으면 일꾼이 낚시해 물고기를 저장고에 반납한다
-  { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
-  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5 }, category: 'landscape' },
-  { kind: 'campfire', name: '모닥불', emoji: '🔥', w: 1, h: 1, cost: { coin: 30, wood: 5 }, category: 'landscape' },
-  { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
-  { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },
-  { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: { coin: 30, wood: 3 }, category: 'landscape' },
-  { kind: 'tree', name: '나무', emoji: '🌳', w: 1, h: 1, cost: { coin: 20, wood: 1 }, category: 'landscape' },
-  { kind: 'flowers', name: '꽃', emoji: '🌸', w: 1, h: 1, cost: { coin: 15 }, category: 'landscape' },
+  { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: buildCost(150, 0, 0, 10), category: 'landscape' },
+  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: buildCost(1500, 20, 5, 30), category: 'landscape' },
+  { kind: 'campfire', name: '모닥불', emoji: '🔥', w: 1, h: 1, cost: buildCost(30, 0, 0, 5), category: 'landscape' },
+  { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: buildCost(5, 1), category: 'landscape' },
+  { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: buildCost(40, 0, 0, 2), category: 'landscape' },
+  { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: buildCost(30, 0, 0, 3), category: 'landscape' },
+  { kind: 'tree', name: '나무', emoji: '🌳', w: 1, h: 1, cost: buildCost(20, 0, 0, 1), category: 'landscape' },
+  { kind: 'flowers', name: '꽃', emoji: '🌸', w: 1, h: 1, cost: buildCost(15), category: 'landscape' },
 ];
 
 function parseSize(size: string | undefined): { w: number; h: number } {
@@ -69,7 +79,7 @@ export const SHOP_SPECS: BuildSpec[] = SHOPS.filter((shop) => !shop.owned).map((
     emoji: shop.emoji,
     w,
     h,
-    cost: { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel },
+    cost: buildCost(shop.coin, shop.stone ?? 0, shop.steel ?? 0, shop.wood ?? 0),
     category: 'shop' as const,
   };
 });
@@ -82,9 +92,9 @@ export function specFor(kind: BuildingKind): BuildSpec | undefined {
 
 /** 코인·자재가 모두 충분한가 */
 export function canAfford(resources: ResourcesState, cost: BuildCost): boolean {
+  // 코인 · 돌 · 철광석(steel) 3종만 본다 (목재 wood 요구 없음)
   return (
     resources.coin >= (cost.coin ?? 0) &&
-    resources.wood >= (cost.wood ?? 0) &&
     resources.stone >= (cost.stone ?? 0) &&
     resources.steel >= (cost.steel ?? 0)
   );
@@ -93,7 +103,6 @@ export function canAfford(resources: ResourcesState, cost: BuildCost): boolean {
 function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
   return {
     coin: (cost.coin ?? 0) * sign,
-    wood: (cost.wood ?? 0) * sign,
     stone: (cost.stone ?? 0) * sign,
     steel: (cost.steel ?? 0) * sign,
   };
@@ -101,10 +110,15 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
 
 export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast';
 
-/** Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%) */
-export function scaledBuildCost(_state: IslandState, _cost: BuildCost): BuildCost {
-  // 2027-01-02 사용자 요청: 건설·자원 탭에 있는 건 전부 공짜 (비용 0)
-  return { coin: 0, wood: 0, stone: 0, steel: 0 };
+/**
+ * Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%).
+ * 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게" —
+ * 비용은 coin · stone · steel 3종만 돌려준다 (상위 v2.1.94 의 '전부 공짜' 를 대체).
+ */
+export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost {
+  const mult = roundCostMult(state.meta);
+  const scaled = (v: number | undefined) => Math.round((v ?? 0) * mult);
+  return { coin: scaled(cost.coin), stone: scaled(cost.stone), steel: scaled(cost.steel) };
 }
 
 /**
@@ -289,7 +303,8 @@ function isShopBuilding(kind: BuildingKind): boolean {
  *    시스템 구조물이라 보호하고, 화면에서도 철거 버튼을 아예 보여 주지 않는다 (거절 토스트 없음)
  */
 export function isDemolitionProtected(_state: IslandState, building: Building): boolean {
-  return building.kind === 'bridge' || building.kind === 'shuttle-stop';
+  // 2027-01-01 사용자 요청 "모닥불은 제거 안되게해줘" — 모닥불은 철거 불가(이동만 가능). 군도 다리·셔틀 정류장도 보호
+  return building.kind === 'campfire' || building.kind === 'bridge' || building.kind === 'shuttle-stop';
 }
 
 /** 철거한 가게를 가리키던 손님 정리 — 걷던 손님은 새 가게를 고르거나 떠나고, 대기·체류 중이던 손님도
@@ -409,7 +424,6 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
   const refundOf = (value: number | undefined, rate: number) => Math.max(0, Math.floor((value ?? 0) * rate));
   const refund: BuildCost = {
     coin: refundOf(paid.coin, 0.5),
-    wood: refundOf(paid.wood, 0.3),
     stone: refundOf(paid.stone, 0.3),
     steel: refundOf(paid.steel, 0.3),
   };

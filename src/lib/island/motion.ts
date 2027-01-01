@@ -114,6 +114,145 @@ export function gatherSwing(t: number, seed: number): SwingPose {
   return { cycle: c, angle, windup, down, hit, after, impact: after >= 0 && after < 0.14 };
 }
 
+/* ---------- 2027-01-01 — 나무는 도끼질 · 돌·철·금은 곡괭이질 (도구 실루엣 · 궤적 · 리듬 분리) ---------- */
+
+export type HandTool = 'axe' | 'pick';
+
+/** 도끼질 주기 — 초당 1.9회. 짧은 백스윙 → 빠른 대각선 컷 → 잠깐 머무름 → 복귀 */
+export const AXE_SWING_HZ = 1.9;
+/** 곡괭이질 주기 — 초당 1.55회. 크게 들어 올려 강하게 내려찍고 타격 순간 살짝 멈춘다(히트스톱) */
+export const PICK_SWING_HZ = 1.55;
+/** 도끼가 나무에 닿는 사이클 위상 · 곡괭이가 광석에 닿는 사이클 위상 */
+export const AXE_IMPACT = 0.44;
+export const PICK_IMPACT = 0.58;
+
+const AXE_REST = -1.05;  // 도끼 준비 자세 (앞쪽으로 살짝 들고)
+const AXE_BACK = -2.35;  // 어깨 뒤로 짧게 당긴 백스윙
+const AXE_CUT = 0.38;    // 나무줄기에 대각선으로 베어 넣은 자세 (수평에 가깝게)
+const PICK_REST = -1.0;  // 곡괭이 준비 자세
+const PICK_TOP = -2.0;   // 머리 위로 크게 치켜든 자세 (자루가 하늘을 향한다)
+const PICK_DOWN = 1.22;  // 광석에 강하게 내려찍은 자세 (땅 쪽)
+
+export interface ToolSwingPose extends SwingPose {
+  tool: HandTool;
+  /** 타격 순간 살짝 멈추는 정도 0~1 (곡괭이 히트스톱) */
+  hitstop: number;
+  /** 도구 머리의 가로 이동 0~1 — 도끼는 크게(베어 넣기), 곡괭이는 작게(위아래 내려찍기) */
+  sweep: number;
+}
+
+/** 나무 도끼질 — 어깨 뒤로 짧게 백스윙한 뒤 빠르게 대각선으로 베어 넣는다 */
+export function axeSwing(t: number, seed: number): ToolSwingPose {
+  const c = ((((t * AXE_SWING_HZ + (seed % 89) * 0.173) % 1) + 1) % 1);
+  let angle = AXE_REST;
+  let windup = 0;
+  let down = 0;
+  let sweep = 0;
+  if (c < 0.18) {
+    // 짧은 백스윙 — 어깨 뒤로 빠르게 당긴다
+    const k = c / 0.18;
+    const e = 1 - (1 - k) * (1 - k);
+    angle = AXE_REST + (AXE_BACK - AXE_REST) * e;
+    windup = e;
+    sweep = -0.4 * e;
+  } else if (c < 0.26) {
+    // 백스윙 정점에서 아주 잠깐 버틴다
+    angle = AXE_BACK;
+    windup = 1;
+    sweep = -0.4;
+  } else if (c < AXE_IMPACT) {
+    // 빠른 컷 — 가속하며 대각선으로 베어 넣는다
+    const k = (c - 0.26) / (AXE_IMPACT - 0.26);
+    const e = k * k * k;
+    angle = AXE_BACK + (AXE_CUT - AXE_BACK) * e;
+    windup = 1 - e;
+    down = e;
+    sweep = -0.4 + 1.4 * e;
+  } else if (c < 0.62) {
+    // 날이 줄기에 박힌 채 잠깐 머문다 — 살짝 벌어지는 반동
+    const k = (c - AXE_IMPACT) / (0.62 - AXE_IMPACT);
+    angle = AXE_CUT - 0.08 * Math.sin(k * Math.PI);
+    down = 1;
+    sweep = 1;
+  } else {
+    // 다시 들어 올린다
+    const k = (c - 0.62) / (1 - 0.62);
+    const e = k * k * (3 - 2 * k);
+    angle = AXE_CUT + (AXE_REST - AXE_CUT) * e;
+    down = 1 - e;
+    sweep = 1 - e;
+  }
+  const after = c >= AXE_IMPACT ? (c - AXE_IMPACT) / (1 - AXE_IMPACT) : -1;
+  const hit = after >= 0 ? Math.exp(-after * 4.6) : 0;
+  return { cycle: c, angle, windup, down, hit, after, impact: after >= 0 && after < 0.16, tool: 'axe', hitstop: 0, sweep };
+}
+
+/** 광석 곡괭이질 — 머리 위로 크게 들어 올렸다가 강하게 내려찍고, 닿는 순간 살짝 멈춘다 */
+export function pickSwing(t: number, seed: number): ToolSwingPose {
+  const c = ((((t * PICK_SWING_HZ + (seed % 89) * 0.173) % 1) + 1) % 1);
+  let angle = PICK_REST;
+  let windup = 0;
+  let down = 0;
+  let sweep = 0;
+  let hitstop = 0;
+  if (c < 0.34) {
+    // 천천히 무겁게 머리 위로 들어 올린다
+    const k = c / 0.34;
+    const e = 1 - (1 - k) * (1 - k);
+    angle = PICK_REST + (PICK_TOP - PICK_REST) * e;
+    windup = e;
+    sweep = 0.25 * e;
+  } else if (c < 0.42) {
+    // 정점에서 잠깐 버틴다
+    angle = PICK_TOP - 0.05 * Math.sin(((c - 0.34) / 0.08) * Math.PI);
+    windup = 1;
+    sweep = 0.25;
+  } else if (c < PICK_IMPACT) {
+    // 강하게 내려찍기 — 뒤로 갈수록 빠르게
+    const k = (c - 0.42) / (PICK_IMPACT - 0.42);
+    const e = k * k * k;
+    angle = PICK_TOP + (PICK_DOWN - PICK_TOP) * e;
+    windup = 1 - e;
+    down = e;
+    sweep = 0.25 - 0.55 * e;
+  } else if (c < 0.68) {
+    // 히트스톱 — 내려찍은 자리에서 살짝 멈춘다
+    angle = PICK_DOWN;
+    down = 1;
+    hitstop = 1;
+    sweep = -0.3;
+  } else if (c < 0.78) {
+    // 맞은 뒤 살짝 튕겨 오른다
+    const k = (c - 0.68) / 0.1;
+    angle = PICK_DOWN - 0.14 * Math.sin(k * Math.PI);
+    down = 1;
+    sweep = -0.3;
+  } else {
+    // 다시 들어 올린다
+    const k = (c - 0.78) / (1 - 0.78);
+    const e = k * k * (3 - 2 * k);
+    angle = PICK_DOWN + (PICK_REST - PICK_DOWN) * e;
+    down = 1 - e;
+    sweep = -0.3 * (1 - e);
+  }
+  const after = c >= PICK_IMPACT ? (c - PICK_IMPACT) / (1 - PICK_IMPACT) : -1;
+  const hit = after >= 0 ? Math.exp(-after * 4.2) : 0;
+  return { cycle: c, angle, windup, down, hit, after, impact: after >= 0 && after < 0.2, tool: 'pick', hitstop, sweep };
+}
+
+/** 자원 종류(일꾼 focus)에 맞는 도구질 — wood=도끼, stone·iron·gold=곡괭이 */
+export function toolSwing(t: number, seed: number, tool: HandTool): ToolSwingPose {
+  return tool === 'axe' ? axeSwing(t, seed) : pickSwing(t, seed);
+}
+
+/** 일꾼 focus(자원 6종) → 손 도구. 채소·물고기는 도구가 따로 없어 null */
+export function toolFor(resource: string): HandTool | null {
+  if (resource === 'wood') return 'axe';
+  if (resource === 'stone' || resource === 'iron' || resource === 'gold') return 'pick';
+  return null;
+}
+
+
 /* ---------- 채소 수확 (허리 굽히기 + 호미질) ---------- */
 
 export interface VeggiePose {
@@ -222,8 +361,10 @@ export function workerBodyBob(phase: string, kind: string, t: number, seed: numb
   if (phase === 'gather') {
     if (kind === 'fish') return 0;
     if (kind === 'veggie') return -0.9 * veggiePose(t, seed).bend; // 굽히면 내려앉는다
-    const sw = gatherSwing(t, seed);
-    return 0.3 * sw.windup - 0.9 * sw.down; // 들어 올리면 살짝 서고 내리찍으면 주저앉는다
+    const tool = toolFor(kind) ?? 'pick';
+    const sw = toolSwing(t, seed, tool);
+    if (tool === 'axe') return 0.32 * sw.windup - 0.55 * sw.down; // 도끼 — 가로로 베니 몸이 덜 주저앉는다
+    return 0.85 * sw.windup - 1.35 * sw.down - 0.35 * sw.hitstop; // 곡괭이 — 위로 솟았다가 내려찍으며 깊게 주저앉는다
   }
   if (phase === 'warm') return 0.35 * warmPose(t, seed).breathe;
   if (isWorkerMovingPhase(phase)) return walkBob(t, seed, speedTilesPerSec);

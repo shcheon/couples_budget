@@ -76,7 +76,7 @@ export const MARKETING_OFFICE_BUILDING_ID = 'bld-marketing-office';
 /** 시작 직원의 스킬 Lv.1 (스킬 축별 Lv.1 ~ 10) */
 export const START_SKILL_LEVEL = 1;
 
-/** 시작 코인 800G — 초반에 일꾼 1명을 바로 생산(250G)하고도 건설 자금이 남는다 */
+/** 시작 코인 800G — 초반에 일꾼을 바로 고용(10G)하고도 건설 자금이 남는다 */
 export const START_COIN = 800;
 
 /** 시작 자원 — 목재 20 · 돌 10 · 온기 10 (GDD §10-G ②) */

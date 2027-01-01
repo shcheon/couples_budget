@@ -225,6 +225,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [nodeId, setNodeId] = useState<string | null>(null);
   /** v2.1.50 — 맵에서 탭한 일꾼 (채취 패널에서 선택) */
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
+  /** 2027-01-01 — 자원 탭 해고 목록에서 일꾼을 탭하면 지도 카메라를 그 위치로 부드럽게 옮긴다 */
+  const [focusWorker, setFocusWorker] = useState<{ id: string; gx: number; gy: number; nonce: number } | null>(null);
+  const focusNonceRef = useRef(0);
   /** 자원 지시 직후 일꾼 머리 위 자원 이미지 말풍선 */
   const [orderFx, setOrderFx] = useState<CanvasOrderFxProp | null>(null);
   const fxIdRef = useRef(1);
@@ -369,6 +372,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
   const protectedText = useCallback(
     (kind: BuildingKind) => {
+      if (kind === 'campfire') return t('모닥불은 철거할 수 없어요');
       if (kind === 'bridge' || kind === 'shuttle-stop') return t('군도 구조물은 철거할 수 없어요');
       return t('부두는 철거할 수 없어요');
     },
@@ -875,6 +879,19 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     }
   }, [state, update, showToast, t]);
 
+  /** 자원 탭 일꾼 목록 탭 — 그 일꾼을 선택(머리 위 말풍선 하이라이트)하고 카메라를 그 자리로 옮긴다 */
+  const handleFocusWorker = useCallback(
+    (workerId: string) => {
+      const w = state.gather.workers.find((item) => item.id === workerId);
+      if (!w) return;
+      setSelectedId(null);
+      setSelectedWorkerId(workerId);
+      focusNonceRef.current += 1;
+      setFocusWorker({ id: workerId, gx: w.gx, gy: w.gy, nonce: focusNonceRef.current });
+    },
+    [state],
+  );
+
   const handleFireWorker = useCallback(
     (workerId: string) => {
       const res = fireWorker(state, workerId);
@@ -1298,7 +1315,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
           onWorkerTap={handleWorkerTap}
-          selectedWorkerId={dock === null && !tool ? selectedWorkerId : null}
+          selectedWorkerId={(dock === null || dock === 'gather') && !tool ? selectedWorkerId : null}
+          focusOn={focusWorker}
           onWorkerAssign={handleBubbleAssign}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
@@ -1316,7 +1334,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           transportStage={transportStage}
           highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
           highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
-          canDemolish={canDemolishSelected && selectedBuilding?.kind !== 'warehouse' && dock === null && !tool}
+          /* 2027-01-01 사용자 요청 — "모닥불 눌럿을때 위에 아이콘으로 철거 아이콘 안떠도되": 모닥불 선택 시 건물 위 떠 있는 철거 아이콘 말풍선은 띄우지 않는다. 하단 시트의 🔥 모닥불 이동 버튼과 시트 헤더 철거 버튼은 그대로 */
+          canDemolish={canDemolishSelected && selectedBuilding?.kind !== 'warehouse' && selectedBuilding?.kind !== 'campfire' && dock === null && !tool}
           demolishConfirm={confirmDemolish}
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}
@@ -1533,6 +1552,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onHireWorker={handleHireWorker}
             onFireWorker={handleFireWorker}
             onUnassignWorker={handleUnassignWorker}
+            onFocusWorker={handleFocusWorker}
           />
         ) : null}
         {dock === 'marketing-office' ? (
