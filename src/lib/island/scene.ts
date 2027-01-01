@@ -650,7 +650,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         break;
       }
       case 'vegetable-garden': {
-        // 텃밭 건물 — 일꾼이 밭을 일구고 수확하면 골드가 쌓인다
+        // 텃밭 건물 — 일꾼이 밭을 일구고 수확해 저장고에 반납하면 코인이 쌓인다
         props.push(propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
           buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000,
         }));

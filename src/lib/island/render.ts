@@ -5553,8 +5553,8 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       drawCommentBubble(ctx, p.x, p.y - 38 - k * 9, text, fx.sat ?? 0, fx.appealDir ?? 'same', scale, alpha);
     } else {
       const alpha = k > 0.62 ? Math.max(0, (1 - k) / 0.38) : 1;
-      const popColor = fx.res ? RESOURCE_INFO[fx.res].color : undefined;
-      if (fx.res === 'gold') drawRisingCoins(ctx, p.x, p.y - 24, k, alpha);
+      const popColor = fx.res === 'veggie' ? '#f08a12' : fx.res ? RESOURCE_INFO[fx.res].color : undefined;
+      if (fx.res === 'gold' || fx.res === 'veggie') drawRisingCoins(ctx, p.x, p.y - 24, k, alpha);
       if (fx.res === 'iron') drawIronOreIcon(ctx, p.x + 12, p.y - 28 - k * 18, 15);
       drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor);
     }
