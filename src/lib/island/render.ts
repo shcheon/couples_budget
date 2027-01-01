@@ -1054,6 +1054,15 @@ function drawFlowerCluster(ctx: CanvasRenderingContext2D, x: number, y: number, 
 
 /* ---------- 오브젝트 (깊이 정렬) ---------- */
 
+/** 격자 이동량 → 화면 기준 4방향 (위=뒷모습·아래=앞모습·좌우=옆모습) */
+function screenDir(dx: number, dy: number): 'up' | 'down' | 'left' | 'right' | undefined {
+  const sx = (dx - dy) * HW;
+  const sy = (dx + dy) * HH;
+  if (Math.hypot(sx, sy) < 1e-4) return undefined;
+  if (Math.abs(sx) > Math.abs(sy)) return sx > 0 ? 'right' : 'left';
+  return sy > 0 ? 'down' : 'up';
+}
+
 function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
   const t = v.time;
   // 부두(항구)가 없으면 배는 아예 그리지 않는다 — 장식용 정박 배 소품 포함
@@ -1100,6 +1109,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       variant: `guest${g.look}`,
       walk: walking,
       face,
+      dir: walking ? screenDir(g.tx - pos.x, g.ty - pos.y) : undefined,
       alpha,
     });
   }
@@ -1182,6 +1192,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         walk: moving,
         walkSpeed: (v.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND * (worker.carry > 0 && worker.carryKind ? CARRY_SPEED_MULT : 1),
         face: dp.face,
+        dir: moving ? screenDir(worker.tx - gx, worker.ty - gy) : undefined,
         moveX,
         moveY,
       });
@@ -2949,6 +2960,11 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const toolKind = p.variant ?? 'wood';
   const face: 1 | -1 = p.face ?? 1;
   const seed = p.seed;
+  // 이동 방향별 모습 — 위=뒷모습 · 아래=앞모습 · 좌우=옆모습 (채취·대기는 기존 모습)
+  const dirBack = walking && p.dir === 'up';
+  const dirFront = walking && p.dir === 'down';
+  const dirSide = walking && (p.dir === 'left' || p.dir === 'right');
+  const dirVert = dirBack || dirFront;
 
   // ---------- 모션 값 (실시간 위상) ----------
   const walkSpeed = p.walkSpeed;
@@ -2962,7 +2978,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 
   // 몸 기울기(앞으로 +) — 걷기는 살짝 앞으로, 도구질은 내리찍을 때, 채소는 허리를 굽힌다, 불 쬐기는 모닥불 쪽으로 살짝
   let lean = 0;
-  if (walking) lean = 0.05 + 0.03 * Math.sin(stride * 2) + (carrying ? -0.06 : 0);
+  if (walking) lean = dirVert ? Math.sin(stride) * 0.035 : 0.05 + 0.03 * Math.sin(stride * 2) + (carrying ? -0.06 : 0);
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
   else if (warm) lean = 0.09 + 0.035 * warm.breathe;
@@ -2996,7 +3012,11 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // ---------- 다리 ----------
   let nearFoot = { x: 2.2, y: 0.1 };
   let farFoot = { x: -2.0, y: 0.1 };
-  if (walking) {
+  if (walking && dirVert) {
+    // 앞·뒷모습 — 좌우 발을 번갈아 들어 올리며 걷는다
+    nearFoot = { x: 2.5, y: 0.1 - Math.max(0, Math.sin(stride)) * 2.4 };
+    farFoot = { x: -2.5, y: 0.1 - Math.max(0, -Math.sin(stride)) * 2.4 };
+  } else if (walking) {
     const a = Math.sin(stride) * 0.55;
     nearFoot = { x: Math.sin(a) * 6.3, y: hipY + Math.cos(a) * 6.3 };
     farFoot = { x: Math.sin(-a) * 6.3, y: hipY + Math.cos(-a) * 6.3 };
@@ -3008,12 +3028,12 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.strokeStyle = color;
     ctx.lineWidth = w;
     ctx.beginPath();
-    ctx.moveTo(0, hipY);
+    ctx.moveTo(dirVert ? fx * 0.55 : 0, hipY);
     ctx.lineTo(fx, fy);
     ctx.stroke();
     ctx.fillStyle = '#3d2d1f';
     ctx.beginPath();
-    ctx.ellipse(fx + 0.9, fy, 2.0, 1.1, 0, 0, TAU);
+    ctx.ellipse(fx + (dirVert ? 0 : 0.9), fy, dirVert ? 1.7 : 2.0, 1.1, 0, 0, TAU);
     ctx.fill();
   };
   leg(farFoot.x, farFoot.y, '#4a3828', 2.1);
@@ -3030,6 +3050,9 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // 먼 쪽 팔 (몸 뒤) — 하는 일에 맞춰 미리 정한다
   if (swing) {
     armStroke(ctx, -3.0, -8.4, -5.8, -4.2 + swing.windup * 1.6, 2.1);
+  } else if (carrying && dirVert) {
+    // 앞·뒷모습 운반 — 왼쪽 팔은 상자 왼쪽을 받친다 (뒷모습은 몸에 가려 손만 보인다)
+    armStroke(ctx, -3.4, shY, -7.6, -4.4 + (walking ? Math.sin(stride) * 0.3 : 0), 2.1);
   } else if (carrying) {
     // 상자를 받치는 먼 쪽 팔 (상자에 가려진다)
     armStroke(ctx, -3.2, shY, 9.0, -4.8 + (walking ? Math.sin(stride) * 0.3 : 0), 2.1);
@@ -3050,6 +3073,9 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       const upY = -21.5;
       armStroke(ctx, sx0, -8.4, restX + (upX - restX) * idleM.stretch, restY + (upY - restY) * idleM.stretch, 2.1);
     }
+  } else if (walking && dirVert) {
+    // 앞·뒷모습 걷기 — 왼쪽 팔을 몸 옆에서 앞뒤로 흔든다 (손 높이가 오르내린다)
+    armStroke(ctx, -3.4, -8.4, -6.4, -2.6 + Math.sin(stride) * 1.5, 2.1);
   } else if (walking) {
     // 걷기 — 다리와 반대로 흔드는 먼 쪽 팔
     const a = -Math.sin(stride) * 0.6;
@@ -3062,29 +3088,63 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fill();
   ctx.fillStyle = '#2e7a5f';
   ctx.fillRect(-5.2, -3.3, 10.4, 2);
+  if (dirFront) {
+    // 앞모습 — 단추 줄과 가슴 주머니
+    ctx.fillStyle = '#2e7a5f';
+    ctx.fillRect(-0.5, -10.2, 1, 6.6);
+    ctx.fillStyle = '#eaf6ef';
+    for (const by of [-9.2, -7.2, -5.2]) { ctx.beginPath(); ctx.arc(0, by, 0.55, 0, TAU); ctx.fill(); }
+    ctx.fillStyle = '#358a6a';
+    rrPath(ctx, 1.8, -9.4, 2.6, 2.4, 0.6); ctx.fill();
+  } else if (dirBack) {
+    // 뒷모습 — 어깨끈 X자와 등판 그늘
+    ctx.fillStyle = 'rgba(30, 90, 70, 0.35)';
+    rrPath(ctx, -5.2, -10.6, 10.4, 11.2, 3.4); ctx.fill();
+    ctx.strokeStyle = '#8a5a33';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, -10.2); ctx.lineTo(3.6, -3.8);
+    ctx.moveTo(3.6, -10.2); ctx.lineTo(-3.6, -3.8);
+    ctx.stroke();
+  }
 
   // 머리 — 대기 중에는 둘러보는 쪽으로 살짝 움직인다
-  const hx = 0.4 + idleM.look * 0.9;
+  const hx = dirVert ? 0 : 0.4 + idleM.look * 0.9;
   const hy = -13.9 - idleM.stretch * 0.5 + idleM.breathe * 0.3;
   ctx.fillStyle = '#f6d3ad';
   ctx.beginPath();
   ctx.arc(hx, hy, 4.4, 0, TAU);
   ctx.fill();
+  if (dirBack) {
+    // 뒷모습 — 얼굴이 보이지 않게 머리 뒤를 머리카락으로 덮는다
+    ctx.fillStyle = '#5a3a22';
+    ctx.beginPath();
+    ctx.arc(hx, hy + 0.5, 4.35, 0, TAU);
+    ctx.fill();
+  }
+  if (dirSide) {
+    // 옆모습 — 코가 앞쪽으로 살짝 나온다
+    ctx.fillStyle = '#f6d3ad';
+    ctx.beginPath();
+    ctx.arc(hx + 4.3, hy + 0.7, 1.15, 0, TAU);
+    ctx.fill();
+  }
   // 밀집모자
   ctx.fillStyle = '#e8c66a';
   ctx.beginPath();
-  ctx.ellipse(hx, hy - 2.9, 6.4, 2.3, idleM.look * 0.08, 0, TAU);
+  ctx.ellipse(hx + (dirSide ? 1.1 : 0), hy - 2.9, dirSide ? 7.0 : 6.4, 2.3, idleM.look * 0.08, 0, TAU);
   ctx.fill();
   ctx.beginPath();
   ctx.arc(hx, hy - 3.9, 3.7, Math.PI, 0);
   ctx.fill();
   ctx.fillStyle = '#c9a94c';
   ctx.fillRect(hx - 3.6, hy - 4.5, 7.2, 1.2);
-  // 눈 — 깜빡이거나 기지개 켤 때는 감는다
+  // 눈 — 뒷모습은 없고, 앞모습은 양눈, 옆모습은 한 눈. 깜빡이거나 기지개 켤 때는 감는다
+  const eyeXs = dirBack ? [] : dirFront ? [-1.6, 1.6] : dirSide ? [2.7] : [1.3, 3.0];
   if (idleM.blink || idleM.stretch > 0.55) {
     ctx.strokeStyle = '#3a2a1a';
     ctx.lineWidth = 0.9;
-    for (const ex of [1.3, 3.0]) {
+    for (const ex of eyeXs) {
       ctx.beginPath();
       ctx.moveTo(hx + ex + idleM.look * 1.1 - 0.8, hy + 0.1);
       ctx.lineTo(hx + ex + idleM.look * 1.1 + 0.8, hy + 0.1);
@@ -3093,9 +3153,21 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   } else {
     ctx.fillStyle = '#3a2a1a';
     ctx.beginPath();
-    ctx.arc(hx + 1.3 + idleM.look * 1.1, hy + 0.1, 0.75, 0, TAU);
-    ctx.arc(hx + 3.0 + idleM.look * 1.1, hy + 0.1, 0.75, 0, TAU);
+    for (const ex of eyeXs) ctx.arc(hx + ex + idleM.look * 1.1, hy + 0.1, 0.75, 0, TAU);
     ctx.fill();
+    if (dirFront) {
+      // 앞모습 — 볼터치와 입
+      ctx.fillStyle = 'rgba(255, 130, 130, 0.45)';
+      ctx.beginPath();
+      ctx.arc(hx - 3.1, hy + 1.6, 1.0, 0, TAU);
+      ctx.arc(hx + 3.1, hy + 1.6, 1.0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = '#8a5a44';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(hx, hy + 1.5, 1.1, 0.15 * Math.PI, 0.85 * Math.PI);
+      ctx.stroke();
+    }
   }
 
   // ---------- 하는 일별 앞쪽 팔·도구 ----------
@@ -3297,11 +3369,37 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.beginPath();
     ctx.arc(gx2, gy2, gr, 0, TAU);
     ctx.fill();
+  } else if (carrying && dirBack) {
+    // 뒷모습 운반 — 상자는 몸 앞에 있어 몸 뒤에서는 양쪽 가장자리만 살짝 보인다
+    const swayX = walking ? Math.sin(stride) * 0.35 : 0;
+    drawCarriedCrate(ctx, p.carryKind!, swayX, -1.2);
+    // 몸통을 다시 덮어 상자 가운데를 가린다 (등판·끈 유지)
+    ctx.fillStyle = '#3f9a78';
+    rrPath(ctx, -5.2, -10.6, 10.4, 11.2, 3.4); ctx.fill();
+    ctx.fillStyle = 'rgba(30, 90, 70, 0.35)';
+    rrPath(ctx, -5.2, -10.6, 10.4, 11.2, 3.4); ctx.fill();
+    ctx.fillStyle = '#2e7a5f';
+    ctx.fillRect(-5.2, -3.3, 10.4, 2);
+    ctx.strokeStyle = '#8a5a33';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, -10.2); ctx.lineTo(3.6, -3.8);
+    ctx.moveTo(3.6, -10.2); ctx.lineTo(-3.6, -3.8);
+    ctx.stroke();
+    armStroke(ctx, 3.4, shY, 7.6, -4.4 + (walking ? Math.sin(stride) * 0.3 : 0), 2.3);
+  } else if (carrying && dirFront) {
+    // 앞모습 운반 — 상자를 복부 가운데에 든다
+    const swayX = walking ? Math.sin(stride) * 0.35 : 0;
+    drawCarriedCrate(ctx, p.carryKind!, swayX, -1.4);
+    armStroke(ctx, 3.4, shY, 7.6 + swayX, -4.4, 2.3);
   } else if (carrying) {
     // 자원 상자 — 두 손으로 복부 앞에 안정적으로 든다 (몸이 튀면 같이 따라 움직인다)
     const swayX = walking ? Math.sin(stride) * 0.35 : idleM.breathe * 0.25;
     drawCarriedCrate(ctx, p.carryKind!, 6.2 + swayX, -1.4 + idleM.breathe * 0.2);
     armStroke(ctx, shX, shY, 4.6 + swayX, -4.6, 2.3);
+  } else if (walking && dirVert) {
+    // 앞·뒷모습 걷기 — 오른쪽 팔은 왼쪽과 반대로 흔든다
+    armStroke(ctx, 3.4, -8.4, 6.4, -2.6 - Math.sin(stride) * 1.5, 2.3);
   } else if (walking) {
     // 걷기 — 다리와 반대로 흔드는 앞쪽 팔
     const a = Math.sin(stride) * 0.6;
@@ -4204,6 +4302,12 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const m = walking ? IDLE_NEUTRAL : idleMotion(t, p.seed, !look.tray);
   const bob = walking ? -Math.abs(Math.sin(t * 8.5)) * 2.2 : 0;
   const step = walking ? Math.sin(t * 8.5) * 1.8 : 0;
+  // 이동 방향별 모습 — 위=뒷모습 · 아래=앞모습 · 좌우=옆모습
+  const dirBack = walking && p.dir === 'up';
+  const dirFront = walking && p.dir === 'down';
+  const dirSide = walking && (p.dir === 'left' || p.dir === 'right');
+  const dirVert = dirBack || dirFront;
+  const faceOff = dirVert ? 0 : facing * 0.5;
 
   // 그림자
   ellipseFill(ctx, x, y + 0.5, 5.6, 2.6, 'rgba(18, 58, 42, 0.26)');
@@ -4211,12 +4315,21 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.save();
   ctx.translate(x, y + bob);
 
-  // 다리 — 대기 중에는 발을 땅에 붙인다
+  // 다리 — 앞·뒷모습은 좌우 다리를 번갈아 들고, 옆모습은 앞뒤로 내딛는다
   ctx.fillStyle = look.pants;
-  rrPath(ctx, -3.2 + step, -6.5, 2.8, 6.5, 1.2);
-  ctx.fill();
-  rrPath(ctx, 0.4 - step, -6.5, 2.8, 6.5, 1.2);
-  ctx.fill();
+  if (dirVert) {
+    const liftL = Math.max(0, Math.sin(t * 8.5)) * 2.2;
+    const liftR = Math.max(0, -Math.sin(t * 8.5)) * 2.2;
+    rrPath(ctx, -3.2, -6.5 - liftL, 2.8, 6.5, 1.2);
+    ctx.fill();
+    rrPath(ctx, 0.4, -6.5 - liftR, 2.8, 6.5, 1.2);
+    ctx.fill();
+  } else {
+    rrPath(ctx, -3.2 + step, -6.5, 2.8, 6.5, 1.2);
+    ctx.fill();
+    rrPath(ctx, 0.4 - step, -6.5, 2.8, 6.5, 1.2);
+    ctx.fill();
+  }
 
   // 상체 — 대기 중에는 숨쉬기·흔들림·기지개를 따라간다
   ctx.save();
@@ -4226,7 +4339,7 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fillStyle = look.shirt;
   rrPath(ctx, -4.8, -17.5 - m.stretch * 0.9, 9.6, 11.6 + m.stretch * 0.9, 3.4);
   ctx.fill();
-  if (look.apron) {
+  if (look.apron && !dirBack) {
     ctx.fillStyle = look.apron;
     rrPath(ctx, -3.2, -16.2, 6.4, 10.6, 2);
     ctx.fill();
@@ -4235,6 +4348,11 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.fillStyle = look.scarf;
     rrPath(ctx, -4.2, -18.6, 8.4, 3.2, 1.5);
     ctx.fill();
+    if (dirBack) {
+      // 뒷모습 — 스카프 자락이 등 뒤로 늘어진다
+      rrPath(ctx, -1.6, -16.2, 3.2, 6.4, 1.4);
+      ctx.fill();
+    }
   }
   // 팔 — 걸을 땐 앞뒤로 흔들고, 대기 중엔 살랑이다 기지개 때 머리 위로 올라간다
   for (const side of [-1, 1] as const) {
@@ -4243,6 +4361,10 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     if (look.tray && side === facing) {
       handX = 6.8 * facing;
       handY = -14.2;
+    } else if (walking && dirVert) {
+      // 앞·뒷모습 — 팔을 몸 옆에서 앞뒤로 흔든다
+      handX = side * 6.2;
+      handY = -8.5 + (side < 0 ? step : -step) * 0.9;
     } else if (walking) {
       handX = side * 6.2 + (side < 0 ? step : -step);
       handY = -8.5;
@@ -4292,6 +4414,20 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.beginPath();
   ctx.arc(0, -21.6, 5.7, 0, TAU);
   ctx.fill();
+  if (dirBack) {
+    // 뒷모습 — 얼굴 대신 머리 뒤 전체가 머리카락으로 덮인다
+    ctx.fillStyle = look.hair;
+    ctx.beginPath();
+    ctx.arc(0, -21.2, 5.75, 0, TAU);
+    ctx.fill();
+  }
+  if (dirSide) {
+    // 옆모습 — 코가 바라보는 쪽으로 나온다
+    ctx.fillStyle = look.skin;
+    ctx.beginPath();
+    ctx.arc(facing * 5.6, -20.7, 1.25, 0, TAU);
+    ctx.fill();
+  }
   // 머리카락
   ctx.fillStyle = look.hair;
   ctx.beginPath();
@@ -4299,35 +4435,49 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.quadraticCurveTo(0, -22.2, -5.9, -22.2);
   ctx.closePath();
   ctx.fill();
-  // 눈·볼 — 깜빡이거나 기지개 켤 때는 눈을 감는다
+  // 눈·볼 — 뒷모습은 없고, 앞모습은 양눈, 옆모습은 한 눈. 깜빡이거나 기지개 켤 때는 눈을 감는다
+  const eyeXs = dirBack ? [] : dirSide ? [facing * 3.4] : [-1.9, 1.9];
   if (m.blink || m.stretch > 0.55) {
     ctx.strokeStyle = '#3b2a20';
     ctx.lineWidth = 0.9;
     ctx.lineCap = 'round';
-    for (const ex of [-1.9, 1.9]) {
+    for (const ex of eyeXs) {
       ctx.beginPath();
-      ctx.moveTo(ex + facing * 0.5 + m.look * 1.2 - 0.85, -21.0);
-      ctx.lineTo(ex + facing * 0.5 + m.look * 1.2 + 0.85, -21.0);
+      ctx.moveTo(ex + faceOff + m.look * 1.2 - 0.85, -21.0);
+      ctx.lineTo(ex + faceOff + m.look * 1.2 + 0.85, -21.0);
       ctx.stroke();
     }
   } else {
     ctx.fillStyle = '#3b2a20';
     ctx.beginPath();
-    ctx.arc(-1.9 + facing * 0.5 + m.look * 1.2, -21.0, 0.78, 0, TAU);
-    ctx.arc(1.9 + facing * 0.5 + m.look * 1.2, -21.0, 0.78, 0, TAU);
+    for (const ex of eyeXs) ctx.arc(ex + faceOff + m.look * 1.2, -21.0, 0.78, 0, TAU);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(255, 130, 130, 0.45)';
-  ctx.beginPath();
-  ctx.arc(-3.4 + facing * 0.5, -19.6, 1.0, 0, TAU);
-  ctx.arc(3.4 + facing * 0.5, -19.6, 1.0, 0, TAU);
-  ctx.fill();
+  if (!dirBack) {
+    ctx.fillStyle = 'rgba(255, 130, 130, 0.45)';
+    ctx.beginPath();
+    if (dirSide) {
+      ctx.arc(facing * 3.6, -19.6, 1.0, 0, TAU);
+    } else {
+      ctx.arc(-3.4 + faceOff, -19.6, 1.0, 0, TAU);
+      ctx.arc(3.4 + faceOff, -19.6, 1.0, 0, TAU);
+    }
+    ctx.fill();
+  }
+  if (dirFront) {
+    // 앞모습 — 입
+    ctx.strokeStyle = '#8a5a44';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.arc(0, -19.9, 1.2, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+  }
 
   // 모자
   if (look.hat === 'straw') {
     ctx.fillStyle = '#e9c05a';
     ctx.beginPath();
-    ctx.ellipse(0, -25.2, 8.4, 2.9, m.look * 0.07, 0, TAU);
+    ctx.ellipse(dirSide ? facing * 1.2 : 0, -25.2, dirSide ? 9.0 : 8.4, 2.9, m.look * 0.07, 0, TAU);
     ctx.fill();
     ctx.fillStyle = '#f7d97a';
     ctx.beginPath();

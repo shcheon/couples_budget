@@ -83,6 +83,8 @@ export interface PropDef {
   /** Phase 6 — 걸어가는 손님 */
   walk?: boolean;
   face?: 1 | -1;
+  /** 이동 방향(화면 기준) — 위=뒷모습·아래=앞모습·좌우=옆모습으로 그린다 */
+  dir?: 'up' | 'down' | 'left' | 'right';
   /** 손님 등장 페이드인 투명도 (0~1) */
   alpha?: number;
   /** Phase 7 — 원본 건물 id (탭·바운스 연출 연결) */

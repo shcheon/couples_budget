@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.1.98",
+    "date": "2027-01-02",
+    "title": "일꾼·손님 방향별 모습 — 위 뒷모습·아래 앞모습·좌우 옆모습",
+    "items": [
+      "[Change] 일꾼이 움직일 때 방향에 따라 모습이 달라짐 — 위로 가면 뒷모습(머리카락·등판 어깨끈, 운반 상자는 몸 뒤 가장자리만), 아래로 오면 앞모습(양눈·볼터치·단추·상자 가운데), 좌우면 옆모습(한 눈·코·모자 챙 앞쪽) (render.ts drawWorker·screenDir)",
+      "[Change] 손님도 같은 방식 — 뒷모습은 머리카락으로 덮이고 스카프 자락이 등 뒤로, 앞모습은 양눈·입, 옆모습은 한 눈·코 (render.ts drawChar)"
+    ]
+  },
+  {
     "version": "v2.1.97",
     "date": "2027-01-02",
     "title": "사람 이동 자유화 — 격자 경로 대신 자연스러운 곡선 이동",
