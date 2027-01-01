@@ -108,7 +108,19 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
   };
 }
 
-export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast';
+export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast' | 'distance';
+
+/** 저장고는 자원 노드에서 이 칸 수 이상 떨어져야 한다 (2027-01-02 사용자 요청) */
+export const WAREHOUSE_MIN_NODE_DISTANCE = 5;
+
+/** 저장고 사각형과 자원 노드 사이 칸 거리 (가로·세로 중 큰 쪽, 붙어 있으면 1) */
+function warehouseTooCloseToNode(state: IslandState, x: number, y: number, w: number, h: number): boolean {
+  return state.nodes.some((n) => {
+    const dx = n.x < x ? x - n.x : n.x >= x + w ? n.x - (x + w - 1) : 0;
+    const dy = n.y < y ? y - n.y : n.y >= y + h ? n.y - (y + h - 1) : 0;
+    return Math.max(dx, dy) < WAREHOUSE_MIN_NODE_DISTANCE;
+  });
+}
 
 /**
  * Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%).
@@ -187,6 +199,8 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
     }
     if (!coastal) return 'coast';
   }
+  // 저장고는 자원 반경 5칸 이상 떨어진 곳에만 (배치 미리보기 고스트도 빨갛게 표시)
+  if (kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, spec.w, spec.h)) return 'distance';
   if (!canAfford(state.resources, scaledBuildCost(state, spec.cost))) return 'cost';
   return null;
 }
@@ -268,6 +282,7 @@ export function checkBuildingMove(state: IslandState, id: string, x: number, y: 
   if (!b) return 'missing';
   const rect = checkRect(state, x, y, b.w, b.h, id);
   if (rect) return rect;
+  if (b.kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, b.w, b.h)) return 'distance';
   if (b.kind === 'campfire') {
     for (const other of state.buildings) {
       if (other.id === b.id) continue;

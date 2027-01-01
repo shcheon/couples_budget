@@ -258,7 +258,6 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
 
 const BUILD_COST_ROWS: { key: keyof BuildCost; icon: string; label: string }[] = [
   { key: 'coin', icon: '🪙', label: '코인' },
-  { key: 'wood', icon: '🪵', label: '목재' },
   { key: 'stone', icon: '🪨', label: '돌' },
   { key: 'steel', icon: '🔩', label: '강철' },
 ];
@@ -377,7 +376,7 @@ export function BuildSheet({
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
           const spec = specFor(shop.id as BuildingKind);
           // 뉴게임+ 회차 배율을 반영한 실제 건설 비용으로 부족 여부를 판단한다
-          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel };
+          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : { coin: shop.coin, stone: shop.stone, steel: shop.steel };
           const afford = canAfford(state.resources, cost);
           const canPick = !owned && afford;
           return (
