@@ -14,6 +14,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.1.102",
+      "date": "2027-01-02",
+      "title": "일꾼 이동 명령 — 말풍선 모닥불 버튼·땅 탭 이동",
+      "items": [
+          "[Feature] 일꾼 말풍선에 🔥 모닥불 버튼 추가 — 누르면 담당 자원을 놓고 모닥불 둘레로 이동 (gather sendWorkerToCampfire)",
+          "[Feature] 일꾼 선택 후 땅바닥을 누르면 그 자리로 이동해 머묾 — 갈 수 없는 땅·안개 속은 안내 토스트 (gather moveWorkerToPoint · phase toPoint/hold)"
+      ]
+  },
+  {
     "version": "v2.1.101",
     "date": "2027-01-02",
     "title": "모닥불 탭 판정 수정 — 모닥불 본체를 눌렀을 때만 클릭",

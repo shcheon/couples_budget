@@ -1480,6 +1480,8 @@ export const en: Record<string, string> = {
   "모닥불 이동 · 놓을 자리를 탭하세요": "Move campfire · tap a spot to place it",
   "불 쬐는 중": "Warming up",
   "모닥불로 가는 중": "Heading to campfire",
+  "모닥불이 없어요": "No campfire",
+  "그곳으로는 갈 수 없어요": "Cannot go there",
   "이미 다른 일꾼이 이 노드를 채취하고 있어요 · 노드 1개는 일꾼 1명만 맡아요": "Another worker is already gathering here · one worker per node",
   "채취 중": "Gathering",
   "이미 다른 일꾼이 채취 중이에요": "Another worker is already gathering here",

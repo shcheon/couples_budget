@@ -77,6 +77,8 @@ import {
   hireWorker,
   isTargetOccupied,
   moveWorkerToNode,
+  moveWorkerToPoint,
+  sendWorkerToCampfire,
   nodeRemaining,
   NODE_CAPACITY,
   NODE_KIND_RESOURCE,
@@ -923,6 +925,37 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
+  /** 말풍선 🔥 버튼 — 일꾼을 모닥불로 보낸다 */
+  const handleWorkerCampfire = useCallback(
+    (workerId: string) => {
+      const res = sendWorkerToCampfire(state, workerId);
+      if (!res.ok) {
+        showToast(t('모닥불이 없어요'));
+        return;
+      }
+      update(() => res.state);
+      audio.playSfx('gather');
+      setSelectedWorkerId(null);
+      setOrderFx({ id: fxIdRef.current++, workerId, icon: '🔥' });
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 일꾼 선택 후 땅바닥 탭 — 그 자리로 이동하고 도착하면 머문다 */
+  const handleWorkerMoveTo = useCallback(
+    (workerId: string, x: number, y: number) => {
+      const res = moveWorkerToPoint(state, workerId, { x, y });
+      if (!res.ok) {
+        showToast(t('그곳으로는 갈 수 없어요'));
+        return;
+      }
+      update(() => res.state);
+      audio.playSfx('gather');
+      setSelectedWorkerId(null);
+    },
+    [state, update, showToast, t],
+  );
+
   const handleMarketingTap = useCallback((id: string) => {
     setTool(null);
     setEditMode(false);
@@ -1295,6 +1328,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onWorkerTap={handleWorkerTap}
           selectedWorkerId={dock === null && !tool ? selectedWorkerId : null}
           onWorkerAssign={handleBubbleAssign}
+          onWorkerCampfire={handleWorkerCampfire}
+          onWorkerMoveTo={handleWorkerMoveTo}
           onBackgroundTap={handleBackgroundTap}
           weather={weather}
           season={time.season}
