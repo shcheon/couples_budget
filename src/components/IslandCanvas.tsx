@@ -10,6 +10,7 @@ import {
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
 import { workerDisplayPos } from '../lib/island/gather';
+import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
@@ -223,6 +224,8 @@ interface State {
   lastMeta: string;
   minute: number;
   extra: number;
+  /** 화면용 연속 게임 분 — 상태 시계(minute)와 따로 실시간으로 흐른다 (extra = visMinute - minute) */
+  visMinute: number;
   speed: GameSpeed;
   paused: boolean;
   /** 캔버스가 들고 있는 고스트 (포인터 이벤트에서 갱신) */
@@ -289,6 +292,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       lastMeta: '',
       minute: props.minute,
       extra: 0,
+      visMinute: props.minute,
       speed: props.speed,
       paused: props.paused,
       ghost: null,
@@ -455,16 +459,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
+          const look = wk.phase === 'gather' || wk.phase === 'deposit' ? lookTargetFor(wk, L.nodes, L.buildings) : null;
+          const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
           const wp = isoPoint(vp.x, vp.y);
-          // 일꾼 그림의 걷기·채취 흔들림(bob)과 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
-          const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
-          const bob =
-            wk.phase === 'gather'
-              ? Math.sin(S.time * 8 + seed) * 1.3
-              : wk.phase === 'toNode' || wk.phase === 'toWarehouse'
-                ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
-                : 0;
+          // 일꾼 그림의 걷기·채취 바운스(bob)와 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
+          const seed = workerSeed(wk.id);
+          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed);
           const idleOff =
             wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
               ? { x: 0, y: 0 }
@@ -535,13 +535,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             if (age < 0 || age > 1) return;
             const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
             const wp = isoPoint(vp.x, vp.y);
-            const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
-            const bob =
-              wk.phase === 'gather'
-                ? Math.sin(S.time * 8 + seed) * 1.3
-                : wk.phase === 'toNode' || wk.phase === 'toWarehouse'
-                  ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4
-                  : 0;
+            const seed = workerSeed(wk.id);
+            const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed);
             const idleOff =
               wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
                 ? { x: 0, y: 0 }
@@ -627,8 +622,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           canvas.dataset.orderFx = S.orderFxRun.icon;
           const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
           const wp = isoPoint(vp.x, vp.y);
-          const seed = 300 + Number(String(wk.id).replace(/\D/g, '')) || 301;
-          const bob = wk.phase === 'toNode' || wk.phase === 'toWarehouse' ? Math.abs(Math.sin(S.time * 7 + seed)) * 1.4 : 0;
+          const seed = workerSeed(wk.id);
+          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed);
           const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
           const fade = S.reduce ? 0.95 : Math.min(1, age / 0.14) * (age > 0.68 ? Math.max(0, 1 - (age - 0.68) / 0.32) : 1);
@@ -768,6 +763,21 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - 14 - S.cam.y) * S.cam.zoom;
           return `${w.id}:${sx.toFixed(1)}:${sy.toFixed(1)}`;
+        })
+        .join(';');
+      // 검증용 — 일꾼별 바라보는 쪽 (1 오른쪽 · -1 왼쪽) · 화면 표시 좌표(보간 포함)
+      canvas.dataset.workerFace = L.workers
+        .map((w) => {
+          const look = w.phase === 'gather' || w.phase === 'deposit' ? lookTargetFor(w, L.nodes, L.buildings) : null;
+          const vp = workerDisplayPos(w, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
+          return `${w.id}:${vp.face}:${vp.x.toFixed(3)}:${vp.y.toFixed(3)}`;
+        })
+        .join(';');
+      // 검증용 — 일꾼별 도구질 위상 (cycle 0~1 · after 타격 후 흐른 몫, 타격 전이면 -1)
+      canvas.dataset.workerSwing = L.workers
+        .map((w) => {
+          const sw = gatherSwing(S.time, workerSeed(w.id));
+          return `${w.id}:${sw.cycle.toFixed(3)}:${sw.after.toFixed(3)}`;
         })
         .join(';');
       canvas.dataset.promoted = L.promotedIds.join(',');
@@ -1119,16 +1129,16 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       if (!S.reduce) S.ambientTime += dt;
       if (!S.paused && !S.reduce) {
         S.time += dt * S.speed;
-        // 보간은 실제 경과를 그대로 쌓는다 — 프레임이 끊겼다고 dt 를 깎으면
-        // 분이 바뀔 때 손님이 그만큼 튀어 순간이동처럼 보인다 (표시 위치 스무딩이 최종 방어)
-        // 2027-01-01 — 현실 1초 = 게임 10분(초당 10게임분)이라 게임 분으로 환산해 쌓는다
-        S.extra = Math.min(0.98, S.extra + Math.min(0.5, rawDt) * S.speed * GAME_MINUTES_PER_REAL_SECOND);
+        // 화면용 연속 게임 분 — 실제 경과를 그대로 흘려보낸다 (프레임이 끊겼다고 dt 를 깎지 않는다).
+        // 상태 시계(L.minute)는 게임 분이 바뀔 때마다 한꺼번에 오므로, 보간은
+        // `extra = 화면 분 - 상태 분` 으로 잡아 분이 바뀌는 순간에도 위치가 끊기지 않게 한다
+        // (예전처럼 분이 바뀔 때 0 으로 리셋하면 상태 갱신이 한 프레임 늦을 때 살짝 뒤로 튄다).
+        S.visMinute += Math.min(0.5, rawDt) * S.speed * GAME_MINUTES_PER_REAL_SECOND;
       }
-      // 시계 분이 바뀌면 보간 초기화
-      if (L.minute !== S.minute) {
-        S.minute = L.minute;
-        S.extra = 0;
-      }
+      // 상태 시계가 크게 점프했으면(저장 불러오기·날짜 넘김·재개) 화면 분을 상태에 맞춘다
+      if (S.visMinute === undefined || Math.abs(S.visMinute - L.minute) > 1.5) S.visMinute = L.minute;
+      S.minute = L.minute;
+      S.extra = S.reduce ? 0 : clamp(S.visMinute - L.minute, 0, 1.25);
       S.speed = L.speed;
       S.paused = L.paused;
       S.lighting = L.lighting;
