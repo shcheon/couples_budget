@@ -1259,7 +1259,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       kind: 'coin' as const,
       gx: p.gx,
       gy: p.gy,
-      text: p.kind === 'gold' ? `🪙 +${p.qty * RESOURCE_INFO.gold.price}G` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
+      text: p.kind === 'gold' || p.kind === 'veggie' ? `🪙 +${p.qty * RESOURCE_INFO[p.kind].price}G` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
       born: minute,
       ttl: 16,
       res: p.kind,
