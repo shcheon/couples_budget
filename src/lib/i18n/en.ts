@@ -1457,4 +1457,7 @@ export const en: Record<string, string> = {
   "섬이 일꾼 1명·모닥불·저장고만 있는 처음 상태로 돌아가요. 되돌릴 수 없어요.": "The island goes back to its start: 1 worker, a campfire, and storage. This cannot be undone.",
   "일꾼을 배치하면 이 노드에서 캐서 가장 가까운 저장고로 날라요 · 잔량만큼만 캘 수 있어요": "Assign workers and they gather here and haul to the nearest storage · limited by remaining amount",
   "이 노드는 잔량 {max}까지만 캘 수 있어요 · 캐온 자원은 저장고에 넣으면 쌓여요": "This node holds up to {max} · gathered resources count once stored",
+  "{a}초 → {b}초": "{a}s → {b}s",
+  "채취 {s}초 주기 · 1회 {c}개": "Gather every {s}s · {c} per trip",
+  "일꾼 1명당 분당 +{a}개 · 지금 {n}명 +{b}개": "+{a} per min per worker · {n} workers now +{b} per min",
 };

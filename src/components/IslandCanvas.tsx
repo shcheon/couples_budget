@@ -9,7 +9,7 @@ import {
   type Pt,
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
-import { workerDisplayPos } from '../lib/island/gather';
+import { GATHER_MINUTES, workerDisplayPos } from '../lib/island/gather';
 import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
@@ -778,6 +778,14 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         .map((w) => {
           const sw = gatherSwing(S.time, workerSeed(w.id));
           return `${w.id}:${sw.cycle.toFixed(3)}:${sw.after.toFixed(3)}`;
+        })
+        .join(';');
+      // 검증용 — 일꾼별 채취 게이지 진행률 0~1 (render.ts 의 머리 위 게이지와 같은 식) · 채취 중이 아니면 -1
+      canvas.dataset.workerGather = L.workers
+        .map((w) => {
+          const mins = Math.max(1, L.workerGatherMinutes ?? GATHER_MINUTES[0]);
+          const p = w.phase === 'gather' ? Math.min(1, Math.max(0, 1 - (w.timer - S.extra) / mins)) : -1;
+          return `${w.id}:${w.phase}:${w.timer}:${p.toFixed(3)}`;
         })
         .join(';');
       canvas.dataset.promoted = L.promotedIds.join(',');

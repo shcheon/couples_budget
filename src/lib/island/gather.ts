@@ -114,9 +114,20 @@ export const WAREHOUSE_CAPS = [150, 250, 400, 600, 900] as const;
 export const DEPOT_CAP_BONUS = 100;
 /** 운반량 Lv.1~5 (한 번 왕복에 나르는 양) */
 export const CARRY_CAPS = [5, 8, 11, 14, 17] as const;
-/** 도구 강화 Lv.1~5 — 노드에서 캐는 시간(게임 분) */
-/** 채취 1회 = 게임시간 5분 (기본) — 속도 업그레이드로 4·3·2·1분까지 단축 */
-export const GATHER_MINUTES = [5, 4, 3, 2, 1] as const;
+/**
+ * 도구 강화 Lv.1~5 — 노드에서 캐는 시간 (현실 초).
+ * 2027-01-01 사용자 요청: "자원채취시간은 현실시간 10초 단위로 해줘. 그리고 강화하면 점점 빨라지게해주고"
+ *  - 기본(Lv.1 = 강화 없음) = 현실 정확히 10초 — 자원 6종 모두 같은 10초
+ *  - 강화할 때마다 10 → 8 → 6 → 4 → 2.5초로 점점 짧아진다 (최소 하한 2.5초)
+ */
+export const GATHER_SECONDS = [10, 8, 6, 4, 2.5] as const;
+/**
+ * 같은 값을 게임 분으로 — 현실 1초 = 게임 10분(10배속)이라 10초 = 100게임분.
+ * 시뮬레이션(일꾼 timer)은 게임 분으로 흐르고, 화면 표시는 GATHER_SECONDS(현실 초)를 쓴다.
+ */
+export const GATHER_MINUTES: readonly number[] = GATHER_SECONDS.map(
+  (sec) => Math.round(sec * GAME_MINUTES_PER_REAL_SECOND),
+);
 /** 최대 업그레이드 레벨 */
 export const MAX_GATHER_LEVEL = 5;
 /** 업그레이드 비용 — Lv.n → n+1 (인덱스 n-1) */
@@ -334,9 +345,24 @@ export function carryCap(g: Pick<GatherState, 'carryLv'>): number {
   return CARRY_CAPS[clampLv(g.carryLv) - 1];
 }
 
-/** 노드에서 캐는 시간 (게임 분) */
+/** 노드에서 캐는 시간 (게임 분) — 일꾼 timer 가 쓰는 시뮬레이션 단위 (Lv.1 100게임분 = 현실 10초) */
 export function gatherMinutes(g: Pick<GatherState, 'gatherSpeedLv'>): number {
   return GATHER_MINUTES[clampLv(g.gatherSpeedLv) - 1];
+}
+
+/** 노드에서 캐는 시간 (현실 초) — 화면 표시용 (Lv.1 10초 → Lv.5 2.5초) */
+export function gatherSeconds(g: Pick<GatherState, 'gatherSpeedLv'>): number {
+  return GATHER_SECONDS[clampLv(g.gatherSpeedLv) - 1];
+}
+
+/** 레벨별 채취 시간 (현실 초) — 다음 레벨 미리보기용 (1~5 밖은 1~5 로 맞춤) */
+export function gatherSecondsAt(level: number): number {
+  return GATHER_SECONDS[clampLv(level) - 1];
+}
+
+/** 초 표시 — 10 → "10", 2.5 → "2.5" */
+export function formatGatherSeconds(sec: number): string {
+  return Number.isInteger(sec) ? String(sec) : String(Math.round(sec * 10) / 10);
 }
 
 /** 보관함에 쌓인 총량 */
@@ -834,6 +860,14 @@ export function upgradeGather(state: IslandState, which: UpgradeKey): UpgradeRes
   const funded = applyResourceDelta(state, { coin: -cost });
   const field = UPGRADE_FIELD[which];
   const nextGather: GatherState = { ...g, [field]: upgradeLevel(g, which) + 1 };
+  // 채취 시간 강화 — 지금 게이지를 채우던 일꾼의 남은 시간(timer)이 새 주기보다 길면 새 주기에 맞춰 줄인다.
+  // 그대로 두면 게이지 분모만 짧아져 진행률이 0 으로 떨어졌다가 다시 차오른다.
+  if (which === 'speed') {
+    const cap = gatherMinutes(nextGather);
+    if (g.workers.some((w) => w.timer > cap)) {
+      nextGather.workers = g.workers.map((w) => (w.timer > cap ? { ...w, timer: cap } : w));
+    }
+  }
   const level = upgradeLevel(nextGather, which);
   return { ok: true, state: { ...funded, gather: nextGather }, which, level, cost };
 }

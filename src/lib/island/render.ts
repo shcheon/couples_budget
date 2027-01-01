@@ -44,7 +44,7 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
-import { RESOURCE_INFO, workerDisplayPos } from './gather';
+import { GATHER_MINUTES, RESOURCE_INFO, workerDisplayPos } from './gather';
 import {
   gatherSwing,
   veggiePose,
@@ -1077,7 +1077,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         workerPhase: worker.phase,
         gatherProgress:
           worker.phase === 'gather'
-            ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutes ?? 5)))
+            ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutes ?? GATHER_MINUTES[0])))
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
         walk: moving,

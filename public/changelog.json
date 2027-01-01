@@ -3,6 +3,17 @@
   "updated": "2027-01-01",
   "versions": [
     {
+      "version": "v2.1.85",
+      "date": "2027-01-01",
+      "title": "자원 채취 시간 현실 10초 기준 · 도구 강화 시 점점 단축 (10→8→6→4→2.5초)",
+      "items": [
+        "[Change] 자원 채취 시간을 현실 시간 기준으로 — 기본(강화 없음) Lv.1 은 자원 6종 모두 정확히 현실 10초 (1초=게임 10분이라 100게임분). 일꾼 머리 위 게이지도 10초 동안 0→100% 차오름 (gather.ts GATHER_SECONDS · gatherMinutes · render.ts workerGatherMinutes)",
+        "[Change] 도구 강화로 점점 빨라짐 — Lv.1 10초 → Lv.2 8초 → Lv.3 6초 → Lv.4 4초 → Lv.5 2.5초. 기존 강화 비용(150/350/700/1400G)과 최대 Lv.5, 다른 강화·저장 호환 유지 (gather.ts GATHER_SECONDS)",
+        "[Fix] 채취 강화 직후 진행 중이던 게이지가 튀지 않게 — 남은 시간(timer)을 새 주기에 맞춰 줄임 (gather.ts upgradeGather)",
+        "[Change] 채취 강화 시트는 채취시간 단축을 현실 초로 표시(10초 → 8초), 노드 시트는 '채취 10초 주기 · 1회 5개'와 분당 수확량을 현실 분 기준으로 표시 (IslandSheets.tsx · i18n en/ja/zh)"
+      ]
+    },
+    {
       "version": "v2.1.84",
       "date": "2027-01-01",
       "title": "일꾼 이동·채취 모션 개편 — 자연스러운 걷기·도끼질·곡괭이질·운반 + 광석 노드 표시 복구",
