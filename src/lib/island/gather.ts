@@ -130,9 +130,14 @@ export const GATHER_MINUTES: readonly number[] = GATHER_SECONDS.map(
 );
 /** 최대 업그레이드 레벨 */
 export const MAX_GATHER_LEVEL = 5;
+/**
+ * 자원별 채취 강화 비용 — Lv.n → n+1 (인덱스 n-1). 자원 6종 모두 같은 값.
+ * 2027-01-01 사용자 요청 "채취강화는 자원별로 할 수 있게 해줘": 통합 도구 강화 대신
+ * 나무·돌·철광석·금광석·채소·물고기 각각 독립 레벨(`resourceLv`)을 올린다.
+ */
+export const GATHER_SPEED_COSTS: readonly number[] = [150, 350, 700, 1400];
 /** 업그레이드 비용 — Lv.n → n+1 (인덱스 n-1) */
 export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
-  speed: [150, 350, 700, 1400],
   carry: [180, 400, 800, 1600],
   workerSpeed: [150, 350, 700, 1400],
   shopSpeed: [300, 700, 1400, 2800],
@@ -340,7 +345,7 @@ export function nearestNodeOfKind(nodes: ResourceNode[], kind: ResourceNodeKind,
 export function createInitialGather(start: Pt = { x: 14.5, y: 15.5 }, _nodes: ResourceNode[] = []): GatherState {
   return {
     store: emptyStore(),
-    gatherSpeedLv: 1,
+    resourceLv: emptyResourceLv(),
     carryLv: 1,
     workers: [makeWorker(1, 'wood', start.x, start.y, null)],
     nextWorkerNo: 2,
@@ -350,19 +355,36 @@ export function createInitialGather(start: Pt = { x: 14.5, y: 15.5 }, _nodes: Re
 
 const clampLv = (lv: number) => Math.min(MAX_GATHER_LEVEL, Math.max(1, Math.round(lv)));
 
+/** 자원 6종 채취 강화 초기 레벨 — 모두 Lv.1 (강화 없음 = 10초) */
+export function emptyResourceLv(): Record<ResourceKind6, number> {
+  return { wood: 1, stone: 1, iron: 1, gold: 1, veggie: 1, fish: 1 };
+}
+
+/** 그 자원의 채취 강화 레벨 (Lv.1~5) — 자원마다 독립 */
+export function resourceLevel(g: Pick<GatherState, 'resourceLv'>, kind: ResourceKind6): number {
+  return clampLv(g.resourceLv?.[kind] ?? 1);
+}
+
 /** 한 번 왕복에 나르는 양 */
 export function carryCap(g: Pick<GatherState, 'carryLv'>): number {
   return CARRY_CAPS[clampLv(g.carryLv) - 1];
 }
 
-/** 노드에서 캐는 시간 (게임 분) — 일꾼 timer 가 쓰는 시뮬레이션 단위 (Lv.1 100게임분 = 현실 10초) */
-export function gatherMinutes(g: Pick<GatherState, 'gatherSpeedLv'>): number {
-  return GATHER_MINUTES[clampLv(g.gatherSpeedLv) - 1];
+/** 그 자원을 캐는 시간 (게임 분) — 일꾼 timer 가 쓰는 시뮬레이션 단위 (Lv.1 100게임분 = 현실 10초) */
+export function gatherMinutesFor(g: Pick<GatherState, 'resourceLv'>, kind: ResourceKind6): number {
+  return GATHER_MINUTES[resourceLevel(g, kind) - 1];
 }
 
-/** 노드에서 캐는 시간 (현실 초) — 화면 표시용 (Lv.1 10초 → Lv.5 2.5초) */
-export function gatherSeconds(g: Pick<GatherState, 'gatherSpeedLv'>): number {
-  return GATHER_SECONDS[clampLv(g.gatherSpeedLv) - 1];
+/** 그 자원을 캐는 시간 (현실 초) — 화면 표시용 (Lv.1 10초 → Lv.5 2.5초) */
+export function gatherSecondsFor(g: Pick<GatherState, 'resourceLv'>, kind: ResourceKind6): number {
+  return GATHER_SECONDS[resourceLevel(g, kind) - 1];
+}
+
+/** 그 자원의 다음 강화 단계 비용 — 만렙이면 null */
+export function resourceUpgradeCostFor(g: GatherState, kind: ResourceKind6): number | null {
+  const lv = resourceLevel(g, kind);
+  if (lv >= MAX_GATHER_LEVEL) return null;
+  return GATHER_SPEED_COSTS[clampLv(lv) - 1];
 }
 
 /** 레벨별 채취 시간 (현실 초) — 다음 레벨 미리보기용 (1~5 밖은 1~5 로 맞춤) */
@@ -742,7 +764,8 @@ export function nodeRoundTrip(state: IslandState, targetId: string): NodeRoundTr
   const standCenter = { x: stand.x + 0.5, y: stand.y + 0.5 };
   const entrance = nearestWarehouseEntrance(state, standCenter);
   const tilesPerSec = workerTilesPerSec(g);
-  const gSec = gatherSeconds(g);
+  // 채취 시간은 이 대상 자원의 강화 레벨을 따른다 (자원별 독립)
+  const gSec = gatherSecondsFor(g, target.resource);
   const entranceCenter = entrance ? { x: entrance.x + 0.5, y: entrance.y + 0.5 } : null;
   const toWarehouseTiles = entrance ? pathTiles(standCenter, routeTo(state, standCenter, entrance)) : 0;
   const toNodeTiles = entranceCenter ? pathTiles(entranceCenter, routeTo(state, entranceCenter, stand)) : 0;
@@ -812,7 +835,6 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
   const g = state.gather;
   if (!g || !Array.isArray(g.workers)) return state;
   const carryMax = carryCap(g);
-  const gatherMins = gatherMinutes(g);
   const speed = workerSpeed(g);
   // 유휴 일꾼의 모닥불 둘레 자리 배분(이번 분 기준)
   const seats = campfireSeatsFor(state);
@@ -1023,7 +1045,8 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       const done = w.route.length === 0 || moveAlongRoute(w, w.route, speed);
       if (done) {
         w.phase = 'gather';
-        w.timer = gatherMins;
+        // 채취 시간은 그 자원의 강화 레벨을 따른다 (자원별 독립)
+        w.timer = gatherMinutesFor(g, target.resource);
         w.tx = w.gx;
         w.ty = w.gy;
         w.route = [];
@@ -1117,7 +1140,7 @@ export interface UpgradeResult {
   reason?: 'max' | 'coin';
 }
 
-/** 도구 강화 · 운반량 확장 · 보관함 확장 (+ 가게·마케팅·배 강화 7종) */
+/** 도구 강화(자원별) · 운반량 확장 · 보관함 확장 (+ 가게·마케팅·배 강화) */
 export function upgradeGather(state: IslandState, which: UpgradeKey): UpgradeResult {
   const g = state.gather;
   const cost = upgradeCostFor(g, which);
@@ -1126,16 +1149,39 @@ export function upgradeGather(state: IslandState, which: UpgradeKey): UpgradeRes
   const funded = applyResourceDelta(state, { coin: -cost });
   const field = UPGRADE_FIELD[which];
   const nextGather: GatherState = { ...g, [field]: upgradeLevel(g, which) + 1 };
-  // 채취 시간 강화 — 지금 게이지를 채우던 일꾼의 남은 시간(timer)이 새 주기보다 길면 새 주기에 맞춰 줄인다.
-  // 그대로 두면 게이지 분모만 짧아져 진행률이 0 으로 떨어졌다가 다시 차오른다.
-  if (which === 'speed') {
-    const cap = gatherMinutes(nextGather);
-    if (g.workers.some((w) => w.timer > cap)) {
-      nextGather.workers = g.workers.map((w) => (w.timer > cap ? { ...w, timer: cap } : w));
-    }
-  }
   const level = upgradeLevel(nextGather, which);
   return { ok: true, state: { ...funded, gather: nextGather }, which, level, cost };
+}
+
+export interface ResourceUpgradeResult {
+  ok: boolean;
+  state: IslandState;
+  kind: ResourceKind6;
+  level?: number;
+  cost?: number;
+  reason?: 'max' | 'coin';
+}
+
+/**
+ * 자원 하나의 채취 강화 — 그 자원만 한 단계 오른다 (10 → 8 → 6 → 4 → 2.5초).
+ * 지금 그 자원을 캐던 일꾼의 남은 게이지(timer)가 새 주기보다 길면 새 주기에 맞춰 줄인다
+ * (그대로 두면 게이지 분모만 짧아져 진행률이 0 으로 떨어졌다가 다시 차오른다).
+ */
+export function upgradeResourceGather(state: IslandState, kind: ResourceKind6): ResourceUpgradeResult {
+  const g = state.gather;
+  const cost = resourceUpgradeCostFor(g, kind);
+  if (cost === null) return { ok: false, state, kind, reason: 'max' };
+  if (state.resources.coin < cost) return { ok: false, state, kind, cost, reason: 'coin' };
+  const funded = applyResourceDelta(state, { coin: -cost });
+  const level = resourceLevel(g, kind) + 1;
+  const resourceLv: Record<ResourceKind6, number> = { ...emptyResourceLv(), ...(g.resourceLv ?? {}), [kind]: level };
+  const nextGather: GatherState = { ...g, resourceLv };
+  const cap = gatherMinutesFor(nextGather, kind);
+  let workers = g.workers;
+  if (g.workers.some((w) => w.timer > cap && targetOf(state, w.nodeId)?.resource === kind)) {
+    workers = g.workers.map((w) => (w.timer > cap && targetOf(state, w.nodeId)?.resource === kind ? { ...w, timer: cap } : w));
+  }
+  return { ok: true, state: { ...funded, gather: { ...nextGather, workers } }, kind, level, cost };
 }
 
 export interface AssignResult {

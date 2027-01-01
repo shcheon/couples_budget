@@ -45,6 +45,7 @@ import {
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
 import { GATHER_MINUTES, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
+import { DEMOLISH_GLYPH_PATHS } from './glyphs';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import {
   gatherSwing,
@@ -70,6 +71,7 @@ import type {
   IslandGuest,
   Lighting,
   ResourceNode,
+  ResourceKind6,
   ReviewMood,
   Season,
   TouchEventItem,
@@ -183,8 +185,12 @@ export interface IslandViewState {
   /** Phase 13 — 일꾼 (노드 ↔ 보관함 왕복 채취) */
   workers?: GatherWorker[];
   workerSpeed?: number;
-  /** 채취 1회 총 시간 (게임 분) — 진행바 계산용 */
+  /** 채취 1회 총 시간 (게임 분) — 진행바 계산용 (옛 값 · 자원별 값이 없을 때만 씀) */
   workerGatherMinutes?: number;
+  /** 2027-01-01 — 자원 6종별 채취 시간(게임 분) — 머리 위 게이트가 그 일꾼이 캐는 자원의 강화 레벨을 따른다 */
+  workerGatherMinutesByResource?: Partial<Record<ResourceKind6, number>>;
+  /** 2027-01-01 — 건설·이동 모드: 섬 타일 위에 격자선(칸 경계)을 보여 준다 */
+  buildGrid?: boolean;
   selectedNodeId?: string | null;
   /** Phase 13 — 마케팅 사무실 가게별 홍보 중인 가게 id · 배지 문구 */
   promotedIds?: string[];
@@ -407,6 +413,8 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   drawSelection(ctx, v);
   drawLandHighlights(ctx, v);
+  // 2027-01-01 — 건설·이동 모드: 칸 경계 격자선 (바닥 위 · 건물과 고스트 아래)
+  drawBuildGrid(ctx, v);
   drawProps(ctx, S, v);
   drawGhost(ctx, v);
 
@@ -579,19 +587,21 @@ function drawDemolishIcon(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   ctx.strokeStyle = 'rgba(255, 248, 235, 0.95)';
   ctx.lineWidth = 2;
   ctx.stroke();
-  // 휴지통 아이콘 (뚜껑·몸통·줄)
+  // 철거 아이콘 — 해체 망치 (v2.1.87: 기존 휴지통 모양에서 교체, 버튼·제거 모드와 같은 글리프)
   const ix = confirm ? x + 23 : r.x;
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.2;
-  ctx.lineCap = 'round';
-  ctx.beginPath();
-  ctx.moveTo(ix - 9, r.y - 7); ctx.lineTo(ix + 9, r.y - 7);
-  ctx.moveTo(ix - 3, r.y - 11); ctx.lineTo(ix + 3, r.y - 11);
-  ctx.moveTo(ix - 7, r.y - 4); ctx.lineTo(ix - 5.5, r.y + 11);
-  ctx.lineTo(ix + 5.5, r.y + 11); ctx.lineTo(ix + 7, r.y - 4);
-  ctx.moveTo(ix - 2.5, r.y); ctx.lineTo(ix - 2, r.y + 7);
-  ctx.moveTo(ix + 2.5, r.y); ctx.lineTo(ix + 2, r.y + 7);
-  ctx.stroke();
+  if (typeof Path2D !== 'undefined') {
+    const glyph = new Path2D();
+    for (const d of DEMOLISH_GLYPH_PATHS) glyph.addPath(new Path2D(d));
+    ctx.save();
+    ctx.translate(ix - 12, r.y - 12);
+    ctx.scale(1, 1);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.15;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.stroke(glyph);
+    ctx.restore();
+  }
   if (confirm) {
     ctx.font = '800 13px system-ui, sans-serif';
     ctx.fillStyle = '#ffffff';
@@ -629,9 +639,84 @@ function drawGhost(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   if (!g) return;
   const fill = g.valid ? 'rgba(52, 199, 123, 0.46)' : 'rgba(239, 68, 68, 0.46)';
   const stroke = g.valid ? 'rgba(232, 255, 242, 0.96)' : 'rgba(255, 228, 228, 0.96)';
+  const pulse = 0.5 + 0.5 * Math.sin(v.time * 5.2);
   for (let j = 0; j < g.h; j += 1) {
-    for (let i = 0; i < g.w; i += 1) drawTileOutline(ctx, g.x + i, g.y + j, fill, stroke, 1.7);
+    for (let i = 0; i < g.w; i += 1) {
+      drawTileOutline(ctx, g.x + i, g.y + j, fill, stroke, 1.7 + pulse * 0.5);
+    }
   }
+}
+
+/**
+ * 2027-01-01 — 건설·이동 모드에서 섬의 땅 타일(잔디·돌길) 위에 칸 경계 격자선을 그린다.
+ * "건물 지을때 칸을 보여주고" — 선명하지만 은은하게: 밝은 선 + 살짝 어두운 그림자 선을 겹쳐
+ * 낮·밤 어느 조명에서도 칸이 읽히고, 선 굵기는 화면에서 1px 정도로 일정하다.
+ */
+function drawBuildGrid(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  if (!v.buildGrid) return;
+  const { island } = v;
+  const lw = Math.max(0.55, 1 / Math.max(0.05, v.zoom));
+  const hw = TILE_W / 2 - 0.4;
+  const hh = TILE_H / 2 - 0.25;
+  ctx.save();
+  ctx.lineJoin = 'round';
+  for (let j = 0; j < island.height; j += 1) {
+    for (let i = 0; i < island.width; i += 1) {
+      if (island.tiles[j]?.[i] === 'water') continue;
+      const c = tileCenter(i, j);
+      ctx.beginPath();
+      ctx.moveTo(c.x, c.y - hh);
+      ctx.lineTo(c.x + hw, c.y);
+      ctx.lineTo(c.x, c.y + hh);
+      ctx.lineTo(c.x - hw, c.y);
+      ctx.closePath();
+      ctx.strokeStyle = 'rgba(28, 52, 44, 0.26)';
+      ctx.lineWidth = lw * 1.5;
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 253, 232, 0.62)';
+      ctx.lineWidth = lw;
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
+export interface GhostActionAnchor {
+  /** 버튼 묶음의 가로 중심 (화면 px) */
+  x: number;
+  /** 버튼 묶음의 아랫변 (화면 px) — CSS translate(-50%, -100%) 로 고스트 위에 붙인다 */
+  y: number;
+  /** 위가 아니라 건물 아래(발치)에 뒤집어 붙였는지 */
+  flipped: boolean;
+}
+
+/**
+ * 2027-01-01 — 탭해 고정한 고스트 건물 "바로 위"에 뜨는 [✓ 확정] [✕ 취소] 버튼의 앵커.
+ * 고스트가 차지하는 타일 묶음의 맨 위 꼭짓점 바로 위에 붙여 "이 건물 위"라는 느낌을 살린다.
+ * 화면 밖·상단 HUD·하단 도크에 가리지 않도록 안쪽으로 클램프하고, 위 공간이 없으면 건물 아래로 뒤집는다.
+ */
+export function ghostActionAnchor(
+  g: { x: number; y: number; w: number; h: number },
+  camX: number, camY: number, zoom: number, width: number, height: number,
+): GhostActionAnchor {
+  const BAR_W = 128;
+  const BAR_H = 34;
+  const mid = tileCenter(g.x + (g.w - 1) / 2, g.y + (g.h - 1) / 2);
+  const topTile = tileCenter(g.x, g.y);
+  const botTile = tileCenter(g.x + g.w - 1, g.y + g.h - 1);
+  const originY = height / 2 + height * 0.02;
+  const cx = width / 2 + (mid.x - camX) * zoom;
+  const topY = originY + (topTile.y - TILE_H / 2 - camY) * zoom;
+  const botY = originY + (botTile.y + TILE_H / 2 - camY) * zoom;
+  const x = clamp(cx, BAR_W / 2 + 8, Math.max(BAR_W / 2 + 8, width - BAR_W / 2 - 8));
+  let flipped = false;
+  let y = topY - 6;
+  if (y - BAR_H < 96) {
+    flipped = true;
+    y = botY + 8 + BAR_H;
+  }
+  y = clamp(y, 96 + BAR_H, Math.max(96 + BAR_H, height - 96));
+  return { x: Math.round(x), y: Math.round(y), flipped };
 }
 
 function drawBuildFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
@@ -1085,7 +1170,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         workerPhase: worker.phase,
         gatherProgress:
           worker.phase === 'gather'
-            ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutes ?? GATHER_MINUTES[0])))
+            ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutesByResource?.[worker.focus] ?? v.workerGatherMinutes ?? GATHER_MINUTES[0])))
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
         walk: moving,

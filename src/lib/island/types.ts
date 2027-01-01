@@ -150,8 +150,13 @@ export interface GatherWorker {
 export interface GatherState {
   /** 보관함에 쌓인 자원 6종 */
   store: Record<ResourceKind6, number>;
-  /** 도구 강화 Lv.1~5 — 채취 주기 단축 */
-  gatherSpeedLv: number;
+  /**
+   * 자원 6종별 채취 강화 Lv.1~5 — 자원마다 따로 올린다 (2027-01-01 "채취강화는 자원별로").
+   * 나무·돌·철광석·금광석·채소·물고기 각각 10 → 8 → 6 → 4 → 2.5초.
+   */
+  resourceLv: Record<ResourceKind6, number>;
+  /** 옛 저장 호환 — 통합 도구 강화 Lv(더 이상 쓰지 않음). 불러올 때 6종 `resourceLv` 로 옮긴다 */
+  gatherSpeedLv?: number;
   /** 운반량 확장 Lv.1~5 — 한 번에 나르는 양 */
   carryLv: number;
   /** 인부 속도 강화 Lv.1~5 — 이동 속도 */

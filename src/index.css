@@ -15984,25 +15984,128 @@ html[data-theme='dark'] .isl-modal-acts .isl-btn.is-ghost {
 .isl-node-list { gap: 5px; }
 .isl-node-list .isl-tap-row { width: 100%; text-align: left; }
 .isl-tap-cost { font-variant-numeric: tabular-nums; }
-=======
 /* 패널 우측 상단 버튼 통일 (v2.1.80) — 백버튼·닫기 X 모두 크림 원형, 게임 패널과 같은 결 */
 .isl-game .isl-tray-head .sheet-close,
 .isl-game .isl-build-back {
   width: 38px; height: 38px; min-width: 38px; min-height: 38px;
   padding: 0; margin: 0; flex: none;
   display: inline-grid; place-items: center;
-  border: 2px solid rgba(169,116,63,.35); border-radius: 50%;
+  border: 2px solid rgba(169,116,63,.55); border-radius: 50% !important;
   background: linear-gradient(180deg,#fffef9,#fdf6e3);
   box-shadow: 0 3px 0 rgba(169,116,63,.3);
-  color: var(--ac-ink); cursor: pointer;
+  color: #5a3d16; cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
-.isl-game .isl-tray-head .sheet-close svg { width: 16px; height: 16px; }
-.isl-game .isl-build-back { font-size: 22px; font-weight: 800; line-height: 1; }
+.isl-game .isl-tray-head .sheet-close svg { width: 17px; height: 17px; stroke-width: 2.2; }
+.isl-game .isl-build-back { font-size: 22px; font-weight: 800; line-height: 1; color: #5a3d16; }
 .isl-game .isl-tray-head .sheet-close:active,
 .isl-game .isl-build-back:active { transform: translateY(2px); box-shadow: 0 1px 0 rgba(169,116,63,.3); }
 html[data-theme='dark'] .isl-game .isl-tray-head .sheet-close,
 html[data-theme='dark'] .isl-game .isl-build-back {
-  background: linear-gradient(180deg,#4a3b28,#3a2e1f); color: #f7ead2;
-  border-color: rgba(217,168,119,.4); box-shadow: 0 3px 0 rgba(0,0,0,.35);
+  background: linear-gradient(180deg,#4a3b28,#3a2e1f); color: #fdf3dd;
+  border-color: rgba(217,168,119,.6); box-shadow: 0 3px 0 rgba(0,0,0,.35);
 }
+
+/* ==========================================================================
+   봉봉 아일랜드 v2.1.87 — 자원별 채취 강화 · 건설 카드 세로 비용 · 고스트 ✓확정/✕취소
+   ========================================================================== */
+
+/* 건설 카드 자원 소모량 — 1자원 1줄(세로) · 작은 tabular-nums · 390px 4개 언어 넘침 0 */
+.isl-game .isl-build-cost.is-col {
+  flex: none; display: flex; flex-direction: column; flex-wrap: nowrap;
+  align-items: flex-end; justify-content: center; gap: 2px;
+  margin-top: 0; margin-left: auto;
+}
+.isl-game .isl-cost-line {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 1px 6px; border-radius: 999px !important;
+  font-size: 11px; font-weight: 800; line-height: 1.3; letter-spacing: -.01em;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: #fdf0c8; color: #7d6216;
+  box-shadow: inset 0 0 0 1.2px rgba(185, 142, 46, .42);
+}
+.isl-game .isl-cost-line i { font-style: normal; font-size: 10.5px; line-height: 1; }
+.isl-game .isl-cost-line b { font-weight: 800; }
+.isl-game .isl-cost-line.is-short {
+  background: #fde9e4; color: #b42318;
+  box-shadow: inset 0 0 0 1.2px rgba(220, 38, 38, .45);
+}
+html[data-theme='dark'] .isl-game .isl-cost-line {
+  background: rgba(245, 166, 35, .18); color: #ffd58a;
+  box-shadow: inset 0 0 0 1.2px rgba(255, 213, 138, .3);
+}
+html[data-theme='dark'] .isl-game .isl-cost-line.is-short {
+  background: rgba(220, 38, 38, .24); color: #ffb4a8;
+  box-shadow: inset 0 0 0 1.2px rgba(248, 113, 113, .5);
+}
+/* 자원이 부족해 비활성화된 건설 카드 — 은은하게만 흐리게, 부족한 자원의 빨간 경고는 읽히게 */
+.isl-game button.isl-build-card:disabled,
+.isl-game button.isl-land-card:disabled { opacity: .9; filter: none; cursor: default; }
+.isl-game button.isl-build-card.is-short:active,
+.isl-game button.isl-land-card.is-short:active { transform: none; box-shadow: 0 4px 0 rgba(224, 178, 92, .35), 0 10px 18px -12px rgba(120, 80, 10, .45) !important; }
+
+/* 자원 탭 — 자원 6종별 채취 강화 행 */
+.isl-game .isl-gather-per-hint { font-size: 11px; font-weight: 700; opacity: .7; }
+.isl-game .isl-per-row .isl-per-ico {
+  background: linear-gradient(180deg, #ffffff, #f4f8ec) !important;
+  box-shadow: inset 0 1px 0 #fff, inset 0 -3px 0 rgba(93, 168, 92, .16), 0 0 0 2px var(--res-tone, #5da85c) !important;
+  color: #1f3a2a;
+}
+.isl-game .isl-per-row .isl-res-name small { font-weight: 800; opacity: .78; }
+
+/* 건설·이동 모드 — 고스트 건물 바로 위 작은 [✓ 확정] [✕ 취소] */
+.isl-ghost-acts {
+  position: absolute; z-index: 26;
+  transform: translate(-50%, -100%);
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 3px; border-radius: 999px !important;
+  background: rgba(255, 253, 244, .96);
+  border: 1.5px solid rgba(169, 116, 63, .45);
+  box-shadow: 0 3px 0 rgba(169, 116, 63, .32), 0 8px 16px -8px rgba(60, 35, 10, .55);
+  pointer-events: auto;
+  animation: islGhostPop .14s ease-out;
+  white-space: nowrap;
+}
+html[data-theme='dark'] .isl-ghost-acts {
+  background: rgba(46, 39, 28, .96);
+  border-color: rgba(217, 168, 119, .5);
+  box-shadow: 0 3px 0 rgba(0, 0, 0, .4), 0 10px 18px -8px rgba(0, 0, 0, .7);
+}
+.isl-ghost-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  height: 28px; padding: 0 9px; border-radius: 999px !important; border: 0;
+  font: inherit; font-size: 11.5px; font-weight: 900; letter-spacing: -.02em;
+  cursor: pointer; -webkit-tap-highlight-color: transparent; white-space: nowrap;
+}
+.isl-ghost-btn:active { transform: scale(.95); }
+.isl-ghost-btn.is-confirm {
+  background: linear-gradient(180deg, #5ee08a, #2fae62); color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 2px 0 #1d7a45;
+}
+.isl-ghost-btn.is-confirm:disabled,
+.isl-ghost-btn.is-confirm:disabled:active {
+  background: #b9c2bd; color: #f4f7f5; box-shadow: none;
+  opacity: .75; filter: none; cursor: default; transform: none;
+}
+.isl-ghost-btn.is-cancel {
+  background: #fff1ec; color: #c0392b;
+  box-shadow: inset 0 0 0 1.3px rgba(192, 57, 43, .35), 0 2px 0 rgba(192, 57, 43, .22);
+}
+html[data-theme='dark'] .isl-ghost-btn.is-cancel {
+  background: #4a2f2a; color: #ffc0b5;
+  box-shadow: inset 0 0 0 1.3px rgba(255, 160, 140, .35), 0 2px 0 rgba(0, 0, 0, .35);
+}
+@keyframes islGhostPop {
+  from { opacity: 0; transform: translate(-50%, -100%) scale(.9); }
+  to { opacity: 1; transform: translate(-50%, -100%) scale(1); }
+}
+
+/* 제거 모드 버튼 — 새 철거(해체 망치) 글리프 */
+.isl-game .isl-edit-mode-btn { display: inline-flex; align-items: center; gap: 5px; }
+.isl-game .isl-edit-mode-btn svg { width: 18px; height: 18px; }
+
+/* 철거 버튼 둥근 모서리 (v2.1.87) — `.isl-game * { border-radius:0 !important }` 에 먹히지 않게 */
+.isl-game .isl-demolish-btn { border-radius: 12px !important; }
+
+/* 다크 모드 패널 제목·뒤로가기 — 어두운 크림 패널 위에서도 또렷하게 (v2.1.87) */
+html[data-theme='dark'] .isl-game .isl-tray-head h3 { color: #f7ead2; }
