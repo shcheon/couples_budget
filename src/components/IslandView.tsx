@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import IslandCanvas, { type CanvasBuildFxProp, type CanvasGhostUi, type CanvasTool, type CanvasOrderFxProp, type CanvasUpgradeFxProp } from './IslandCanvas';
+import IslandCanvas, { type CanvasBuildFxProp, type CanvasGhostUi, type CanvasNodeUi, type CanvasTool, type CanvasOrderFxProp, type CanvasUpgradeFxProp } from './IslandCanvas';
 import {
   BuildSheet,
   BuildingSheet,
   GatherSheet,
   MarketingOfficeSheet,
-  NodeSheet,
   PreviewSheet,
   SettleSheet,
   ShopSheet,
@@ -38,6 +37,7 @@ import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber } from '../lib/island/selectors';
 import {
   buyableLandTiles,
+  canAfford,
   deletableLandTiles,
   isDemolitionProtected,
   landTileRefund,
@@ -45,6 +45,7 @@ import {
   checkBuildingMove,
   checkPlacement,
   landTilePrice,
+  scaledBuildCost,
   tryBuyLandTile,
   tryMoveBuilding,
   specFor,
@@ -70,20 +71,19 @@ import {
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
 import { shopStockItem } from '../lib/island/shopStockNames';
 import {
-  assignWorkerToNode,
   fireWorker,
   hireWorker,
   isTargetOccupied,
   moveWorkerToNode,
   nodeRemaining,
-  removeWorkerFromNode,
+  NODE_CAPACITY,
+  NODE_KIND_RESOURCE,
   RESOURCE_NODE_KIND,
   RESOURCE_INFO,
   RESOURCE_ORDER,
-  transferWorkerToNode,
+  unassignWorker,
   upgradeGather,
   upgradeResourceGather,
-  workerHireCost,
   workerSpeed,
   gatherMinutesFor,
   type UpgradeKey,
@@ -121,6 +121,9 @@ import type {
  * 날짜를 넘기고 06:00 으로 되돌린 뒤 시계를 다시 재생한다.
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
+
+/** 2027-01-01 — 자원 노드를 탭하면 잔여 숫자 미니 팝업이 잠깐 떴다가 자동으로 닫히는 시간(ms) */
+const NODE_POPUP_MS = 2800;
 
 /** 상단 한 줄용 숫자 축약 — 100,000 이상은 K · 1,000,000 이상은 M (4개 언어 공통, format.ts) */
 function compactNumber(value: number, _lang: string): string {
@@ -172,6 +175,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [preview, setPreview] = useState<{ x: number; y: number } | null>(null);
   /** 캔버스가 계산한 고스트 위 버튼 위치 (화면 px) — 화면 밖으로 나가지 않게 캔버스가 클램프해서 준다 */
   const [ghostUi, setGhostUi] = useState<CanvasGhostUi | null>(null);
+  /** 2027-01-01 — 탭한 자원 노드 위 잔여량 미니 팝업의 화면 좌표 */
+  const [nodeUi, setNodeUi] = useState<CanvasNodeUi | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
@@ -222,10 +227,37 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setGhostUi(null);
   }, [toolKey]);
 
+  // 2027-01-01 — 노드 잔여량 미니 팝업은 노드를 탭했을 때만 잠깐(2.8초) 나타나고 자동으로 닫힌다.
+  // 팝업이 떠 있는 동안 채취로 숫자가 줄면 그대로 실시간 갱신되고, 다른 곳을 탭해도 즉시 닫힌다.
+  useEffect(() => {
+    if (dock !== 'node' || !nodeId) return;
+    const timer = window.setTimeout(() => {
+      setNodeId(null);
+      setDock((cur) => (cur === 'node' ? null : cur));
+    }, NODE_POPUP_MS);
+    return () => window.clearTimeout(timer);
+  }, [dock, nodeId]);
+
+  // 잔량이 0 이 되어 노드가 사라지면 열려 있던 잔여량 팝업을 즉시 닫는다
+  const nodePopupVanished = dock === 'node' && !!nodeId && !state.nodes.some((n) => n.id === nodeId);
+  useEffect(() => {
+    if (!nodePopupVanished) return;
+    setNodeId(null);
+    setDock((cur) => (cur === 'node' ? null : cur));
+  }, [nodePopupVanished]);
+
   const handleGhostUi = useCallback((ui: CanvasGhostUi | null) => {
     setGhostUi((prev) => {
       if (!ui) return prev === null ? prev : null;
       if (prev && prev.x === ui.x && prev.y === ui.y && prev.valid === ui.valid) return prev;
+      return ui;
+    });
+  }, []);
+
+  const handleNodeUi = useCallback((ui: CanvasNodeUi | null) => {
+    setNodeUi((prev) => {
+      if (!ui) return prev === null ? prev : null;
+      if (prev && prev.x === ui.x && prev.y === ui.y && prev.nodeId === ui.nodeId) return prev;
       return ui;
     });
   }, []);
@@ -309,6 +341,12 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const pickBuild = useCallback((kind: BuildingKind) => {
     const spec = specFor(kind);
     if (!spec) return;
+    // 자원 부족 카드는 disabled 이지만, 다른 경로로 불려도 절대 배치 모드로 들어가지 않는다
+    const cost = scaledBuildCost(state, spec.cost);
+    if (!canAfford(state.resources, cost)) {
+      showToast(t('코인·자재가 부족해요'));
+      return;
+    }
     setDock(null);
     setEditMode(false);
     setSelectedId(null);
@@ -316,7 +354,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
     setConfirmDemolish(false);
     setTool({ type: 'place', kind, w: spec.w, h: spec.h });
-  }, []);
+  }, [state, showToast, t]);
 
   const startEditMode = useCallback(() => {
     setDock(null);
@@ -492,8 +530,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   }, []);
 
   /**
-   * 맵의 자원 노드를 탭하면 그 노드 시트를 연다 — 2027-01-01 "자원 탭에서 자원 노드는 지워줘" 로
-   * 자원 탭의 노드 목록이 없어져, 일꾼 배치·해제는 맵의 노드를 탭해 연다.
+   * 맵의 자원 노드를 탭하면 그 노드의 **잔여 자원 숫자만** 보여 주는 미니 팝업을 띄운다 (2027-01-01).
+   * 일꾼 배치는 지도에서 일꾼을 탭해 머리 위 말풍선으로, 빼기는 자원 탭의 일꾼 목록에서 한다.
    */
   const handleNodeTap = useCallback((id: string) => {
     setTool(null);
@@ -501,31 +539,20 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setSelectedId(null);
     setSelectedWorkerId(null);
     setConfirmDemolish(false);
+    // 같은 노드를 다시 탭하면 미니 팝업을 닫는다
+    if (dock === 'node' && nodeId === id) {
+      setDock(null);
+      setNodeId(null);
+      return;
+    }
     setNodeId(id);
     setDock('node');
-  }, []);
+  }, [dock, nodeId]);
 
-  /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 · 이미 다른 일꾼이 점유한 노드는 안내 토스트 */
-  const handleAssignNode = useCallback(
-    (id: string) => {
-      const res = assignWorkerToNode(state, id);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('place');
-        showToast(t('일꾼을 이 노드에 배치했어요'));
-      } else if (res.reason === 'occupied') {
-        showToast(t('이미 다른 일꾼이 채취 중이에요'));
-      } else if (res.reason === 'no-idle') {
-        showToast(t('유휴 일꾼이 없어요 — 다른 노드에서 데려오거나 고용해 보세요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  /** 노드 시트 [일꾼 빼기] */
-  const handleRemoveNode = useCallback(
-    (id: string) => {
-      const res = removeWorkerFromNode(state, id);
+  /** 일꾼 관리(자원 탭) — 배치된 일꾼 한 명을 빼서 유휴로 돌린다 */
+  const handleUnassignWorker = useCallback(
+    (workerId: string) => {
+      const res = unassignWorker(state, workerId);
       if (res.ok) {
         update(() => res.state);
         audio.playSfx('notify');
@@ -534,48 +561,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     },
     [state, update, showToast, t],
   );
-
-  /** 노드 시트 [다른 노드에서 1명 데려오기] */
-  const handleTransferNode = useCallback(
-    (id: string) => {
-      const res = transferWorkerToNode(state, id);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('place');
-        showToast(t('다른 노드에서 일꾼 1명을 옮겼어요'));
-      } else if (res.reason === 'occupied') {
-        showToast(t('이미 다른 일꾼이 채취 중이에요'));
-      } else {
-        showToast(t('데려올 일꾼이 없어요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  /** 노드 시트 [여기에 일꾼 고용] — 바로 이 노드에 배치 (이미 점유 중이면 거절) */
-  const handleHireAtNode = useCallback(
-    (id: string) => {
-      const res = hireWorker(state, id);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('coin');
-        showToast(t('일꾼 고용 · {cost}G · 이 노드에 배치', { cost: formatNumber(res.cost ?? 0) }));
-      } else if (res.reason === 'occupied') {
-        showToast(t('이미 다른 일꾼이 채취 중이에요'));
-      } else if (res.reason === 'max') {
-        showToast(t('일꾼 가득 찼어요'));
-      } else {
-        showToast(t('코인이 부족해요 · {cost}G 필요', { cost: formatNumber(workerHireCost(state.gather.workers.length) ?? 0) }));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  /** 노드 시트 → 채취 트레이 */
-  const handleOpenGather = useCallback(() => {
-    setNodeId(null);
-    setDock('gather');
-  }, []);
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
 
@@ -1223,6 +1208,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     { kind: 'gather' as const, label: t('자원'), icon: <GatherIcon />, cls: 'is-gather' },
     { kind: 'preview' as const, label: t('설정'), icon: <SettingsIcon />, cls: 'is-settings' },
   ];
+  /** 2027-01-01 — 자원 노드를 탭했을 때 뜨는 잔여량 미니 팝업 (잔여 숫자만) */
+  const popupNode = dock === 'node' && nodeId ? state.nodes.find((n) => n.id === nodeId) : undefined;
+  const popupResource = popupNode ? NODE_KIND_RESOURCE[popupNode.kind] : null;
 
   return (
     <section
@@ -1268,6 +1256,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onTileTap={handleTileTap}
           ghostPin={tool && preview ? preview : null}
           onGhostUi={handleGhostUi}
+          onNodeUi={handleNodeUi}
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
           onWorkerTap={handleWorkerTap}
@@ -1337,6 +1326,22 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             >
               ✕ {t('취소')}
             </button>
+          </div>
+        ) : null}
+        {/* 2027-01-01 — 자원 노드를 탭하면 잔여 자원 숫자만 보여 주는 미니 말풍선 (다른 곳을 탭하면 닫힘) */}
+        {popupNode && popupResource && nodeUi ? (
+          <div
+            className="isl-node-pop"
+            data-node-popup={popupNode.id}
+            data-node-kind={popupNode.kind}
+            data-node-remaining={nodeRemaining(popupNode)}
+            style={{ left: `${nodeUi.x}px`, top: `${nodeUi.y}px` }}
+            role="status"
+            aria-label={`${t(RESOURCE_INFO[popupResource].name)} ${nodeRemaining(popupNode)} / ${NODE_CAPACITY}`}
+          >
+            <span className="isl-node-pop-emoji" aria-hidden="true">{RESOURCE_INFO[popupResource].emoji}</span>
+            <b className="isl-node-pop-num" data-node-popup-num="1">{nodeRemaining(popupNode)}</b>
+            <span className="isl-node-pop-max">/ {NODE_CAPACITY}</span>
           </div>
         ) : null}
       </div>
@@ -1489,19 +1494,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onUpgradeResource={handleUpgradeResource}
             onHireWorker={handleHireWorker}
             onFireWorker={handleFireWorker}
-          />
-        ) : null}
-        {dock === 'node' && nodeId ? (
-          <NodeSheet
-            state={state}
-            nodeId={nodeId}
-            onClose={closeDock}
-            onToast={showToast}
-            onAssign={handleAssignNode}
-            onRemove={handleRemoveNode}
-            onTransfer={handleTransferNode}
-            onHireAtNode={handleHireAtNode}
-            onOpenGather={handleOpenGather}
+            onUnassignWorker={handleUnassignWorker}
           />
         ) : null}
         {dock === 'marketing-office' ? (

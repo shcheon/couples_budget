@@ -22,6 +22,12 @@ import type {
 
 /* ---------- 30초 터치 이벤트 (GDD §10-G ⑥) ---------- */
 
+/**
+ * 2027-01-01 사용자 요청 "중간중간에 ㅇ보너스 처럼 말풍선 같은거 안나와도되" —
+ * 맵에 주기적으로 뜨는 랜덤 보너스(떠밀려온 조개 · 낚시 · 황금 갈매기 · 표류 상자) 자동 발생을 끈다.
+ * 이미 떠 있던 이벤트와 옛 저장의 이벤트도 다음 틱·불러오기에서 정리된다.
+ */
+export const TOUCH_EVENTS_ENABLED = false;
 /** 게임 30분(=1x 현실 30초)마다 주사위를 굴린다 */
 export const TOUCH_INTERVAL_MINUTES = 30;
 /** 35% 확률로 1개 발생 */
@@ -154,9 +160,15 @@ export function advanceMinuteEvents(state: IslandState, minute: number): IslandS
   const flow = evaluateFlowMode(next.flow, next.resources.reputation, today, rushThresholdFor(next.meta));
   if (flow !== next.flow) next = { ...next, flow };
 
-  // ② 30초 터치 이벤트 — 굴릴 시각이 됐으면 기존 것부터 정리하고 주사위를 굴린다
+  // ② 30초 터치 이벤트 — 2027-01-01 자동 발생 끔 (TOUCH_EVENTS_ENABLED = false). 떠 있던 것도 정리
   let touch = next.touch;
   let touchChanged = false;
+  if (!TOUCH_EVENTS_ENABLED) {
+    if (touch.events.length > 0) {
+      touch = { ...touch, events: [] };
+      touchChanged = true;
+    }
+  } else {
   const alive = touch.events.filter((e) => minute < e.expiresMinute);
   if (alive.length !== touch.events.length) {
     touch = { ...touch, events: alive };
@@ -188,6 +200,7 @@ export function advanceMinuteEvents(state: IslandState, minute: number): IslandS
     }
     touch = { events, nextAtMinute, nextId, rolls };
     touchChanged = true;
+  }
   }
   if (touchChanged) next = { ...next, touch };
   return next;

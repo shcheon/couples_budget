@@ -1452,6 +1452,7 @@ export const en: Record<string, string> = {
   "새 날 시작 · 06:00 · 식자재 시세가 바뀌었어요": "A new day · 06:00 · Ingredient prices have changed",
   "자원 노드": "Resource nodes",
   "노드를 누르면 일꾼 배치·해제를 할 수 있어요": "Tap a node to assign or remove workers",
+  "노드를 누르면 남은 자원 숫자만 보여요": "Tap a node to see only its remaining resource",
   "일꾼이 캔 자원은 저장고에 반납해야 쌓여요 · 저장고가 없으면 들고 기다려요": "Gathered resources count once delivered to the storage · without storage workers wait holding them",
   "일꾼을 배치하면 이 노드에서 캐서 가장 가까운 저장고로 날라요": "Assign workers and they gather here and haul to the nearest storage",
   "이 노드는 고갈되지 않아요 · 캐온 자원은 저장고에 넣으면 쌓여요": "This node never runs out · gathered resources count once stored",

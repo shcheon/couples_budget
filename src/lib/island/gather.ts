@@ -20,7 +20,7 @@
  * 여기 있는 함수는 모두 순수 함수다 (원래 상태를 건드리지 않고 새 상태를 돌려준다).
  */
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
-import { findEntranceTile, findRoute, type Pt, type TileXY } from './layout';
+import { findEntranceTile, findRoute, isWalkableTile, type Pt, type TileXY } from './layout';
 import { desiredWorkerFace, type Face } from './motion';
 import { applyResourceDelta } from './resources';
 import { UPGRADE_FIELD, upgradeLevel, type UpgradeKey } from './upgrades';
@@ -149,14 +149,20 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
 export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
 /**
  * 일꾼 이동 속도 (칸 / 게임 분).
- * 2027-01-01 사용자 요청 "이동속도도 너무 빨라 줄여" — 1초 = 게임 10분(10배속) 기준으로
- * 이전 0.8칸/게임분 = 현실 초당 8칸이라 순식간에 뛰어다녔다.
- * 이제 기본(Lv.1) 0.2칸/게임분 = **현실 초당 2.0칸** — 8칸 거리를 약 4초에 걸어
- * 저장고 ↔ 노드 왕복을 여유롭게 구경할 수 있다.
+ * 2027-01-01 1차: "이동속도도 너무 빨라 줄여" — 0.8 → 0.2칸/게임분(현실 초당 2.0칸).
+ * 2027-01-01 2차: "일꾼 움직임 속도가 약간 부자연스러워 자연스러운 속도로" — 0.27칸/게임분 =
+ * **현실 초당 2.7칸** (아기자기한 걷기 체감). 걷기 주파수는 motion.ts `WALK_STRIDE_HZ` 2.0사이클/초
+ * 와 짝을 이뤄 한 걸음당 0.675칸을 일정하게 내딛어 발이 땅을 딛고 걷는 느낌을 준다.
  */
-export const WORKER_SPEED = 0.2;
-/** 인부 속도 강화 Lv.1~5 (칸 / 게임 분) — 현실 초당 2.0 → 2.4 → 2.9 → 3.5 → 4.2칸 */
-export const WORKER_SPEEDS = [0.2, 0.24, 0.29, 0.35, 0.42] as const;
+export const WORKER_SPEED = 0.27;
+/** 인부 속도 강화 Lv.1~5 (칸 / 게임 분) — 현실 초당 2.7 → 3.0 → 3.4 → 3.8 → 4.2칸 */
+export const WORKER_SPEEDS = [0.27, 0.30, 0.34, 0.38, 0.42] as const;
+/** 자원을 들고 저장고로 나를 때의 무게감 — 현실 속도의 0.9배로 살짝 무겁게 걷는다 */
+export const CARRY_SPEED_MULT = 0.9;
+/** 그 일꾼의 실제 이동 속도 — 자원을 들고 있으면 0.9배 */
+export function workerMoveSpeed(worker: Pick<GatherWorker, 'carry' | 'carryKind'>, baseSpeed: number): number {
+  return worker.carry > 0 && worker.carryKind ? baseSpeed * CARRY_SPEED_MULT : baseSpeed;
+}
 export function workerSpeed(g: Pick<GatherState, 'workerSpeedLv'>): number {
   return WORKER_SPEEDS[Math.min(5, Math.max(1, Math.round(g.workerSpeedLv ?? 1))) - 1];
 }
@@ -173,7 +179,7 @@ export function workerTilesPerSec(g: Pick<GatherState, 'workerSpeedLv'>): number
 export function workerVisualPos(worker: GatherWorker, extraMinutes: number, speed = WORKER_SPEED): { x: number; y: number } {
   const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse' || worker.phase === 'toCampfire';
   if (!moving || extraMinutes <= 0) return { x: worker.gx, y: worker.gy };
-  let budget = extraMinutes * speed;
+  let budget = extraMinutes * workerMoveSpeed(worker, speed);
   let x = worker.gx;
   let y = worker.gy;
   // 저장된 경로를 그대로 따라 미리 걷는다 — 자원 변경으로 경로가 비면 현재 위치에 머문다
@@ -221,10 +227,10 @@ interface WorkerDisplay {
   faceSince: number;
 }
 const workerDisplay = new Map<string, WorkerDisplay>();
-/** 표시 위치가 목표를 따라가는 시상수(초) — 2칸/초로 걷는 일꾼 뒤로 0.07칸 남짓만 남는다 */
-const DISPLAY_TAU = 0.035;
+/** 표시 위치가 목표를 따라가는 시상수(초) — 기본 2.7칸/초 걷기에서도 출발·도착이 부드럽게 붙는다 */
+const DISPLAY_TAU = 0.04;
 /** 이동 중 좌우 방향을 확정하기까지 기다리는 시간(초) — 모서리에서 깜빡임 방지 */
-const FACE_HOLD = 0.07;
+const FACE_HOLD = 0.08;
 
 export interface WorkerDisplayPoint {
   x: number;
@@ -467,13 +473,48 @@ export function warehouses(state: Pick<IslandState, 'buildings'>): Building[] {
   return state.buildings.filter((b) => b.kind === 'warehouse');
 }
 
-function nearestWarehouseEntrance(state: IslandState, from: Pt): TileXY | null {
+/**
+ * 저장고 둘레의 사방(상·하·좌·우) 인접 타일 중 걸어갈 수 있는 칸들.
+ * 2027-01-01 사용자 요청 "자원을 저장고에 넣을때 입구쪽에서 안넣고 사방에서 넣을수잇게해줘" —
+ * 한쪽 입구만 고집하지 않고 벽·다른 건물·물로 막히지 않은 면을 모두 후보로 삼는다.
+ */
+export function warehouseAdjacentTiles(state: Pick<IslandState, 'island' | 'buildings' | 'nodes'>, b: Building): TileXY[] {
+  const out: TileXY[] = [];
+  const seen = new Set<string>();
+  const add = (x: number, y: number) => {
+    const key = `${x},${y}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (isWalkableTile(state, x, y)) out.push({ x, y });
+  };
+  for (let i = 0; i < b.w; i += 1) {
+    add(b.x + i, b.y - 1); // 위(북)
+    add(b.x + i, b.y + b.h); // 아래(남)
+  }
+  for (let j = 0; j < b.h; j += 1) {
+    add(b.x - 1, b.y + j); // 왼쪽(서)
+    add(b.x + b.w, b.y + j); // 오른쪽(동)
+  }
+  return out;
+}
+
+/**
+ * 모든 저장고의 사방 인접 통행 가능 타일 중, 지금 위치에서 **실제 최단 경로**가 가장 짧은 칸.
+ * 같은 거리면 직선 거리가 가까운 쪽을 고른다. 갈 수 있는 면이 하나도 없으면 null.
+ */
+export function nearestWarehouseEntrance(state: IslandState, from: Pt): TileXY | null {
   let best: TileXY | null = null;
-  let bestD = Infinity;
+  let bestLen = Infinity;
+  let bestEuclid = Infinity;
   for (const b of warehouses(state)) {
-    const tile = findEntranceTile(state, b);
-    const d = distTiles(tile.x + 0.5, tile.y + 0.5, from.x, from.y);
-    if (d < bestD) { bestD = d; best = tile; }
+    for (const tile of warehouseAdjacentTiles(state, b)) {
+      const route = findRoute(state, from, tile);
+      const len = pathTiles(from, route);
+      const d = distTiles(tile.x + 0.5, tile.y + 0.5, from.x, from.y);
+      if (len < bestLen - 1e-6 || (Math.abs(len - bestLen) <= 1e-6 && d < bestEuclid)) {
+        best = tile; bestLen = len; bestEuclid = d;
+      }
+    }
   }
   return best;
 }
@@ -770,7 +811,9 @@ export function nodeRoundTrip(state: IslandState, targetId: string): NodeRoundTr
   const toWarehouseTiles = entrance ? pathTiles(standCenter, routeTo(state, standCenter, entrance)) : 0;
   const toNodeTiles = entranceCenter ? pathTiles(entranceCenter, routeTo(state, entranceCenter, stand)) : 0;
   const roundTripTiles = toWarehouseTiles + toNodeTiles;
-  const travelSeconds = tilesPerSec > 0 ? roundTripTiles / tilesPerSec : 0;
+  const travelSeconds = tilesPerSec > 0
+    ? toWarehouseTiles / (tilesPerSec * CARRY_SPEED_MULT) + toNodeTiles / tilesPerSec
+    : 0;
   const cycleSeconds = gSec + travelSeconds;
   const perWorkerPerMinute = cycleSeconds > 0 ? (carryCap(g) * 60) / cycleSeconds : 0;
   return {
@@ -933,9 +976,27 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         depositNow();
         continue;
       }
+      // 2027-01-01 — 저장고 사방 인접 칸 중 최단 경로로 고른 면 하나를 목적지로 삼는다.
+      // 가는 중에는 그 목적지를 그대로 따라가고(매 분 다익스트라 반복 없이), 목적지가 막히거나
+      // 사라졌을 때만 다시 고른다.
+      const destOf = (route: Pt[]) => {
+        const d = route[route.length - 1];
+        return d ? { x: Math.round(d.x - 0.5), y: Math.round(d.y - 0.5) } : null;
+      };
+      const destAdjacent = (t: TileXY | null): boolean =>
+        !!t && warehouses(state).some((b) => warehouseAdjacentTiles(state, b).some((c) => c.x === t.x && c.y === t.y));
+      const curDest = destOf(orig.route);
+      const routeOk = orig.route.length > 0 && orig.wp < orig.route.length && destAdjacent(curDest);
+      if (routeOk) {
+        const w = touch();
+        w.phase = 'toWarehouse';
+        const arrived = moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
+        if (arrived) depositNow();
+        continue;
+      }
       const entrance = nearestWarehouseEntrance(state, { x: orig.gx, y: orig.gy });
       if (!entrance) {
-        // 보관소가 0곳 — 들고 제자리에서 기다린다 (보관소를 지으면 다음 분에 출발)
+        // 보관소가 0곳이거나 사방이 모두 막혔다 — 들고 제자리에서 기다린다 (길이 열리면 다음 분에 출발)
         if (orig.phase !== 'deposit' || orig.route.length > 0) {
           const w = touch();
           w.phase = 'deposit';
@@ -946,14 +1007,21 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         }
         continue;
       }
+      const route = routeTo(state, { x: orig.gx, y: orig.gy }, entrance);
+      if (route.length === 0) {
+        // 이미 저장고 옆 칸에 서 있다 — 바로 납품
+        const w = touch();
+        w.phase = 'toWarehouse';
+        w.route = [];
+        w.wp = 0;
+        depositNow();
+        continue;
+      }
       const w = touch();
       w.phase = 'toWarehouse';
-      const dest = w.route[w.route.length - 1];
-      if (w.route.length === 0 || w.wp >= w.route.length || !dest || Math.abs(dest.x - (entrance.x + 0.5)) > 0.01 || Math.abs(dest.y - (entrance.y + 0.5)) > 0.01) {
-        w.route = routeTo(state, { x: w.gx, y: w.gy }, entrance);
-        w.wp = 0;
-      }
-      const arrived = w.route.length === 0 || moveAlongRoute(w, w.route, speed);
+      w.route = route;
+      w.wp = 0;
+      const arrived = moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
       if (arrived) depositNow();
       continue;
     }
@@ -1090,12 +1158,17 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
   }
 
   const deltaKeys = Object.keys(resourceDelta).length > 0;
-  if (!workers && !storeChanged && remainingById.size === 0 && !deltaKeys) return state;
+  // 2027-01-01 — 잔량이 0 이 된 노드는 맵·목록에서 완전히 사라진다 (빈 땅이 되어 통행·건설 가능)
+  const remainingAfter = (n: ResourceNode) => (remainingById.has(n.id) ? remainingById.get(n.id)! : nodeRemaining(n));
+  const nodesChanged = remainingById.size > 0 || state.nodes.some((n) => nodeRemaining(n) <= 0);
+  if (!workers && !storeChanged && !nodesChanged && !deltaKeys) return state;
   const funded = deltaKeys ? applyResourceDelta(state, resourceDelta) : state;
   let next: IslandState = {
     ...funded,
-    nodes: remainingById.size > 0
-      ? state.nodes.map((n) => (remainingById.has(n.id) ? { ...n, remaining: remainingById.get(n.id) } : n))
+    nodes: nodesChanged
+      ? state.nodes
+          .filter((n) => remainingAfter(n) > 0)
+          .map((n) => (remainingById.has(n.id) ? { ...n, remaining: remainingById.get(n.id) } : n))
       : state.nodes,
     gather: {
       ...g,

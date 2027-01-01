@@ -14,16 +14,19 @@ export const TAU_M = Math.PI * 2;
 
 /* ---------- 걷기 ---------- */
 
-/** 걷기 한 사이클(왼발·오른발 두 걸음) 주기 — 기본 속도(초당 2칸)에서 초당 1.6사이클(약 3.2걸음/초)의 아장아장 걸음 */
-export const WALK_BASE_SPEED = 2.0;
-export const WALK_STRIDE_HZ = 1.6;
+/**
+ * 걷기 한 사이클(왼발·오른발 두 걸음) 주기 — 기본 속도(초당 2.7칸)에서 초당 2.0사이클(약 4걸음/초),
+ * 한 걸음당 0.675칸의 보폭으로 모든 강화 레벨에서 일정하게 발을 내딛는다 (2027-01-01 2차 튜닝).
+ */
+export const WALK_BASE_SPEED = 2.7;
+export const WALK_STRIDE_HZ = 2.0;
 export const WALK_STRIDE_OMEGA = TAU_M * WALK_STRIDE_HZ;
 
 /**
  * 실제 이동 속도(칸/현실 초)에 맞춘 걷기 리듬(사이클/초).
- * 2027-01-01 이동 속도를 초당 8칸 → 2칸으로 줄이면서(사용자 요청 "이동속도도 너무 빨라 줄여")
- * 걷기 주기를 그대로 두면 다리가 너무 빠르게 저어 미끄러지는(스케이팅) 느낌이 나므로,
- * 속도에 비례해 주기를 맞춰 **한 걸음당 이동 거리**를 모든 강화 레벨에서 일정하게(약 0.63칸) 둔다.
+ * 2027-01-01 이동 속도를 현실 초당 2.7칸으로 맞추면서(1차 8칸 → 2칸 → 2차 2.7칸) 걷기 주기를 그대로 두면 다리가
+ * 너무 빠르게 저어 미끄러지는(스케이팅) 느낌이 나므로, 속도에 비례해 주기를 맞춰 **한 걸음당 이동 거리**를
+ * 모든 강화 레벨에서 일정하게(약 0.675칸) 둔다.
  */
 export function walkStrideHz(speedTilesPerSec = WALK_BASE_SPEED): number {
   const s = Number.isFinite(speedTilesPerSec) && speedTilesPerSec > 0 ? speedTilesPerSec : WALK_BASE_SPEED;
@@ -259,6 +262,27 @@ export function lookTargetFor(
   if (n) return { x: n.x + 0.5, y: n.y + 0.5 };
   const b = buildings.find((building) => building.id === id);
   if (b) return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  return null;
+}
+
+/**
+ * 2027-01-01 — 저장고에 납품하러 마지막 구간(목적지 인접 칸까지 1.25칸 이내)에 들어온 일꾼은
+ * 걷는 방향 대신 **저장고 중심**을 바라보게 한다 (사방 어느 면으로 들어와도 납품하는 티가 나게).
+ */
+export function deliveryLookTarget(
+  worker: { phase: string; route?: { x: number; y: number }[]; tx?: number; ty?: number; gx: number; gy: number },
+  buildings: Building[],
+): { x: number; y: number } | null {
+  if (worker.phase !== 'toWarehouse') return null;
+  const route = worker.route ?? [];
+  const dest = route.length > 0 ? route[route.length - 1] : { x: worker.tx ?? worker.gx, y: worker.ty ?? worker.gy };
+  if (Math.hypot(dest.x - worker.gx, dest.y - worker.gy) > 1.25) return null;
+  for (const b of buildings) {
+    if (b.kind !== 'warehouse') continue;
+    if (dest.x >= b.x - 0.5 && dest.x <= b.x + b.w + 0.5 && dest.y >= b.y - 0.5 && dest.y <= b.y + b.h + 0.5) {
+      return { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+    }
+  }
   return null;
 }
 

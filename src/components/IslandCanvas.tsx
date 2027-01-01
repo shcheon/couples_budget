@@ -9,8 +9,8 @@ import {
   type Pt,
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
-import { GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
-import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget } from '../lib/island/motion';
+import { CARRY_SPEED_MULT, GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
+import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
@@ -92,6 +92,13 @@ export interface CanvasGhostUi {
   valid: boolean;
 }
 
+/** 2027-01-01 — 탭한 자원 노드 위에 붙는 잔여량 미니 팝업의 화면 좌표 (px) */
+export interface CanvasNodeUi {
+  x: number;
+  y: number;
+  nodeId: string;
+}
+
 interface IslandCanvasProps {
   lighting: Lighting;
   signLabel: string;
@@ -128,6 +135,8 @@ interface IslandCanvasProps {
   ghostPin?: { x: number; y: number } | null;
   /** 고스트 위 [✓ 확정] [✕ 취소] 버튼 앵커 (없으면 null) */
   onGhostUi?: (ui: CanvasGhostUi | null) => void;
+  /** 탭한 자원 노드 위 잔여량 미니 팝업 앵커 (없으면 null) */
+  onNodeUi?: (ui: CanvasNodeUi | null) => void;
   onBuildingTap: (id: string) => void;
   onNodeTap: (id: string) => void;
   onWorkerTap?: (id: string) => void;
@@ -208,6 +217,11 @@ function centerY(h: number) {
   return h / 2 + h * 0.02;
 }
 
+/** 일꾼 걷기 모션 속도(현실 칸/초) — 자원을 들고 있으면 시뮬레이션과 같이 0.9배로 묵직하다 */
+function workerAnimSpeed(wk: GatherWorker, baseSpeed: number | undefined): number {
+  return (baseSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND * (wk.carry > 0 && wk.carryKind ? CARRY_SPEED_MULT : 1);
+}
+
 interface Cam {
   x: number;
   y: number;
@@ -262,6 +276,7 @@ interface State {
   upgradeFxDoneId: number;
   /** 마지막으로 알린 고스트 버튼 앵커 서명 — 같은 값이면 콜백을 다시 부르지 않는다 */
   lastGhostUi: string;
+  lastNodeUi: string;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -323,6 +338,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       upgradeFxRun: null,
       upgradeFxDoneId: -1,
       lastGhostUi: '',
+      lastNodeUi: '',
     };
     stateRef.current = S;
 
@@ -429,6 +445,27 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           L.onGhostUi(null);
         }
       }
+      // 2027-01-01 — 탭한 자원 노드 바로 위에 붙는 잔여량 미니 팝업의 화면 좌표.
+      // 카메라를 움직여도 노드를 따라가고, 화면 밖·HUD·하단 도크에 가리지 않게 클램프한다.
+      if (L.onNodeUi) {
+        const nd = L.selectedNodeId ? L.nodes.find((n) => n.id === L.selectedNodeId) : undefined;
+        if (nd) {
+          const wp = isoPoint(nd.x + 0.5, nd.y + 0.5);
+          const lift = nd.kind === 'tree' ? 74 : 62;
+          let ax = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
+          let ay = centerY(S.h) + (wp.y - lift - S.cam.y) * S.cam.zoom;
+          ax = clamp(ax, 58, Math.max(58, S.w - 58));
+          ay = clamp(ay, 120, Math.max(120, S.h - 108));
+          const sig = `${nd.id}:${ax.toFixed(1)},${ay.toFixed(1)}`;
+          if (sig !== S.lastNodeUi) {
+            S.lastNodeUi = sig;
+            L.onNodeUi({ x: ax, y: ay, nodeId: nd.id });
+          }
+        } else if (S.lastNodeUi !== '') {
+          S.lastNodeUi = '';
+          L.onNodeUi(null);
+        }
+      }
 
       // 건설 연출 — buildFx prop 이 바뀌면 망치질 시작
       if (L.buildFx) {
@@ -511,12 +548,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             ? lookTargetFor(wk, L.nodes, L.buildings)
             : wk.phase === 'warm'
               ? campfireLookTarget(wk.gx, wk.gy, L.buildings)
-              : null;
+              : deliveryLookTarget(wk, L.buildings);
           const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
           const wp = isoPoint(vp.x, vp.y);
           // 일꾼 그림의 걷기·채취 바운스(bob)와 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
           const seed = workerSeed(wk.id);
-          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, (L.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND);
+          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, workerAnimSpeed(wk, L.workerSpeed));
           const idleOff =
             wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
               ? { x: 0, y: 0 }
@@ -588,7 +625,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
             const wp = isoPoint(vp.x, vp.y);
             const seed = workerSeed(wk.id);
-            const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, (L.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND);
+            const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, workerAnimSpeed(wk, L.workerSpeed));
             const idleOff =
               wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
                 ? { x: 0, y: 0 }
@@ -675,7 +712,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
           const wp = isoPoint(vp.x, vp.y);
           const seed = workerSeed(wk.id);
-          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, (L.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND);
+          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, workerAnimSpeed(wk, L.workerSpeed));
           const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
           const fade = S.reduce ? 0.95 : Math.min(1, age / 0.14) * (age > 0.68 ? Math.max(0, 1 - (age - 0.68) / 0.32) : 1);
@@ -804,6 +841,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.assignedNodes = String(new Set(L.workers.map((w) => w.nodeId).filter(Boolean)).size);
       canvas.dataset.idleWorkers = String(L.workers.filter((w) => !w.nodeId).length);
       canvas.dataset.selectedNode = L.selectedNodeId ?? '';
+      // 검증용 — 자원 노드별 잔여량 (맵 위 배지 숫자와 같은 상태 값)
+      canvas.dataset.nodeRemaining = L.nodes.map((n) => `${n.id}:${n.remaining ?? ''}`).join(';');
       canvas.dataset.zones = 'forest,mine,fish';
       canvas.dataset.workerCarry = String(L.workers.filter((w) => w.carry > 0).length);
       canvas.dataset.workerPhases = L.workers.map((w) => w.phase).join(',');
@@ -827,7 +866,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             ? lookTargetFor(w, L.nodes, L.buildings)
             : w.phase === 'warm'
               ? campfireLookTarget(w.gx, w.gy, L.buildings)
-              : null;
+              : deliveryLookTarget(w, L.buildings);
           const vp = workerDisplayPos(w, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
           return `${w.id}:${vp.face}:${vp.x.toFixed(3)}:${vp.y.toFixed(3)}`;
         })
@@ -1113,7 +1152,37 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               }
             }
           }
-          if (workerHit && L.onWorkerTap) {
+          const hit = hitTest(
+            { island: L.island, buildings: L.buildings, nodes: L.nodes },
+            w.x,
+            w.y,
+            !L.editMode,
+            L.editMode,
+          );
+          // 2027-01-01 — 모닥불 히트박스(불꽃 포함해 위로 lift 만큼 올려 찾는다).
+          // 모닥불 둘레에 유휴 일꾼들이 앉아 있어도 모닥불 본체를 탭하면 건물 시트(모닥불 이동)가 열려야 한다.
+          let campfireAt: Building | undefined;
+          if (!L.editMode) {
+            for (let lift = 0; lift <= 44; lift += 4) {
+              const g = gridFromWorld(w.x, w.y + lift, L.island.width, L.island.height);
+              const gx = Math.floor(g.x);
+              const gy = Math.floor(g.y);
+              const cf = L.buildings.find((bb) => bb.kind === 'campfire' && gx >= bb.x && gx < bb.x + bb.w && gy >= bb.y && gy < bb.y + bb.h);
+              if (cf) { campfireAt = cf; break; }
+            }
+          }
+          if (touchHit !== null) {
+            L.onTouchTap(touchHit);
+          } else if (trashHit) {
+            L.onTrashTap(trashHit);
+          } else if (hit && hit.type === 'node') {
+            // 2027-01-01 — 자원 노드를 탭하면 잔여량 미니 팝업만. 일꾼이 옆에 서 있어도
+            // (기본 줌에서는 일꾼과 노드가 화면에서 10px 남짓) 노드 탭이 일꾼에게 가려지지 않게 노드 우선
+            L.onNodeTap(hit.id);
+          } else if (campfireAt) {
+            // 모닥불 본체/불꽃 탭 — 둘레에 앉은 일꾼보다 모닥불을 우선해 시트를 연다
+            L.onBuildingTap(campfireAt.id);
+          } else if (workerHit && L.onWorkerTap) {
             // 모닥불 주변에 불을 쫀는 일꾼이 앉아 있어도 모닥불 타일 자체를 누르면 모닥불을 연다
             const directB = L.buildings.find((b) => b.kind === 'campfire' && tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h);
             if (directB && !L.editMode) {
@@ -1121,27 +1190,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             } else {
               L.onWorkerTap(workerHit.id);
             }
-          } else if (touchHit !== null) {
-            L.onTouchTap(touchHit);
-          } else if (trashHit) {
-            L.onTrashTap(trashHit);
           } else {
-            const hit = hitTest(
-              { island: L.island, buildings: L.buildings, nodes: L.nodes },
-              w.x,
-              w.y,
-              !L.editMode,
-              L.editMode,
-            );
             if (hit) {
-              if (hit.type === 'node') {
-                L.onNodeTap(hit.id);
-              } else {
-                const building = L.buildings.find((b) => b.id === hit.id);
-                if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
-                else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
-                else L.onBuildingTap(hit.id);
-              }
+              const building = L.buildings.find((b) => b.id === hit.id);
+              if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
+              else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
+              else L.onBuildingTap(hit.id);
             } else {
               L.onBackgroundTap();
             }

@@ -19,11 +19,12 @@ import {
   MAX_GATHER_LEVEL,
   MAX_WORKERS,
   NODE_CAPACITY,
+  nodeRemaining,
   RESOURCE_ORDER,
 } from './gather';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
-import { createInitialTouch } from './missions';
+import { createInitialTouch, TOUCH_EVENTS_ENABLED } from './missions';
 import { CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, createInitialMarketing } from './marketing';
 import { createInitialFlow, createInitialWeather, rollWeatherForDay } from './season';
 import { createInitialMarket, createInitialRecovery } from './shopOps';
@@ -752,7 +753,7 @@ function normalizeTouchEvent(value: unknown, index: number): TouchEventItem | nu
 function normalizeTouch(raw: unknown, minute: number): TouchState {
   const fallback = createInitialTouch(minute);
   if (!isRec(raw)) return fallback;
-  const events = Array.isArray(raw.events)
+  const events = TOUCH_EVENTS_ENABLED && Array.isArray(raw.events)
     ? raw.events.map(normalizeTouchEvent).filter((e): e is TouchEventItem => e !== null).slice(0, 3)
     : [];
   return {
@@ -1050,12 +1051,20 @@ export function normalizeState(raw: unknown): IslandState | null {
     : init.buildings
   ).filter((b) => b.kind !== 'tent'); // 텐트만 맵에서 제거 — 저장고는 자원 탭에서 지은 건물이라 유지
   // 저장고는 초반 기본 건물이 아니다 — 없어도 보충하지 않는다 (자원 탭에서 지어야 텃밭·낚시터 수확물 반납 가능)
-  const nodes = (Array.isArray(raw.nodes)
-    ? raw.nodes.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
+  // 2027-01-01 — 잔량 0 노드는 맵·히트박스·목록에서 사라진다. 옛 저장에 remaining <= 0 으로
+  // 남아 있으면 읽을 때 자동으로 제거한다 (새로고침해도 다시 나타나지 않는다)
+  const rawNodesArr = Array.isArray(raw.nodes) ? raw.nodes : null;
+  const rawHadRemaining = rawNodesArr ? rawNodesArr.some((n) => isRec(n) && typeof n.remaining === 'number') : false;
+  const nodes = (rawNodesArr
+    ? rawNodesArr.map(normalizeNode).filter((n): n is ResourceNode => n !== null)
     : init.nodes
-  ).filter((n) => n.kind !== 'veggie' && n.kind !== 'fish'); // 텃밭·낚시터는 자원 노드가 아니라 건설 건물 — 옛 노드는 제거
+  )
+    .filter((n) => n.kind !== 'veggie' && n.kind !== 'fish') // 텃밭·낚시터는 자원 노드가 아니라 건설 건물 — 옛 노드는 제거
+    .filter((n) => nodeRemaining(n) > 0); // 잔량 0(바닥) 노드는 제거
   // 돌·철광석·금광석은 맵에 항상 배치돼 있어야 한다 — 옛 저장에 모자라면 북동쪽 광산 구역 빈 칸에 보충
-  for (const kind of ['rock', 'iron', 'gold'] as const) {
+  // (단, remaining 을 기록하던 새 저장에서 0 이 되어 사라진 노드는 다시 채우지 않는다)
+  const canReplenishNodes = !rawHadRemaining && !(rawNodesArr && rawNodesArr.length === 0);
+  for (const kind of canReplenishNodes ? (['rock', 'iron', 'gold'] as const) : ([] as const)) {
     let have = nodes.filter((n) => n.kind === kind).length;
     if (have >= 4) continue;
     const occupied = new Set<string>();
@@ -1077,7 +1086,7 @@ export function normalizeState(raw: unknown): IslandState | null {
       let no = have + 1;
       let id = `node-${kind}-${no}`;
       while (nodes.some((n) => n.id === id)) { no += 1; id = `node-${kind}-${no}`; }
-      nodes.push({ id, kind, x: c.x, y: c.y, variant: kind, readyOnDay: 0 });
+      nodes.push({ id, kind, x: c.x, y: c.y, variant: kind, readyOnDay: 0, remaining: NODE_CAPACITY });
       occupied.add(`${c.x},${c.y}`);
       have += 1;
     }
@@ -1111,7 +1120,28 @@ export function normalizeState(raw: unknown): IslandState | null {
   const automation = normalizeAutomation(raw.automation);
   const archipelago = normalizeArchipelago(raw.archipelago);
   // Phase 13 — 자원 보관함·일꾼 · 섬 매력도
-  const gather = normalizeGather(raw.gather);
+  const gatherRaw = normalizeGather(raw.gather);
+  // 사라진 노드를 담당하던 일꾼은 안전하게 배치 해제 — 들고 있으면 먼저 저장고로, 아니면 유휴(모닥불)로
+  const liveNodeIds = new Set(nodes.map((n) => n.id));
+  const gather: GatherState = gatherRaw.workers.some((w) => w.nodeId && !liveNodeIds.has(w.nodeId))
+    ? {
+        ...gatherRaw,
+        workers: gatherRaw.workers.map((w) =>
+          w.nodeId && !liveNodeIds.has(w.nodeId)
+            ? {
+                ...w,
+                nodeId: null,
+                phase: (w.carry > 0 && w.carryKind ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
+                route: [],
+                wp: 0,
+                timer: 0,
+                tx: w.gx,
+                ty: w.gy,
+              }
+            : w,
+        ),
+      }
+    : gatherRaw;
   const appeal = normalizeAppeal(raw.appeal);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
