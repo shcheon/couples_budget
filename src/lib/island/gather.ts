@@ -135,18 +135,18 @@ export const MAX_GATHER_LEVEL = 5;
  * 2027-01-01 사용자 요청 "채취강화는 자원별로 할 수 있게 해줘": 통합 도구 강화 대신
  * 나무·돌·철광석·금광석·채소·물고기 각각 독립 레벨(`resourceLv`)을 올린다.
  */
-export const GATHER_SPEED_COSTS: readonly number[] = [150, 350, 700, 1400];
+export const GATHER_SPEED_COSTS: readonly number[] = [0, 0, 0, 0]; // 2027-01-02 자원 탭 전부 공짜
 /** 업그레이드 비용 — Lv.n → n+1 (인덱스 n-1) */
 export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
-  carry: [180, 400, 800, 1600],
-  workerSpeed: [150, 350, 700, 1400],
-  shopSpeed: [300, 700, 1400, 2800],
-  shopRevenue: [400, 900, 1800, 3600],
-  marketing: [350, 800, 1600, 3200],
-  boat: [500, 1100, 2200, 4400],
+  carry: [0, 0, 0, 0],
+  workerSpeed: [0, 0, 0, 0],
+  shopSpeed: [0, 0, 0, 0],
+  shopRevenue: [0, 0, 0, 0],
+  marketing: [0, 0, 0, 0],
+  boat: [0, 0, 0, 0],
 };
 /** 일꾼 생산 비용 — 2번째부터 [250, 500, 1000, 2000, 3500, 5000] */
-export const WORKER_HIRE_COSTS = [250, 500, 1000, 2000, 3500, 5000] as const;
+export const WORKER_HIRE_COSTS = [0, 0, 0, 0, 0, 0] as const; // 2027-01-02 인력 고용 공짜
 /**
  * 일꾼 이동 속도 (칸 / 게임 분).
  * 2027-01-01 1차: "이동속도도 너무 빨라 줄여" — 0.8 → 0.2칸/게임분(현실 초당 2.0칸).

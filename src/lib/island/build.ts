@@ -14,7 +14,6 @@
  *  돌길 5G·돌 1 / 가로등 40G·목재 2 / 벤치 30G·목재 3 / 나무 20G·목재 1 / 꽃 15G.
  */
 import { SHOPS } from './dummy';
-import { roundCostMult } from './catalog';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
 import type { Building, BuildingKind, IslandGuest, IslandState, RecoveryAction, ResourcesState } from './types';
@@ -103,15 +102,9 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
 export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast';
 
 /** Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%) */
-export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost {
-  const mult = roundCostMult(state.meta);
-  if (mult === 1) return cost;
-  return {
-    coin: Math.round((cost.coin ?? 0) * mult),
-    wood: Math.round((cost.wood ?? 0) * mult),
-    stone: Math.round((cost.stone ?? 0) * mult),
-    steel: Math.round((cost.steel ?? 0) * mult),
-  };
+export function scaledBuildCost(_state: IslandState, _cost: BuildCost): BuildCost {
+  // 2027-01-02 사용자 요청: 건설·자원 탭에 있는 건 전부 공짜 (비용 0)
+  return { coin: 0, wood: 0, stone: 0, steel: 0 };
 }
 
 /**
@@ -461,10 +454,9 @@ export interface LandTile { x: number; y: number; price: number }
  * 첫 칸 70G, 칸마다 ×1.15, 10G 단위 반올림.
  * 뉴게임+ 회차 배율도 함께 적용한다.
  */
-export function landTilePrice(state: IslandState): number {
-  const count = state.island.reclaimed ?? 0;
-  const base = 70 * Math.pow(1.15, count);
-  return Math.max(10, Math.round((base * roundCostMult(state.meta)) / 10) * 10);
+export function landTilePrice(_state: IslandState): number {
+  // 2027-01-02 사용자 요청: 건설 탭 땅 사기도 공짜
+  return 0;
 }
 
 function isLandTile(state: IslandState, x: number, y: number): boolean {
