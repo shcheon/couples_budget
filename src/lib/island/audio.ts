@@ -2,7 +2,7 @@
  * 봉봉 아일랜드 Phase 11 — Web Audio API 코드 합성 사운드 (GDD §12 · §10-G ⑦).
  *
  * 외부 MP3 없이 오실레이터·노이즈·필터만으로 소리를 만든다(용량·저작권 걱정 0):
- *  - BGM: 섬나라 관광지 루프 — 우쿨렐레풍 스트럼 + 스틸드럼/마림바풍 멜로디 + 셰이커(C → G → Am → F, 96 BPM 8분음표 8마디). **배속(1x/2x/4x)과 무관하게 항상 1x 고정**
+ *  - BGM: 잔잔한 피아노풍 루프 — 느린 아르페지오 + 부드러운 멜로디(Cmaj7 → Am7 → Fmaj7 → Em7, 58 BPM 8분음표 8마디). **배속(1x/2x/4x)과 무관하게 항상 1x 고정**
  *    (`bgmStepSeconds` 는 게임 배속을 받지 않는다 — GDD §12).
  *  - 환경음: 파도 · 바람 · 새소리 · 귀뚜라미 · 비 — 시간대(`lighting`)와 날씨(`weather`)·계절에 따라
  *    섞이는 정도가 바뀐다(`ambientMixFor`).
@@ -30,7 +30,7 @@ export const DEFAULT_SOUND_SETTINGS: SoundSettings = {
 };
 
 /** BGM 템포 — 게임 배속과 무관한 고정 1x 템포 (GDD §12) */
-export const BGM_BPM = 96;
+export const BGM_BPM = 58;
 /** 8분음표 한 칸 길이(초) — `bgmStepSeconds` 가 게임 배속을 받지 않으므로 2x/4x 에서도 그대로다 */
 export const BGM_STEP_SECONDS = 60 / BGM_BPM / 2;
 
@@ -221,32 +221,32 @@ export function sfxSpecFor(kind: SfxKind): SfxSpec {
 }
 
 /* ------------------------------------------------------------------ */
-/* BGM 루프 — 섬나라 관광지풍 8마디 8분음표 64칸 (항상 1x 템포)          */
-/* 우쿨렐레 스트럼 + 스틸드럼/마림바 멜로디 + 셰이커, 밝은 C장조          */
+/* BGM 루프 — 잔잔한 피아노풍 8마디 8분음표 64칸 (항상 1x 템포)          */
+/* 느린 아르페지오 + 쉼 많은 부드러운 멜로디, 셰이커 없음                 */
 /* ------------------------------------------------------------------ */
 
-/** 마디별 코드 (MIDI 음번호) — C · G · Am · F 두 번, 마지막은 G 로 돌아간다 */
+/** 마디별 코드 (MIDI 음번호) — Cmaj7 · Am7 · Fmaj7 · Em7 을 두 번 */
 const BGM_CHORDS: number[][] = [
-  [60, 64, 67, 72], // C
-  [59, 62, 67, 71], // G
-  [57, 60, 64, 69], // Am
-  [57, 60, 65, 69], // F
-  [60, 64, 67, 72], // C
-  [59, 62, 67, 71], // G
-  [57, 60, 65, 69], // F
-  [59, 62, 67, 74], // G
+  [60, 64, 67, 71], // Cmaj7
+  [57, 60, 64, 67], // Am7
+  [53, 57, 60, 64], // Fmaj7
+  [52, 55, 59, 62], // Em7
+  [60, 64, 67, 71], // Cmaj7
+  [57, 60, 64, 67], // Am7
+  [53, 57, 60, 64], // Fmaj7
+  [55, 59, 62, 65], // G7 (다음 루프 Cmaj7 로 부드럽게)
 ];
 
-/** 마디별 멜로디 8칸 (MIDI 음번호, null 은 쉼) — 스틸드럼풍 펜타토닉 */
+/** 마디별 멜로디 8칸 (MIDI 음번호, null 은 쉼) — 낮고 느리게, 쉼이 많다 */
 const BGM_MELODY: (number | null)[][] = [
-  [76, null, 79, 76, 74, null, 72, null],
-  [74, null, 71, null, 74, 79, null, 74],
-  [76, null, 72, 76, 81, null, 76, null],
-  [77, null, 76, 72, 74, null, 72, null],
-  [76, null, 79, 76, 81, null, 79, 76],
-  [74, null, 79, null, 74, 71, null, 74],
-  [77, 76, null, 72, 74, null, 69, null],
-  [71, null, 74, null, 79, null, null, null],
+  [72, null, null, 71, null, null, 69, null],
+  [67, null, null, null, 69, null, null, null],
+  [69, null, null, 65, null, null, 64, null],
+  [62, null, null, null, 64, null, null, null],
+  [72, null, null, 74, null, null, 71, null],
+  [69, null, null, null, 67, null, null, null],
+  [65, null, null, 69, null, null, 64, null],
+  [62, null, null, null, null, null, null, null],
 ];
 
 export const BGM_LOOP_STEPS = BGM_CHORDS.length * 8;
@@ -257,11 +257,11 @@ export function midiToFreq(midi: number): number {
 
 export interface BgmStepNote {
   freq: number;
-  /** 베이스 · 우쿨렐레 스트럼 · 스틸드럼 멜로디 · 셰이커 */
-  role: 'bass' | 'ukulele' | 'melody' | 'shaker';
+  /** 베이스 · 피아노 아르페지오 · 부드러운 멜로디 */
+  role: 'bass' | 'arp' | 'melody';
   /** 0~1 상대 세기 */
   gain: number;
-  /** 칸 시작에서 늦추는 시간(초) — 스트럼이 줄을 긁듯 번지는 간격 */
+  /** 칸 시작에서 늦추는 시간(초) */
   offset?: number;
 }
 
@@ -272,18 +272,15 @@ export function bgmStepNotes(step: number): BgmStepNote[] {
   const beat = s % 8;
   const chord = BGM_CHORDS[bar];
   const out: BgmStepNote[] = [];
-  // 베이스 — 1·3박 루트, 2·4박은 가볍게 5도
-  if (beat === 0 || beat === 4) out.push({ freq: midiToFreq(chord[0] - 24), role: 'bass', gain: 0.32 });
-  if (beat === 2 || beat === 6) out.push({ freq: midiToFreq(chord[2] - 24), role: 'bass', gain: 0.18 });
-  // 우쿨렐레 스트럼 — 매 박 코드음을 아래→위(엇박은 위→아래)로 긁는다
-  const order = beat % 2 === 0 ? [0, 1, 2, 3] : [3, 2, 1, 0];
-  order.forEach((idx, i) => {
-    out.push({ freq: midiToFreq(chord[idx]), role: 'ukulele', gain: beat % 2 === 0 ? 0.11 : 0.085, offset: i * 0.016 });
-  });
-  // 셰이커 — 8분음표마다, 엇박을 조금 세게
-  out.push({ freq: 0, role: 'shaker', gain: beat % 2 === 0 ? 0.05 : 0.09 });
+  // 베이스 — 마디 첫 박에만 낮고 부드럽게
+  if (beat === 0) out.push({ freq: midiToFreq(chord[0] - 24), role: 'bass', gain: 0.2 });
+  // 아르페지오 — 한 박에 한 음씩 천천히 오르내린다 (0·2·4·6박)
+  if (beat % 2 === 0) {
+    const idx = [0, 2, 3, 1][beat / 2];
+    out.push({ freq: midiToFreq(chord[idx]), role: 'arp', gain: 0.09 });
+  }
   const mel = BGM_MELODY[bar][beat];
-  if (mel !== null) out.push({ freq: midiToFreq(mel), role: 'melody', gain: 0.16 });
+  if (mel !== null) out.push({ freq: midiToFreq(mel), role: 'melody', gain: 0.11 });
   return out;
 }
 
@@ -735,37 +732,14 @@ export class IslandAudio {
     for (const note of bgmStepNotes(step)) {
       const start = when + (note.offset ?? 0);
       try {
-        if (note.role === 'shaker') {
-          const buffer = this.noise();
-          if (!buffer) continue;
-          const src = ctx.createBufferSource();
-          src.buffer = buffer;
-          src.loop = true;
-          const filter = ctx.createBiquadFilter();
-          filter.type = 'highpass';
-          filter.frequency.value = 6500;
-          const gain = ctx.createGain();
-          gain.gain.setValueAtTime(0.0001, start);
-          gain.gain.linearRampToValueAtTime(note.gain * 0.5, start + 0.012);
-          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.09);
-          src.connect(filter);
-          filter.connect(gain);
-          gain.connect(out);
-          src.start(start, (step % 16) * 0.11);
-          src.stop(start + 0.12);
-          continue;
-        }
-        // 우쿨렐레: 삼각파 플럭 + 옥타브 배음, 짧게 끊어진다
-        // 멜로디(스틸드럼/마림바): 사인파 + 금속성 배음(2.76배), 맑게 울린다
+        // 아르페지오·멜로디: 피아노처럼 사인파 + 약한 옥타브 배음, 길게 울린다
         const partials: [number, number, OscillatorType][] =
-          note.role === 'ukulele'
-            ? [[1, 1, 'triangle'], [2, 0.35, 'sine']]
-            : note.role === 'melody'
-              ? [[1, 1, 'sine'], [2.76, 0.22, 'sine'], [5.4, 0.06, 'sine']]
-              : [[1, 1, 'triangle']];
+          note.role === 'bass'
+            ? [[1, 1, 'sine']]
+            : [[1, 1, 'sine'], [2, 0.18, 'sine'], [3, 0.05, 'sine']];
         const dur =
-          note.role === 'ukulele' ? 0.3 : note.role === 'melody' ? bgmStepSeconds() * 2.4 : bgmStepSeconds() * 1.9;
-        const attack = note.role === 'bass' ? 0.02 : 0.005;
+          note.role === 'melody' ? bgmStepSeconds() * 5 : note.role === 'arp' ? bgmStepSeconds() * 4 : bgmStepSeconds() * 7;
+        const attack = 0.03;
         for (const [mult, level, type] of partials) {
           const osc = ctx.createOscillator();
           const gain = ctx.createGain();

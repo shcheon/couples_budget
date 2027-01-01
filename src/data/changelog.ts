@@ -14,15 +14,50 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    "version": "v2.1.91",
-    "date": "2027-01-01",
-    "title": "모닥불 철거 아이콘 숨김 · 건설 탭 이름 좌측 정렬 · 소진 시 같은 종류 자원 자동 전환 · 도끼/곡괭이 모션 분리 · 인력 고용 10G",
+    "version": "v2.1.95",
+    "date": "2027-01-02",
+    "title": "모닥불 철거 금지 · 건설 탭 이름 좌측 정렬 · 소진 시 같은 종류 자원 자동 전환 · 도끼/곡괭이 모션 분리 · 인력 고용 10G · 자원 탭 일꾼 관리 · 건설 비용 3종 · 일꾼 겹침 허용",
     "items": [
       "[Change] 모닥불은 철거할 수 없게 보호하고 위에 뜨던 철거 아이콘 말풍선도 없앴다 — 모닥불을 탭하면 하단 시트에 큰 [🔥 모닥불 이동] 버튼만 남기고(시트 헤더 철거 버튼·환급 안내 제거), isDemolitionProtected(campfire) 로 tryDemolishBuilding 도 항상 거부한다(모닥불은 철거할 수 없어요 · 4개 언어). 이동은 그대로 가능. 일반 건물(가게·사무실·보관함·소품)의 철거 말풍선·철거와 v2.1.90 기능은 그대로 (IslandView.tsx · IslandSheets.tsx · build.ts · i18n)",
       "[Change] 건설 탭 카드(가게 · 소품/시설)의 건물 이름을 왼쪽 정렬 — 이모지 옆 이름을 카드 가운데가 아닌 왼쪽에 붙였다. 세로 자원 비용(우측 정렬 · 11px tabular-nums)과 자원 부족 비활성 스타일, 크기 표기 제거는 그대로 (index.css .isl-build-top)",
       "[Feat] 일꾼이 캐던 자원이 소진되면 같은 종류의 다른 자원을 찾아 캔다 — 담당 노드 잔량이 0이 되거나 사라지면 같은 자원 종류 · 잔량 > 0 · 다른 일꾼이 점유하지 않은(1노드=1일꾼 독점) 노드 중 현재 위치에서 가장 가까운 곳으로 자동 전환해 이동·채취를 이어 간다. 짐(carry>0)을 들고 있으면 저장고에 먼저 납품한 뒤 전환하고, 같은 종류 빈 노드가 하나도 없을 때만 모닥불(warm)로 복귀 (gather.ts advanceGather · nearestRetargetOf)",
       "[Change] 나무는 도끼질 · 돌·철·금은 곡괭이질로 도구 실루엣·궤적·리듬·타격 파티클을 확실히 분리 — 나무는 넓은 쐐기형 은색 도끼날+갈색 자루로 짧은 백스윙 → 빠른 대각선 컷(1.9Hz) 뒤 나무 조각·잎 파편, 광석은 양끝이 뾰족하게 휘어진 곡괭이 머리로 머리 위로 크게 들어 올렸다 강하게 내려찍고 타격 순간 살짝 멈춘다(히트스톱 · 1.55Hz). 돌=회백 파편, 철=주황 불꽃, 금=노란 반짝임 (motion.ts axeSwing·pickSwing·toolSwing · render.ts drawAxeTool·drawPickTool·drawToolHitFx)",
-      "[Change] 인력 고용 비용을 10G 고정으로 — 2번째 일꾼부터 최대 50명까지 단계별 [250, 500, 1000, 2000, 3500, 5000] 대신 항상 10G. 코인 부족 판정·고용 버튼 표시·토스트·4개 언어 문구도 10G 기준으로 동일 (gather.ts WORKER_HIRE_COST · workerHireCost)"
+      "[Change] 인력 고용 비용을 10G 고정으로 — 2번째 일꾼부터 최대 50명까지 단계별 [250, 500, 1000, 2000, 3500, 5000] 대신 항상 10G. 코인 부족 판정·고용 버튼 표시·토스트·4개 언어 문구도 10G 기준으로 동일 (gather.ts WORKER_HIRE_COST · workerHireCost)",
+      "[Change] 건설 비용을 코인 · 철광석(steel) · 돌(stone) 3종만으로 — 모든 가게·시설 카탈로그에서 목재(wood) 요구를 없애고 목재 몫은 돌로 합산했다(예: 저장고 200G·돌 23, 마케팅 오피스 1500G·돌 50·철광석 5). 건설 탭 비용 표시(🪙 코인 · 🪨 돌 · ⛏️ 철광석)·부족 판정·배치 차감·철거 환급(코인 50% · 돌 30% · 철광석 30%)까지 같은 3종 비용 소스 하나로 통일 (build.ts buildCost·scaledBuildCost · IslandSheets.tsx BUILD_COST_ROWS · gather.ts 자원 키 steel = 철광석)",
+      "[Change] 일꾼끼리 겹침 허용 — 모닥불 유휴 자리 배분과 새 일꾼 스폰 자리 회피를 없애 일꾼들이 서로 피하지 않고 같은 타일·같은 위치에 함께 모여 겹칠 수 있다. 이동 경로·대기·납품도 다른 일꾼이 막지 않는다 (노드 1개 = 1일꾼 채취 독점만 유지) (gather.ts campfireSeatsFor · workerSpawnTile)"
+    ]
+  },
+  {
+    "version": "v2.1.94",
+    "date": "2027-01-02",
+    "title": "자원 숫자 카운트업·건설·자원 탭 전부 공짜",
+    "items": [
+      "[Change] 상단 코인·목재·돌·강철 숫자가 바뀔 때 이전 값에서 새 값까지 단계적으로 굴러가는 카운트업 애니메이션 (IslandView useCountUp)",
+      "[Change] 건설·자원 탭에 있는 것 전부 비용 0 — 건물·소품·땅 사기·인력 고용·채취/자원별 강화 모두 공짜 (build.ts scaledBuildCost·landTilePrice, gather.ts 비용표)"
+    ]
+  },
+  {
+    "version": "v2.1.93",
+    "date": "2027-01-02",
+    "title": "봉봉아일랜드 저녁·밤 조명 밝게",
+    "items": [
+      "[Change] 저녁·심야·새벽 조명이 너무 어두워 밝게 조정 — 시간대 틴트·어스름·비네트를 약하게 하고 색을 밝게 해 노을·별밤 느낌은 유지하면서 섬이 잘 보이게 (render.ts BAND_LOOKS)"
+    ]
+  },
+  {
+    "version": "v2.1.92",
+    "date": "2027-01-01",
+    "title": "철광석 아이콘 수정",
+    "items": [
+      "[Fix] 철광석 아이콘이 신사 문(⛩️)으로 잘못 표시되던 것을 곡괭이(⛏️)로 교체 — 자원 정보 한곳에서 고쳐 자원 탭·채취 강화·일꾼 지시 말풍선·노드 잔여 팝업·납품 팝업까지 전부 통일 (gather.ts RESOURCE_INFO)"
+    ]
+  },
+  {
+    "version": "v2.1.91",
+    "date": "2027-01-01",
+    "title": "봉봉아일랜드 BGM 잔잔한 곡으로 교체",
+    "items": [
+      "[Change] BGM을 열대 관광지풍(96 BPM 우쿨렐레·스틸드럼·셰이커)에서 잔잔한 피아노풍(58 BPM, Cmaj7→Am7→Fmaj7→Em7 느린 아르페지오+쉼 많은 부드러운 멜로디, 셰이커 제거)으로 교체 (audio.ts)"
     ]
   },
   {

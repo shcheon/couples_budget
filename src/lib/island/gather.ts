@@ -50,7 +50,7 @@ export interface ResourceInfo {
 export const RESOURCE_INFO: Record<ResourceKind6, ResourceInfo> = {
   wood: { name: '목재', emoji: '🪵', price: 2, color: '#b67943' },
   stone: { name: '돌', emoji: '🪨', price: 2, color: '#9a9a9a' },
-  iron: { name: '철광석', emoji: '⛩️', price: 6, color: '#55585e' },
+  iron: { name: '철광석', emoji: '⛏️', price: 6, color: '#55585e' },
   gold: { name: '금광석', emoji: '🪙', price: 18, color: '#f2b632' },
   veggie: { name: '채소', emoji: '🥬', price: 3, color: '#5cb85c' },
   fish: { name: '물고기', emoji: '🐟', price: 4, color: '#4a9fd8' },
@@ -135,19 +135,20 @@ export const MAX_GATHER_LEVEL = 5;
  * 2027-01-01 사용자 요청 "채취강화는 자원별로 할 수 있게 해줘": 통합 도구 강화 대신
  * 나무·돌·철광석·금광석·채소·물고기 각각 독립 레벨(`resourceLv`)을 올린다.
  */
-export const GATHER_SPEED_COSTS: readonly number[] = [150, 350, 700, 1400];
+export const GATHER_SPEED_COSTS: readonly number[] = [0, 0, 0, 0]; // 2027-01-02 자원 탭 전부 공짜
 /** 업그레이드 비용 — Lv.n → n+1 (인덱스 n-1) */
 export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
-  carry: [180, 400, 800, 1600],
-  workerSpeed: [150, 350, 700, 1400],
-  shopSpeed: [300, 700, 1400, 2800],
-  shopRevenue: [400, 900, 1800, 3600],
-  marketing: [350, 800, 1600, 3200],
-  boat: [500, 1100, 2200, 4400],
+  carry: [0, 0, 0, 0],
+  workerSpeed: [0, 0, 0, 0],
+  shopSpeed: [0, 0, 0, 0],
+  shopRevenue: [0, 0, 0, 0],
+  marketing: [0, 0, 0, 0],
+  boat: [0, 0, 0, 0],
 };
 /**
  * 일꾼 고용 비용 — 2027-01-01 사용자 요청 "인력고용은 10g으로 바꿔줘":
- * 2번째 일꾼부터 최대 인원(MAX_WORKERS)까지 **항상 10G 고정** (예전 단계별 [250, 500, 1000, 2000, 3500, 5000] 폐지).
+ * 2번째 일꾼부터 최대 인원(MAX_WORKERS)까지 **항상 10G 고정**.
+ * (상위 main v2.1.94 의 "인력 고용 공짜" 변경과 충돌하지만, 최신 사용자 지시인 10G 를 따른다)
  */
 export const WORKER_HIRE_COST = 10;
 export const WORKER_HIRE_COSTS = [WORKER_HIRE_COST] as const;
@@ -601,8 +602,10 @@ export interface CampfireSeat {
 }
 
 /**
- * 유휴 일꾼(담당 노드 없음·빈손)이 불을 쬘 **모닥불 둘레 자리** — 서로 겹치지 않게 한 칸씩.
- * 일꾼 번호로 시작 자리를 정하고, 이미 다른 일꾼이 차지한 자리는 다음 자리로 비껴간다.
+ * 유휴 일꾼(담당 노드 없음·빈손)이 불을 쬘 **모닥불 둘레 자리**.
+ * 2027-01-02 사용자 요청 "일꾼들은 서로 움직임이 겹칠수잇어 같은곳에 뭉칠수잇어야해" —
+ * 예전처럼 자리 슬롯을 나눠 서로 피하지 않고, 같은 모닥불의 **같은 자리 하나**에 모두 모여 겹쳐도 된다.
+ * (모닥불이 여러 개면 각자 가장 가까운 모닥불 자리를 쓴다)
  * 모닥불이 없거나 자리가 없으면 그 일꾼은 매핑하지 않는다(기존 안전 대기).
  */
 export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings' | 'nodes' | 'gather'>): Record<string, CampfireSeat> {
@@ -612,7 +615,6 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
   if (camps.length === 0 || workers.length === 0) return out;
   const idles = workers.filter((w) => !w.nodeId && !(w.carry > 0 && w.carryKind));
   if (idles.length === 0) return out;
-  const claimed = new Map<string, Set<string>>();
   const candsByCamp = new Map<string, TileXY[]>();
   for (const w of idles) {
     let cf = camps[0];
@@ -624,27 +626,15 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
         cf = c;
       }
     }
-    let set = claimed.get(cf.id);
-    if (!set) {
-      set = new Set<string>();
-      claimed.set(cf.id, set);
-    }
     let cands = candsByCamp.get(cf.id);
     if (!cands) {
-      cands = campfireSeatCandidates(state, cf, idles.length);
+      cands = campfireSeatCandidates(state, cf, 1);
       candsByCamp.set(cf.id, cands);
     }
     if (cands.length === 0) continue;
-    const num = Number(String(w.id).replace(/\D/g, '')) || 1;
-    const start = num % cands.length;
-    for (let k = 0; k < cands.length; k += 1) {
-      const t = cands[(start + k) % cands.length];
-      const key = `${t.x},${t.y}`;
-      if (set.has(key)) continue;
-      set.add(key);
-      out[w.id] = { campfireId: cf.id, x: t.x, y: t.y };
-      break;
-    }
+    // 일꾼끼리 자리를 비껴가지 않고 같은 자리에 함께 모인다 (겹침 허용)
+    const t = cands[0];
+    out[w.id] = { campfireId: cf.id, x: t.x, y: t.y };
   }
   return out;
 }
@@ -656,8 +646,8 @@ export function hasCampfire(state: Pick<IslandState, 'buildings'>): boolean {
 
 /**
  * 새 일꾼이 나타날 타일 — **모닥불 옆(가장 가까운 걸을 수 있는 인접 타일)**.
- *  1. 모닥불이 있으면: 담당 노드가 있으면 그곳에서 가장 가까운 모닥불, 없으면 시작 모닥불의 둘레 빈 자리
- *     — 지금 유휴 일꾼이 앉은 자리는 피한다
+ *  1. 모닥불이 있으면: 담당 노드가 있으면 그곳에서 가장 가까운 모닥불, 없으면 시작 모닥불의 둘레 자리
+ *     — 2027-01-02 부터 유휴 일꾼이 앉은 자리도 피하지 않는다 (겹침 허용)
  *  2. 모닥불이 철거되어 없으면: 옛 동작대로 가장 가까운 보관소 입구
  *  3. 보관소도 0곳이면: 섬 중앙의 안전한 빈 타일 (크래시·NaN 없음)
  */
@@ -679,12 +669,8 @@ export function workerSpawnTile(state: IslandState, target: GatherTarget | null)
     }
     const cands = campfireSeatCandidates(state, cf, 1);
     if (cands.length > 0) {
-      const taken = new Set<string>();
-      for (const w of state.gather?.workers ?? []) {
-        if (!w.nodeId && !(w.carry > 0 && w.carryKind)) taken.add(`${Math.floor(w.gx)},${Math.floor(w.gy)}`);
-      }
-      const free = cands.find((t) => !taken.has(`${t.x},${t.y}`));
-      return free ?? cands[0];
+      // 2027-01-02 — 다른 일꾼이 앉은 자리를 피하지 않는다: 새 일꾼도 같은 자리에 겹쳐 나와도 된다
+      return cands[0];
     }
   }
   const list = warehouses(state);

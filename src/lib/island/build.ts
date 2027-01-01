@@ -19,11 +19,20 @@ import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
 import type { Building, BuildingKind, IslandGuest, IslandState, RecoveryAction, ResourcesState } from './types';
 
+/**
+ * 건설 비용 — 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게":
+ * **코인(coin) · 돌(stone) · 철광석(steel) 3종만** 쓴다. (목재 wood 는 비용에서 제거)
+ * ResourcesState 의 철광석 키는 `steel` (일꾼이 캐는 철광석 iron → 보관 자원 steel) 과 같다.
+ */
 export interface BuildCost {
   coin?: number;
-  wood?: number;
   stone?: number;
   steel?: number;
+}
+
+/** 건설 비용 단일 소스 — 코인·돌·철광석만. 예전 목재(wood) 몫은 돌(stone)로 합산해 옮긴다 (목재 요구 제거) */
+export function buildCost(coin = 0, stone = 0, steel = 0, legacyWood = 0): BuildCost {
+  return { coin, stone: stone + legacyWood, steel };
 }
 
 export interface BuildSpec {
@@ -40,19 +49,19 @@ export interface BuildSpec {
 /** GDD 에 없는 조경·길 6종 건설 비용 (Phase 7 기본값 · Phase 14 자원 보관소 추가) */
 export const LANDSCAPE_SPECS: BuildSpec[] = [
   // 저장고 — 자원 탭에서만 건설. 텃밭·낚시터 수확물을 반납하면 코인이 된다 (패널 기능 없음)
-  { kind: 'warehouse', name: '저장고', emoji: '📦', w: 2, h: 2, cost: { coin: 200, wood: 15, stone: 8 }, category: 'landscape' },
-  { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
+  { kind: 'warehouse', name: '저장고', emoji: '📦', w: 2, h: 2, cost: buildCost(200, 8, 0, 15), category: 'landscape' },
+  { kind: 'vegetable-garden', name: '텃밭', emoji: '🥬', w: 2, h: 2, cost: buildCost(150, 0, 0, 10), category: 'landscape' },
   // 부두 — 초반 기본 건물 아님. 지어야 관광객 배가 들어온다 (남쪽 해안에 하나만)
-  { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: { coin: 200, wood: 15 }, category: 'landscape' },
+  { kind: 'dock', name: '나무 부두', emoji: '⚓', w: 2, h: 1, cost: buildCost(200, 0, 0, 15), category: 'landscape' },
   // 낚시터 — 자원 노드 아님. 해안에 지으면 일꾼이 낚시해 물고기를 저장고에 반납한다
-  { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: { coin: 150, wood: 10 }, category: 'landscape' },
-  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: { coin: 1500, wood: 30, stone: 20, steel: 5 }, category: 'landscape' },
-  { kind: 'campfire', name: '모닥불', emoji: '🔥', w: 1, h: 1, cost: { coin: 30, wood: 5 }, category: 'landscape' },
-  { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: { coin: 5, stone: 1 }, category: 'landscape' },
-  { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: { coin: 40, wood: 2 }, category: 'landscape' },
-  { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: { coin: 30, wood: 3 }, category: 'landscape' },
-  { kind: 'tree', name: '나무', emoji: '🌳', w: 1, h: 1, cost: { coin: 20, wood: 1 }, category: 'landscape' },
-  { kind: 'flowers', name: '꽃', emoji: '🌸', w: 1, h: 1, cost: { coin: 15 }, category: 'landscape' },
+  { kind: 'fishing-spot', name: '낚시터', emoji: '🎣', w: 2, h: 2, cost: buildCost(150, 0, 0, 10), category: 'landscape' },
+  { kind: 'marketing-office', name: '마케팅 오피스', emoji: '📣', w: 2, h: 2, cost: buildCost(1500, 20, 5, 30), category: 'landscape' },
+  { kind: 'campfire', name: '모닥불', emoji: '🔥', w: 1, h: 1, cost: buildCost(30, 0, 0, 5), category: 'landscape' },
+  { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: buildCost(5, 1), category: 'landscape' },
+  { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: buildCost(40, 0, 0, 2), category: 'landscape' },
+  { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: buildCost(30, 0, 0, 3), category: 'landscape' },
+  { kind: 'tree', name: '나무', emoji: '🌳', w: 1, h: 1, cost: buildCost(20, 0, 0, 1), category: 'landscape' },
+  { kind: 'flowers', name: '꽃', emoji: '🌸', w: 1, h: 1, cost: buildCost(15), category: 'landscape' },
 ];
 
 function parseSize(size: string | undefined): { w: number; h: number } {
@@ -70,7 +79,7 @@ export const SHOP_SPECS: BuildSpec[] = SHOPS.filter((shop) => !shop.owned).map((
     emoji: shop.emoji,
     w,
     h,
-    cost: { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel },
+    cost: buildCost(shop.coin, shop.stone ?? 0, shop.steel ?? 0, shop.wood ?? 0),
     category: 'shop' as const,
   };
 });
@@ -83,9 +92,9 @@ export function specFor(kind: BuildingKind): BuildSpec | undefined {
 
 /** 코인·자재가 모두 충분한가 */
 export function canAfford(resources: ResourcesState, cost: BuildCost): boolean {
+  // 코인 · 돌 · 철광석(steel) 3종만 본다 (목재 wood 요구 없음)
   return (
     resources.coin >= (cost.coin ?? 0) &&
-    resources.wood >= (cost.wood ?? 0) &&
     resources.stone >= (cost.stone ?? 0) &&
     resources.steel >= (cost.steel ?? 0)
   );
@@ -94,7 +103,6 @@ export function canAfford(resources: ResourcesState, cost: BuildCost): boolean {
 function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
   return {
     coin: (cost.coin ?? 0) * sign,
-    wood: (cost.wood ?? 0) * sign,
     stone: (cost.stone ?? 0) * sign,
     steel: (cost.steel ?? 0) * sign,
   };
@@ -102,16 +110,15 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
 
 export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast';
 
-/** Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%) */
+/**
+ * Phase 10 — 뉴게임+ 회차 난이도 배율을 건설 비용에 곱한다 (회차마다 +10%, 최대 +50%).
+ * 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게" —
+ * 비용은 coin · stone · steel 3종만 돌려준다 (상위 v2.1.94 의 '전부 공짜' 를 대체).
+ */
 export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost {
   const mult = roundCostMult(state.meta);
-  if (mult === 1) return cost;
-  return {
-    coin: Math.round((cost.coin ?? 0) * mult),
-    wood: Math.round((cost.wood ?? 0) * mult),
-    stone: Math.round((cost.stone ?? 0) * mult),
-    steel: Math.round((cost.steel ?? 0) * mult),
-  };
+  const scaled = (v: number | undefined) => Math.round((v ?? 0) * mult);
+  return { coin: scaled(cost.coin), stone: scaled(cost.stone), steel: scaled(cost.steel) };
 }
 
 /**
@@ -417,7 +424,6 @@ export function tryDemolishBuilding(state: IslandState, id: string): DemolishRes
   const refundOf = (value: number | undefined, rate: number) => Math.max(0, Math.floor((value ?? 0) * rate));
   const refund: BuildCost = {
     coin: refundOf(paid.coin, 0.5),
-    wood: refundOf(paid.wood, 0.3),
     stone: refundOf(paid.stone, 0.3),
     steel: refundOf(paid.steel, 0.3),
   };
@@ -462,10 +468,9 @@ export interface LandTile { x: number; y: number; price: number }
  * 첫 칸 70G, 칸마다 ×1.15, 10G 단위 반올림.
  * 뉴게임+ 회차 배율도 함께 적용한다.
  */
-export function landTilePrice(state: IslandState): number {
-  const count = state.island.reclaimed ?? 0;
-  const base = 70 * Math.pow(1.15, count);
-  return Math.max(10, Math.round((base * roundCostMult(state.meta)) / 10) * 10);
+export function landTilePrice(_state: IslandState): number {
+  // 2027-01-02 사용자 요청: 건설 탭 땅 사기도 공짜
+  return 0;
 }
 
 function isLandTile(state: IslandState, x: number, y: number): boolean {

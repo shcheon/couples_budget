@@ -130,6 +130,40 @@ function compactNumber(value: number, _lang: string): string {
   return compactResourceNumber(value);
 }
 
+/**
+ * 상단 자원 숫자 카운트업 — 값이 바뀌면 이전 값에서 새 값까지 단계적으로 굴러간다.
+ * 증가폭이 클수록 조금 오래(최대 900ms), 작으면 짧게. 움직임 줄이기에서는 즉시 표시.
+ */
+function useCountUp(value: number): number {
+  const [display, setDisplay] = useState(value);
+  const displayRef = useRef(value);
+  const rafRef = useRef(0);
+  useEffect(() => {
+    const from = displayRef.current;
+    if (from === value) return;
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      displayRef.current = value;
+      setDisplay(value);
+      return;
+    }
+    const diff = value - from;
+    const duration = Math.min(900, Math.max(280, Math.abs(diff) * 45));
+    const start = performance.now();
+    cancelAnimationFrame(rafRef.current);
+    const tick = (now: number) => {
+      const p = Math.min(1, (now - start) / duration);
+      const eased = 1 - Math.pow(1 - p, 3);
+      const next = p >= 1 ? value : Math.round(from + diff * eased);
+      displayRef.current = next;
+      setDisplay(next);
+      if (p < 1) rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafRef.current);
+  }, [value]);
+  return display;
+}
+
 /** Phase 11 — 섬 화면 하나가 함께 쓰는 Web Audio 합성기 (모듈 로드만으로는 AudioContext 를 만들지 않는다) */
 const audio = getIslandAudio();
 
@@ -153,6 +187,10 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const { time, resources } = state;
+  const coinDisplay = useCountUp(resources.coin);
+  const woodDisplay = useCountUp(resources.wood);
+  const stoneDisplay = useCountUp(resources.stone);
+  const steelDisplay = useCountUp(resources.steel);
   // 도크 모드 상태 (화면 상태만) — 아이콘 탭으로 도크 안에서 전환
   const [dock, setDock] = useState<DockKind>(null);
   const [confirmDemolish, setConfirmDemolish] = useState(false);
@@ -1377,7 +1415,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               title={t('코인')}
             >
               <span className="isl-hud-badge" aria-hidden="true"><CoinIcon /></span>
-              <b>{compactNumber(resources.coin, lang)}</b>
+              <b>{compactNumber(coinDisplay, lang)}</b>
             </span>
             <span
               className="isl-hud-chip is-res is-wood"
@@ -1386,7 +1424,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               title={t('목재')}
             >
               <span className="isl-hud-badge" aria-hidden="true"><WoodIcon /></span>
-              <b>{compactNumber(resources.wood, lang)}</b>
+              <b>{compactNumber(woodDisplay, lang)}</b>
             </span>
             <span
               className="isl-hud-chip is-res is-stone"
@@ -1395,7 +1433,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               title={t('돌')}
             >
               <span className="isl-hud-badge" aria-hidden="true"><StoneIcon /></span>
-              <b>{compactNumber(resources.stone, lang)}</b>
+              <b>{compactNumber(stoneDisplay, lang)}</b>
             </span>
             <span
               className="isl-hud-chip is-res is-steel"
@@ -1404,7 +1442,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               title={t('강철')}
             >
               <span className="isl-hud-badge" aria-hidden="true"><SteelIcon /></span>
-              <b>{compactNumber(resources.steel, lang)}</b>
+              <b>{compactNumber(steelDisplay, lang)}</b>
             </span>
           </div>
           <div className="isl-hud-row isl-hud-info-row">

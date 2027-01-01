@@ -12,6 +12,7 @@ import {
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import {
+  buildCost,
   canAfford,
   LANDSCAPE_SPECS,
   MATERIAL_PRICES,
@@ -244,11 +245,11 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
 
 /* ---------- 건물 비용 (건설 카드 공용) — 자원 하나가 한 줄, 세로 정렬 · 작은 tabular-nums ---------- */
 
+// 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게" — 비용 표시도 3종만
 const BUILD_COST_ROWS: { key: keyof BuildCost; icon: string; label: string }[] = [
   { key: 'coin', icon: '🪙', label: '코인' },
-  { key: 'wood', icon: '🪵', label: '목재' },
   { key: 'stone', icon: '🪨', label: '돌' },
-  { key: 'steel', icon: '🔩', label: '강철' },
+  { key: 'steel', icon: '⛏️', label: '철광석' },
 ];
 
 /**
@@ -365,7 +366,7 @@ export function BuildSheet({
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
           const spec = specFor(shop.id as BuildingKind);
           // 뉴게임+ 회차 배율을 반영한 실제 건설 비용으로 부족 여부를 판단한다
-          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel };
+          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : scaledBuildCost(state, buildCost(shop.coin, shop.stone ?? 0, shop.steel ?? 0, shop.wood ?? 0));
           const afford = canAfford(state.resources, cost);
           const canPick = !owned && afford;
           return (
