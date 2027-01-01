@@ -4,6 +4,11 @@
  * 새 문구를 번역할 때는 화면에 쓰는 한국어 원문을 키로 그대로 적고 여기에 번역을 더한다.
  */
 export const en: Record<string, string> = {
+  "자원마다 따로 강화해요": "Upgrade each resource separately",
+  "인력 강화": "Crew upgrades",
+  "배치 확인": "Confirm placement",
+  "확정": "Confirm",
+  "{name} 채취 강화 · Lv.{lv}": "{name} gather upgrade · Lv.{lv}",
   "{name} 시작!": "{name} begins!",
   " (나)": " (me)",
   " (연결됨)": " (connected)",

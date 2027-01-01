@@ -2,16 +2,27 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
+import { DEMOLISH_GLYPH_PATHS } from '../lib/island/glyphs';
 import {
   CHANNELS,
   GRADES,
   SHOPS,
   SKILLS,
   skillUpCost,
-  type DummyShop,
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
-import { LANDSCAPE_SPECS, MATERIAL_PRICES, landTilePrice, landTileRefund, deletableLandTiles, type MaterialKey } from '../lib/island/build';
+import {
+  canAfford,
+  LANDSCAPE_SPECS,
+  MATERIAL_PRICES,
+  landTilePrice,
+  landTileRefund,
+  deletableLandTiles,
+  scaledBuildCost,
+  specFor,
+  type BuildCost,
+  type MaterialKey,
+} from '../lib/island/build';
 import { AUTO_ORDER_COST, ROBOT_COST } from '../lib/island/automation';
 import {
   isShopOpen,
@@ -32,8 +43,8 @@ import {
 import {
   carryCap,
   formatGatherSeconds,
-  gatherSeconds,
   gatherSecondsAt,
+  gatherSecondsFor,
   idleWorkers,
   MAX_GATHER_LEVEL,
   MAX_WORKERS,
@@ -44,6 +55,9 @@ import {
   NODE_KIND_LABEL,
   NODE_KIND_RESOURCE,
   RESOURCE_INFO,
+  RESOURCE_ORDER,
+  resourceLevel,
+  resourceUpgradeCostFor,
   workerCountAtNode,
   upgradeCostFor,
   upgradeLevel,
@@ -82,6 +96,8 @@ import type {
   IngredientGrade,
   IslandState,
   RecoveryKey,
+  ResourceKind6,
+  ResourcesState,
   ReviewCause,
   ReviewMood,
   SkillAxis,
@@ -176,6 +192,17 @@ export interface DemolishProps {
   onDemolish: () => void;
 }
 
+/** 철거 아이콘 — 해체 망치 (v2.1.87, 버튼·말풍선·제거 모드가 같은 모양) */
+export function DemolishGlyph() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+      {DEMOLISH_GLYPH_PATHS.map((d) => (
+        <path key={d} d={d} />
+      ))}
+    </svg>
+  );
+}
+
 /** 철거 이미지 버튼 — 패널 우측 상단, 한 번 누르면 확인 상태로 바뀌고 다시 누르면 철거 */
 export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishProps) {
   const { t } = useI18n();
@@ -189,14 +216,7 @@ export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishPro
       title={label}
       onClick={onDemolish}
     >
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-        <path d="M4 20h16" />
-        <path d="M6 20v-6l4-3v9" />
-        <path d="M14 20v-9l4 3v6" />
-        <path d="M17.5 2.5 14 8" />
-        <circle cx="18.6" cy="2.2" r="1.4" fill="currentColor" stroke="none" />
-        <path d="m9 14 2 2M11 14l-2 2" />
-      </svg>
+      <DemolishGlyph />
       {confirm ? <span>{label}</span> : null}
     </button>
   );
@@ -239,18 +259,44 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
   );
 }
 
-/* ---------- 건물 비용 칩 (건설·확장 공용) ---------- */
+/* ---------- 건물 비용 (건설 카드 공용) — 자원 하나가 한 줄, 세로 정렬 · 작은 tabular-nums ---------- */
 
-function CostChips({ shop, owned }: { shop: DummyShop; owned: boolean }) {
+const BUILD_COST_ROWS: { key: keyof BuildCost; icon: string; label: string }[] = [
+  { key: 'coin', icon: '🪙', label: '코인' },
+  { key: 'wood', icon: '🪵', label: '목재' },
+  { key: 'stone', icon: '🪨', label: '돌' },
+  { key: 'steel', icon: '🔩', label: '강철' },
+];
+
+/**
+ * 건설 카드의 자원 소모량 — 2027-01-01 사용자 요청
+ * "건설탭에서 자원 소모량을 한줄에 여러개 배치하니까 텍스트가 깨지고 있어 세로로 배치해주고 숫자크기는 작게해도 돼"
+ *  - 한 줄에 자원 하나씩(세로) · 숫자는 작고 단정하게(tabular-nums) · 4개 언어 390px 넘침 없음
+ *  - 보유량이 모자란 자원은 은은한 빨간 톤(`is-short`)으로 왜 못 짓는지 보여 준다
+ */
+function BuildCostColumn({ cost, resources, owned }: { cost: BuildCost; resources: ResourcesState; owned?: boolean }) {
   const { t } = useI18n();
-  if (owned || shop.owned) return <span className="isl-cost-chip is-own">{t('시작 기본 제공')}</span>;
+  if (owned) return <span className="isl-cost-chip is-own">{t('시작 기본 제공')}</span>;
+  const rows = BUILD_COST_ROWS.filter((r) => (cost[r.key] ?? 0) > 0);
   return (
-    <>
-      {shop.coin > 0 ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(shop.coin)}</span> : null}
-      {shop.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{shop.wood}</span> : null}
-      {shop.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{shop.stone}</span> : null}
-      {shop.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{shop.steel}</span> : null}
-    </>
+    <span className="isl-build-cost isl-cost-right is-col">
+      {rows.map((r) => {
+        const need = cost[r.key] ?? 0;
+        const short = (resources[r.key] ?? 0) < need;
+        return (
+          <span
+            key={r.key}
+            className={short ? 'isl-cost-line is-short' : 'isl-cost-line'}
+            data-cost-res={r.key}
+            data-short={short ? 1 : 0}
+            title={`${t(r.label)} ${fmt(need)}`}
+          >
+            <i aria-hidden="true">{r.icon}</i>
+            <b>{fmt(need)}</b>
+          </span>
+        );
+      })}
+    </span>
   );
 }
 
@@ -334,13 +380,19 @@ export function BuildSheet({
         {shops.map((shop) => {
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
+          const spec = specFor(shop.id as BuildingKind);
+          // 뉴게임+ 회차 배율을 반영한 실제 건설 비용으로 부족 여부를 판단한다
+          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel };
+          const afford = canAfford(state.resources, cost);
+          const canPick = !owned && afford;
           return (
-            <li key={shop.id} data-shop={shop.id} data-built={builtCount}>
+            <li key={shop.id} data-shop={shop.id} data-built={builtCount} data-afford={canPick ? 1 : 0}>
               <button
                 type="button"
-                className="isl-build-card isl-tap-row"
+                className={canPick ? 'isl-build-card isl-tap-row' : 'isl-build-card isl-tap-row is-short'}
                 data-kind={shop.id}
-                disabled={owned}
+                data-afford={canPick ? 1 : 0}
+                disabled={!canPick}
                 onClick={() => onPickBuild(shop.id as BuildingKind)}
               >
                 <span className="isl-shop-emoji" aria-hidden="true">{shop.emoji}</span>
@@ -350,9 +402,7 @@ export function BuildSheet({
                     <span className="isl-size-pill">{shop.size}</span>
                   </span>
                 </span>
-                <span className="isl-build-cost isl-cost-right">
-                  <CostChips shop={shop} owned={owned} />
-                </span>
+                <BuildCostColumn cost={cost} resources={state.resources} owned={owned} />
                 {owned ? <span className="isl-own-pill">{t('영업 중')}</span> : null}
               </button>
             </li>
@@ -366,28 +416,35 @@ export function BuildSheet({
 
       {category === 'props' ? (<>
       <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
-        🗑️ {t('제거')}
+        <DemolishGlyph /> {t('제거')}
       </button>
       <ul className="isl-land-list">
-        {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'warehouse' && (spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock'))).map((spec) => (
-          <li key={spec.kind}>
-            <button type="button" className="isl-land-card isl-tap-row" data-kind={spec.kind} onClick={() => onPickBuild(spec.kind)}>
-              <span className="isl-shop-emoji" aria-hidden="true">{spec.emoji}</span>
-              <span className="isl-build-mid">
-                <span className="isl-build-top">
-                  <b className="isl-build-name">{t(spec.name)}</b>
-                  <span className="isl-size-pill">{spec.w}×{spec.h}</span>
+        {/* 저장고·텃밭·낚시터도 건설 탭 여기서 짓는다 (2027-01-01: 자원 탭에서 이동) */}
+        {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock')).map((spec) => {
+          const cost = scaledBuildCost(state, spec.cost);
+          const afford = canAfford(state.resources, cost);
+          return (
+            <li key={spec.kind} data-afford={afford ? 1 : 0}>
+              <button
+                type="button"
+                className={afford ? 'isl-land-card isl-tap-row' : 'isl-land-card isl-tap-row is-short'}
+                data-kind={spec.kind}
+                data-afford={afford ? 1 : 0}
+                disabled={!afford}
+                onClick={() => onPickBuild(spec.kind)}
+              >
+                <span className="isl-shop-emoji" aria-hidden="true">{spec.emoji}</span>
+                <span className="isl-build-mid">
+                  <span className="isl-build-top">
+                    <b className="isl-build-name">{t(spec.name)}</b>
+                    <span className="isl-size-pill">{spec.w}×{spec.h}</span>
+                  </span>
                 </span>
-              </span>
-              <span className="isl-build-cost isl-cost-right">
-                {spec.cost.coin ? <span className="isl-cost-chip is-coin" title={t('코인')}>🪙{fmt(spec.cost.coin)}</span> : null}
-                {spec.cost.wood ? <span className="isl-cost-chip" title={t('목재')}>🪵{spec.cost.wood}</span> : null}
-                {spec.cost.stone ? <span className="isl-cost-chip" title={t('돌')}>🪨{spec.cost.stone}</span> : null}
-                {spec.cost.steel ? <span className="isl-cost-chip" title={t('강철')}>🔩{spec.cost.steel}</span> : null}
-              </span>
-            </button>
-          </li>
-        ))}
+                <BuildCostColumn cost={cost} resources={state.resources} />
+              </button>
+            </li>
+          );
+        })}
       </ul>
       </>) : null}
       </>)}
@@ -811,29 +868,20 @@ export function MarketingOfficeSheet({
    ========================================================================== */
 
 interface GatherActions {
-  onPickBuild: (kind: BuildingKind) => void;
   onUpgrade: (which: UpgradeKey) => void;
+  /** 자원 6종별 채취 강화 — 그 자원만 한 단계 오른다 */
+  onUpgradeResource: (kind: ResourceKind6) => void;
   onHireWorker: () => void;
   onFireWorker: (workerId: string) => void;
-  onOpenNode: (nodeId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, onHireWorker, onFireWorker, onOpenNode }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResource, onHireWorker, onFireWorker }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
   const nextHire = workerHireCost(g.workers.length);
-  // 채취 시간은 현실 초로 보여 준다 — 지금(10초) → 강화 후(8초) (만렙이면 지금만)
-  const speedLv = upgradeLevel(g, 'speed');
-  const speedNow = formatGatherSeconds(gatherSeconds(g));
-  const speedNext = speedLv < MAX_GATHER_LEVEL ? formatGatherSeconds(gatherSecondsAt(speedLv + 1)) : null;
-  const speedValue = speedNext !== null ? t('{a}초 → {b}초', { a: speedNow, b: speedNext }) : t('{n}초', { n: speedNow });
   // 일꾼 이동 속도는 현실 초당 칸 수로 보여 준다 (Lv.1 2칸/초 → Lv.5 4.2칸/초)
   const workerSpeedValue = t('속도 {n}칸/초', { n: workerTilesPerSec(g).toFixed(1).replace(/\.0$/, '') });
-  const assignedByNode: Record<string, number> = {};
-  for (const w of g.workers) {
-    if (w.nodeId) assignedByNode[w.nodeId] = (assignedByNode[w.nodeId] ?? 0) + 1;
-  }
 
   return (
     <IslandSheet
@@ -885,64 +933,44 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
           })}
         </ul>
         <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
-      </section>
-
-      <section className="isl-card isl-gather-nodes">
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('자원 노드')}</h4>
-        </div>
-        <ul className="isl-res-list isl-node-list">
-          {state.nodes.map((node) => {
-            const info = RESOURCE_INFO[NODE_KIND_RESOURCE[node.kind]];
-            const nodeNo = Number(node.id.replace(/\D/g, '')) || 1;
-            const assigned = assignedByNode[node.id] ?? 0;
-            return (
-              <li key={node.id}>
-                <button
-                  type="button"
-                  className="isl-res-row isl-tap-row"
-                  data-gather-node={node.id}
-                  data-node-assigned={assigned}
-                  data-node-occupied={assigned > 0 ? 1 : 0}
-                  onClick={() => onOpenNode(node.id)}
-                >
-                  <span className="isl-res-ico" aria-hidden="true">{NODE_KIND_EMOJI[node.kind]}</span>
-                  <span className="isl-res-mid">
-                    <b className="isl-res-name">{t(NODE_KIND_LABEL[node.kind])} #{nodeNo} · {t(info.name)}</b>
-                    <small>{assigned > 0 ? `${t('배치 {a}명', { a: assigned })} · ${t('채취 중')}` : t('배치 {a}명', { a: assigned })}</small>
-                  </span>
-                  <span className="isl-tap-cost">{assigned > 0 ? `⛏️ ${t('채취 중')}` : `👷 ${assigned}`}</span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
         <p className="isl-note">{t('노드를 누르면 일꾼 배치·해제를 할 수 있어요')}</p>
       </section>
 
-
-      <section className="isl-card isl-gather-build">
+      {/* 2027-01-01: "자원 탭에서 자원 노드는 지워줘" · "텃밭·낚시터·저장고는 건설 탭으로" —
+          자원 탭에는 일꾼 고용·관리 + 자원 6종별 채취 강화 + 인력 강화만 남긴다 */}
+      <section className="isl-card isl-gather-upgrades isl-gather-per">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('텃밭 · 낚시터 · 저장고')}</h4>
+          <h4 className="isl-sec-title">{t('채취 강화')}</h4>
+          <small className="isl-gather-per-hint">{t('자원마다 따로 강화해요')}</small>
         </div>
-        <ul className="isl-res-list">
-          {LANDSCAPE_SPECS.filter((spec) => spec.kind === 'vegetable-garden' || spec.kind === 'fishing-spot' || spec.kind === 'warehouse').map((spec) => {
-            const built = state.buildings.filter((b) => b.kind === spec.kind).length;
-            const afford = state.resources.coin >= (spec.cost.coin ?? 0) && state.resources.wood >= (spec.cost.wood ?? 0) && state.resources.stone >= (spec.cost.stone ?? 0);
+        <ul className="isl-res-list isl-per-list">
+          {RESOURCE_ORDER.map((kind) => {
+            const info = RESOURCE_INFO[kind];
+            const lv = resourceLevel(g, kind);
+            const now = formatGatherSeconds(gatherSecondsFor(g, kind));
+            const next = lv < MAX_GATHER_LEVEL ? formatGatherSeconds(gatherSecondsAt(lv + 1)) : null;
+            const value = next !== null ? t('{a}초 → {b}초', { a: now, b: next }) : t('{n}초', { n: now });
+            const cost = resourceUpgradeCostFor(g, kind);
+            const afford = cost !== null && state.resources.coin >= cost;
             return (
-              <li key={spec.kind} data-gather-build={spec.kind}>
+              <li key={kind} data-upgrade-resource-row={kind}>
                 <button
                   type="button"
-                  className={afford ? 'isl-res-row isl-tap-row' : 'isl-res-row isl-tap-row is-off'}
-                  data-kind={spec.kind}
-                  onClick={() => onPickBuild(spec.kind)}
+                  className={afford ? 'isl-res-row isl-tap-row isl-per-row' : 'isl-res-row isl-tap-row isl-per-row is-off'}
+                  style={{ ['--res-tone' as string]: info.color }}
+                  data-upgrade-resource={kind}
+                  data-level={lv}
+                  data-cost={cost ?? ''}
+                  data-afford={afford ? 1 : 0}
+                  disabled={!afford}
+                  onClick={() => onUpgradeResource(kind)}
                 >
-                  <span className="isl-res-ico" aria-hidden="true">{spec.emoji}</span>
+                  <span className="isl-res-ico isl-per-ico" aria-hidden="true">{info.emoji}</span>
                   <span className="isl-res-mid">
-                    <b className="isl-res-name">{t(spec.kind === 'vegetable-garden' ? '텃밭 짓기' : spec.kind === 'fishing-spot' ? '낚시터 만들기' : '저장고 건설')}{built ? <small> · {t('{n}곳', { n: built })}</small> : null}</b>
-                    {spec.kind === 'fishing-spot' ? <small>{t('해안에만')}</small> : null}
+                    <b className="isl-res-name">{t(info.name)} <small>Lv.{lv}</small></b>
+                    <small>{value} · {t('1회 {n}개', { n: carryCap(g) })}</small>
                   </span>
-                  <span className="isl-tap-cost">🪙{fmt(spec.cost.coin ?? 0)} · 🪵{spec.cost.wood ?? 0}{spec.cost.stone ? ` · 🪨${spec.cost.stone}` : ''}</span>
+                  <span className="isl-tap-cost">{cost !== null ? `🪙${fmt(cost)}` : t('최고 레벨')}</span>
                 </button>
               </li>
             );
@@ -950,14 +978,13 @@ export function GatherSheet({ state, onClose, onToast, onPickBuild, onUpgrade, o
         </ul>
       </section>
 
-      <section className="isl-card isl-gather-upgrades">
+      <section className="isl-card isl-gather-upgrades isl-gather-crew">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('채취 강화')}</h4>
+          <h4 className="isl-sec-title">{t('인력 강화')}</h4>
         </div>
         <ul className="isl-res-list">
           {([
             { key: 'carry' as const, icon: '🎒', label: t('채취량 증가'), value: t('1회 {n}개', { n: carryCap(g) }) },
-            { key: 'speed' as const, icon: '⏱️', label: t('채취시간 단축'), value: speedValue },
             { key: 'workerSpeed' as const, icon: '🏃', label: t('인부 속도 증가'), value: workerSpeedValue },
           ]).map((row) => {
             const cost = upgradeCostFor(g, row.key);
@@ -1028,7 +1055,7 @@ export function NodeSheet({
   const info = RESOURCE_INFO[resource];
   // 채취 주기는 현실 초 — 2027-01-01 이동 속도 완화로 왕복 이동 시간이 커져, 분당 수확량은
   // `채취 시간 + 노드 ↔ 가장 가까운 저장고 왕복 이동 시간`(nodeRoundTrip)으로 계산한다.
-  const cycleSeconds = gatherSeconds(g);
+  const cycleSeconds = gatherSecondsFor(g, resource);
   const roundTrip = nodeRoundTrip(state, node.id);
   const travelSeconds = roundTrip?.travelSeconds ?? 0;
   const fullCycle = roundTrip?.cycleSeconds ?? cycleSeconds;

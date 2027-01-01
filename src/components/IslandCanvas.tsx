@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { demolishBubbleRect, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
+import { demolishBubbleRect, ghostActionAnchor, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
@@ -24,6 +24,7 @@ import type {
   IslandGrid,
   IslandGuest,
   Lighting,
+  ResourceKind6,
   ResourceNode,
   Season,
   TouchEventItem,
@@ -62,7 +63,7 @@ export interface CanvasTool {
 
 export interface CanvasUpgradeFxProp {
   id: number;
-  /** 강화 종류 이모지 (🎒 채취량 · ⏱️ 채취시간 · 🏃 인부 속도) */
+  /** 강화 종류 이모지 (🎒 채취량 · 🏃 인부 속도 · 자원별 채취 강화 이모지) */
   icon: string;
 }
 
@@ -82,6 +83,13 @@ export interface CanvasBuildFxProp {
   y: number;
   w: number;
   h: number;
+}
+
+/** 2027-01-01 — 탭해 고정한 고스트 위에 붙는 [✓ 확정] [✕ 취소] 버튼의 화면 좌표 (px) */
+export interface CanvasGhostUi {
+  x: number;
+  y: number;
+  valid: boolean;
 }
 
 interface IslandCanvasProps {
@@ -116,6 +124,10 @@ interface IslandCanvasProps {
   orderFx?: CanvasOrderFxProp | null;
   checkPlace: (x: number, y: number) => boolean;
   onTileTap: (x: number, y: number) => void;
+  /** 2027-01-01 — 탭해 고정한 미리보기 위치 (있으면 그 자리에 고스트를 고정하고 버튼 좌표를 알린다) */
+  ghostPin?: { x: number; y: number } | null;
+  /** 고스트 위 [✓ 확정] [✕ 취소] 버튼 앵커 (없으면 null) */
+  onGhostUi?: (ui: CanvasGhostUi | null) => void;
   onBuildingTap: (id: string) => void;
   onNodeTap: (id: string) => void;
   onWorkerTap?: (id: string) => void;
@@ -153,7 +165,8 @@ interface IslandCanvasProps {
   /** Phase 13 — 일꾼 · 홍보 배지 · 한줄평 번역 */
   workers: GatherWorker[];
   workerSpeed?: number;
-  workerGatherMinutes?: number;
+  /** 2027-01-01 — 자원 6종별 채취 시간(게임 분) — 게이트 분모가 그 일꾼이 캐는 자원의 강화 레벨을 따른다 */
+  workerGatherMinutesByResource?: Partial<Record<ResourceKind6, number>>;
   /** Phase 14 — 자원 노드 시트를 연 노드 id (강조) */
   selectedNodeId?: string | null;
   promotedIds: string[];
@@ -247,6 +260,8 @@ interface State {
   upgradeFxRun: { id: number; icon: string; born: number } | null;
   /** 이미 재생이 끝난 인력 강화 연출 id — prop 이 남아 있어도 다시 재생하지 않는다 */
   upgradeFxDoneId: number;
+  /** 마지막으로 알린 고스트 버튼 앵커 서명 — 같은 값이면 콜백을 다시 부르지 않는다 */
+  lastGhostUi: string;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -307,6 +322,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       orderFxDoneId: -1,
       upgradeFxRun: null,
       upgradeFxDoneId: -1,
+      lastGhostUi: '',
     };
     stateRef.current = S;
 
@@ -357,6 +373,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         if (S.ghost) S.ghost = null;
         return;
       }
+      // 탭해 고정한 미리보기가 있으면 그 자리를 유지한다 (포인터를 움직여도 고스트가 따라오지 않는다)
+      if (L.ghostPin) {
+        S.ghost = { x: L.ghostPin.x, y: L.ghostPin.y, w: L.tool.w, h: L.tool.h, kind: L.tool.kind, valid: L.checkPlace(L.ghostPin.x, L.ghostPin.y) };
+        if (S.reduce) paint();
+        return;
+      }
       const { tx, ty } = tileFromClient(clientX, clientY);
       const valid = L.checkPlace(tx, ty);
       S.ghost = { x: tx, y: ty, w: L.tool.w, h: L.tool.h, kind: L.tool.kind, valid };
@@ -383,6 +405,30 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         }
       }
       if (!L.tool && S.ghost) S.ghost = null;
+      // 2027-01-01 — 탭해 고정한 미리보기: 그 자리에 고스트를 고정하고, 바로 위에 뜰 [✓ 확정] [✕ 취소] 버튼 좌표를 알린다
+      const pinned = !!(L.tool && L.ghostPin && (L.tool.type === 'place' || L.tool.type === 'move'));
+      if (pinned && L.tool && L.ghostPin) {
+        S.ghost = {
+          x: L.ghostPin.x, y: L.ghostPin.y, w: L.tool.w, h: L.tool.h, kind: L.tool.kind,
+          valid: L.checkPlace(L.ghostPin.x, L.ghostPin.y),
+        };
+      }
+      if (L.onGhostUi) {
+        if (pinned && L.tool && L.ghostPin) {
+          const anchor = ghostActionAnchor(
+            { x: L.ghostPin.x, y: L.ghostPin.y, w: L.tool.w, h: L.tool.h },
+            S.cam.x, S.cam.y, S.cam.zoom, S.w, S.h,
+          );
+          const uiSig = `${anchor.x},${anchor.y},${S.ghost && S.ghost.valid ? 1 : 0}`;
+          if (uiSig !== S.lastGhostUi) {
+            S.lastGhostUi = uiSig;
+            L.onGhostUi({ x: anchor.x, y: anchor.y, valid: !!(S.ghost && S.ghost.valid) });
+          }
+        } else if (S.lastGhostUi !== '') {
+          S.lastGhostUi = '';
+          L.onGhostUi(null);
+        }
+      }
 
       // 건설 연출 — buildFx prop 이 바뀌면 망치질 시작
       if (L.buildFx) {
@@ -421,6 +467,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         rasterDay: L.rasterDay,
         labels: L.labels,
         ghost: L.tool ? S.ghost : null,
+        // 2027-01-01 — 건설·이동 모드: 섬 타일 칸 경계 격자선
+        buildGrid: !!L.tool && (L.tool.type === 'place' || L.tool.type === 'move'),
         selectedId: L.selectedId,
         buildFx,
         trash: L.trash,
@@ -444,7 +492,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         demolishIcon: L.canDemolish && !L.tool ? { confirm: !!L.demolishConfirm, label: L.demolishLabel ?? '' } : null,
         workers: L.workers,
         workerSpeed: L.workerSpeed,
-        workerGatherMinutes: L.workerGatherMinutes,
+        workerGatherMinutesByResource: L.workerGatherMinutesByResource,
         selectedNodeId: L.selectedNodeId ?? null,
         promotedIds: L.promotedIds,
         promotedLabel: L.promotedLabel,
@@ -680,7 +728,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       }
       const cafeSig = cafe ? `${cafe.id}:${cafe.x},${cafe.y}:${cafe.w},${cafe.h}` : '';
       const ghostSig = S.ghost ? `${S.ghost.x},${S.ghost.y},${S.ghost.valid ? 1 : 0}` : '';
-      const meta = `${S.cam.zoom.toFixed(3)}|${S.cam.x.toFixed(1)}|${S.cam.y.toFixed(1)}|${dominant}|${L.island.width}x${L.island.height}|${L.buildings.length}|${L.nodes.length}|${L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length}|${L.rasterDay}|${cafeSig}|${ghostSig}|${L.selectedId ?? ''}|${L.selectedNodeId ?? ''}|${L.tool ? L.tool.type : L.editMode ? 'edit' : 'normal'}`;
+      const meta = `${S.cam.zoom.toFixed(3)}|${S.cam.x.toFixed(1)}|${S.cam.y.toFixed(1)}|${dominant}|${L.island.width}x${L.island.height}|${L.buildings.length}|${L.nodes.length}|${L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length}|${L.rasterDay}|${cafeSig}|${ghostSig}|${L.selectedId ?? ''}|${L.selectedNodeId ?? ''}|${L.tool ? `${L.tool.type}:${L.ghostPin ? 1 : 0}` : L.editMode ? 'edit' : 'normal'}`;
       if (meta !== S.lastMeta) {
         S.lastMeta = meta;
         canvas.dataset.zoom = S.cam.zoom.toFixed(3);
@@ -692,6 +740,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         canvas.dataset.nodes = String(L.nodes.length);
         canvas.dataset.nodesReady = String(L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length);
         canvas.dataset.ghost = ghostSig;
+        canvas.dataset.ghostPinned = L.ghostPin && L.tool ? '1' : '0';
+        canvas.dataset.buildGrid = !!L.tool && (L.tool.type === 'place' || L.tool.type === 'move') ? '1' : '0';
         canvas.dataset.mode = L.tool ? L.tool.type : L.editMode ? 'edit' : 'normal';
         canvas.dataset.tool = L.tool ? `${L.tool.type}:${L.tool.kind}:${L.tool.buildingId ?? ''}` : '';
         if (cafePos) {
@@ -792,7 +842,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // 검증용 — 일꾼별 채취 게이지 진행률 0~1 (render.ts 의 머리 위 게이지와 같은 식) · 채취 중이 아니면 -1
       canvas.dataset.workerGather = L.workers
         .map((w) => {
-          const mins = Math.max(1, L.workerGatherMinutes ?? GATHER_MINUTES[0]);
+          const mins = Math.max(1, L.workerGatherMinutesByResource?.[w.focus] ?? GATHER_MINUTES[0]);
           const p = w.phase === 'gather' ? Math.min(1, Math.max(0, 1 - (w.timer - S.extra) / mins)) : -1;
           return `${w.id}:${w.phase}:${w.timer}:${p.toFixed(3)}`;
         })

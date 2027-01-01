@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useI18n } from '../lib/i18n';
-import IslandCanvas, { type CanvasBuildFxProp, type CanvasTool, type CanvasOrderFxProp, type CanvasUpgradeFxProp } from './IslandCanvas';
+import IslandCanvas, { type CanvasBuildFxProp, type CanvasGhostUi, type CanvasTool, type CanvasOrderFxProp, type CanvasUpgradeFxProp } from './IslandCanvas';
 import {
   BuildSheet,
   BuildingSheet,
@@ -79,11 +79,13 @@ import {
   removeWorkerFromNode,
   RESOURCE_NODE_KIND,
   RESOURCE_INFO,
+  RESOURCE_ORDER,
   transferWorkerToNode,
   upgradeGather,
+  upgradeResourceGather,
   workerHireCost,
   workerSpeed,
-  gatherMinutes,
+  gatherMinutesFor,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { compactResourceNumber } from '../lib/island/format';
@@ -166,6 +168,10 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const toastTimer = useRef<number | null>(null);
   // Phase 7 — 건설 모드 · 철거 선택 · 건설 연출
   const [tool, setTool] = useState<ToolState>(null);
+  /** 2027-01-01 — 건설·이동 모드에서 탭해 고정한 미리보기 위치 (이 자리에 고스트 + ✓확정/✕취소 버튼) */
+  const [preview, setPreview] = useState<{ x: number; y: number } | null>(null);
+  /** 캔버스가 계산한 고스트 위 버튼 위치 (화면 px) — 화면 밖으로 나가지 않게 캔버스가 클램프해서 준다 */
+  const [ghostUi, setGhostUi] = useState<CanvasGhostUi | null>(null);
   const [editMode, setEditMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [buildFx, setBuildFx] = useState<CanvasBuildFxProp | null>(null);
@@ -209,6 +215,21 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [],
   );
 
+  // 건설·이동 도구가 바뀌거나 끝나면 고정한 미리보기는 지운다
+  const toolKey = tool ? `${tool.type}:${tool.kind}:${tool.buildingId ?? ''}` : '';
+  useEffect(() => {
+    setPreview(null);
+    setGhostUi(null);
+  }, [toolKey]);
+
+  const handleGhostUi = useCallback((ui: CanvasGhostUi | null) => {
+    setGhostUi((prev) => {
+      if (!ui) return prev === null ? prev : null;
+      if (prev && prev.x === ui.x && prev.y === ui.y && prev.valid === ui.valid) return prev;
+      return ui;
+    });
+  }, []);
+
   // Esc 로도 닫는다 (엔딩 → 도크 트레이 → 축제 배너 미리보기 순)
   // 초기화 확인 모달이 열려 있으면 Esc 는 모달만 닫는다 (뒤의 설정 트레이는 그대로)
   useEffect(() => {
@@ -216,7 +237,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (event.key !== 'Escape') return;
       if (document.querySelector('[data-reset-modal]')) return;
       if (ending) setEnding(null);
-      else if (tool) { setTool(null); setSelectedId(null); }
+      else if (tool) { setTool(null); setPreview(null); setSelectedId(null); }
       else if (dock) { setDock(null); setNodeId(null); setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
       else if (festivalPreview) setFestivalPreview(false);
       else { setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
@@ -340,6 +361,20 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, tool],
   );
 
+  /** 지금 도구로 이 타일에 놓을 수 없는 이유 — 놓을 수 있으면 null */
+  const placeReason = useCallback(
+    (x: number, y: number): PlacementError | null => {
+      if (!tool) return null;
+      if (tool.type === 'move' && tool.buildingId) {
+        const res = checkBuildingMove(state, tool.buildingId, x, y);
+        return res === 'missing' ? null : res;
+      }
+      if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y);
+      return null;
+    },
+    [state, tool],
+  );
+
   const handleTileTap = useCallback(
     (x: number, y: number) => {
       if (!tool) return;
@@ -371,39 +406,60 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         }
         return;
       }
-      if (tool.type === 'place') {
-        const res = tryPlaceBuilding(state, tool.kind as BuildingKind, x, y);
-        if (res.ok && res.building) {
-          const b = res.building;
-          update(() => res.state);
-          audio.playSfx('place');
-          setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
-          setTool(null);
-          setSelectedId(null);
-          showToast(t('배치 완료 · {name}', { name: t(specFor(b.kind)?.name ?? b.name) }));
-        } else if (res.reason) {
-          showToast(placeErrorText(res.reason));
-        }
-        return;
-      }
-      if (tool.type === 'move' && tool.buildingId) {
-        const res = tryMoveBuilding(state, tool.buildingId, x, y);
-        if (res.ok && res.building) {
-          const b = res.building;
-          update(() => res.state);
-          audio.playSfx('place');
-          setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
-          setTool(null);
-          setSelectedId(null);
-          showToast(t(b.kind === 'campfire' ? '모닥불을 옮겼어요' : '건물을 옮겼어요'));
-        } else if (res.reason && res.reason !== 'missing') {
-          showToast(placeErrorText(res.reason));
-        }
+      // 2027-01-01 — 건설·이동 모드: 탭하면 바로 짓지 않고 그 자리에 고스트를 고정한다.
+      // 고스트 위에 뜨는 작은 [✓ 확정] [✕ 취소] 버튼으로 확정한다 (다른 빈 타일을 탭하면 미리보기가 옮겨감)
+      if (tool.type === 'place' || (tool.type === 'move' && tool.buildingId)) {
+        setPreview((cur) => (cur && cur.x === x && cur.y === y ? cur : { x, y }));
+        const reason = placeReason(x, y);
+        if (reason) showToast(placeErrorText(reason));
         return;
       }
     },
-    [state, tool, update, showToast, t, placeErrorText],
+    [state, tool, update, showToast, t, placeErrorText, placeReason],
   );
+
+  /** 미리보기 자리로 실제 건설·이동 확정 — 자원 차감·연출·토스트 */
+  const confirmPlacement = useCallback(() => {
+    if (!tool || !preview) return;
+    if (tool.type === 'place') {
+      const res = tryPlaceBuilding(state, tool.kind as BuildingKind, preview.x, preview.y);
+      if (res.ok && res.building) {
+        const b = res.building;
+        update(() => res.state);
+        audio.playSfx('place');
+        setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+        setTool(null);
+        setPreview(null);
+        setSelectedId(null);
+        showToast(t('배치 완료 · {name}', { name: t(specFor(b.kind)?.name ?? b.name) }));
+      } else if (res.reason) {
+        showToast(placeErrorText(res.reason));
+      }
+      return;
+    }
+    if (tool.type === 'move' && tool.buildingId) {
+      const res = tryMoveBuilding(state, tool.buildingId, preview.x, preview.y);
+      if (res.ok && res.building) {
+        const b = res.building;
+        update(() => res.state);
+        audio.playSfx('place');
+        setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+        setTool(null);
+        setPreview(null);
+        setSelectedId(null);
+        showToast(t(b.kind === 'campfire' ? '모닥불을 옮겼어요' : '건물을 옮겼어요'));
+      } else if (res.reason && res.reason !== 'missing') {
+        showToast(placeErrorText(res.reason));
+      }
+    }
+  }, [state, tool, preview, update, showToast, t, placeErrorText]);
+
+  /** 고스트 미리보기 취소 — 아무것도 바뀌지 않은 원래 상태로 돌아간다 */
+  const cancelPlacement = useCallback(() => {
+    setTool(null);
+    setPreview(null);
+    setSelectedId(null);
+  }, []);
 
   const handleBuildingTap = useCallback((id: string) => {
     setTool(null);
@@ -436,10 +492,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   }, []);
 
   /**
-   * 맵의 자원 노드는 톡 탭해도 시트를 열지 않는다 (자원 확인·일꾼 배치는 아래 `자원` 트레이에서).
-   * 노드별 일꾼 배치·해제는 채취 트레이의 자원 노드 목록에서 노드를 누르면 열린다.
+   * 맵의 자원 노드를 탭하면 그 노드 시트를 연다 — 2027-01-01 "자원 탭에서 자원 노드는 지워줘" 로
+   * 자원 탭의 노드 목록이 없어져, 일꾼 배치·해제는 맵의 노드를 탭해 연다.
    */
-  const handleNodeTap = useCallback((_id: string) => {}, []);
+  const handleNodeTap = useCallback((id: string) => {
+    setTool(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
+    setNodeId(id);
+    setDock('node');
+  }, []);
 
   /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 · 이미 다른 일꾼이 점유한 노드는 안내 토스트 */
   const handleAssignNode = useCallback(
@@ -511,15 +575,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const handleOpenGather = useCallback(() => {
     setNodeId(null);
     setDock('gather');
-  }, []);
-
-  /** 채취 트레이의 자원 노드 목록 → 그 노드 시트 열기 (일꾼 배치·해제) */
-  const handleOpenNodeFromGather = useCallback((id: string) => {
-    setSelectedId(null);
-    setSelectedWorkerId(null);
-    setConfirmDemolish(false);
-    setNodeId(id);
-    setDock('node');
   }, []);
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
@@ -752,11 +807,29 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       const res = upgradeGather(state, which);
       if (res.ok) {
         update(() => res.state);
-        // 인력 강화(채취량·채취시간·인부 속도)면 일꾼 전원에게 황금 기운 연출
-        const icon = which === 'carry' ? '🎒' : which === 'speed' ? '⏱️' : which === 'workerSpeed' ? '🏃' : null;
+        // 인력 강화(채취량·인부 속도)면 일꾼 전원에게 황금 기운 연출
+        const icon = which === 'carry' ? '🎒' : which === 'workerSpeed' ? '🏃' : null;
         if (icon) setUpgradeFx({ id: fxIdRef.current++, icon });
         audio.playSfx('levelup');
         showToast(t('업그레이드 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
+      } else if (res.reason === 'max') {
+        showToast(t('최고 레벨이에요'));
+      } else {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 자원 6종별 채취 강화 — 그 자원만 한 단계 오른다 (10 → 8 → 6 → 4 → 2.5초) */
+  const handleUpgradeResource = useCallback(
+    (kind: ResourceKind6) => {
+      const res = upgradeResourceGather(state, kind);
+      if (res.ok) {
+        update(() => res.state);
+        setUpgradeFx({ id: fxIdRef.current++, icon: RESOURCE_INFO[kind].emoji });
+        audio.playSfx('levelup');
+        showToast(t('{name} 채취 강화 · Lv.{lv}', { name: t(RESOURCE_INFO[kind].name), lv: res.level ?? 2 }));
       } else if (res.reason === 'max') {
         showToast(t('최고 레벨이에요'));
       } else {
@@ -1138,6 +1211,13 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
   const promotedLabel = t('홍보 중');
 
+  // 자원 6종별 채취 시간(게임 분) — 일꾼 머리 위 게이트 분모는 그 일꾼이 캐는 자원의 강화 레벨을 따른다
+  const gatherMinutesByResource = useMemo(() => {
+    const out = {} as Record<ResourceKind6, number>;
+    for (const kind of RESOURCE_ORDER) out[kind] = gatherMinutesFor(state.gather, kind);
+    return out;
+  }, [state.gather]);
+
   const dockIcons = [
     { kind: 'build' as const, label: t('건설'), icon: <BuildIcon />, cls: 'is-build' },
     { kind: 'gather' as const, label: t('자원'), icon: <GatherIcon />, cls: 'is-gather' },
@@ -1186,6 +1266,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           orderFx={orderFx}
           checkPlace={checkPlace}
           onTileTap={handleTileTap}
+          ghostPin={tool && preview ? preview : null}
+          onGhostUi={handleGhostUi}
           onBuildingTap={handleBuildingTap}
           onNodeTap={handleNodeTap}
           onWorkerTap={handleWorkerTap}
@@ -1213,7 +1295,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onDemolishTap={handleDemolishIcon}
           workers={state.gather.workers}
           workerSpeed={workerSpeed(state.gather)}
-          workerGatherMinutes={gatherMinutes(state.gather)}
+          workerGatherMinutesByResource={gatherMinutesByResource}
           selectedNodeId={dock === 'node' ? nodeId : null}
           promotedIds={promotedIds}
           promotedLabel={promotedLabel}
@@ -1222,6 +1304,40 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         />
         {festivalTitleKey ? (
           <FestivalTitle emoji={festivalStatus.def.emoji} name={t(festivalStatus.def.name)} />
+        ) : null}
+        {/* 2027-01-01 — 건설·이동 모드: 탭해 고정한 고스트 바로 위에 작은 [✓ 확정] [✕ 취소] 버튼.
+            위치는 캔버스가 고스트 지붕 위로 계산해 화면 밖·HUD 아래로 나가지 않게 클램프해서 준다 */}
+        {tool && preview && ghostUi ? (
+          <div
+            className="isl-ghost-acts"
+            data-ghost-acts="1"
+            data-ghost-x={preview.x}
+            data-ghost-y={preview.y}
+            data-ghost-valid={ghostUi.valid ? '1' : '0'}
+            style={{ left: `${ghostUi.x}px`, top: `${ghostUi.y}px` }}
+            role="group"
+            aria-label={t('배치 확인')}
+          >
+            <button
+              type="button"
+              className="isl-ghost-btn is-confirm"
+              data-ghost-confirm="1"
+              disabled={!ghostUi.valid}
+              aria-label={t('확정')}
+              onClick={confirmPlacement}
+            >
+              ✓ {t('확정')}
+            </button>
+            <button
+              type="button"
+              className="isl-ghost-btn is-cancel"
+              data-ghost-cancel="1"
+              aria-label={t('취소')}
+              onClick={cancelPlacement}
+            >
+              ✕ {t('취소')}
+            </button>
+          </div>
         ) : null}
       </div>
 
@@ -1369,11 +1485,10 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             state={state}
             onClose={closeDock}
             onToast={showToast}
-            onPickBuild={pickBuild}
             onUpgrade={handleUpgradeGather}
+            onUpgradeResource={handleUpgradeResource}
             onHireWorker={handleHireWorker}
             onFireWorker={handleFireWorker}
-            onOpenNode={handleOpenNodeFromGather}
           />
         ) : null}
         {dock === 'node' && nodeId ? (

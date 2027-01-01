@@ -910,9 +910,22 @@ function normalizeGather(raw: unknown): GatherState {
     };
   });
   const workers = deduped.length > 0 ? deduped : init.workers;
+  // 자원 6종별 채취 강화 — 새 저장은 `resourceLv`, 옛 저장(통합 `gatherSpeedLv`)은 그 레벨을 6종에 그대로 물려준다
+  // ( "채취강화는 자원별로" 개편 — 기존에 올려 둔 강화 손실 없음 )
+  const legacySpeedLv = num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true });
+  const rawResourceLv = isRec(raw.resourceLv) ? raw.resourceLv : {};
+  const resourceLvOf = (kind: string) => num(rawResourceLv[kind], legacySpeedLv, { min: 1, max: MAX_GATHER_LEVEL, int: true });
+  const resourceLv = {
+    wood: resourceLvOf('wood'),
+    stone: resourceLvOf('stone'),
+    iron: resourceLvOf('iron'),
+    gold: resourceLvOf('gold'),
+    veggie: resourceLvOf('veggie'),
+    fish: resourceLvOf('fish'),
+  };
   return {
     store: normalizeStore(raw.store, init.store),
-    gatherSpeedLv: num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
+    resourceLv,
     carryLv: num(raw.carryLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     workerSpeedLv: num(raw.workerSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
     shopSpeedLv: num(raw.shopSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),
