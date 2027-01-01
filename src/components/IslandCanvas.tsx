@@ -10,7 +10,7 @@ import {
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
-import { workerBodyBob, workerSeed, lookTargetFor, toolSwing, toolFor, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
+import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
@@ -46,6 +46,38 @@ import type {
  */
 
 type LightingWeights = Record<Lighting, number>;
+
+
+/** 철광석 아이콘 — 곡괭이 이모지 대신 진한 잿빛 광석(금속 결 박힌 돌)을 직접 그린다 */
+function drawIronOreIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const s = size / 24;
+  ctx.save();
+  ctx.translate(x - 12 * s, y - 12 * s);
+  ctx.scale(s, s);
+  ctx.beginPath();
+  ctx.moveTo(4, 16); ctx.lineTo(6.5, 8.5); ctx.lineTo(12, 5); ctx.lineTo(18.5, 7.5);
+  ctx.lineTo(20.5, 14); ctx.lineTo(17, 19.5); ctx.lineTo(8, 20); ctx.closePath();
+  ctx.fillStyle = '#55585e'; ctx.fill();
+  ctx.strokeStyle = '#33363b'; ctx.lineWidth = 1.6; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.strokeStyle = 'rgba(200,204,210,0.95)'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(8.2, 10.2); ctx.lineTo(10.4, 9.2);
+  ctx.moveTo(13.8, 9.4); ctx.lineTo(16.2, 10.2);
+  ctx.moveTo(9.6, 15.6); ctx.lineTo(12.2, 15);
+  ctx.moveTo(14.8, 14.8); ctx.lineTo(17, 16);
+  ctx.stroke();
+  ctx.fillStyle = '#e8ebef';
+  ctx.beginPath(); ctx.arc(15.6, 11.6, 1.15, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+/** 자원 아이콘 한 칸 — 'iron-ore' 면 광석 그림, 아니면 이모지 글자 */
+function drawResourceIcon(ctx: CanvasRenderingContext2D, icon: string, x: number, y: number, size: number) {
+  if (icon === 'iron-ore') { drawIronOreIcon(ctx, x, y, size); return; }
+  ctx.font = `${size}px sans-serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(icon, x, y);
+}
 
 function singleBand(band: Lighting): LightingWeights {
   const weights = {} as LightingWeights;
@@ -141,8 +173,6 @@ interface IslandCanvasProps {
   onNodeTap: (id: string) => void;
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
-  /** 2027-01-01 — 자원 탭 일꾼 목록에서 탭한 일꾼으로 카메라를 부드럽게 이동(포커스) */
-  focusOn?: { id?: string; gx: number; gy: number; nonce: number } | null;
   onWorkerAssign?: (workerId: string, kind: string) => void;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
@@ -279,9 +309,6 @@ interface State {
   /** 마지막으로 알린 고스트 버튼 앵커 서명 — 같은 값이면 콜백을 다시 부르지 않는다 */
   lastGhostUi: string;
   lastNodeUi: string;
-  /** 2027-01-01 — 일꾼 포커스: 마지막으로 처리한 nonce 와 부드럽게 이동할 카메라 목표(월드 좌표) */
-  focusNonce: number;
-  focusTarget: { x: number; y: number } | null;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -344,8 +371,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       upgradeFxDoneId: -1,
       lastGhostUi: '',
       lastNodeUi: '',
-      focusNonce: 0,
-      focusTarget: null,
     };
     stateRef.current = S;
 
@@ -567,7 +592,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
           const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
-          const icons = ['🪵','🪨','⛏️','🪙','🥬','🐟'];
+          const icons = ['🪵','🪨','iron-ore','🪙','🥬','🐟'];
           const bw = icons.length * 34 + 12;
           // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
           // 위 공간이 없으면(상단 HUD에 잘림) 일꾼 아래로 뒤집어 띄운다.
@@ -600,7 +625,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           ctx.closePath(); ctx.fill();
           ctx.font = '22px sans-serif';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          icons.forEach((ic, i) => ctx.fillText(ic, bx + 6 + i * 34 + 17, by + 23));
+          icons.forEach((ic, i) => drawResourceIcon(ctx, ic, bx + 6 + i * 34 + 17, by + 23, 22));
           ctx.restore();
           canvas.dataset.workerBubble = `${bx.toFixed(0)},${by.toFixed(0)},${bw},44`;
         } else {
@@ -695,9 +720,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             ctx.beginPath();
             ctx.moveTo(tailX - 6, by + bh - 1); ctx.lineTo(tailX + 6, by + bh - 1); ctx.lineTo(tailX, tipY);
             ctx.closePath(); ctx.fill();
-            ctx.font = `${Math.round(21 * pop)}px sans-serif`;
-            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-            ctx.fillText(upgradeIcon, bx + bw / 2, by + bh / 2 + 1);
+            drawResourceIcon(ctx, upgradeIcon, bx + bw / 2, by + bh / 2 + 1, Math.round(21 * pop));
             ctx.restore();
           });
         }
@@ -741,9 +764,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           ctx.beginPath();
           ctx.moveTo(tailX - 6, by + bh - 1); ctx.lineTo(tailX + 6, by + bh - 1); ctx.lineTo(tailX, tipY);
           ctx.closePath(); ctx.fill();
-          ctx.font = `${Math.round(21 * pop)}px sans-serif`;
-          ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-          ctx.fillText(S.orderFxRun.icon, bx + bw / 2, by + bh / 2 + 1);
+          drawResourceIcon(ctx, S.orderFxRun.icon, bx + bw / 2, by + bh / 2 + 1, Math.round(21 * pop));
           ctx.restore();
         }
       }
@@ -879,16 +900,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         })
         .join(';');
       // 검증용 — 일꾼별 도구질 위상 (cycle 0~1 · after 타격 후 흐른 몫, 타격 전이면 -1)
-      // 2027-01-01: 도끼(wood) / 곡괭이(stone·iron·gold) 도구·각도·들어올림·내리찍음·히트스톱까지 싣는다
       canvas.dataset.workerSwing = L.workers
         .map((w) => {
-          const tool = toolFor(w.focus) ?? 'pick';
-          const sw = toolSwing(S.time, workerSeed(w.id), tool);
-          return `${w.id}:${sw.cycle.toFixed(3)}:${sw.after.toFixed(3)}:${sw.tool}:${sw.angle.toFixed(3)}:${sw.windup.toFixed(3)}:${sw.down.toFixed(3)}:${sw.hitstop.toFixed(3)}`;
+          const sw = gatherSwing(S.time, workerSeed(w.id));
+          return `${w.id}:${sw.cycle.toFixed(3)}:${sw.after.toFixed(3)}`;
         })
         .join(';');
-      // 검증용 — 일꾼별 손 도구 (wood=axe · stone/iron/gold=pick · veggie/fish=none)
-      canvas.dataset.workerTool = L.workers.map((w) => `${w.id}:${toolFor(w.focus) ?? 'none'}:${w.focus}`).join(';');
       // 검증용 — 일꾼별 채취 게이지 진행률 0~1 (render.ts 의 머리 위 게이지와 같은 식) · 채취 중이 아니면 -1
       canvas.dataset.workerGather = L.workers
         .map((w) => {
@@ -972,7 +989,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
 
     const onDown = (e: PointerEvent) => {
       if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
-      S.focusTarget = null; // 손으로 만지면 자동 포커스 이동은 멈춘다
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       try {
         canvas.setPointerCapture(e.pointerId);
@@ -1230,7 +1246,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
 
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      S.focusTarget = null;
       const rect = canvas.getBoundingClientRect();
       const px = e.clientX - rect.left;
       const py = e.clientY - rect.top;
@@ -1299,32 +1314,6 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         let sum = 0;
         for (const b of LIGHTING_BANDS) sum += S.weights[b];
         if (sum > 0.001) for (const b of LIGHTING_BANDS) S.weights[b] /= sum;
-      }
-      // 2027-01-01 — 일꾼 목록에서 탭한 일꾼으로 카메라를 부드럽게 이동(포커스). 확대도 살짝 올려 찾기 쉽게
-      {
-        const f = L.focusOn;
-        if (f && f.nonce !== S.focusNonce) {
-          S.focusNonce = f.nonce;
-          const wp = isoPoint(f.gx, f.gy);
-          // 시트(하단 패널)가 화면 아래쪽을 가리므로 일꾼이 시트 위 보이는 영역 중앙(화면 y≈307)에 오도록
-          // 카메라 중심을 일꾼보다 아래(+110)에 둔다 (줌 1.2 기준)
-          S.focusTarget = { x: wp.x, y: wp.y - 14 + 110 };
-        }
-        if (S.focusTarget) {
-          const k = Math.min(1, Math.max(0.06, dt * 5.2));
-          const tz = Math.max(S.cam.zoom, 1.2);
-          S.cam.x += (S.focusTarget.x - S.cam.x) * k;
-          S.cam.y += (S.focusTarget.y - S.cam.y) * k;
-          S.cam.zoom += (tz - S.cam.zoom) * k;
-          clampCam();
-          if (Math.hypot(S.focusTarget.x - S.cam.x, S.focusTarget.y - S.cam.y) < 1.0 && Math.abs(S.cam.zoom - tz) < 0.01) {
-            S.cam.x = S.focusTarget.x;
-            S.cam.y = S.focusTarget.y;
-            S.cam.zoom = tz;
-            clampCam();
-            S.focusTarget = null;
-          }
-        }
       }
       paint();
     };

@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { IconClose } from './Icons';
+import { ResourceIcon } from './ResourceIcon';
 import { useI18n } from '../lib/i18n';
 import { DEMOLISH_GLYPH_PATHS } from '../lib/island/glyphs';
 import {
@@ -12,7 +13,6 @@ import {
 } from '../lib/island/dummy';
 import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import {
-  buildCost,
   canAfford,
   LANDSCAPE_SPECS,
   MATERIAL_PRICES,
@@ -42,9 +42,20 @@ import {
   SHOP_AD_SALES_MULT,
 } from '../lib/island/marketing';
 import {
+  carryCap,
+  formatGatherSeconds,
+  gatherSecondsAt,
+  gatherSecondsFor,
+  MAX_GATHER_LEVEL,
   MAX_WORKERS,
   RESOURCE_INFO,
+  RESOURCE_ORDER,
+  resourceLevel,
+  resourceUpgradeCostFor,
+  upgradeCostFor,
+  upgradeLevel,
   workerHireCost,
+  workerTilesPerSec,
   type UpgradeKey,
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
@@ -213,7 +224,7 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
       title={t(building.name)}
       className="isl-building"
       onClose={onClose}
-      headRight={building.kind === 'campfire' ? undefined : <DemolishButton {...demolish} />}
+      headRight={<DemolishButton {...demolish} />}
     >
       {building.kind === 'vegetable-garden' ? (
         <p className="isl-note">{t('일꾼에게 🥬를 지정하면 여기서 수확해 저장고에 반납하고 코인을 받아요')}</p>
@@ -238,18 +249,18 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
           ) : null}
         </>
       ) : null}
-      {building.kind === 'campfire' ? null : <p className="isl-note">{t('철거하면 건설 비용 일부를 돌려받아요')}</p>}
+      <p className="isl-note">{t('철거하면 건설 비용 일부를 돌려받아요')}</p>
     </IslandSheet>
   );
 }
 
 /* ---------- 건물 비용 (건설 카드 공용) — 자원 하나가 한 줄, 세로 정렬 · 작은 tabular-nums ---------- */
 
-// 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게" — 비용 표시도 3종만
 const BUILD_COST_ROWS: { key: keyof BuildCost; icon: string; label: string }[] = [
   { key: 'coin', icon: '🪙', label: '코인' },
+  { key: 'wood', icon: '🪵', label: '목재' },
   { key: 'stone', icon: '🪨', label: '돌' },
-  { key: 'steel', icon: '⛏️', label: '철광석' },
+  { key: 'steel', icon: '🔩', label: '강철' },
 ];
 
 /**
@@ -366,7 +377,7 @@ export function BuildSheet({
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
           const spec = specFor(shop.id as BuildingKind);
           // 뉴게임+ 회차 배율을 반영한 실제 건설 비용으로 부족 여부를 판단한다
-          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : scaledBuildCost(state, buildCost(shop.coin, shop.stone ?? 0, shop.steel ?? 0, shop.wood ?? 0));
+          const cost: BuildCost = spec ? scaledBuildCost(state, spec.cost) : { coin: shop.coin, wood: shop.wood, stone: shop.stone, steel: shop.steel };
           const afford = canAfford(state.resources, cost);
           const canPick = !owned && afford;
           return (
@@ -857,37 +868,15 @@ interface GatherActions {
   onFireWorker: (workerId: string) => void;
   /** 배치된 일꾼을 빼서 유휴로 (노드 탭은 잔여량만 보여 주므로 여기서 관리) */
   onUnassignWorker: (workerId: string) => void;
-  /** 2027-01-01 — 목록에서 일꾼을 탭하면 지도 카메라를 그 일꾼 위치로 옮긴다 */
-  onFocusWorker: (workerId: string) => void;
 }
 
-/**
- * 자원 탭 — 2027-01-01 사용자 요청:
- *  - "자원탭에서 일꾼 고용만 남겨" → 자원별 채취 강화·인력 강화·안내 문구는 모두 뺐다
- *  - "일꾼 고용 옆에 해고 버튼 추가해주고 해고 버튼 누르면 해고할 인력들 선택할수잇게" →
- *    상단에 [일꾼 고용 · 10G] + [해고] 나란히, [해고] 를 누르면 일꾼 목록이 펼쳐지고
- *    행을 탭하면 그 일꾼 위치로 카메라가 부드럽게 이동(포커스), 행 우측 빨간 [해고] 로 바로 해고.
- */
-export function GatherSheet({ state, onClose, onToast, onHireWorker, onFireWorker, onFocusWorker }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResource, onHireWorker, onFireWorker, onUnassignWorker }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
   const nextHire = workerHireCost(g.workers.length);
-  const [fireOpen, setFireOpen] = useState(false);
-  const canFireAny = g.workers.length > 1; // 마지막 1명은 해고 불가 (fireWorker 와 같은 규칙)
-  useEffect(() => {
-    if (!canFireAny) setFireOpen(false);
-  }, [canFireAny]);
-
-  const workerSummary = (w: (typeof g.workers)[number]) => {
-    const info = RESOURCE_INFO[w.focus];
-    if (w.phase === 'toWarehouse' || w.phase === 'deposit') return `📦 ${t('저장고로 이동')}`;
-    if (w.nodeId) return `${info.emoji} ${t(info.name)}`;
-    if (w.phase === 'warm') return `🔥 ${t('불 쬐는 중')}`;
-    if (w.phase === 'toCampfire') return `🚶 ${t('모닥불로 가는 중')}`;
-    return `💤 ${t('유휴')}`;
-  };
-  const workerIcon = (w: (typeof g.workers)[number]) => (w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.carry > 0 ? '📦' : '🧑‍🌾');
+  // 일꾼 이동 속도는 현실 초당 칸 수로 보여 준다 (Lv.1 2칸/초 → Lv.5 4.2칸/초)
+  const workerSpeedValue = t('속도 {n}칸/초', { n: workerTilesPerSec(g).toFixed(1).replace(/\.0$/, '') });
 
   return (
     <IslandSheet
@@ -899,12 +888,10 @@ export function GatherSheet({ state, onClose, onToast, onHireWorker, onFireWorke
       <section className="isl-card isl-gather-workers">
         <div className="isl-block-head">
           <h4 className="isl-sec-title">{t('인력 고용')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
-        </div>
-        <div className="isl-hire-row">
           {nextHire !== null ? (
             <button
               type="button"
-              className={state.resources.coin >= nextHire ? 'isl-mini-btn isl-hire-btn' : 'isl-mini-btn isl-hire-btn is-off'}
+              className={state.resources.coin >= nextHire ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
               data-hire-worker="1"
               data-cost={nextHire}
               onClick={() => onHireWorker()}
@@ -914,41 +901,121 @@ export function GatherSheet({ state, onClose, onToast, onHireWorker, onFireWorke
           ) : (
             <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
           )}
-          <button
-            type="button"
-            className={`isl-mini-btn isl-fire-toggle${fireOpen ? ' is-on' : ''}${canFireAny ? '' : ' is-off'}`}
-            data-fire-open="1"
-            data-fire-open-state={fireOpen ? '1' : '0'}
-            aria-expanded={fireOpen}
-            disabled={!canFireAny}
-            onClick={() => setFireOpen((v) => !v)}
-          >
-            {t('해고')}
-          </button>
         </div>
-        {fireOpen ? (
-          <ul className="isl-worker-list isl-fire-list">
-            {g.workers.map((w) => (
-              <li key={w.id} className="isl-worker-row isl-fire-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
-                <button type="button" className="isl-worker-pick" data-focus-worker={w.id} onClick={() => onFocusWorker(w.id)} aria-label={`${t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })} · ${t('지도에서 이 일꾼 보기')}`}>
-                  <span className="isl-worker-ico" aria-hidden="true">{workerIcon(w)}</span>
-                  <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
-                  <span className="isl-worker-focus">{workerSummary(w)}</span>
-                </button>
+        <ul className="isl-worker-list">
+          {g.workers.map((w) => {
+            const info = RESOURCE_INFO[w.focus];
+            return (
+              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
+                <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : '🧑‍🌾'}</span>
+                <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                <span className="isl-worker-focus">
+                  {w.nodeId
+                    ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
+                    : w.phase === 'warm'
+                      ? `🔥 ${t('불 쬐는 중')}`
+                      : w.phase === 'toCampfire'
+                        ? `🚶 ${t('모닥불로 가는 중')}`
+                        : `💤 ${t('유휴')}`}
+                </span>
+                {w.nodeId ? (
+                  <button type="button" className="isl-mini-btn" data-unassign-worker={w.id} onClick={() => onUnassignWorker(w.id)}>
+                    {t('일꾼 빼기')}
+                  </button>
+                ) : null}
+                {g.workers.length > 1 ? (
+                  <button type="button" className="isl-mini-btn" data-fire-worker={w.id} onClick={() => onFireWorker(w.id)}>
+                    {t('해고')}
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+        <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
+        <p className="isl-note">{t('노드를 누르면 남은 자원 숫자만 보여요')}</p>
+      </section>
+
+      {/* 2027-01-01: "자원 탭에서 자원 노드는 지워줘" · "텃밭·낚시터·저장고는 건설 탭으로" —
+          자원 탭에는 일꾼 고용·관리 + 자원 6종별 채취 강화 + 인력 강화만 남긴다 */}
+      <section className="isl-card isl-gather-upgrades isl-gather-per">
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('채취 강화')}</h4>
+          <small className="isl-gather-per-hint">{t('자원마다 따로 강화해요')}</small>
+        </div>
+        <ul className="isl-res-list isl-per-list">
+          {RESOURCE_ORDER.map((kind) => {
+            const info = RESOURCE_INFO[kind];
+            const lv = resourceLevel(g, kind);
+            const now = formatGatherSeconds(gatherSecondsFor(g, kind));
+            const next = lv < MAX_GATHER_LEVEL ? formatGatherSeconds(gatherSecondsAt(lv + 1)) : null;
+            const value = next !== null ? t('{a}초 → {b}초', { a: now, b: next }) : t('{n}초', { n: now });
+            const cost = resourceUpgradeCostFor(g, kind);
+            const afford = cost !== null && state.resources.coin >= cost;
+            return (
+              <li key={kind} data-upgrade-resource-row={kind}>
                 <button
                   type="button"
-                  className="isl-mini-btn isl-fire-btn"
-                  data-fire-worker={w.id}
-                  disabled={g.workers.length <= 1}
-                  onClick={() => onFireWorker(w.id)}
+                  className={afford ? 'isl-res-row isl-tap-row isl-per-row' : 'isl-res-row isl-tap-row isl-per-row is-off'}
+                  style={{ ['--res-tone' as string]: info.color }}
+                  data-upgrade-resource={kind}
+                  data-level={lv}
+                  data-cost={cost ?? ''}
+                  data-afford={afford ? 1 : 0}
+                  disabled={!afford}
+                  onClick={() => onUpgradeResource(kind)}
                 >
-                  {t('해고')}
+                  <span className="isl-res-ico isl-per-ico" aria-hidden="true"><ResourceIcon kind={kind} /></span>
+                  <span className="isl-res-mid">
+                    <b className="isl-res-name">{t(info.name)} <small>Lv.{lv}</small></b>
+                    <small>{value} · {t('1회 {n}개', { n: carryCap(g) })}</small>
+                  </span>
+                  <span className="isl-tap-cost">{cost !== null ? `🪙${fmt(cost)}` : t('최고 레벨')}</span>
                 </button>
               </li>
-            ))}
-          </ul>
-        ) : null}
+            );
+          })}
+        </ul>
       </section>
+
+      <section className="isl-card isl-gather-upgrades isl-gather-crew">
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">{t('인력 강화')}</h4>
+        </div>
+        <ul className="isl-res-list">
+          {([
+            { key: 'carry' as const, icon: '🎒', label: t('채취량 증가'), value: t('1회 {n}개', { n: carryCap(g) }) },
+            { key: 'workerSpeed' as const, icon: '🏃', label: t('인부 속도 증가'), value: workerSpeedValue },
+          ]).map((row) => {
+            const cost = upgradeCostFor(g, row.key);
+            const lv = upgradeLevel(g, row.key);
+            return (
+              <li key={row.key} data-upgrade={row.key}>
+                <button
+                  type="button"
+                  className={cost !== null && state.resources.coin >= cost ? 'isl-res-row isl-tap-row' : 'isl-res-row isl-tap-row is-off'}
+                  data-upgrade-btn={row.key}
+                  data-cost={cost ?? ''}
+                  disabled={cost === null}
+                  onClick={() => onUpgrade(row.key)}
+                >
+                  <span className="isl-res-ico" aria-hidden="true">{row.icon}</span>
+                  <span className="isl-res-mid">
+                    <b className="isl-res-name">{row.label} <small>Lv.{lv}</small></b>
+                    <small>{row.value}</small>
+                  </span>
+                  <span className="isl-tap-cost">{cost !== null ? `🪙${fmt(cost)}` : t('최고 레벨')}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      <p className="isl-note">
+        <span aria-hidden="true">💡</span>
+        {t('일꾼이 캔 자원은 저장고에 반납해야 쌓여요 · 저장고가 없으면 들고 기다려요')}
+      </p>
     </IslandSheet>
   );
 }
