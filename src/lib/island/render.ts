@@ -238,13 +238,18 @@ function seaLayer(w: number, h: number, dpr: number): HTMLCanvasElement | Offscr
   const g2 = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!g2) return null;
   g2.setTransform(dpr, 0, 0, dpr, 0, 0);
-  // 픽셀아트 — 부드러운 그라디언트 대신 색 띠를 단계로 끊어 도트 게임 바다처럼
-  const bands = ['#7fd8d2', '#63cdd1', '#4fc3c9', '#42b5c3', '#35a8bd', '#2f9eb4', '#2b96ad'];
-  const bandH = h / bands.length;
-  bands.forEach((color, i) => {
-    g2.fillStyle = color;
-    g2.fillRect(0, Math.floor(i * bandH), w, Math.ceil(bandH) + 1);
-  });
+  const g = g2.createLinearGradient(w * 0.1, 0, w * 0.35, h);
+  g.addColorStop(0, '#7fd8d2');
+  g.addColorStop(0.4, '#4fc3c9');
+  g.addColorStop(0.78, '#35a8bd');
+  g.addColorStop(1, '#2b96ad');
+  g2.fillStyle = g;
+  g2.fillRect(0, 0, w, h);
+  const rg = g2.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
+  rg.addColorStop(0, 'rgba(160, 236, 238, 0.34)');
+  rg.addColorStop(1, 'rgba(160, 236, 238, 0)');
+  g2.fillStyle = rg;
+  g2.fillRect(0, 0, w, h);
   SEA_CACHE = c;
   SEA_KEY = key;
   return c;
@@ -362,62 +367,7 @@ function rrPath(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, 
 
 /* ---------- 렌더 진입점 ---------- */
 
-/**
- * 픽셀아트 개편 (v2.1.88) — 월드(바다·지형·나무·광석·건물·일꾼·손님·배·날씨)는
- * 저해상도 버퍼에 그린 뒤 imageSmoothing 을 끄고 확대해 도트 느낌으로 보여 준다.
- * PIXEL_CSS = 도트 한 칸의 화면(CSS) px 크기. 이름표·철거 말풍선·배지 같은
- * 화면 고정 UI 는 확대 뒤에 원래 해상도로 그려 글자가 또렷하게 남는다.
- * 게임 로직·좌표·판정은 그대로다.
- */
-const PIXEL_CSS = 2;
-let PIXEL_BUFFER: HTMLCanvasElement | OffscreenCanvas | null = null;
-
-function pixelBuffer(w: number, h: number): HTMLCanvasElement | OffscreenCanvas | null {
-  if (!PIXEL_BUFFER) PIXEL_BUFFER = makeOffscreen(w, h);
-  if (!PIXEL_BUFFER) return null;
-  if (PIXEL_BUFFER.width !== w) PIXEL_BUFFER.width = w;
-  if (PIXEL_BUFFER.height !== h) PIXEL_BUFFER.height = h;
-  return PIXEL_BUFFER;
-}
-
 export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  const { width: w, height: h, dpr } = v;
-  const bw = Math.max(1, Math.round((w * dpr) / PIXEL_CSS));
-  const bh = Math.max(1, Math.round((h * dpr) / PIXEL_CSS));
-  const buf = pixelBuffer(bw, bh);
-  const bctx = buf?.getContext('2d') as CanvasRenderingContext2D | null;
-  if (buf && bctx) {
-    // 버퍼 해상도에 맞춰 dpr 만 줄여 같은 좌표계로 월드를 그린다
-    renderWorld(bctx, { ...v, dpr: bw / w });
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.imageSmoothingEnabled = false;
-    ctx.clearRect(0, 0, w * dpr, h * dpr);
-    ctx.drawImage(buf as CanvasImageSource, 0, 0, w * dpr, h * dpr);
-    ctx.imageSmoothingEnabled = true;
-  } else {
-    renderWorld(ctx, v);
-  }
-
-  // 화면 고정 UI — 픽셀 확대 뒤 원래 해상도로 또렷하게
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const S = getScene();
-  // 선택 이름표·철거 말풍선은 화면 좌표 고정 크기로, 서로 겹치지 않게 쌓아 그린다
-  drawNameplate(ctx, v);
-  drawDemolishIcon(ctx, v);
-
-  // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
-  drawSpecialBadges(ctx, S, v);
-  drawCookingPills(ctx, S, v);
-  if (v.touchEvents.length > 0) drawTouchEvents(ctx, S, v);
-
-  // Phase 6 — 반응 말풍선 · 코인 팝업은 조명 위에 또렷하게 그린다
-  if (v.simFx.length > 0) drawSimFx(ctx, v);
-
-  // Phase 7 — 건설 망치질·먼지 파편
-  if (v.buildFx) drawBuildFx(ctx, v);
-}
-
-function renderWorld(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   setGridSize(v.island.width, v.island.height);
   // Phase 12 — 상태 배열이 그대로면(참조 동일) 씬 키 문자열을 다시 만들지 않는다
   if (!SCENE || v.island !== LAST_ISLAND || v.buildings !== LAST_BUILDINGS || v.nodes !== LAST_NODES || v.rasterDay !== LAST_RASTER_DAY) {
@@ -434,7 +384,6 @@ function renderWorld(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   const S = SCENE;
   const { width: w, height: h, dpr } = v;
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.imageSmoothingEnabled = false;
   ctx.clearRect(0, 0, w, h);
 
   drawSea(ctx, v);
@@ -485,6 +434,21 @@ function renderWorld(ctx: CanvasRenderingContext2D, v: IslandViewState) {
 
   // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
   drawNightAmbientFx(ctx, v);
+
+  // 선택 이름표·철거 말풍선은 화면 좌표 고정 크기로, 서로 겹치지 않게 쌓아 그린다
+  drawNameplate(ctx, v);
+  drawDemolishIcon(ctx, v);
+
+  // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
+  drawSpecialBadges(ctx, S, v);
+  drawCookingPills(ctx, S, v);
+  if (v.touchEvents.length > 0) drawTouchEvents(ctx, S, v);
+
+  // Phase 6 — 반응 말풍선 · 코인 팝업은 조명 위에 또렷하게 그린다
+  if (v.simFx.length > 0) drawSimFx(ctx, v);
+
+  // Phase 7 — 건설 망치질·먼지 파편
+  if (v.buildFx) drawBuildFx(ctx, v);
 }
 
 /* ---------- Phase 7 — 선택 강조 · 고스트 미리보기 · 건설 연출 ---------- */
@@ -1427,7 +1391,11 @@ const RESOURCE_BADGE: Record<string, string> = {
   tree: '🪵', rock: '🪨', iron: '⛏️', gold: '🪙', veggie: '🥬', fish: '🐟',
 };
 
-/** 자원 노드 머리 위 배지 — 흰 원 + 자원 이모지, 살짝 둥실 */
+/**
+ * 자원 노드 머리 위 배지 — 흰 원 + 자원 이모지, 살짝 둥실.
+ * 2027-01-01 사용자 요청("자원은 클릭하기전에 자원 개수 안보여줘도되") — 맵 위 상시 숫자(잔량) 표시를
+ * 없앴다. 잔여 개수는 노드를 탭했을 때 뜨는 미니 팝업(IslandView `isl-node-pop`)에서만 보인다.
+ */
 function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const emoji = RESOURCE_BADGE[p.resourceKind ?? ''];
   if (!emoji) return;
@@ -1435,18 +1403,9 @@ function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number)
   const x = p.x;
   const mineral = p.resourceKind === 'rock' || p.resourceKind === 'iron' || p.resourceKind === 'gold';
   const y = p.y - (p.kind === 'pine' || p.kind === 'palm' || p.kind === 'roundTree' ? 52 : mineral ? 42 : 34) + bob;
-  // 잔량 표시 — 100,000 한정, 만 단위로 줄여 배지 옆에 붙인다
-  const remain = p.nodeRemaining;
-  const remainText = remain === undefined ? '' : remain >= 10000
-    ? `${(remain / 10000).toFixed(remain % 10000 === 0 ? 0 : 1)}만`
-    : remain.toLocaleString('en-US');
   ctx.save();
-  ctx.font = 'bold 10px sans-serif';
-  const textW = remainText ? ctx.measureText(remainText).width : 0;
-  const r = mineral ? 12.5 : 10;
-  const w = r * 2 + (remainText ? textW + 7 : 0);
   ctx.beginPath();
-  ctx.roundRect(x - w / 2, y - r, w, r * 2, r);
+  ctx.arc(x, y, mineral ? 12.5 : 10, 0, Math.PI * 2);
   ctx.fillStyle = p.resourceKind === 'gold' ? 'rgba(255,244,196,0.98)' : p.resourceKind === 'iron' ? 'rgba(232,232,234,0.98)' : 'rgba(255,252,240,0.95)';
   ctx.fill();
   ctx.strokeStyle = p.resourceKind === 'gold' ? '#d99a16' : p.resourceKind === 'iron' ? '#4a4d52' : mineral ? '#767676' : 'rgba(120,90,40,0.55)';
@@ -1455,12 +1414,7 @@ function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number)
   ctx.font = mineral ? '15px sans-serif' : '12px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(emoji, x - w / 2 + r, y + 0.5);
-  if (remainText) {
-    ctx.font = 'bold 10px sans-serif';
-    ctx.fillStyle = remain === 0 ? '#b23a3a' : '#5a4632';
-    ctx.fillText(remainText, x - w / 2 + r * 2 + textW / 2 + 1, y + 0.5);
-  }
+  ctx.fillText(emoji, x, y + 0.5);
   ctx.restore();
 }
 
