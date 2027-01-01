@@ -2,6 +2,7 @@ import { IconClose } from './Icons';
 import { useI18n } from '../lib/i18n';
 import { PERKS } from '../lib/island/dummy';
 import { ENDING_SIZE, endingStatus, perkLevel, PERK_MAX_LEVEL } from '../lib/island/catalog';
+import { homeLand } from '../lib/island/fog';
 import type { IslandState, PerkId } from '../lib/island/types';
 
 /**
@@ -80,7 +81,7 @@ const PREVIEW_VISITORS = 5214;
 export function EndingScreen({ state, preview, onClose, onToast, onNewGamePlus, onSpendStar }: EndingScreenProps) {
   const { t } = useI18n();
   const status = endingStatus(state);
-  const size = preview ? `${ENDING_SIZE}×${ENDING_SIZE}` : `${state.island.width}×${state.island.height}`;
+  const size = preview ? `${ENDING_SIZE.toLocaleString('ko-KR')}칸` : `${homeLand(state).count.toLocaleString('ko-KR')}칸`;
   const rating = preview ? PREVIEW_RATING : `★${state.resources.reputation.toFixed(1)}`;
   const visitors = preview ? PREVIEW_VISITORS : state.sim.totalGuests;
   const goals = preview
@@ -108,7 +109,7 @@ export function EndingScreen({ state, preview, onClose, onToast, onNewGamePlus, 
           <div className="isl-ending-tile">
             <span>{t('섬 크기')}</span>
             <b>{size}</b>
-            <small>{t('52×52 이상 달성')}</small>
+            <small>{t('이어진 땅 1,200칸 달성')}</small>
           </div>
           <div className="isl-ending-tile">
             <span>{t('섬 평판')}</span>

@@ -16,12 +16,12 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     "version": "v2.1.99",
     "date": "2027-01-02",
-    "title": "스타크래프트식 다중 일꾼 채취·대기·바통터치",
+    "title": "전장의 안개·80×80 월드 지도 — 안개 속 자원 섬 4개, 이어져야 채취 가능",
     "items": [
-      "[Feat] 스타크래프트식 다중 일꾼 채취·대기열 — 같은 노드에 여러 일꾼 배정 가능, 실제 게이지를 채우는 활성 채취자는 항상 1명. 이미 활성 채취자가 있는 노드에 도착하면 빈 같은 종류 노드로 자동 분산, 없으면 노드 옆 대기 자리에서 FIFO로 기다리다가 앞 일꾼이 저장고로 출발하는 바로 그 틱에 1순위가 바통을 이어받아 채취 시작 (gather.ts advanceGather · wait/waitSince · beginWait/beginGather · 후처리 승계 · promoteWaiters)",
-      "[Feat] 노드 소진 시 활성·대기·복귀 일꾼 전원을 같은 종류 남은 노드로 자동 재할당 — 빈 곳 우선 → 다 차 있으면 가장 가까운 노드에서 대기 → 같은 종류가 없으면 저장고 납품 후 모닥불(warm) 복귀. 들고 있던 짐(carry)은 보존해 먼저 납품 (gather.ts reassign · depositNow · 후처리)",
-      "[Fix] 노드 1개=일꾼 1명 독점 제약 제거 — 말풍선 자원 지시·고용·이동·포커스·assignWorkerToNode에서 occupied 거부 제거, 저장 로드 시 중복 배치 유지 및 사라진 노드 담당자는 같은 종류로 재할당, 해고·배치 해제·명령 변경 즉시 대기 1순위 승계 (gather.ts · storage.ts normalizeGather/normalizeState · IslandView.tsx handleBubbleAssign)",
-      "[UI] 대기 중인 일꾼은 노드 둘레 대기 자리에서 도끼·곡괭이 스윙 없이 준비 자세로 서서 기다리고, 자원 탭 일꾼 목록에 ⏳ 순서를 기다리는 중 표시 (한·영·일·중) (render.ts drawWorker · motion.ts · IslandSheets.tsx · i18n)"
+      "[Change] 지도 80×80으로 확대 — 기본 섬(24×24) 밖은 블랙 전장의 안개, 땅을 사서 이어 나갈수록 밝혀짐 (fog.ts·render fogLayer)",
+      "[Change] 안개 속 네 모서리에 자원 섬 4개(숲·광산·황금섬) 배치 — 섬과 섬이 땅으로 이어져야 그 섬 자원 채취·건설 가능 (gather/build 연결 판정)",
+      "[Change] 기존 저장 마이그레이션(schema v11) — 섬을 월드 한가운데로 옮기고 안개 섬·노드 추가, 건물·일꾼·손님 좌표 함께 이동",
+      "[Fix] 철광석 아이콘 곡괭이 잔여 제거 — 건설 비용·부두 상인 강철 아이콘도 철광석 그림으로, 텍스트 폴백도 곡괭이 아님"
     ]
   },
   {

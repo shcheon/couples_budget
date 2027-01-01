@@ -44,6 +44,7 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
+import { FOG_REVEAL_RADIUS, homeLand } from './fog';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
 import { DEMOLISH_GLYPH_PATHS } from './glyphs';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
@@ -276,6 +277,56 @@ function baseLayer(S: SceneData, v: IslandViewState, sceneSig: string): HTMLCanv
   return c;
 }
 
+/* ---------- 전장의 안개 (2027-01-02) ----------
+ * 본섬과 땅으로 이어진 육지 + 둘레 FOG_REVEAL_RADIUS 칸만 밝고, 그 바깥은 블랙.
+ * 경계 2칸은 점점 검어져 스타크래프트처럼 맵을 밝히는 느낌을 낸다.
+ * 땅을 사서 이어 나갈수록 밝혀지는 영역이 함께 넓어진다.
+ * 정적 레이어로 캐시 — 씬(타일)·카메라·줌·화면 크기가 바뀔 때만 다시 그린다.
+ */
+let FOG_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
+let FOG_KEY = '';
+
+function fogLayer(v: IslandViewState, sceneSig: string): HTMLCanvasElement | OffscreenCanvas | null {
+  const key = `${sceneSig}|${v.width}x${v.height}@${v.dpr}|${v.camX.toFixed(2)},${v.camY.toFixed(2)},${v.zoom.toFixed(3)}`;
+  if (FOG_CACHE && FOG_KEY === key) return FOG_CACHE;
+  const c = makeOffscreen(v.width * v.dpr, v.height * v.dpr);
+  if (!c) return null;
+  const g2 = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g2) return null;
+  g2.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
+  g2.clearRect(0, 0, v.width, v.height);
+  g2.fillStyle = '#000000';
+  g2.fillRect(0, 0, v.width, v.height);
+  // 밝혀진 영역을 구멍 뚫듯 지운다 (destination-out)
+  g2.save();
+  g2.translate(v.width / 2, v.height / 2 + v.height * 0.02);
+  g2.scale(v.zoom, v.zoom);
+  g2.translate(-v.camX, -v.camY);
+  g2.globalCompositeOperation = 'destination-out';
+  const home = homeLand({ island: v.island, buildings: v.buildings });
+  const hw = TILE_W / 2 + 0.7;
+  const hh = TILE_H / 2 + 0.4;
+  for (let j = 0; j < home.height; j += 1) {
+    for (let i = 0; i < home.width; i += 1) {
+      const d = home.dist[j * home.width + i];
+      if (d < 0) continue;
+      g2.globalAlpha = d <= FOG_REVEAL_RADIUS ? 1 : d === FOG_REVEAL_RADIUS + 1 ? 0.55 : 0.18;
+      const c2 = tileCenter(i, j);
+      g2.beginPath();
+      g2.moveTo(c2.x, c2.y - hh);
+      g2.lineTo(c2.x + hw, c2.y);
+      g2.lineTo(c2.x, c2.y + hh);
+      g2.lineTo(c2.x - hw, c2.y);
+      g2.closePath();
+      g2.fill();
+    }
+  }
+  g2.restore();
+  FOG_CACHE = c;
+  FOG_KEY = key;
+  return c;
+}
+
 /** Phase 12 — 씬 키 단축 판정: 상태 배열이 그대로면(참조 동일) 문자열을 다시 만들지 않는다 */
 let LAST_ISLAND: IslandGrid | null = null;
 let LAST_BUILDINGS: Building[] | null = null;
@@ -418,12 +469,22 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   ctx.translate(-v.camX, -v.camY);
 
   drawSelection(ctx, v);
-  drawLandHighlights(ctx, v);
   // 2027-01-01 — 건설·이동 모드: 칸 경계 격자선 (바닥 위 · 건물과 고스트 아래)
   drawBuildGrid(ctx, v);
   drawProps(ctx, S, v);
-  drawGhost(ctx, v);
 
+  ctx.restore();
+
+  // 전장의 안개 — 이어지지 않은 영역은 블랙으로 가린다 (하이라이트·고스트는 안개 위에)
+  const fogImg = fogLayer(v, SCENE_KEY);
+  if (fogImg) ctx.drawImage(fogImg as CanvasImageSource, 0, 0, w, h);
+
+  ctx.save();
+  ctx.translate(w / 2, h / 2 + h * 0.02);
+  ctx.scale(v.zoom, v.zoom);
+  ctx.translate(-v.camX, -v.camY);
+  drawLandHighlights(ctx, v);
+  drawGhost(ctx, v);
   ctx.restore();
 
   // 조명: 시간대 오버레이 + 따뜻한 글로우
@@ -664,11 +725,12 @@ function drawBuildGrid(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   const lw = Math.max(0.55, 1 / Math.max(0.05, v.zoom));
   const hw = TILE_W / 2 - 0.4;
   const hh = TILE_H / 2 - 0.25;
+  const home = homeLand({ island, buildings: v.buildings });
   ctx.save();
   ctx.lineJoin = 'round';
   for (let j = 0; j < island.height; j += 1) {
     for (let i = 0; i < island.width; i += 1) {
-      if (island.tiles[j]?.[i] === 'water') continue;
+      if (!home.isHome(i, j)) continue;
       const c = tileCenter(i, j);
       ctx.beginPath();
       ctx.moveTo(c.x, c.y - hh);
@@ -1150,10 +1212,9 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   const gathererSeeds = new Map<string, number>();
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
-      // 대기열 자리로 걸어가는 중인 wait 도 걷기 모션 (자리에 서면 idle 준비 자세)
-      const moving = isWorkerMovingPhase(worker.phase) || (worker.phase === 'wait' && worker.route.length > worker.wp);
+      const moving = isWorkerMovingPhase(worker.phase);
       // 채취·들고 대기 중에는 담당 노드를, 불 쬐는 중에는 모닥불을 바라본다 — 표시 위치·방향을 한 번에 받는다
-      const look = worker.phase === 'gather' || worker.phase === 'wait' || worker.phase === 'deposit'
+      const look = worker.phase === 'gather' || worker.phase === 'deposit'
         ? lookTargetFor(worker, v.nodes, v.buildings)
         : worker.phase === 'warm'
           ? campfireLookTarget(worker.gx, worker.gy, v.buildings)
@@ -2955,7 +3016,6 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const phase = p.workerPhase ?? 'toNode';
   const gathering = phase === 'gather';
   const warming = phase === 'warm';
-  const waiting = phase === 'wait';
   const walking = !!p.walk && !gathering;
   const carrying = !!p.carryKind;
   const idle = !gathering && !walking && !warming;
@@ -2971,8 +3031,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // ---------- 모션 값 (실시간 위상) ----------
   const walkSpeed = p.walkSpeed;
   const bob = workerBodyBob(phase, toolKind, t, seed, walkSpeed); // 위(+)/아래(-)
-  // 대기열(wait)은 기지개 없이 숨쉬기·두리번거리기만 하는 준비 자세 — 채취 스윙은 없다
-  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit' && !waiting) : IDLE_NEUTRAL;
+  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit') : IDLE_NEUTRAL;
   const stride = walkStride(t, seed, walkSpeed);
   const swing: SwingPose | null = gathering && toolKind !== 'fish' && toolKind !== 'veggie' ? gatherSwing(t, seed) : null;
   const veg = gathering && toolKind === 'veggie' ? veggiePose(t, seed) : null;
@@ -2985,7 +3044,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
   else if (warm) lean = 0.09 + 0.035 * warm.breathe;
-  else if (idle) lean = (waiting ? 0.035 : 0) + idleM.sway * 0.02;
+  else if (idle) lean = idleM.sway * 0.02;
 
   // ---------- 그림자 · 발걸음 먼지 (땅에 고정) ----------
   groundShadow(ctx, x, y + 1.5, 7.5 + (carrying ? 1.8 : 0), 3.2, 0.2);

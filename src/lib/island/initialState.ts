@@ -2,7 +2,8 @@
  * 봉봉 아일랜드 Phase 4 — 초기 상태 팩토리 (GDD §3-2 · §10-G ②④⑥⑦).
  *
  * 새 게임을 시작할 때의 상태를 GDD 확정값 그대로 만든다.
- *  - 섬: 24×24 시작 섬 (Phase 14 — 숲·광산·낚시터 3구역 + 중앙 상가·부두 구역)
+ *  - 월드: 80×80 큰 지도 한가운데 24×24 기본 섬 (숲·광산 3구역 + 중앙 상가·부두 구역),
+ *    네 모서리 바다에는 전장의 안개에 가린 자원 섬 4개 (fog.ts — 땅으로 이어져야 채취 가능)
  *  - 기본 세팅: 일꾼 1명 · 모닥불만 (보관함·부두·가게는 전부 건설로 짓는다)
  *  - 식자재: 기본 등급 30칸
  *  - 자원: 코인 `800G` · 목재 20 · 돌 10 · 온기 10
@@ -14,6 +15,7 @@
 import { createInitialAutomation } from './automation';
 import { APPEAL_START } from './appeal';
 import { createInitialMeta, startCoinFor } from './catalog';
+import { HOME_OFFSET, HOME_SIZE, WORLD_SIZE, outerIslandNodes, stampOuterIslands } from './fog';
 import { createInitialGather, NODE_CAPACITY } from './gather';
 import { createInitialSim } from './guests';
 import { createInitialTouch } from './missions';
@@ -47,8 +49,9 @@ import type {
  *  · v9 = Phase 13 자원 채취·매력도: Lv.1 16×16 시작 섬 · 자원 6종 노드 · 자원 보관함·마케팅 사무실 건물
  *         · gather(보관함·일꾼·업그레이드) · appeal(섬 매력도) · marketing.shopAds(가게별 홍보)
  *         · 손님 10점 만족도 누적(queuedAt·satSum·satCount) · 배 크기(size) · 한줄평 fx
- *  · v10 = Phase 14 RTS 자원 채취: 24×24 시작 섬(4구역) · 노드별 일꾼 고정 배치(idle) · 추가 자원 보관소(다중 보관소 최단 거리 · 용량 합산) */
-export const SCHEMA_VERSION = 10;
+ *  · v10 = Phase 14 RTS 자원 채취: 24×24 시작 섬(4구역) · 노드별 일꾼 고정 배치(idle) · 추가 자원 보관소(다중 보관소 최단 거리 · 용량 합산)
+ *  · v11 = 전장의 안개: 80×80 월드 지도 한가운데 기본 섬 · 안개 속 자원 섬 4개 (땅으로 이어져야 채취 가능) */
+export const SCHEMA_VERSION = 11;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -63,8 +66,8 @@ export const SEASON_LABEL_KEYS: Record<Season, string> = {
 
 export const SKILL_AXES: SkillAxis[] = ['cook', 'speed', 'service'];
 
-/** 시작 섬 크기 — Phase 14: 24×24 (북서 숲 · 북동 광산 · 남동/동 낚시터 + 중앙/남쪽 상가·부두 구역) */
-export const START_ISLAND = { width: 24, height: 24 } as const;
+/** 기본 섬 크기 — 24×24 (북서 숲 · 북동 광산 + 중앙/남쪽 상가·부두 구역). 월드 지도는 80×80 (fog.ts) */
+export const START_ISLAND = { width: HOME_SIZE, height: HOME_SIZE } as const;
 
 /** 시작 가게 id — 테이크아웃 카페 (건물 kind 와 같다) */
 export const CAFE_BUILDING_ID = 'bld-takeout-cafe';
@@ -134,16 +137,26 @@ export function buildIslandTiles(width: number, height: number): TileTerrain[][]
 }
 
 function buildStartGrid(): IslandGrid {
-  const { width, height } = START_ISLAND;
-  return { width, height, tiles: buildIslandTiles(width, height) };
+  // 80×80 월드 — 바다 위에 기본 섬(한가운데 24×24)과 안개 속 자원 섬 4개를 찍는다
+  const tiles: TileTerrain[][] = Array.from({ length: WORLD_SIZE }, () =>
+    Array.from({ length: WORLD_SIZE }, () => 'water' as TileTerrain),
+  );
+  const home = buildIslandTiles(HOME_SIZE, HOME_SIZE);
+  for (let y = 0; y < HOME_SIZE; y += 1) {
+    for (let x = 0; x < HOME_SIZE; x += 1) {
+      tiles[HOME_OFFSET + y][HOME_OFFSET + x] = home[y][x];
+    }
+  }
+  stampOuterIslands(tiles);
+  return { width: WORLD_SIZE, height: WORLD_SIZE, tiles };
 }
 
 /** 시작 배치 — 일꾼 1명 · 모닥불 · 간격을 띄운 저장고 (텐트 없음).
  * 저장고는 텃밭·낚시터 수확물 반납 지점이고, 자원 탭에서 더 지을 수 있다. */
 function buildStartBuildings(): Building[] {
   return [
-    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: 9, y: 12, w: 1, h: 1 },
-    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '저장고', x: 13, y: 11, w: 2, h: 2 },
+    { id: 'bld-campfire', kind: 'campfire', name: '모닥불', x: HOME_OFFSET + 9, y: HOME_OFFSET + 12, w: 1, h: 1 },
+    { id: WAREHOUSE_BUILDING_ID, kind: 'warehouse', name: '저장고', x: HOME_OFFSET + 13, y: HOME_OFFSET + 11, w: 2, h: 2 },
   ];
 }
 
@@ -185,15 +198,19 @@ export const START_NODE_POSITIONS: {
   // 낚시터·부두는 초반 기본이 아니다 — 건설에서 해안에 지어야 한다
 ];
 
-export function createInitialNodes(): ResourceNode[] {
+/**
+ * 기본 섬 자원 노드 — 월드 좌표(기본 섬 오프셋 포함).
+ * 옛 스키마 마이그레이션(v4·v9·v10)은 아직 작은 격자 기준이라 offset 0 으로 부른다.
+ */
+export function createInitialNodes(offset: number = HOME_OFFSET): ResourceNode[] {
   const counter: Record<string, number> = {};
   return START_NODE_POSITIONS.map((node) => {
     counter[node.kind] = (counter[node.kind] ?? 0) + 1;
     return {
       id: `node-${node.kind}-${counter[node.kind]}`,
       kind: node.kind,
-      x: node.x,
-      y: node.y,
+      x: node.x + offset,
+      y: node.y + offset,
       variant: node.variant,
       readyOnDay: 0,
       remaining: NODE_CAPACITY,
@@ -229,7 +246,8 @@ export function createInitialState(meta?: GameMeta): IslandState {
   const time = { ...START_TIME };
   const gameMeta: GameMeta = meta ? { ...meta, perks: { ...meta.perks } } : createInitialMeta();
   const startCoin = startCoinFor(gameMeta);
-  const nodes = createInitialNodes();
+  // 기본 섬 노드 + 안개 속 자원 섬 노드 (이어지기 전에는 채취 불가 — gather.ts 판정)
+  const nodes = [...createInitialNodes(), ...outerIslandNodes(NODE_CAPACITY)];
   return {
     time,
     resources: { ...START_RESOURCES, coin: startCoin },
@@ -253,8 +271,8 @@ export function createInitialState(meta?: GameMeta): IslandState {
     meta: gameMeta,
     automation: createInitialAutomation(),
     archipelago: null,
-    // 시작 일꾼 1명은 모닥불 옆(9,12 남쪽)에서 출발해 가장 가까운 나무 노드에 배치된다
-    gather: createInitialGather({ x: 9.5, y: 13.5 }, nodes),
+    // 시작 일꾼 1명은 모닥불 옆에서 출발한다 (자동 지정 없음 — 유휴 대기)
+    gather: createInitialGather({ x: HOME_OFFSET + 9.5, y: HOME_OFFSET + 13.5 }, nodes),
     appeal: APPEAL_START,
   };
 }

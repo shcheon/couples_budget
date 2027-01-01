@@ -15,6 +15,7 @@
  */
 import { SHOPS } from './dummy';
 import { roundCostMult } from './catalog';
+import { homeLand } from './fog';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
 import type { Building, BuildingKind, IslandGuest, IslandState, RecoveryAction, ResourcesState } from './types';
@@ -178,10 +179,20 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
   if (!spec) return 'bounds';
   const rect = checkRect(state, x, y, spec.w, spec.h);
   if (rect) return rect;
-  // 부두는 배가 남쪽 바다에서 들어오므로 남쪽 해안(맨 아래 줄)에 하나만
+  // 전장의 안개 — 본섬과 땅으로 이어진 곳에만 지을 수 있다 (안개 속 섬은 이어져야 건설 가능)
+  const home = homeLand(state);
+  for (let j = 0; j < spec.h; j += 1) {
+    for (let i = 0; i < spec.w; i += 1) {
+      if (!home.isHome(x + i, y + j)) return 'bounds';
+    }
+  }
+  // 부두는 배가 남쪽 바다에서 들어오므로 남쪽이 바다인 해안에 하나만
   if (kind === 'dock') {
     if (state.buildings.some((b) => b.kind === 'dock')) return 'coast';
-    if (y + spec.h !== state.island.height) return 'coast';
+    for (let i = 0; i < spec.w; i += 1) {
+      const below = state.island.tiles[y + spec.h]?.[x + i];
+      if (below !== undefined && below !== 'water') return 'coast';
+    }
   }
   // 낚시터는 바다와 닿은 해안 타일에만 (섬 가장자리 또는 물 타일 옆)
   if (kind === 'fishing-spot') {
@@ -282,6 +293,13 @@ export function checkBuildingMove(state: IslandState, id: string, x: number, y: 
   if (!b) return 'missing';
   const rect = checkRect(state, x, y, b.w, b.h, id);
   if (rect) return rect;
+  // 전장의 안개 — 본섬과 이어진 땅 안에서만 옮길 수 있다
+  const home = homeLand(state);
+  for (let j = 0; j < b.h; j += 1) {
+    for (let i = 0; i < b.w; i += 1) {
+      if (!home.isHome(x + i, y + j)) return 'bounds';
+    }
+  }
   if (b.kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, b.w, b.h)) return 'distance';
   if (b.kind === 'campfire') {
     for (const other of state.buildings) {
@@ -494,11 +512,13 @@ function isLandTile(state: IslandState, x: number, y: number): boolean {
 }
 
 /**
- * 지금 살 수 있는 칸 — 땅에 4방향으로 붙은 바다 칸 (격자 밖 한 칸 포함).
+ * 지금 살 수 있는 칸 — **본섬과 이어진 땅**에 4방향으로 붙은 바다 칸.
+ * 안개 속 섬 둘레는 살 수 없다 — 본섬에서 다리를 이어 닿아야 그 섬이 밝혀진다.
  * 부두가 있는 칸은 땅으로 치지 않아 부두 앞바다를 막지 않는다.
  */
 export function buyableLandTiles(state: IslandState): LandTile[] {
   const { island, buildings } = state;
+  const home = homeLand(state);
   const price = landTilePrice(state);
   const dockCells = new Set<string>();
   for (const b of buildings) {
@@ -512,10 +532,10 @@ export function buyableLandTiles(state: IslandState): LandTile[] {
       if (isLandTile(state, x, y)) continue;
       if (dockCells.has(`${x},${y}`)) continue;
       const adjacent =
-        (isLandTile(state, x - 1, y) && !dockCells.has(`${x - 1},${y}`)) ||
-        (isLandTile(state, x + 1, y) && !dockCells.has(`${x + 1},${y}`)) ||
-        (isLandTile(state, x, y - 1) && !dockCells.has(`${x},${y - 1}`)) ||
-        (isLandTile(state, x, y + 1) && !dockCells.has(`${x},${y + 1}`));
+        (home.isHome(x - 1, y) && !dockCells.has(`${x - 1},${y}`)) ||
+        (home.isHome(x + 1, y) && !dockCells.has(`${x + 1},${y}`)) ||
+        (home.isHome(x, y - 1) && !dockCells.has(`${x},${y - 1}`)) ||
+        (home.isHome(x, y + 1) && !dockCells.has(`${x},${y + 1}`));
       if (!adjacent) continue;
       const key = `${x},${y}`;
       if (seen.has(key)) continue;

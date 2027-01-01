@@ -21,6 +21,7 @@
  * Phase 9+ (마케팅 · 날씨 · 계절 비수기 0.6배 특가 · 특별 손님 · 미식가 팁) 은 여기에 없다.
  */
 import { GRADES, SHOPS, skillUpCost, type DummyShop } from './dummy';
+import { homeLand } from './fog';
 import {
   addReputationBonus,
   baseSatPerkBonus,
@@ -875,9 +876,10 @@ function trashCandidates(state: IslandState, existing: TrashItem[]): { x: number
   };
   const nearPath: { x: number; y: number }[] = [];
   const anywhere: { x: number; y: number }[] = [];
+  const home = homeLand(state);
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
-      if (tiles[y][x] === 'water' || blocked.has(`${x},${y}`)) continue;
+      if (tiles[y][x] === 'water' || blocked.has(`${x},${y}`) || !home.isHome(x, y)) continue;
       anywhere.push({ x, y });
       const adjacent = [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => isPath(x + dx, y + dy));
       if (adjacent) nearPath.push({ x, y });
