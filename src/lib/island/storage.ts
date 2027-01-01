@@ -12,6 +12,7 @@
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
 import { createInitialAutomation } from './automation';
 import { ensureArchipelago } from './archipelago';
+import { WORLD_SIZE, homeLand, outerIslandNodes, stampOuterIslands } from './fog';
 import { APPEAL_MAX, APPEAL_MIN, APPEAL_START } from './appeal';
 import { createInitialMeta, PERK_MAX_LEVEL, PERK_ORDER } from './catalog';
 import {
@@ -21,7 +22,6 @@ import {
   NODE_CAPACITY,
   nodeRemaining,
   RESOURCE_ORDER,
-  RESOURCE_NODE_KIND,
 } from './gather';
 import { createInitialSim } from './guests';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
@@ -855,7 +855,7 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
   const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
   const phase =
-    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'wait' || value.phase === 'toWarehouse' || value.phase === 'deposit'
+    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit'
       ? value.phase
       : 'toNode';
   const route = Array.isArray(value.route)
@@ -881,9 +881,6 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
     carryKind,
     carry: num(value.carry, 0, { min: 0, max: 100, int: true }),
     nodeId: typeof value.nodeId === 'string' && value.nodeId ? value.nodeId : null,
-    ...(typeof value.waitSince === 'number' && Number.isFinite(value.waitSince)
-      ? { waitSince: Math.max(0, Math.round(value.waitSince)) }
-      : {}),
   };
 }
 
@@ -893,9 +890,28 @@ function normalizeGather(raw: unknown): GatherState {
   const parsedWorkers = Array.isArray(raw.workers)
     ? raw.workers.map(normalizeWorker).filter((w): w is GatherWorker => w !== null).slice(0, MAX_WORKERS)
     : init.workers;
-  // 스타크래프트식 다중 배치 — 같은 노드에 여러 일꾼이 배정·대기할 수 있으므로 옛 저장의 중복 배치도 그대로 살린다.
-  // (한 노드에 동시에 게이지를 채우는 활성 채취자는 1명뿐 — 첫 틱에 advanceGather 가 대기열로 정리한다)
-  const workers = parsedWorkers.length > 0 ? parsedWorkers : init.workers;
+  // 노드 1개 = 일꾼 1명 독점 — 옛 저장에 같은 노드에 2명 이상 배정돼 있으면 첫 번째 1명만 남기고
+  // 나머지는 유휴(idle, 모닥불로 집합)로 안전하게 정리한다
+  const seenNodes = new Set<string>();
+  const deduped = parsedWorkers.map((w) => {
+    if (!w.nodeId) return w;
+    if (!seenNodes.has(w.nodeId)) {
+      seenNodes.add(w.nodeId);
+      return w;
+    }
+    const carrying = w.carry > 0 && !!w.carryKind;
+    return {
+      ...w,
+      nodeId: null,
+      phase: (carrying ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
+      route: [],
+      wp: 0,
+      timer: 0,
+      tx: w.gx,
+      ty: w.gy,
+    };
+  });
+  const workers = deduped.length > 0 ? deduped : init.workers;
   // 자원 6종별 채취 강화 — 새 저장은 `resourceLv`, 옛 저장(통합 `gatherSpeedLv`)은 그 레벨을 6종에 그대로 물려준다
   // ( "채취강화는 자원별로" 개편 — 기존에 올려 둔 강화 손실 없음 )
   const legacySpeedLv = num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true });
@@ -1056,9 +1072,10 @@ export function normalizeState(raw: unknown): IslandState | null {
     for (const b of buildings) for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) occupied.add(`${b.x + i},${b.y + j}`);
     for (const n of nodes) occupied.add(`${n.x},${n.y}`);
     const candidates: { x: number; y: number; score: number }[] = [];
+    const home = homeLand({ island, buildings });
     for (let y = 1; y < island.height - 1; y += 1) {
       for (let x = 1; x < island.width - 1; x += 1) {
-        if (island.tiles[y]?.[x] === 'water' || occupied.has(`${x},${y}`)) continue;
+        if (!home.isHome(x, y) || occupied.has(`${x},${y}`)) continue;
         // 북동쪽(광산 구역) 우선, 기존 노드와 너무 붙지 않게
         const gap = nodes.reduce((m, n) => Math.min(m, Math.max(Math.abs(n.x - x), Math.abs(n.y - y))), 99);
         candidates.push({ x, y, score: (island.width - x) + y * 1.6 - Math.min(gap, 3) * 2 });
@@ -1106,47 +1123,25 @@ export function normalizeState(raw: unknown): IslandState | null {
   const archipelago = normalizeArchipelago(raw.archipelago);
   // Phase 13 — 자원 보관함·일꾼 · 섬 매력도
   const gatherRaw = normalizeGather(raw.gather);
-  // 사라진 노드를 담당하던 일꾼은 같은 종류의 남은 노드로 자동 재할당 — 들고 있으면 먼저 저장고로(납품 후 그 노드로),
-  // 같은 종류가 하나도 없을 때만 배치 해제(유휴 → 모닥불)한다.
-  const liveNodeIds = new Set<string>([
-    ...nodes.map((n) => n.id),
-    ...buildings.filter((b) => b.kind === 'vegetable-garden' || b.kind === 'fishing-spot').map((b) => b.id),
-  ]);
-  const nearestLiveTargetId = (focus: ResourceKind6, gx: number, gy: number): string | null => {
-    if (focus === 'veggie' || focus === 'fish') {
-      const want = focus === 'veggie' ? 'vegetable-garden' : 'fishing-spot';
-      let best: { id: string; d: number } | null = null;
-      for (const b of buildings) {
-        if (b.kind !== want) continue;
-        const d = Math.hypot(b.x + b.w / 2 - gx, b.y + b.h / 2 - gy);
-        if (!best || d < best.d) best = { id: b.id, d };
-      }
-      return best ? best.id : null;
-    }
-    const wantKind = RESOURCE_NODE_KIND[focus];
-    let best: { id: string; d: number } | null = null;
-    for (const n of nodes) {
-      if (n.kind !== wantKind || nodeRemaining(n) <= 0) continue;
-      const d = Math.hypot(n.x + 0.5 - gx, n.y + 0.5 - gy);
-      if (!best || d < best.d) best = { id: n.id, d };
-    }
-    return best ? best.id : null;
-  };
+  // 사라진 노드를 담당하던 일꾼은 안전하게 배치 해제 — 들고 있으면 먼저 저장고로, 아니면 유휴(모닥불)로
+  const liveNodeIds = new Set(nodes.map((n) => n.id));
   const gather: GatherState = gatherRaw.workers.some((w) => w.nodeId && !liveNodeIds.has(w.nodeId))
     ? {
         ...gatherRaw,
-        workers: gatherRaw.workers.map((w) => {
-          if (!w.nodeId || liveNodeIds.has(w.nodeId)) return w;
-          const nextId = nearestLiveTargetId(w.focus, w.gx, w.gy);
-          if (w.carry > 0 && w.carryKind) {
-            // 들고 있으면 저장고로 그대로 출발 — 납품 뒤 nextId 가 있으면 그 노드로 복귀한다
-            return { ...w, nodeId: nextId, phase: 'toWarehouse' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined };
-          }
-          if (!nextId) {
-            return { ...w, nodeId: null, phase: 'idle' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined, tx: w.gx, ty: w.gy };
-          }
-          return { ...w, nodeId: nextId, phase: 'toNode' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined, tx: w.gx, ty: w.gy };
-        }),
+        workers: gatherRaw.workers.map((w) =>
+          w.nodeId && !liveNodeIds.has(w.nodeId)
+            ? {
+                ...w,
+                nodeId: null,
+                phase: (w.carry > 0 && w.carryKind ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
+                route: [],
+                wp: 0,
+                timer: 0,
+                tx: w.gx,
+                ty: w.gy,
+              }
+            : w,
+        ),
       }
     : gatherRaw;
   const appeal = normalizeAppeal(raw.appeal);
@@ -1297,7 +1292,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
   4: (state) => {
     if (!isRec(state)) return state;
     const next: Rec = { ...state };
-    if (!Array.isArray(state.nodes)) next.nodes = createInitialNodes();
+    if (!Array.isArray(state.nodes)) next.nodes = createInitialNodes(0);
     // 기존 저장의 돌길 타일(path) 은 건물 기록이 없었으므로 1×1 stone-path 건물을 채워 준다
     const islandRec = isRec(state.island) ? state.island : null;
     const buildings: Rec[] = Array.isArray(state.buildings)
@@ -1502,7 +1497,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
     /* ③ 자원 6종 노드 보충 (없는 종류만 3개씩 — 나무·돌은 기존 것 유지) */
     const nodes: Rec[] = Array.isArray(next.nodes)
       ? next.nodes.filter(isRec).map((n) => ({ ...n, readyOnDay: 0 }))
-      : createInitialNodes().map((n) => ({ ...n }));
+      : createInitialNodes(0).map((n) => ({ ...n }));
     const haveKinds = new Set(nodes.map((n) => n.kind));
     const addKinds: Array<{ kind: ResourceNode['kind']; variant: string }> = [
       { kind: 'iron', variant: 'iron' },
@@ -1623,7 +1618,7 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
               y: num(n.y, 0, { min: 0, max: 80, int: true }) + oy,
               readyOnDay: 0,
             }))
-          : createInitialNodes().map((n) => ({ ...n }));
+          : createInitialNodes(0).map((n) => ({ ...n }));
 
         // 부두 ↔ 기존 돌길 연결 — 옛 부두가 있던 줄부터 새 부두 바로 위까지 돌길 타일 + stone-path 건물
         if (oldDock) {
@@ -1893,6 +1888,123 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
         ...gRaw,
         workers,
         nextWorkerNo: num(gRaw.nextWorkerNo, Math.max(2, workers.length + 1), { min: 1, max: 999, int: true }),
+      };
+    }
+    return next;
+  },
+  11: (state) => {
+    // 전장의 안개 — 80×80 월드 지도: 기존 섬을 한가운데로 옮기고(모든 좌표 함께 이동),
+    // 네 모서리 바다에 안개 속 자원 섬 4개를 찍는다. 땅으로 이어져야 밝혀지고 채취 가능.
+    if (!isRec(state)) return state;
+    const next: Rec = { ...state };
+    const islandRec = isRec(state.island) ? { ...state.island } : null;
+    if (!islandRec) return next;
+    const oldW = num(islandRec.width, 24, { min: 4, max: WORLD_SIZE, int: true });
+    const oldH = num(islandRec.height, 24, { min: 4, max: WORLD_SIZE, int: true });
+    const ox = Math.floor((WORLD_SIZE - oldW) / 2);
+    const oy = Math.floor((WORLD_SIZE - oldH) / 2);
+    const oldTiles = Array.isArray(islandRec.tiles) ? (islandRec.tiles as unknown[]) : [];
+    const tiles: TileTerrain[][] = Array.from({ length: WORLD_SIZE }, () =>
+      Array.from({ length: WORLD_SIZE }, () => 'water' as TileTerrain),
+    );
+    for (let j = 0; j < oldH; j += 1) {
+      const row = Array.isArray(oldTiles[j]) ? (oldTiles[j] as unknown[]) : [];
+      for (let i = 0; i < oldW; i += 1) {
+        const t = row[i];
+        if (t === 'grass' || t === 'path' || t === 'sand') tiles[j + oy][i + ox] = t;
+      }
+    }
+    stampOuterIslands(tiles);
+    islandRec.width = WORLD_SIZE;
+    islandRec.height = WORLD_SIZE;
+    islandRec.tiles = tiles;
+    islandRec.originX = num(islandRec.originX, 0, { min: -4096, max: 4096, int: true }) - ox;
+    islandRec.originY = num(islandRec.originY, 0, { min: -4096, max: 4096, int: true }) - oy;
+    if (Array.isArray(islandRec.reclaimedTiles)) {
+      islandRec.reclaimedTiles = (islandRec.reclaimedTiles as unknown[])
+        .filter((v): v is string => typeof v === 'string' && /^\d+,\d+$/.test(v))
+        .map((k) => {
+          const [x, y] = k.split(',').map(Number);
+          return `${x + ox},${y + oy}`;
+        });
+    }
+    next.island = islandRec;
+
+    const shift = (v: Rec): Rec => ({
+      ...v,
+      x: num(v.x, 0, { int: true }) + ox,
+      y: num(v.y, 0, { int: true }) + oy,
+    });
+    const buildings: Rec[] = Array.isArray(state.buildings) ? state.buildings.filter(isRec).map(shift) : [];
+    next.buildings = buildings;
+    const nodes: Rec[] = Array.isArray(state.nodes) ? state.nodes.filter(isRec).map(shift) : [];
+    // 안개 섬 노드 추가 — 이미 건물·노드가 있는 칸은 건너뛴다
+    const taken = new Set<string>();
+    for (const b of buildings) {
+      const bx = num(b.x, 0, { int: true });
+      const by = num(b.y, 0, { int: true });
+      const bw = num(b.w, 1, { int: true });
+      const bh = num(b.h, 1, { int: true });
+      for (let j = 0; j < bh; j += 1) for (let i = 0; i < bw; i += 1) taken.add(`${bx + i},${by + j}`);
+    }
+    for (const n of nodes) taken.add(`${num(n.x, -1, { int: true })},${num(n.y, -1, { int: true })}`);
+    const usedIds = new Set(nodes.map((n) => String(n.id ?? '')));
+    for (const fogNode of outerIslandNodes(NODE_CAPACITY)) {
+      if (taken.has(`${fogNode.x},${fogNode.y}`) || usedIds.has(fogNode.id)) continue;
+      if (tiles[fogNode.y]?.[fogNode.x] === 'water') continue;
+      nodes.push({ ...fogNode });
+      taken.add(`${fogNode.x},${fogNode.y}`);
+    }
+    next.nodes = nodes;
+    if (Array.isArray(state.trash)) next.trash = state.trash.filter(isRec).map(shift);
+    if (isRec(state.sim)) {
+      const sim: Rec = { ...state.sim };
+      if (Array.isArray(sim.guests)) {
+        sim.guests = sim.guests.filter(isRec).map((g) => ({
+          ...g,
+          gx: num(g.gx, 0) + ox,
+          gy: num(g.gy, 0) + oy,
+          tx: num(g.tx, 0) + ox,
+          ty: num(g.ty, 0) + oy,
+          route: undefined,
+          routeGoal: undefined,
+        }));
+      }
+      if (Array.isArray(sim.fx)) {
+        sim.fx = sim.fx.filter(isRec).map((f) => ({ ...f, gx: num(f.gx, 0) + ox, gy: num(f.gy, 0) + oy }));
+      }
+      next.sim = sim;
+    }
+    if (isRec(state.touch) && Array.isArray(state.touch.events)) {
+      next.touch = {
+        ...state.touch,
+        events: state.touch.events.filter(isRec).map((e) => ({ ...e, x: num(e.x, 0) + ox, y: num(e.y, 0) + oy })),
+      };
+    }
+    if (isRec(state.automation) && isRec(state.automation.robot)) {
+      const robot: Rec = { ...state.automation.robot };
+      robot.x = num(robot.x, 0) + ox;
+      robot.y = num(robot.y, 0) + oy;
+      next.automation = { ...state.automation, robot };
+    }
+    if (isRec(state.gather) && Array.isArray(state.gather.workers)) {
+      next.gather = {
+        ...state.gather,
+        workers: state.gather.workers.filter(isRec).map((w) => ({
+          ...w,
+          gx: num(w.gx, 0) + ox,
+          gy: num(w.gy, 0) + oy,
+          tx: num(w.tx, 0) + ox,
+          ty: num(w.ty, 0) + oy,
+          route: [],
+          wp: 0,
+        })),
+      };
+    }
+    if (isRec(state.archipelago) && Array.isArray(state.archipelago.islets)) {
+      next.archipelago = {
+        ...state.archipelago,
+        islets: state.archipelago.islets.filter(isRec).map(shift),
       };
     }
     return next;

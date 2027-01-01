@@ -9,6 +9,7 @@
  *  - 톡 탭하면 코인·온기·자재 보너스 + 코인 팝업 연출
  */
 import { mulberry32 } from './iso';
+import { homeLand } from './fog';
 import { absoluteDay } from './layout';
 import { applyResourceDelta } from './resources';
 import { rushThresholdFor } from './catalog';
@@ -88,10 +89,12 @@ function pickTouchSpot(state: IslandState, rng: () => number): { x: number; y: n
   for (const e of state.touch.events) blocked.add(`${Math.floor(e.x)},${Math.floor(e.y)}`);
   const sand: { x: number; y: number }[] = [];
   const any: { x: number; y: number }[] = [];
+  const home = homeLand(state);
   for (let y = 0; y < H; y += 1) {
     for (let x = 0; x < W; x += 1) {
       const terrain = tiles[y]?.[x];
-      if (!terrain || terrain === 'water' || blocked.has(`${x},${y}`)) continue;
+      // 전장의 안개 속 섬에는 뜨지 않는다 — 본섬과 이어진 땅에만
+      if (!terrain || terrain === 'water' || blocked.has(`${x},${y}`) || !home.isHome(x, y)) continue;
       any.push({ x: x + 0.5, y: y + 0.5 });
       if (terrain === 'sand') sand.push({ x: x + 0.5, y: y + 0.5 });
     }

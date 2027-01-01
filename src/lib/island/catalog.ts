@@ -14,6 +14,7 @@
  *  - 뉴게임+: 별·특전·회차를 들고 새 섬 — 회차마다 건설·확장 비용 +10%(최대 +50%)
  */
 import { PERKS, SHOPS, type DummyPerk, type DummyShop, type ShopCategory } from './dummy';
+import { homeLand } from './fog';
 import { REPUTATION_MAX } from './resources';
 import type { Building, BuildingKind, GameMeta, IslandState, PerkId, Season } from './types';
 
@@ -206,7 +207,8 @@ export function spendStarOnPerk(state: IslandState, perkId: PerkId): PerkSpendRe
 
 /* ---------- 1회차 엔딩 (GDD §10-E) ---------- */
 
-export const ENDING_SIZE = 52;
+/** 엔딩 땅 조건 — 본섬과 이어진 육지 칸 수 (기본 섬 576칸 + 다리·자원 섬 연결) */
+export const ENDING_SIZE = 1200;
 export const ENDING_RATING = 4.7;
 export const ENDING_GUESTS = 5000;
 
@@ -228,7 +230,7 @@ export interface EndingStatus {
 
 export function endingStatus(state: IslandState): EndingStatus {
   const goals: EndingGoal[] = [
-    { key: 'size', label: '섬 52×52 도달', done: state.island.width >= ENDING_SIZE && state.island.height >= ENDING_SIZE, value: Math.min(state.island.width, state.island.height), target: ENDING_SIZE },
+    { key: 'size', label: '이어진 땅 1,200칸', done: homeLand(state).count >= ENDING_SIZE, value: homeLand(state).count, target: ENDING_SIZE },
     { key: 'rating', label: '섬 평판 ★4.7 이상', done: state.resources.reputation >= ENDING_RATING, value: state.resources.reputation, target: ENDING_RATING },
     { key: 'guests', label: '누적 관광객 5,000명', done: state.sim.totalGuests >= ENDING_GUESTS, value: state.sim.totalGuests, target: ENDING_GUESTS },
   ];

@@ -203,11 +203,9 @@ export function applyArchipelago(state: IslandState, oldW: number, oldH: number)
 /** 저장을 읽을 때 — 이미 Lv.7 인데 군도 정보가 없으면 새로 만든다 (v6 저장 호환)
  * Phase 13 — Lv.7 이 48×48 → 52×52 로 넓어져(확장 전 44×44) 옛 48×48 저장도 그대로 읽는다 */
 export function ensureArchipelago(state: IslandState): IslandState {
-  if (state.archipelago || state.island.width < 48) return state;
-  // Phase 14 — 68×68(확장 전 60×60) · 옛 52×52(44) · 48×48(38) 저장도 그대로 읽는다
-  const oldW = state.island.width >= 68 ? 60 : state.island.width >= 52 ? 44 : 38;
-  const oldH = oldW;
-  return applyArchipelago(state, oldW, oldH);
+  // 전장의 안개(80×80 월드) 이후로는 월드 크기만으로 군도를 자동 생성하지 않는다 —
+  // 안개 속 자원 섬이 그 역할을 한다. 이미 군도가 있는 옛 저장은 그대로 유지.
+  return state;
 }
 
 /* ---------- 육지 연결 요소 (다리로 이어진 섬은 같은 요소) ---------- */

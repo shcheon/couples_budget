@@ -14,6 +14,7 @@ import {
 import { EndingScreen, FestivalTitle, IslandToast } from './IslandOverlays';
 import { ResourceIcon } from './ResourceIcon';
 import { createInitialState } from '../lib/island/initialState';
+import { homeLand } from '../lib/island/fog';
 import {
   endingStatus,
   nextRoundMeta,
@@ -74,6 +75,7 @@ import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   fireWorker,
   hireWorker,
+  isTargetOccupied,
   moveWorkerToNode,
   nodeRemaining,
   NODE_CAPACITY,
@@ -274,7 +276,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       setDock((cur) => (cur === 'node' ? null : cur));
     }, NODE_POPUP_MS);
     return () => window.clearTimeout(timer);
-  }, [dock, nodeId]);
+  }, [dock, nodeId, state]);
 
   // 잔량이 0 이 되어 노드가 사라지면 열려 있던 잔여량 팝업을 즉시 닫는다
   const nodePopupVanished = dock === 'node' && !!nodeId && !state.nodes.some((n) => n.id === nodeId);
@@ -573,6 +575,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
    * 일꾼 배치는 지도에서 일꾼을 탭해 머리 위 말풍선으로, 빼기는 자원 탭의 일꾼 목록에서 한다.
    */
   const handleNodeTap = useCallback((id: string) => {
+    // 전장의 안개 속 노드는 탭해도 열리지 않는다 — 땅으로 이어져야 보인다
+    const node = state.nodes.find((n) => n.id === id);
+    if (node && !homeLand(state).isHome(node.x, node.y)) return;
     setTool(null);
     setEditMode(false);
     setSelectedId(null);
@@ -893,13 +898,15 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       const resource = kind as ResourceKind6;
       setDock(null);
       const worker = state.gather.workers.find((w) => w.id === workerId);
+      // 전장의 안개 — 본섬과 땅으로 이어진 대상만 고른다 (안개 섬 자원은 이어져야 채취 가능)
+      const home = homeLand(state);
       const targets =
         resource === 'veggie' || resource === 'fish'
           ? state.buildings
-              .filter((b) => b.kind === (resource === 'veggie' ? 'vegetable-garden' : 'fishing-spot'))
+              .filter((b) => b.kind === (resource === 'veggie' ? 'vegetable-garden' : 'fishing-spot') && home.isHome(b.x, b.y))
               .map((b) => ({ id: b.id, x: b.x + b.w / 2, y: b.y + b.h / 2 }))
           : state.nodes
-              .filter((n) => n.kind === RESOURCE_NODE_KIND[resource] && nodeRemaining(n) > 0)
+              .filter((n) => n.kind === RESOURCE_NODE_KIND[resource] && nodeRemaining(n) > 0 && home.isHome(n.x, n.y))
               .map((n) => ({ id: n.id, x: n.x + 0.5, y: n.y + 0.5 }));
       if (!worker || targets.length === 0) {
         if (resource === 'veggie') showToast(t('먼저 자원 탭에서 텃밭을 지어 주세요'));
@@ -907,13 +914,21 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         else showToast(t('캘 대상이 없어요'));
         return;
       }
-      // 스타크래프트식 — 이미 다른 일꾼이 채취 중인 노드에도 배정할 수 있다.
-      // 도착하면 빈 같은 종류 노드로 자동 분산되고, 없으면 노드 옆에서 순서를 기다린다
-      const nearest = targets.reduce((best, cur) =>
+      // 노드 1개 = 일꾼 1명 독점 — 다른 일꾼이 점유하지 않은 빈 노드를 먼저 고른다
+      const freeTargets = targets.filter((tg) => !isTargetOccupied(state, tg.id, workerId));
+      if (freeTargets.length === 0) {
+        showToast(t('빈 {name} 노드가 없어요', { name: t(RESOURCE_INFO[resource].name) }));
+        return;
+      }
+      const nearest = freeTargets.reduce((best, cur) =>
         (cur.x - worker.gx) ** 2 + (cur.y - worker.gy) ** 2 < (best.x - worker.gx) ** 2 + (best.y - worker.gy) ** 2 ? cur : best,
       );
       const res = moveWorkerToNode(state, workerId, nearest.id);
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (res.reason === 'occupied') showToast(t('이미 다른 일꾼이 채취 중이에요'));
+        else if (res.reason === 'unreachable') showToast(t('섬이 이어져야 채취할 수 있어요'));
+        return;
+      }
       update(() => res.state);
       audio.playSfx('gather');
       setSelectedWorkerId(null);

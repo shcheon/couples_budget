@@ -354,13 +354,17 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       if (!isLand(i, j + 1)) addEdge([i + 1, j + 1], [i, j + 1]);
     }
   }
-  const loop: Pt[] = [];
+  // 섬이 여럿(본섬 + 안개 속 자원 섬)이면 테두리 루프도 섬마다 따로 돈다
+  const rim: RimVertex[] = [];
   {
-    const startKey = adj.keys().next().value as string | undefined;
-    if (startKey) {
+    const visited = new Set<string>();
+    for (const startKey of adj.keys()) {
+      if (visited.has(startKey)) continue;
+      const loop: Pt[] = [];
       let prev = '';
       let cur = startKey;
-      for (let n = 0; n < 2000; n += 1) {
+      for (let n = 0; n < 4000; n += 1) {
+        visited.add(cur);
         const [gx, gy] = cur.split(',').map(Number);
         loop.push(iso(gx, gy));
         const next = (adj.get(cur) ?? []).find((q) => `${q[0]},${q[1]}` !== prev);
@@ -369,22 +373,21 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         cur = `${next[0]},${next[1]}`;
         if (cur === startKey) break;
       }
-    }
-  }
-  const rim: RimVertex[] = [];
-  if (loop.length > 3) {
-    for (let k = 0; k < loop.length; k += 1) {
-      const p = loop[k];
-      const a = loop[(k - 1 + loop.length) % loop.length];
-      const b = loop[(k + 1) % loop.length];
-      const e1 = { x: p.x - a.x, y: p.y - a.y };
-      const e2 = { x: b.x - p.x, y: b.y - p.y };
-      const n1 = normOut(e1, p);
-      const n2 = normOut(e2, p);
-      const nx = n1.x + n2.x;
-      const ny = n1.y + n2.y;
-      const len = Math.hypot(nx, ny) || 1;
-      rim.push({ x: p.x, y: p.y, nx: nx / len, ny: ny / len });
+      if (loop.length <= 3) continue;
+      const centroid = loop.reduce((acc, q) => ({ x: acc.x + q.x / loop.length, y: acc.y + q.y / loop.length }), { x: 0, y: 0 });
+      for (let k = 0; k < loop.length; k += 1) {
+        const p = loop[k];
+        const a = loop[(k - 1 + loop.length) % loop.length];
+        const b = loop[(k + 1) % loop.length];
+        const e1 = { x: p.x - a.x, y: p.y - a.y };
+        const e2 = { x: b.x - p.x, y: b.y - p.y };
+        const n1 = normOut(e1, { x: p.x - centroid.x, y: p.y - centroid.y });
+        const n2 = normOut(e2, { x: p.x - centroid.x, y: p.y - centroid.y });
+        const nx = n1.x + n2.x;
+        const ny = n1.y + n2.y;
+        const len = Math.hypot(nx, ny) || 1;
+        rim.push({ x: p.x, y: p.y, nx: nx / len, ny: ny / len });
+      }
     }
   }
 

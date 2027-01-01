@@ -259,7 +259,7 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
 const BUILD_COST_ROWS: { key: keyof BuildCost; icon: string; label: string }[] = [
   { key: 'coin', icon: '🪙', label: '코인' },
   { key: 'stone', icon: '🪨', label: '돌' },
-  { key: 'steel', icon: '🔩', label: '강철' },
+  { key: 'steel', icon: 'iron-ore', label: '강철' }, // 철광석 그림으로 그린다 (곡괭이·볼트 아님)
 ];
 
 /**
@@ -285,7 +285,7 @@ function BuildCostColumn({ cost, resources, owned }: { cost: BuildCost; resource
             data-short={short ? 1 : 0}
             title={`${t(r.label)} ${fmt(need)}`}
           >
-            <i aria-hidden="true">{r.icon}</i>
+            <i aria-hidden="true">{r.icon === 'iron-ore' ? <ResourceIcon kind="iron" size={14} /> : r.icon}</i>
             <b>{fmt(need)}</b>
           </span>
         );
@@ -448,7 +448,7 @@ export function BuildSheet({
         <div className="isl-merchant-row">
           {(['steel'] as const).map((mat) => (
             <div key={mat} className="isl-merchant-item">
-              <span className="isl-shop-emoji" aria-hidden="true">{'🔩'}</span>
+              <span className="isl-shop-emoji" aria-hidden="true"><ResourceIcon kind="iron" size={20} /></span>
               <div className="isl-merchant-info">
                 <b>{t('강철')}</b>
                 <span>🪙{fmt(MATERIAL_PRICES[mat])}</span>
@@ -906,12 +906,10 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
             const info = RESOURCE_INFO[w.focus];
             return (
               <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
-                <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : '🧑‍🌾'}</span>
+                <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : '🧑‍🌾'}</span>
                 <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
                 <span className="isl-worker-focus">
-                  {w.phase === 'wait'
-                    ? <>⏳ {t('순서를 기다리는 중')}</>
-                    : w.nodeId
+                  {w.nodeId
                     ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
                     : w.phase === 'warm'
                       ? `🔥 ${t('불 쬐는 중')}`
