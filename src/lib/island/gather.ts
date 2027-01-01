@@ -145,13 +145,8 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
   marketing: [0, 0, 0, 0],
   boat: [0, 0, 0, 0],
 };
-/**
- * 일꾼 고용 비용 — 2027-01-01 사용자 요청 "인력고용은 10g으로 바꿔줘":
- * 2번째 일꾼부터 최대 인원(MAX_WORKERS)까지 **항상 10G 고정**.
- * (상위 main v2.1.94 의 "인력 고용 공짜" 변경과 충돌하지만, 최신 사용자 지시인 10G 를 따른다)
- */
-export const WORKER_HIRE_COST = 10;
-export const WORKER_HIRE_COSTS = [WORKER_HIRE_COST] as const;
+/** 일꾼 생산 비용 — 2번째부터 [250, 500, 1000, 2000, 3500, 5000] */
+export const WORKER_HIRE_COSTS = [0, 0, 0, 0, 0, 0] as const; // 2027-01-02 인력 고용 공짜
 /**
  * 일꾼 이동 속도 (칸 / 게임 분).
  * 2027-01-01 1차: "이동속도도 너무 빨라 줄여" — 0.8 → 0.2칸/게임분(현실 초당 2.0칸).
@@ -446,7 +441,7 @@ export function idleWorkers(g: Pick<GatherState, 'workers'>): GatherWorker[] {
 export function workerHireCost(workerCount: number): number | null {
   if (workerCount >= MAX_WORKERS) return null;
   if (workerCount < START_WORKERS) return 0;
-  return WORKER_HIRE_COST; // 2027-01-01 — 단계 구분 없이 항상 10G 고정
+  return WORKER_HIRE_COSTS[Math.min(WORKER_HIRE_COSTS.length - 1, workerCount - START_WORKERS)];
 }
 
 /** 업그레이드 다음 단계 비용 — 만렙이면 null */
@@ -602,10 +597,8 @@ export interface CampfireSeat {
 }
 
 /**
- * 유휴 일꾼(담당 노드 없음·빈손)이 불을 쬘 **모닥불 둘레 자리**.
- * 2027-01-02 사용자 요청 "일꾼들은 서로 움직임이 겹칠수잇어 같은곳에 뭉칠수잇어야해" —
- * 예전처럼 자리 슬롯을 나눠 서로 피하지 않고, 같은 모닥불의 **같은 자리 하나**에 모두 모여 겹쳐도 된다.
- * (모닥불이 여러 개면 각자 가장 가까운 모닥불 자리를 쓴다)
+ * 유휴 일꾼(담당 노드 없음·빈손)이 불을 쬘 **모닥불 둘레 자리** — 서로 겹치지 않게 한 칸씩.
+ * 일꾼 번호로 시작 자리를 정하고, 이미 다른 일꾼이 차지한 자리는 다음 자리로 비껴간다.
  * 모닥불이 없거나 자리가 없으면 그 일꾼은 매핑하지 않는다(기존 안전 대기).
  */
 export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings' | 'nodes' | 'gather'>): Record<string, CampfireSeat> {
@@ -615,6 +608,7 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
   if (camps.length === 0 || workers.length === 0) return out;
   const idles = workers.filter((w) => !w.nodeId && !(w.carry > 0 && w.carryKind));
   if (idles.length === 0) return out;
+  const claimed = new Map<string, Set<string>>();
   const candsByCamp = new Map<string, TileXY[]>();
   for (const w of idles) {
     let cf = camps[0];
@@ -626,15 +620,27 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
         cf = c;
       }
     }
+    let set = claimed.get(cf.id);
+    if (!set) {
+      set = new Set<string>();
+      claimed.set(cf.id, set);
+    }
     let cands = candsByCamp.get(cf.id);
     if (!cands) {
-      cands = campfireSeatCandidates(state, cf, 1);
+      cands = campfireSeatCandidates(state, cf, idles.length);
       candsByCamp.set(cf.id, cands);
     }
     if (cands.length === 0) continue;
-    // 일꾼끼리 자리를 비껴가지 않고 같은 자리에 함께 모인다 (겹침 허용)
-    const t = cands[0];
-    out[w.id] = { campfireId: cf.id, x: t.x, y: t.y };
+    const num = Number(String(w.id).replace(/\D/g, '')) || 1;
+    const start = num % cands.length;
+    for (let k = 0; k < cands.length; k += 1) {
+      const t = cands[(start + k) % cands.length];
+      const key = `${t.x},${t.y}`;
+      if (set.has(key)) continue;
+      set.add(key);
+      out[w.id] = { campfireId: cf.id, x: t.x, y: t.y };
+      break;
+    }
   }
   return out;
 }
@@ -646,8 +652,8 @@ export function hasCampfire(state: Pick<IslandState, 'buildings'>): boolean {
 
 /**
  * 새 일꾼이 나타날 타일 — **모닥불 옆(가장 가까운 걸을 수 있는 인접 타일)**.
- *  1. 모닥불이 있으면: 담당 노드가 있으면 그곳에서 가장 가까운 모닥불, 없으면 시작 모닥불의 둘레 자리
- *     — 2027-01-02 부터 유휴 일꾼이 앉은 자리도 피하지 않는다 (겹침 허용)
+ *  1. 모닥불이 있으면: 담당 노드가 있으면 그곳에서 가장 가까운 모닥불, 없으면 시작 모닥불의 둘레 빈 자리
+ *     — 지금 유휴 일꾼이 앉은 자리는 피한다
  *  2. 모닥불이 철거되어 없으면: 옛 동작대로 가장 가까운 보관소 입구
  *  3. 보관소도 0곳이면: 섬 중앙의 안전한 빈 타일 (크래시·NaN 없음)
  */
@@ -669,8 +675,12 @@ export function workerSpawnTile(state: IslandState, target: GatherTarget | null)
     }
     const cands = campfireSeatCandidates(state, cf, 1);
     if (cands.length > 0) {
-      // 2027-01-02 — 다른 일꾼이 앉은 자리를 피하지 않는다: 새 일꾼도 같은 자리에 겹쳐 나와도 된다
-      return cands[0];
+      const taken = new Set<string>();
+      for (const w of state.gather?.workers ?? []) {
+        if (!w.nodeId && !(w.carry > 0 && w.carryKind)) taken.add(`${Math.floor(w.gx)},${Math.floor(w.gy)}`);
+      }
+      const free = cands.find((t) => !taken.has(`${t.x},${t.y}`));
+      return free ?? cands[0];
     }
   }
   const list = warehouses(state);
@@ -903,30 +913,6 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
     }
   }
 
-  // 2027-01-01 사용자 요청 "일꾼이 캐던 자원이 소진되면 다른 같은 종류의 다른 자원을 찾아서 캐도록해"
-  // 담당 노드·텃밭·낚시터가 소진·제거됐을 때 갈 곳: 같은 자원 종류 · 아직 남아 있고(remaining > 0) ·
-  // 다른 일꾼이 점유하지 않은(1노드=1일꾼 독점) 대상 중 지금 위치에서 가장 가까운 것. 없으면 null.
-  const nearestRetargetOf = (resource: ResourceKind6, from: { x: number; y: number }, selfId: string): { id: string; resource: ResourceKind6 } | null => {
-    const list = workers ?? g.workers;
-    const occupied = (id: string) => list.some((w) => w.id !== selfId && w.nodeId === id);
-    let best: { id: string; resource: ResourceKind6 } | null = null;
-    let bestD = Infinity;
-    for (const n of state.nodes) {
-      if (NODE_KIND_RESOURCE[n.kind] !== resource) continue;
-      if (remainingOf(n) <= 0) continue;
-      if (occupied(n.id)) continue;
-      const d = distTiles(n.x + 0.5, n.y + 0.5, from.x, from.y);
-      if (d < bestD) { bestD = d; best = { id: n.id, resource }; }
-    }
-    for (const b of state.buildings) {
-      if (BUILDING_RESOURCE[b.kind] !== resource) continue;
-      if (occupied(b.id)) continue;
-      const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
-      if (d < bestD) { bestD = d; best = { id: b.id, resource }; }
-    }
-    return best;
-  };
-
   for (let i = 0; i < g.workers.length; i += 1) {
     const orig = g.workers[i];
     let ww: GatherWorker | null = null;
@@ -950,26 +936,18 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       w.route = [];
       w.wp = 0;
       w.timer = 0;
-      if (w.nodeId) {
+      if (w.nodeId && targetOf(state, w.nodeId)) {
+        // 담당 노드 잔량이 다 떨어졌으면 복귀하지 않고 유휴가 된다
         const t = targetOf(state, w.nodeId);
-        // 담당 노드가 잔량 0 이거나 사라졌으면 같은 종류의 가장 가까운 빈 노드로 자동 전환한다 (없으면 유휴 → 모닥불)
-        const depleted = !t || (!!t.node && remainingOf(t.node) <= 0);
+        const depleted = !!t?.node && remainingOf(t.node) <= 0;
         if (depleted) {
-          const nextT = nearestRetargetOf(t ? t.resource : w.focus, { x: w.gx, y: w.gy }, w.id);
-          if (nextT) {
-            w.nodeId = nextT.id;
-            w.focus = nextT.resource;
-            w.phase = 'toNode';
-            w.tx = w.gx;
-            w.ty = w.gy;
-          } else {
-            w.nodeId = null;
-            w.phase = 'idle';
-          }
+          w.nodeId = null;
+          w.phase = 'idle';
         } else {
           w.phase = 'toNode';
         }
       } else {
+        w.nodeId = null;
         w.phase = 'idle';
       }
     };
@@ -1119,24 +1097,12 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
 
     if (orig.phase === 'toNode') {
       const target = targetOf(state, orig.nodeId);
-      // 2027-01-01 — 향하던 노드가 그 사이 소진·제거됐으면 같은 종류의 가장 가까운 빈 노드로 자동 전환 (없으면 유휴 → 모닥불)
-      const dead = !target || (!!target.node && remainingOf(target.node) <= 0);
-      if (dead) {
+      if (!target) {
         const w = touch();
-        const nextT = nearestRetargetOf(target ? target.resource : orig.focus, { x: orig.gx, y: orig.gy }, orig.id);
+        w.nodeId = null;
+        w.phase = 'idle';
         w.route = [];
         w.wp = 0;
-        w.timer = 0;
-        if (nextT) {
-          w.nodeId = nextT.id;
-          w.focus = nextT.resource;
-          w.phase = 'toNode';
-          w.tx = orig.gx;
-          w.ty = orig.gy;
-        } else {
-          w.nodeId = null;
-          w.phase = 'idle';
-        }
         continue;
       }
       const w = touch();
@@ -1156,24 +1122,22 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       }
     } else if (orig.phase === 'gather') {
       const target = targetOf(state, orig.nodeId);
-      // 2027-01-01 — 캐던 노드가 소진·제거됐으면 같은 종류의 가장 가까운 빈 같은 종류 노드로 자동 전환 (없으면 유휴 → 모닥불)
-      const dead = !target || (!!target.node && remainingOf(target.node) <= 0);
-      if (dead) {
+      if (!target) {
         const w = touch();
-        const nextT = nearestRetargetOf(target ? target.resource : orig.focus, { x: orig.gx, y: orig.gy }, orig.id);
+        w.nodeId = null;
+        w.phase = 'idle';
+        w.route = [];
+        w.wp = 0;
+        continue;
+      }
+      // 노드 잔량이 다 떨어졌으면 캐지 않고 유휴가 된다
+      if (target.node && remainingOf(target.node) <= 0) {
+        const w = touch();
+        w.nodeId = null;
+        w.phase = 'idle';
         w.route = [];
         w.wp = 0;
         w.timer = 0;
-        if (nextT) {
-          w.nodeId = nextT.id;
-          w.focus = nextT.resource;
-          w.phase = 'toNode';
-          w.tx = orig.gx;
-          w.ty = orig.gy;
-        } else {
-          w.nodeId = null;
-          w.phase = 'idle';
-        }
         continue;
       }
       // 게이지(채취 시간)가 한 번 다 차면 정량을 한 번에 들고 나른다
@@ -1221,7 +1185,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       kind: 'coin' as const,
       gx: p.gx,
       gy: p.gy,
-      text: `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
+      text: p.kind === 'gold' ? `🪙 +${p.qty * RESOURCE_INFO.gold.price}G` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
       born: minute,
       ttl: 16,
       res: p.kind,
