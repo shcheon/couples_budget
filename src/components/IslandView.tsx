@@ -83,7 +83,6 @@ import {
   RESOURCE_NODE_KIND,
   RESOURCE_INFO,
   RESOURCE_ORDER,
-  unassignWorker,
   upgradeGather,
   upgradeResourceGather,
   workerSpeed,
@@ -592,19 +591,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setNodeId(id);
     setDock('node');
   }, [dock, nodeId]);
-
-  /** 일꾼 관리(자원 탭) — 배치된 일꾼 한 명을 빼서 유휴로 돌린다 */
-  const handleUnassignWorker = useCallback(
-    (workerId: string) => {
-      const res = unassignWorker(state, workerId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('notify');
-        showToast(t('일꾼을 빼서 유휴로 보냈어요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
 
   const selectedBuilding = selectedId ? state.buildings.find((b) => b.id === selectedId) : undefined;
 
@@ -1541,7 +1527,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onUpgradeResource={handleUpgradeResource}
             onHireWorker={handleHireWorker}
             onFireWorker={handleFireWorker}
-            onUnassignWorker={handleUnassignWorker}
           />
         ) : null}
         {dock === 'marketing-office' ? (
