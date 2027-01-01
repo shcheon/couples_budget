@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.1.92",
+    "date": "2027-01-01",
+    "title": "철광석 아이콘 수정",
+    "items": [
+      "[Fix] 철광석 아이콘이 신사 문(⛩️)으로 잘못 표시되던 것을 곡괭이(⛏️)로 교체 — 자원 정보 한곳에서 고쳐 자원 탭·채취 강화·일꾼 지시 말풍선·노드 잔여 팝업·납품 팝업까지 전부 통일 (gather.ts RESOURCE_INFO)"
+    ]
+  },
+  {
     "version": "v2.1.91",
     "date": "2027-01-01",
     "title": "봉봉아일랜드 BGM 잔잔한 곡으로 교체",

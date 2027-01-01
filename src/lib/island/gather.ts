@@ -50,7 +50,7 @@ export interface ResourceInfo {
 export const RESOURCE_INFO: Record<ResourceKind6, ResourceInfo> = {
   wood: { name: '목재', emoji: '🪵', price: 2, color: '#b67943' },
   stone: { name: '돌', emoji: '🪨', price: 2, color: '#9a9a9a' },
-  iron: { name: '철광석', emoji: '⛩️', price: 6, color: '#55585e' },
+  iron: { name: '철광석', emoji: '⛏️', price: 6, color: '#55585e' },
   gold: { name: '금광석', emoji: '🪙', price: 18, color: '#f2b632' },
   veggie: { name: '채소', emoji: '🥬', price: 3, color: '#5cb85c' },
   fish: { name: '물고기', emoji: '🐟', price: 4, color: '#4a9fd8' },
