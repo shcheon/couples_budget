@@ -13364,6 +13364,8 @@ html[data-theme='dark'] .isl {
   width: 100%;
   height: 100%;
   display: block;
+  /* 픽셀아트 개편 — 캔버스 확대 시 도트가 뭉개지지 않게 */
+  image-rendering: pixelated;
   touch-action: none;
   cursor: grab;
   user-select: none;
@@ -16111,7 +16113,7 @@ html[data-theme='dark'] .isl-ghost-btn.is-cancel {
 html[data-theme='dark'] .isl-game .isl-tray-head h3 { color: #f7ead2; }
 
 /* ==========================================================================
-   봉봉 아일랜드 v2.1.88 — 노드 잔량 실시간 차감 · 노드 탭 잔여량 미니 팝업 ·
+   봉봉 아일랜드 v2.1.89 — 노드 잔량 실시간 차감 · 노드 탭 잔여량 미니 팝업 ·
    토스트 하단 이동 · 건설 카드 크기 표기 제거 · 자원 부족 비활성 강화
    ========================================================================== */
 
