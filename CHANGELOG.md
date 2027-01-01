@@ -6,6 +6,10 @@
 
 ---
 
+## v2.1.91 (2027-01-01) — 봉봉아일랜드 BGM 잔잔한 곡으로 교체
+
+- [Change] BGM을 열대 관광지풍(96 BPM 우쿨렐레·스틸드럼·셰이커)에서 잔잔한 피아노풍(58 BPM, Cmaj7→Am7→Fmaj7→Em7 느린 아르페지오+쉼 많은 부드러운 멜로디, 셰이커 제거)으로 교체 (audio.ts)
+
 ## v2.1.90 (2027-01-01) — 픽셀아트 일렁임 제거(고해상도 렌더 복구) · 노드 숫자 배지 숨김 · 모닥불 이동 버튼 강화
 
 - [Fix] 픽셀아트(v2.1.88)에서 줌·패닝·일꾼 이동·비 내릴 때 섬 이미지가 자글자글 일렁이던 문제 — 저해상도 픽셀 버퍼 확대와 `imageSmoothingEnabled=false`·캔버스 `image-rendering: pixelated` 를 걷어내고 v2.1.88 이전의 native DPR(안티앨리어싱 + 부드러운 고해상도) 렌더로 되돌렸다. 바다도 단계 색 띠 대신 부드러운 그라디언트로 복구 (render.ts renderIsland · seaLayer · index.css .isl-map). v2.1.89 변경(sceneKey 의 remaining·고갈 노드 제거·모닥불 히트박스·저장고 사방 납품·걷기 속도)은 그대로 보존
