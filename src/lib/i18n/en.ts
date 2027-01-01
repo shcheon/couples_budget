@@ -1433,6 +1433,7 @@ export const en: Record<string, string> = {
   "일꾼에게 🐟를 지정하면 여기서 낚시해 물고기를 저장고에 넣어요": "Assign 🐟 to a worker and they will fish here and store the catch",
   "관광객 배가 이 부두로 들어와요": "Tourist boats arrive at this dock",
   "부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요": "The dock goes on the south shore (one only); fishing spots go on the coast",
+  "저장고는 자원에서 5칸 이상 떨어진 곳에만 지을 수 있어요": "The warehouse must be at least 5 tiles away from resources",
   "52×52 이상 달성": "Reach 52×52 or bigger",
   "시작 코인 +1,000G": "Start coin +1,000G",
   "시작 코인 +2,000G": "Start coin +2,000G",

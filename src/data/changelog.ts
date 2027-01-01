@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.1.96",
+    "date": "2027-01-02",
+    "title": "저장고 자원 거리 제약",
+    "items": [
+      "[Change] 저장고는 자원 노드에서 5칸 이상 떨어진 곳에만 건설 가능 — 배치 미리보기에서 불가(빨강) 표시, 이동할 때도 같은 규칙 (build.ts WAREHOUSE_MIN_NODE_DISTANCE)"
+    ]
+  },
+  {
     "version": "v2.1.95",
     "date": "2027-01-02",
     "title": "철광석 아이콘 광석 모양·금광석 코인 연출",

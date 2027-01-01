@@ -362,6 +362,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (reason === 'cost') return t('코인·자재가 부족해요');
       if (reason === 'locked') return t('아직 열리지 않은 가게예요');
       if (reason === 'coast') return t('부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요');
+      if (reason === 'distance') return t('저장고는 자원에서 5칸 이상 떨어진 곳에만 지을 수 있어요');
       if (reason === 'bounds' || reason === 'water') return t('물 위나 섬 밖에는 놓을 수 없어요');
       return t('여기에는 놓을 수 없어요');
     },
