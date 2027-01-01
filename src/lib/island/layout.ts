@@ -253,11 +253,16 @@ export function findRoute(
   };
   push(0, start);
 
+  // 8방향 — 대각선도 허용해 격자 축을 따라 꺾어 다니지 않는다 (모서리 끼어들기는 아래에서 막는다)
   const dirs: [number, number][] = [
     [1, 0],
     [-1, 0],
     [0, 1],
     [0, -1],
+    [1, 1],
+    [1, -1],
+    [-1, 1],
+    [-1, -1],
   ];
   let reached = false;
   while (heapCost.length > 0) {
@@ -274,10 +279,10 @@ export function findRoute(
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
       const nIdx = ny * W + nx;
-      if (nIdx !== goalIdx && !isWalkableTile(layout, nx, ny)) continue;
-      // goal 타일은 걸을 수 있는 타일이어야 한다 (막힌 곳이면 못 감)
-      if (nIdx === goalIdx && !isWalkableTile(layout, nx, ny)) continue;
-      const step = tiles[ny][nx] === 'path' ? PATH_COST : GROUND_COST;
+      if (!isWalkableTile(layout, nx, ny)) continue;
+      // 대각선 이동은 양옆 타일이 모두 열려 있을 때만 — 건물 모서리를 뚫고 지나가지 않게
+      if (dx !== 0 && dy !== 0 && (!isWalkableTile(layout, x + dx, y) || !isWalkableTile(layout, x, y + dy))) continue;
+      const step = (tiles[ny][nx] === 'path' ? PATH_COST : GROUND_COST) * Math.hypot(dx, dy);
       const next = cost + step;
       if (next < dist[nIdx]) {
         dist[nIdx] = next;
@@ -306,34 +311,81 @@ export function findRoute(
   return smoothRoute(layout, from, pts);
 }
 
-/** 경로 다듬기 — 타일 한가운데를 지그재그로 밟지 않게, 시야가 트인 구간은 대각선으로 곧게 잇는다 */
+/**
+ * 경로 다듬기 — 격자무늬를 따라다니지 않게 세 단계로 푼다.
+ * 1) 시야가 트인 구간은 곧게 잇는다(string pulling). 몸 반경만큼 여유를 두고 검사해
+ *    건물 모서리를 스치지 않는다.
+ * 2) 중간 꺾은점을 타일 한가운데에서 살짝 비껴 놓는다(결정적 오프셋) — 모두가 같은
+ *    중심선만 밟지 않게.
+ * 3) 모서리를 잘라내며(Chakin) 곡선처럼 둥글게 만든다. 잘라낸 구간이 막히면 그 단계는 버린다.
+ */
 function smoothRoute(
   layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
   from: Pt,
   pts: Pt[],
 ): Pt[] {
   if (pts.length <= 1) return pts;
+  const R = 0.16; // 몸 반경 여유
   const clear = (a: Pt, b: Pt) => {
     const d = Math.hypot(b.x - a.x, b.y - a.y);
-    const steps = Math.max(1, Math.ceil(d / 0.2));
+    const steps = Math.max(1, Math.ceil(d / 0.1));
     for (let i = 1; i < steps; i += 1) {
       const x = a.x + ((b.x - a.x) * i) / steps;
       const y = a.y + ((b.y - a.y) * i) / steps;
-      if (!isWalkableTile(layout, Math.floor(x), Math.floor(y))) return false;
+      if (
+        !isWalkableTile(layout, Math.floor(x), Math.floor(y)) ||
+        !isWalkableTile(layout, Math.floor(x + R), Math.floor(y)) ||
+        !isWalkableTile(layout, Math.floor(x - R), Math.floor(y)) ||
+        !isWalkableTile(layout, Math.floor(x), Math.floor(y + R)) ||
+        !isWalkableTile(layout, Math.floor(x), Math.floor(y - R))
+      ) return false;
     }
     return true;
   };
-  const out: Pt[] = [];
+  const pulled: Pt[] = [];
   let anchor = from;
   let i = 0;
   while (i < pts.length) {
     let j = i;
     while (j + 1 < pts.length && clear(anchor, pts[j + 1])) j += 1;
-    out.push(pts[j]);
+    pulled.push(pts[j]);
     anchor = pts[j];
     i = j + 1;
   }
-  return out;
+  // 중간점을 진행 방향 수직으로 살짝 비껴 — 도착점(마지막)은 자리 그대로
+  const offset: Pt[] = pulled.map((p, k) => {
+    if (k === pulled.length - 1) return p;
+    const prev = k === 0 ? from : pulled[k - 1];
+    const next = pulled[k + 1];
+    const dx = next.x - prev.x;
+    const dy = next.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const seed = Math.sin((p.x * 12.9898 + p.y * 78.233) * 43758.5453);
+    const amt = (seed - Math.floor(seed) - 0.5) * 0.36; // ±0.18칸
+    const cand = { x: p.x + (-dy / len) * amt, y: p.y + (dx / len) * amt };
+    return clear(prev, cand) && clear(cand, next) ? cand : p;
+  });
+  // 모서리 자르기 — 꺾이는 곳을 둥글게. 한 번 자를 때 최대 0.45칸까지만 먹는다
+  let curve: Pt[] = [from, ...offset];
+  for (let round = 0; round < 2; round += 1) {
+    if (curve.length <= 2) break;
+    const next: Pt[] = [curve[0]];
+    for (let k = 0; k < curve.length - 1; k += 1) {
+      const a = curve[k];
+      const b = curve[k + 1];
+      const d = Math.hypot(b.x - a.x, b.y - a.y);
+      if (d < 0.3) continue;
+      const cut = Math.min(0.25, 0.45 / d);
+      next.push({ x: a.x + (b.x - a.x) * cut, y: a.y + (b.y - a.y) * cut });
+      next.push({ x: b.x - (b.x - a.x) * cut, y: b.y - (b.y - a.y) * cut });
+    }
+    next.push(curve[curve.length - 1]);
+    let ok = true;
+    for (let k = 0; k < next.length - 1 && ok; k += 1) ok = clear(next[k], next[k + 1]);
+    if (!ok) break;
+    curve = next;
+  }
+  return curve.slice(1);
 }
 
 /** 카페 입구 · 창구 자리 · 대기줄 6자리 (지금 배치에서 계산) */

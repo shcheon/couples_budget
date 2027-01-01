@@ -1332,26 +1332,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       }
     }
   }
-  // 겹침 분리 — 걷는 손님끼리만, 한 번에 아주 조금씩만 밀어낸다.
-  // 대기줄·창구 손님을 밀면 줄 자리에서 튀어 순간이동처럼 보이고, 크게 밀면 그 자체가 순간이동이다.
-  for (let i = 0; i < guests.length; i += 1) {
-    const a = guests[i];
-    if (a.phase !== 'walk' && a.phase !== 'leave') continue;
-    for (let j = i + 1; j < guests.length; j += 1) {
-      const b = guests[j];
-      if (b.phase !== 'walk' && b.phase !== 'leave') continue;
-      const dx = b.gx - a.gx;
-      const dy = b.gy - a.gy;
-      const d = Math.hypot(dx, dy);
-      if (d < 0.32) {
-        const push = Math.min(0.045, (0.32 - Math.max(d, 0.01)) / 2);
-        const ux = d > 0.01 ? dx / d : ((a.id + b.id) % 2 === 0 ? 1 : -1);
-        const uy = d > 0.01 ? dy / d : 0.4;
-        a.gx -= ux * push; a.gy -= uy * push;
-        b.gx += ux * push; b.gy += uy * push;
-      }
-    }
-  }
+  // 유닛 겹침 금지 없음 — 스타크래프트처럼 최대한 붙을 수 있게 강제 분리를 두지 않는다 (2027-01-02)
   if (goneGuestIds.size > 0) {
     // Phase 13 — 떠나는 관광객마다 최종 10점 만족도 → 섬 매력도 증감 (≥6 ↑ · <6 ↓) + 한줄평 말풍선
     for (const gone of guests) {
