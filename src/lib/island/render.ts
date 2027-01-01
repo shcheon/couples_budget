@@ -1150,9 +1150,10 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   const gathererSeeds = new Map<string, number>();
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
-      const moving = isWorkerMovingPhase(worker.phase);
+      // 대기열 자리로 걸어가는 중인 wait 도 걷기 모션 (자리에 서면 idle 준비 자세)
+      const moving = isWorkerMovingPhase(worker.phase) || (worker.phase === 'wait' && worker.route.length > worker.wp);
       // 채취·들고 대기 중에는 담당 노드를, 불 쬐는 중에는 모닥불을 바라본다 — 표시 위치·방향을 한 번에 받는다
-      const look = worker.phase === 'gather' || worker.phase === 'deposit'
+      const look = worker.phase === 'gather' || worker.phase === 'wait' || worker.phase === 'deposit'
         ? lookTargetFor(worker, v.nodes, v.buildings)
         : worker.phase === 'warm'
           ? campfireLookTarget(worker.gx, worker.gy, v.buildings)
@@ -2954,6 +2955,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const phase = p.workerPhase ?? 'toNode';
   const gathering = phase === 'gather';
   const warming = phase === 'warm';
+  const waiting = phase === 'wait';
   const walking = !!p.walk && !gathering;
   const carrying = !!p.carryKind;
   const idle = !gathering && !walking && !warming;
@@ -2969,7 +2971,8 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // ---------- 모션 값 (실시간 위상) ----------
   const walkSpeed = p.walkSpeed;
   const bob = workerBodyBob(phase, toolKind, t, seed, walkSpeed); // 위(+)/아래(-)
-  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit') : IDLE_NEUTRAL;
+  // 대기열(wait)은 기지개 없이 숨쉬기·두리번거리기만 하는 준비 자세 — 채취 스윙은 없다
+  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit' && !waiting) : IDLE_NEUTRAL;
   const stride = walkStride(t, seed, walkSpeed);
   const swing: SwingPose | null = gathering && toolKind !== 'fish' && toolKind !== 'veggie' ? gatherSwing(t, seed) : null;
   const veg = gathering && toolKind === 'veggie' ? veggiePose(t, seed) : null;
@@ -2982,7 +2985,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
   else if (warm) lean = 0.09 + 0.035 * warm.breathe;
-  else if (idle) lean = idleM.sway * 0.02;
+  else if (idle) lean = (waiting ? 0.035 : 0) + idleM.sway * 0.02;
 
   // ---------- 그림자 · 발걸음 먼지 (땅에 고정) ----------
   groundShadow(ctx, x, y + 1.5, 7.5 + (carrying ? 1.8 : 0), 3.2, 0.2);

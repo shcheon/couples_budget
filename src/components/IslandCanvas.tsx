@@ -576,7 +576,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const look = wk.phase === 'gather' || wk.phase === 'deposit'
+          const look = wk.phase === 'gather' || wk.phase === 'wait' || wk.phase === 'deposit'
             ? lookTargetFor(wk, L.nodes, L.buildings)
             : wk.phase === 'warm'
               ? campfireLookTarget(wk.gx, wk.gy, L.buildings)
@@ -589,7 +589,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const idleOff =
             wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
               ? { x: 0, y: 0 }
-              : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+              : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit' && wk.phase !== 'wait');
           const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
           const icons = ['🪵','🪨','iron-ore','🪙','🥬','🐟'];
@@ -661,7 +661,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const idleOff =
               wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
                 ? { x: 0, y: 0 }
-                : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+                : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit' && wk.phase !== 'wait');
             const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
             const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
             const z = Math.max(0.55, S.cam.zoom);
@@ -890,7 +890,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // 검증용 — 일꾼별 바라보는 쪽 (1 오른쪽 · -1 왼쪽) · 화면 표시 좌표(보간 포함)
       canvas.dataset.workerFace = L.workers
         .map((w) => {
-          const look = w.phase === 'gather' || w.phase === 'deposit'
+          const look = w.phase === 'gather' || w.phase === 'wait' || w.phase === 'deposit'
             ? lookTargetFor(w, L.nodes, L.buildings)
             : w.phase === 'warm'
               ? campfireLookTarget(w.gx, w.gy, L.buildings)

@@ -126,7 +126,7 @@ export interface GatherWorker {
   id: string;
   /** 집중 채취 자원 6종 */
   focus: ResourceKind6;
-  phase: 'idle' | 'toCampfire' | 'warm' | 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
+  phase: 'idle' | 'toCampfire' | 'warm' | 'toNode' | 'gather' | 'wait' | 'toWarehouse' | 'deposit';
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;
   gy: number;
@@ -144,6 +144,8 @@ export interface GatherWorker {
   carry: number;
   /** 고정 배치된 자원 노드 id 또는 텃밭 건물 id (null 이면 유휴 — 가장 가까운 보관소에서 대기) */
   nodeId: string | null;
+  /** 스타크래프트식 대기열 — 같은 노드에 활성 채취자가 있을 때 옆에서 기다리기 시작한 게임 분 (FIFO 순서) */
+  waitSince?: number;
 }
 
 /** Phase 13 — 자원 보관함 · 일꾼 · 채취 업그레이드 상태 */
