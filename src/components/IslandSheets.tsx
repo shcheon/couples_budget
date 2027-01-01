@@ -340,13 +340,18 @@ export function BuildSheet({
   void onToast;
   const [category, setCategory] = useState<string | null>(null);
   const categories = [
-    { id: 'food', emoji: '🍽️', name: '음식점', ids: ['sandwich','korean','pork','chinese','sushi','western','beef'] },
-    { id: 'cafe', emoji: '☕', name: '카페', ids: ['takeout-cafe','bakery','drip-coffee'] },
+    { id: 'food', emoji: '🍽️', name: '음식점 · 카페', ids: ['sandwich','korean','pork','chinese','sushi','western','beef','takeout-cafe','bakery','drip-coffee'] },
     { id: 'tour', emoji: '🔭', name: '관광', ids: ['souvenir','observatory','museum','pool','garden','ski'] },
     { id: 'stay', emoji: '🛏️', name: '숙박 · 휴식', ids: ['bathhouse','pension','onsen'] },
+    { id: 'resource', emoji: '⛏️', name: '자원채취', ids: [] as string[] },
     { id: 'props', emoji: '🌳', name: '소품 · 시설', ids: [] as string[] },
     { id: 'land', emoji: '🏝️', name: '땅 사기', ids: [] as string[] },
   ];
+  const resourceKinds = ['warehouse', 'vegetable-garden', 'fishing-spot'];
+  const landscapeSpecs = LANDSCAPE_SPECS.filter((spec) => {
+    if (spec.kind === 'dock' && state.buildings.some((b) => b.kind === 'dock')) return false;
+    return category === 'resource' ? resourceKinds.includes(spec.kind) : !resourceKinds.includes(spec.kind);
+  });
   const active = categories.find((c) => c.id === category);
   const shops = [...SHOPS].filter((shop) => active?.ids.includes(shop.id)).sort((a, b) => a.coin - b.coin);
 
@@ -370,7 +375,7 @@ export function BuildSheet({
           ))}
         </div>
       ) : (<>
-      {category !== 'props' && category !== 'land' ? <ul className="isl-build-list">
+      {category !== 'props' && category !== 'resource' && category !== 'land' ? <ul className="isl-build-list">
         {shops.map((shop) => {
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
@@ -407,13 +412,12 @@ export function BuildSheet({
         <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
       ) : null}
 
-      {category === 'props' ? (<>
-      <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
+      {category === 'props' || category === 'resource' ? (<>
+      {category === 'props' ? <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
         <DemolishGlyph /> {t('제거')}
-      </button>
+      </button> : null}
       <ul className="isl-land-list">
-        {/* 저장고·텃밭·낚시터도 건설 탭 여기서 짓는다 (2027-01-01: 자원 탭에서 이동) */}
-        {LANDSCAPE_SPECS.filter((spec) => spec.kind !== 'dock' || !state.buildings.some((b) => b.kind === 'dock')).map((spec) => {
+        {landscapeSpecs.map((spec) => {
           const cost = scaledBuildCost(state, spec.cost);
           const afford = canAfford(state.resources, cost);
           return (
