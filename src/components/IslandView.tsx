@@ -42,9 +42,11 @@ import {
   isDemolitionProtected,
   landTileRefund,
   tryDeleteLandTile,
+  checkBuildingMove,
   checkPlacement,
   landTilePrice,
   tryBuyLandTile,
+  tryMoveBuilding,
   specFor,
   tryBuyMaterial,
   tryDemolishBuilding,
@@ -71,6 +73,7 @@ import {
   assignWorkerToNode,
   fireWorker,
   hireWorker,
+  isTargetOccupied,
   moveWorkerToNode,
   nodeRemaining,
   removeWorkerFromNode,
@@ -83,6 +86,8 @@ import {
   gatherMinutes,
   type UpgradeKey,
 } from '../lib/island/gather';
+import { compactResourceNumber } from '../lib/island/format';
+import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import { festivalStatusFor } from '../lib/island/season';
 import { tapTouchEvent, TOUCH_LABEL } from '../lib/island/missions';
 import { useIslandGame } from '../lib/island/useIslandGame';
@@ -115,11 +120,9 @@ import type {
  * 손님·매출·구매·고용·건설은 Phase 6 이후다.
  */
 
-/** 상단 한 줄용 숫자 축약 — 12,480 → 1.2만 (한국어에서만 · 다른 언어는 쉼표 숫자 그대로) */
-function compactNumber(value: number, lang: string): string {
-  const v = Math.round(value);
-  if (lang === 'ko' && Math.abs(v) >= 10000) return `${(v / 10000).toFixed(1).replace(/\.0$/, '')}만`;
-  return formatNumber(v);
+/** 상단 한 줄용 숫자 축약 — 100,000 이상은 K · 1,000,000 이상은 M (4개 언어 공통, format.ts) */
+function compactNumber(value: number, _lang: string): string {
+  return compactResourceNumber(value);
 }
 
 /** Phase 11 — 섬 화면 하나가 함께 쓰는 Web Audio 합성기 (모듈 로드만으로는 AudioContext 를 만들지 않는다) */
@@ -213,13 +216,14 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (event.key !== 'Escape') return;
       if (document.querySelector('[data-reset-modal]')) return;
       if (ending) setEnding(null);
+      else if (tool) { setTool(null); setSelectedId(null); }
       else if (dock) { setDock(null); setNodeId(null); setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
       else if (festivalPreview) setFestivalPreview(false);
       else { setSelectedId(null); setSelectedWorkerId(null); setConfirmDemolish(false); }
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [ending, dock, festivalPreview ]);
+  }, [ending, dock, festivalPreview, tool ]);
 
   // 축제일(21~22일)이 되면 중앙에 이벤트 시작 타이틀을 한 번 띄운다 (미리보기도 같은 연출)
   useEffect(() => {
@@ -307,6 +311,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
   }, []);
 
+  /** 모닥불 이동 모드 — 건설 모드와 같은 고스트(초록/빨강)로 놓을 자리를 고른다 */
+  const startMoveBuilding = useCallback((buildingId: string) => {
+    const b = state.buildings.find((it) => it.id === buildingId);
+    if (!b) return;
+    setDock(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
+    setTool({ type: 'move', kind: b.kind, w: b.w, h: b.h, buildingId: b.id });
+  }, [state.buildings]);
+
   const exitEdit = useCallback(() => {
     setEditMode(false);
     setSelectedId(null);
@@ -318,6 +334,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (!tool) return false;
       if (tool.type === 'land') return buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'landDelete') return deletableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
+      if (tool.type === 'move' && tool.buildingId) return checkBuildingMove(state, tool.buildingId, x, y) === null;
       return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
     },
     [state, tool],
@@ -369,6 +386,21 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         }
         return;
       }
+      if (tool.type === 'move' && tool.buildingId) {
+        const res = tryMoveBuilding(state, tool.buildingId, x, y);
+        if (res.ok && res.building) {
+          const b = res.building;
+          update(() => res.state);
+          audio.playSfx('place');
+          setBuildFx({ id: fxIdRef.current++, buildingId: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+          setTool(null);
+          setSelectedId(null);
+          showToast(t(b.kind === 'campfire' ? '모닥불을 옮겼어요' : '건물을 옮겼어요'));
+        } else if (res.reason && res.reason !== 'missing') {
+          showToast(placeErrorText(res.reason));
+        }
+        return;
+      }
     },
     [state, tool, update, showToast, t, placeErrorText],
   );
@@ -409,7 +441,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
    */
   const handleNodeTap = useCallback((_id: string) => {}, []);
 
-  /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 */
+  /** 노드 시트 [일꾼 배치] — 유휴 일꾼 우선 · 이미 다른 일꾼이 점유한 노드는 안내 토스트 */
   const handleAssignNode = useCallback(
     (id: string) => {
       const res = assignWorkerToNode(state, id);
@@ -417,6 +449,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         update(() => res.state);
         audio.playSfx('place');
         showToast(t('일꾼을 이 노드에 배치했어요'));
+      } else if (res.reason === 'occupied') {
+        showToast(t('이미 다른 일꾼이 채취 중이에요'));
       } else if (res.reason === 'no-idle') {
         showToast(t('유휴 일꾼이 없어요 — 다른 노드에서 데려오거나 고용해 보세요'));
       }
@@ -445,6 +479,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         update(() => res.state);
         audio.playSfx('place');
         showToast(t('다른 노드에서 일꾼 1명을 옮겼어요'));
+      } else if (res.reason === 'occupied') {
+        showToast(t('이미 다른 일꾼이 채취 중이에요'));
       } else {
         showToast(t('데려올 일꾼이 없어요'));
       }
@@ -452,7 +488,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  /** 노드 시트 [여기에 일꾼 고용] — 바로 이 노드에 배치 */
+  /** 노드 시트 [여기에 일꾼 고용] — 바로 이 노드에 배치 (이미 점유 중이면 거절) */
   const handleHireAtNode = useCallback(
     (id: string) => {
       const res = hireWorker(state, id);
@@ -460,6 +496,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         update(() => res.state);
         audio.playSfx('coin');
         showToast(t('일꾼 고용 · {cost}G · 이 노드에 배치', { cost: formatNumber(res.cost ?? 0) }));
+      } else if (res.reason === 'occupied') {
+        showToast(t('이미 다른 일꾼이 채취 중이에요'));
       } else if (res.reason === 'max') {
         showToast(t('일꾼 가득 찼어요'));
       } else {
@@ -772,11 +810,20 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         else showToast(t('캘 대상이 없어요'));
         return;
       }
-      const nearest = targets.reduce((best, cur) =>
+      // 노드 1개 = 일꾼 1명 독점 — 다른 일꾼이 점유하지 않은 빈 노드를 먼저 고른다
+      const freeTargets = targets.filter((tg) => !isTargetOccupied(state, tg.id, workerId));
+      if (freeTargets.length === 0) {
+        showToast(t('빈 {name} 노드가 없어요', { name: t(RESOURCE_INFO[resource].name) }));
+        return;
+      }
+      const nearest = freeTargets.reduce((best, cur) =>
         (cur.x - worker.gx) ** 2 + (cur.y - worker.gy) ** 2 < (best.x - worker.gx) ** 2 + (best.y - worker.gy) ** 2 ? cur : best,
       );
       const res = moveWorkerToNode(state, workerId, nearest.id);
-      if (!res.ok) return;
+      if (!res.ok) {
+        if (res.reason === 'occupied') showToast(t('이미 다른 일꾼이 채취 중이에요'));
+        return;
+      }
       update(() => res.state);
       audio.playSfx('gather');
       setSelectedWorkerId(null);
@@ -1079,6 +1126,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       : null;
   // 10분 단위로 뚝딱뚝딱 표시 (06:00, 06:10, … 01:50, 02:00)
   const clockLabel = formatClock(displayMinute(time.minute));
+  // 시간 옆에 계절·날짜 — 봄 1일 / Spring 1 / 春 1日 (02:00→다음 날 06:00 전환도 상태를 바로 따른다)
+  const dateLabel = t('{season} {d}일', { season: t(SEASON_LABEL_KEYS[time.season]), d: time.day });
 
   // Phase 9 — 날씨 · 계절 구간 · 축제 · 러시/급감 · 축제
   const weather = state.weather.today;
@@ -1220,7 +1269,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           </div>
           <div className="isl-hud-row isl-hud-info-row">
             <span className={time.paused ? 'isl-hud-chip is-clock is-paused' : 'isl-hud-chip is-clock'} data-hud-info="clock">
-              <b>{clockLabel}</b>
+              <b className="isl-clock-date" data-hud-date>{dateLabel}</b>
+              <b className="isl-clock-time" data-hud-time>{clockLabel}</b>
             </span>
             <span
               className="isl-hud-chip is-guests"
@@ -1277,6 +1327,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
                 ? t('땅 사기 · 한 칸 {cost}G · 초록 칸을 탭하면 바로 사요', { cost: formatNumber(landTilePrice(state)) })
                 : tool.type === 'landDelete'
                 ? t('땅 지우기 · 빨간 칸을 탭하면 바로 지워요 · 환급 +{n}G', { n: formatNumber(landTileRefund(state)) })
+                : tool.type === 'move'
+                ? t('모닥불 이동 · 놓을 자리를 탭하세요')
                 : t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })}
             </span>
             <button type="button" className="isl-tool-cancel" onClick={cancelTool}>
@@ -1297,6 +1349,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             building={selectedBuilding}
             onClose={() => { setSelectedId(null); setConfirmDemolish(false); }}
             demolish={demolishProps}
+            onMove={selectedBuilding.kind === 'campfire' ? () => startMoveBuilding(selectedBuilding.id) : undefined}
           />
         ) : null}
         {dock === 'build' ? (

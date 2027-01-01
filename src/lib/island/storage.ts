@@ -18,6 +18,7 @@ import {
   createInitialGather,
   MAX_GATHER_LEVEL,
   MAX_WORKERS,
+  NODE_CAPACITY,
   RESOURCE_ORDER,
 } from './gather';
 import { createInitialSim } from './guests';
@@ -290,7 +291,7 @@ function normalizeNode(value: unknown, index: number): ResourceNode | null {
     y: num(value.y, 0, { min: 0, max: 80, int: true }),
     variant: str(value.variant, kind === 'tree' ? 'round' : kind),
     readyOnDay: 0,
-    remaining: num(value.remaining, 100000, { min: 0, max: 100000, int: true }),
+    remaining: num(value.remaining, NODE_CAPACITY, { min: 0, max: NODE_CAPACITY, int: true }),
     ...(typeof value.tapReadyAt === 'number' && Number.isFinite(value.tapReadyAt)
       ? { tapReadyAt: Math.max(0, Math.round(value.tapReadyAt)) }
       : {}),
@@ -852,7 +853,7 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
   const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
   const phase =
-    value.phase === 'idle' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit'
+    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit'
       ? value.phase
       : 'toNode';
   const route = Array.isArray(value.route)
@@ -887,7 +888,28 @@ function normalizeGather(raw: unknown): GatherState {
   const parsedWorkers = Array.isArray(raw.workers)
     ? raw.workers.map(normalizeWorker).filter((w): w is GatherWorker => w !== null).slice(0, MAX_WORKERS)
     : init.workers;
-  const workers = parsedWorkers.length > 0 ? parsedWorkers : init.workers;
+  // 노드 1개 = 일꾼 1명 독점 — 옛 저장에 같은 노드에 2명 이상 배정돼 있으면 첫 번째 1명만 남기고
+  // 나머지는 유휴(idle, 모닥불로 집합)로 안전하게 정리한다
+  const seenNodes = new Set<string>();
+  const deduped = parsedWorkers.map((w) => {
+    if (!w.nodeId) return w;
+    if (!seenNodes.has(w.nodeId)) {
+      seenNodes.add(w.nodeId);
+      return w;
+    }
+    const carrying = w.carry > 0 && !!w.carryKind;
+    return {
+      ...w,
+      nodeId: null,
+      phase: (carrying ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
+      route: [],
+      wp: 0,
+      timer: 0,
+      tx: w.gx,
+      ty: w.gy,
+    };
+  });
+  const workers = deduped.length > 0 ? deduped : init.workers;
   return {
     store: normalizeStore(raw.store, init.store),
     gatherSpeedLv: num(raw.gatherSpeedLv, 1, { min: 1, max: MAX_GATHER_LEVEL, int: true }),

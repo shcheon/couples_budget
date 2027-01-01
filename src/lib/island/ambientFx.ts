@@ -15,12 +15,13 @@ export type LightingWeights = Record<Lighting, number>;
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
-/** 반딧불이 밝기(0~1) — 저녁 0.35 · 심야 1.0 · 새벽 0.7 */
+/** 반딧불이 밝기(0~1) — 저녁 0.3 · 심야 1.0 · 새벽 0.55 */
 export function fireflyLevel(weights: LightingWeights): number {
-  return clamp01((weights.evening ?? 0) * 0.35 + (weights.night ?? 0) * 1 + (weights.dawn ?? 0) * 0.7);
+  return clamp01((weights.evening ?? 0) * 0.3 + (weights.night ?? 0) * 1 + (weights.dawn ?? 0) * 0.55);
 }
 
-export const FIREFLY_MAX = 16;
+/** 2027-01-01 사용자 요청 "반딧불이도 너무 많아" — 16마리 → 5마리 (약 1/3) */
+export const FIREFLY_MAX = 5;
 
 export function fireflyCount(weights: LightingWeights): number {
   return Math.round(FIREFLY_MAX * fireflyLevel(weights));
