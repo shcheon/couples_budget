@@ -3,6 +3,15 @@
   "updated": "2027-01-02",
   "versions": [
     {
+      "version": "v2.1.94",
+      "date": "2027-01-02",
+      "title": "자원 숫자 카운트업·건설·자원 탭 전부 공짜",
+      "items": [
+        "[Change] 상단 코인·목재·돌·강철 숫자가 바뀔 때 이전 값에서 새 값까지 단계적으로 굴러가는 카운트업 애니메이션 (IslandView useCountUp)",
+        "[Change] 건설·자원 탭에 있는 것 전부 비용 0 — 건물·소품·땅 사기·인력 고용·채취/자원별 강화 모두 공짜 (build.ts scaledBuildCost·landTilePrice, gather.ts 비용표)"
+      ]
+    },
+    {
       "version": "v2.1.93",
       "date": "2027-01-02",
       "title": "봉봉아일랜드 저녁·밤 조명 밝게",
