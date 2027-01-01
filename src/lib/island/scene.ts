@@ -29,6 +29,7 @@ import { ZONE_ORDER, zoneRects } from './zones';
 import { SHOPS } from './dummy';
 
 const SHOP_IDS = new Set<string>(SHOPS.map((shop) => shop.id));
+import { NODE_CAPACITY } from './gather';
 import type { Building, IslandGrid, ResourceNode, TileTerrain } from './types';
 
 export type PropKind =
@@ -102,6 +103,8 @@ export interface PropDef {
   /** 일꾼 걷는 방향(월드 단위 벡터) — 발걸음 먼지가 뒤로 흩날리게 */
   moveX?: number;
   moveY?: number;
+  /** 일꾼 이동 속도(칸/현실 초) — 걷기 스트라이드 주기를 실제 속도에 맞춘다 */
+  walkSpeed?: number;
   /** 이 노드·건물을 캐고 있는 일꾼의 seed — 도구가 닿는 순간 노드가 흔들리게 (render.ts) */
   gathererSeed?: number;
   /** 배에 타고 있는 승객 수 (입항·정박 중 표시) */
@@ -680,7 +683,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         propAt(kind, n.x + 0.5, n.y + 0.55, {
           nodeId: n.id,
           resourceKind: n.kind,
-          nodeRemaining: Math.max(0, Math.min(100000, Math.round(n.remaining ?? 100000))),
+          nodeRemaining: Math.max(0, Math.min(NODE_CAPACITY, Math.round(n.remaining ?? NODE_CAPACITY))),
           scale: 0.92 + ((seed % 15) / 100),
           seed,
         }),
@@ -692,7 +695,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         propAt('rock', n.x + 0.5, n.y + 0.51, {
           nodeId: n.id,
           resourceKind: n.kind,
-          nodeRemaining: Math.max(0, Math.min(100000, Math.round(n.remaining ?? 100000))),
+          nodeRemaining: Math.max(0, Math.min(NODE_CAPACITY, Math.round(n.remaining ?? NODE_CAPACITY))),
           variant: n.kind === 'rock' ? 'rock' : n.kind,
           scale: 1.45 + ((seed % 10) / 100),
           seed,

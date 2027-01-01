@@ -14,23 +14,35 @@ export const TAU_M = Math.PI * 2;
 
 /* ---------- 걷기 ---------- */
 
-/** 걷기 한 사이클(왼발·오른발 두 걸음) 주기 — 초당 2.2사이클(약 4.4걸음/초)의 종종걸음 */
-export const WALK_STRIDE_HZ = 2.2;
+/** 걷기 한 사이클(왼발·오른발 두 걸음) 주기 — 기본 속도(초당 2칸)에서 초당 1.6사이클(약 3.2걸음/초)의 아장아장 걸음 */
+export const WALK_BASE_SPEED = 2.0;
+export const WALK_STRIDE_HZ = 1.6;
 export const WALK_STRIDE_OMEGA = TAU_M * WALK_STRIDE_HZ;
 
-/** 걷기 위상(rad) — 실시간 t 와 일꾼 seed 로만 정해진다 */
-export function walkStride(t: number, seed: number): number {
-  return t * WALK_STRIDE_OMEGA + (seed % 97) * 0.61;
+/**
+ * 실제 이동 속도(칸/현실 초)에 맞춘 걷기 리듬(사이클/초).
+ * 2027-01-01 이동 속도를 초당 8칸 → 2칸으로 줄이면서(사용자 요청 "이동속도도 너무 빨라 줄여")
+ * 걷기 주기를 그대로 두면 다리가 너무 빠르게 저어 미끄러지는(스케이팅) 느낌이 나므로,
+ * 속도에 비례해 주기를 맞춰 **한 걸음당 이동 거리**를 모든 강화 레벨에서 일정하게(약 0.63칸) 둔다.
+ */
+export function walkStrideHz(speedTilesPerSec = WALK_BASE_SPEED): number {
+  const s = Number.isFinite(speedTilesPerSec) && speedTilesPerSec > 0 ? speedTilesPerSec : WALK_BASE_SPEED;
+  return WALK_STRIDE_HZ * (s / WALK_BASE_SPEED);
+}
+
+/** 걷기 위상(rad) — 실시간 t · 일꾼 seed · 실제 이동 속도로만 정해진다 */
+export function walkStride(t: number, seed: number, speedTilesPerSec = WALK_BASE_SPEED): number {
+  return t * TAU_M * walkStrideHz(speedTilesPerSec) + (seed % 97) * 0.61;
 }
 
 /** 걷기 몸통 바운스(px, 위로 +) — 한 걸음마다 한 번 통통 튄다 */
-export function walkBob(t: number, seed: number): number {
-  return Math.abs(Math.sin(walkStride(t, seed))) * 1.5;
+export function walkBob(t: number, seed: number, speedTilesPerSec = WALK_BASE_SPEED): number {
+  return Math.abs(Math.sin(walkStride(t, seed, speedTilesPerSec))) * 1.5;
 }
 
 /** 마지막 발이 땅에 닿은 뒤 흐른 몫 0~1 — 발걸음 먼지가 이 위상에 맞춰 옅어진다 */
-export function walkStepFraction(t: number, seed: number): number {
-  const p = walkStride(t, seed) % Math.PI;
+export function walkStepFraction(t: number, seed: number, speedTilesPerSec = WALK_BASE_SPEED): number {
+  const p = walkStride(t, seed, speedTilesPerSec) % Math.PI;
   return (p < 0 ? p + Math.PI : p) / Math.PI;
 }
 
@@ -153,17 +165,65 @@ export function rodPose(t: number, seed: number): RodPose {
   };
 }
 
+/* ---------- 모닥불 불 쬐기 (idle) ---------- */
+
+/** 일꾼이 걷는 중인 phase (노드로 · 저장고로 · 모닥불로) */
+export function isWorkerMovingPhase(phase: string): boolean {
+  return phase === 'toNode' || phase === 'toWarehouse' || phase === 'toCampfire';
+}
+
+/** 불 쬐는 자세의 현재 모습 — 손 비비기 · 손 내밀기 · 몸 호흡 · 불빛 숨쉬기 모두 실시간 리듬 */
+export interface WarmPose {
+  /** 두 손을 앞뒤로 비비는 리듬 -1..1 */
+  rub: number;
+  /** 불 쪽으로 두 손을 내미는 정도 0..1 */
+  reach: number;
+  /** 몸을 앞뒤로 느리게 흔드는 리듬 -1..1 */
+  breathe: number;
+  /** 은은한 주황 불빛 호흡 0..1 */
+  glow: number;
+}
+
+export function warmPose(t: number, seed: number): WarmPose {
+  const ph = (seed % 89) * 0.37;
+  return {
+    rub: Math.sin(t * 4.2 + ph),
+    reach: 0.5 + 0.5 * Math.sin(t * 1.6 + ph * 0.7),
+    breathe: Math.sin(t * 1.9 + ph),
+    glow: 0.55 + 0.45 * Math.sin(t * 2.4 + ph),
+  };
+}
+
+/** 모닥불 쪽을 바라볼 때의 목표 좌표 — 일꾼 위치에서 가장 가까운 모닥불 중심 (없으면 null) */
+export function campfireLookTarget(x: number, y: number, buildings: Building[]): { x: number; y: number } | null {
+  let best: Building | null = null;
+  let bestD = Infinity;
+  for (const b of buildings) {
+    if (b.kind !== 'campfire') continue;
+    const cx = b.x + b.w / 2;
+    const cy = b.y + b.h / 2;
+    const d = Math.hypot(cx - x, cy - y);
+    if (d < bestD) {
+      bestD = d;
+      best = b;
+    }
+  }
+  if (!best) return null;
+  return { x: best.x + best.w / 2, y: best.y + best.h / 2 };
+}
+
 /* ---------- 몸통 바운스 (렌더 · 말풍선 공용) ---------- */
 
 /** 일꾼의 몸통이 위(+)/아래(-)로 움직이는 양(px). 말풍선·연출이 그림과 같은 값을 쓴다 */
-export function workerBodyBob(phase: string, kind: string, t: number, seed: number): number {
+export function workerBodyBob(phase: string, kind: string, t: number, seed: number, speedTilesPerSec = WALK_BASE_SPEED): number {
   if (phase === 'gather') {
     if (kind === 'fish') return 0;
     if (kind === 'veggie') return -0.9 * veggiePose(t, seed).bend; // 굽히면 내려앉는다
     const sw = gatherSwing(t, seed);
     return 0.3 * sw.windup - 0.9 * sw.down; // 들어 올리면 살짝 서고 내리찍으면 주저앉는다
   }
-  if (phase === 'toNode' || phase === 'toWarehouse') return walkBob(t, seed);
+  if (phase === 'warm') return 0.35 * warmPose(t, seed).breathe;
+  if (isWorkerMovingPhase(phase)) return walkBob(t, seed, speedTilesPerSec);
   return 0;
 }
 
@@ -216,11 +276,11 @@ export function desiredWorkerFace(
   moveDX?: number,
   moveDY?: number,
 ): Face | 0 {
-  if (worker.phase === 'gather' || worker.phase === 'deposit') {
+  if (worker.phase === 'gather' || worker.phase === 'deposit' || worker.phase === 'warm') {
     if (!lookAt) return 0;
     return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
   }
-  if (worker.phase === 'toNode' || worker.phase === 'toWarehouse') {
+  if (isWorkerMovingPhase(worker.phase)) {
     let dx = moveDX ?? (worker.tx ?? x) - x;
     let dy = moveDY ?? (worker.ty ?? y) - y;
     if (Math.hypot(dx, dy) < 0.02) {

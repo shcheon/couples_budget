@@ -14,7 +14,7 @@
 import { createInitialAutomation } from './automation';
 import { APPEAL_START } from './appeal';
 import { createInitialMeta, startCoinFor } from './catalog';
-import { createInitialGather } from './gather';
+import { createInitialGather, NODE_CAPACITY } from './gather';
 import { createInitialSim } from './guests';
 import { createInitialTouch } from './missions';
 import { createInitialMarketing } from './marketing';
@@ -196,7 +196,7 @@ export function createInitialNodes(): ResourceNode[] {
       y: node.y,
       variant: node.variant,
       readyOnDay: 0,
-      remaining: 100000,
+      remaining: NODE_CAPACITY,
     };
   });
 }

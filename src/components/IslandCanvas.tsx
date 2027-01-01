@@ -9,8 +9,8 @@ import {
   type Pt,
 } from '../lib/island/layout';
 import { isShopKind } from '../lib/island/shopOps';
-import { GATHER_MINUTES, workerDisplayPos } from '../lib/island/gather';
-import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing } from '../lib/island/motion';
+import { GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
+import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
@@ -53,7 +53,7 @@ function singleBand(band: Lighting): LightingWeights {
 }
 
 export interface CanvasTool {
-  type: 'place' | 'land' | 'landDelete';
+  type: 'place' | 'move' | 'land' | 'landDelete';
   kind: string;
   w: number;
   h: number;
@@ -459,14 +459,18 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const look = wk.phase === 'gather' || wk.phase === 'deposit' ? lookTargetFor(wk, L.nodes, L.buildings) : null;
+          const look = wk.phase === 'gather' || wk.phase === 'deposit'
+            ? lookTargetFor(wk, L.nodes, L.buildings)
+            : wk.phase === 'warm'
+              ? campfireLookTarget(wk.gx, wk.gy, L.buildings)
+              : null;
           const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
           const wp = isoPoint(vp.x, vp.y);
           // 일꾼 그림의 걷기·채취 바운스(bob)와 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
           const seed = workerSeed(wk.id);
-          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed);
+          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, (L.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND);
           const idleOff =
-            wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+            wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
               ? { x: 0, y: 0 }
               : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
           const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
@@ -536,9 +540,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
             const wp = isoPoint(vp.x, vp.y);
             const seed = workerSeed(wk.id);
-            const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed);
+            const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, (L.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND);
             const idleOff =
-              wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse'
+              wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
                 ? { x: 0, y: 0 }
                 : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
             const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
@@ -623,7 +627,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce);
           const wp = isoPoint(vp.x, vp.y);
           const seed = workerSeed(wk.id);
-          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed);
+          const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, (L.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND);
           const sx = S.w / 2 + (wp.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob - S.cam.y) * S.cam.zoom;
           const fade = S.reduce ? 0.95 : Math.min(1, age / 0.14) * (age > 0.68 ? Math.max(0, 1 - (age - 0.68) / 0.32) : 1);
@@ -689,6 +693,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         canvas.dataset.nodesReady = String(L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length);
         canvas.dataset.ghost = ghostSig;
         canvas.dataset.mode = L.tool ? L.tool.type : L.editMode ? 'edit' : 'normal';
+        canvas.dataset.tool = L.tool ? `${L.tool.type}:${L.tool.kind}:${L.tool.buildingId ?? ''}` : '';
         if (cafePos) {
           canvas.dataset.cafeX = cafePos.x.toFixed(1);
           canvas.dataset.cafeY = cafePos.y.toFixed(1);
@@ -768,7 +773,11 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // 검증용 — 일꾼별 바라보는 쪽 (1 오른쪽 · -1 왼쪽) · 화면 표시 좌표(보간 포함)
       canvas.dataset.workerFace = L.workers
         .map((w) => {
-          const look = w.phase === 'gather' || w.phase === 'deposit' ? lookTargetFor(w, L.nodes, L.buildings) : null;
+          const look = w.phase === 'gather' || w.phase === 'deposit'
+            ? lookTargetFor(w, L.nodes, L.buildings)
+            : w.phase === 'warm'
+              ? campfireLookTarget(w.gx, w.gy, L.buildings)
+              : null;
           const vp = workerDisplayPos(w, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
           return `${w.id}:${vp.face}:${vp.x.toFixed(3)}:${vp.y.toFixed(3)}`;
         })
@@ -1055,7 +1064,13 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             }
           }
           if (workerHit && L.onWorkerTap) {
-            L.onWorkerTap(workerHit.id);
+            // 모닥불 주변에 불을 쫀는 일꾼이 앉아 있어도 모닥불 타일 자체를 누르면 모닥불을 연다
+            const directB = L.buildings.find((b) => b.kind === 'campfire' && tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h);
+            if (directB && !L.editMode) {
+              L.onBuildingTap(directB.id);
+            } else {
+              L.onWorkerTap(workerHit.id);
+            }
           } else if (touchHit !== null) {
             L.onTouchTap(touchHit);
           } else if (trashHit) {

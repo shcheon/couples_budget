@@ -44,11 +44,15 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
-import { GATHER_MINUTES, RESOURCE_INFO, workerDisplayPos } from './gather';
+import { GATHER_MINUTES, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
+import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import {
   gatherSwing,
   veggiePose,
   rodPose,
+  warmPose,
+  campfireLookTarget,
+  isWorkerMovingPhase,
   walkStride,
   walkStepFraction,
   workerSeed,
@@ -1045,9 +1049,13 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   const gathererSeeds = new Map<string, number>();
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
-      const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse';
-      // 채취·들고 대기 중에는 담당 노드를 바라본다 — 표시 위치·방향을 한 번에 받는다
-      const look = worker.phase === 'gather' || worker.phase === 'deposit' ? lookTargetFor(worker, v.nodes, v.buildings) : null;
+      const moving = isWorkerMovingPhase(worker.phase);
+      // 채취·들고 대기 중에는 담당 노드를, 불 쬐는 중에는 모닥불을 바라본다 — 표시 위치·방향을 한 번에 받는다
+      const look = worker.phase === 'gather' || worker.phase === 'deposit'
+        ? lookTargetFor(worker, v.nodes, v.buildings)
+        : worker.phase === 'warm'
+          ? campfireLookTarget(worker.gx, worker.gy, v.buildings)
+          : null;
       const dp = workerDisplayPos(worker, v.extraMinutes, v.workerSpeed, v.time, `${v.island.width}x${v.island.height}`, v.reduceMotion, look);
       const gx = dp.x;
       const gy = dp.y;
@@ -1081,6 +1089,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
         walk: moving,
+        walkSpeed: (v.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND,
         face: dp.face,
         moveX,
         moveY,
@@ -2801,32 +2810,36 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const y = p.y;
   const phase = p.workerPhase ?? 'toNode';
   const gathering = phase === 'gather';
+  const warming = phase === 'warm';
   const walking = !!p.walk && !gathering;
   const carrying = !!p.carryKind;
-  const idle = !gathering && !walking;
+  const idle = !gathering && !walking && !warming;
   const toolKind = p.variant ?? 'wood';
   const face: 1 | -1 = p.face ?? 1;
   const seed = p.seed;
 
   // ---------- 모션 값 (실시간 위상) ----------
-  const bob = workerBodyBob(phase, toolKind, t, seed); // 위(+)/아래(-)
+  const walkSpeed = p.walkSpeed;
+  const bob = workerBodyBob(phase, toolKind, t, seed, walkSpeed); // 위(+)/아래(-)
   const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit') : IDLE_NEUTRAL;
-  const stride = walkStride(t, seed);
+  const stride = walkStride(t, seed, walkSpeed);
   const swing: SwingPose | null = gathering && toolKind !== 'fish' && toolKind !== 'veggie' ? gatherSwing(t, seed) : null;
   const veg = gathering && toolKind === 'veggie' ? veggiePose(t, seed) : null;
   const rod = gathering && toolKind === 'fish' ? rodPose(t, seed) : null;
+  const warm = warming ? warmPose(t, seed) : null;
 
-  // 몸 기울기(앞으로 +) — 걷기는 살짝 앞으로, 도구질은 내리찍을 때, 채소는 허리를 굽힌다
+  // 몸 기울기(앞으로 +) — 걷기는 살짝 앞으로, 도구질은 내리찍을 때, 채소는 허리를 굽힌다, 불 쬐기는 모닥불 쪽으로 살짝
   let lean = 0;
   if (walking) lean = 0.05 + 0.03 * Math.sin(stride * 2) + (carrying ? -0.06 : 0);
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
+  else if (warm) lean = 0.09 + 0.035 * warm.breathe;
   else if (idle) lean = idleM.sway * 0.02;
 
   // ---------- 그림자 · 발걸음 먼지 (땅에 고정) ----------
   groundShadow(ctx, x, y + 1.5, 7.5 + (carrying ? 1.8 : 0), 3.2, 0.2);
   if (walking && (p.moveX || p.moveY)) {
-    const a = walkStepFraction(t, seed);
+    const a = walkStepFraction(t, seed, walkSpeed);
     const mx = p.moveX ?? 0;
     const my = p.moveY ?? 0;
     const alpha = 0.24 * (1 - a) * (1 - a);
@@ -2892,6 +2905,9 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     armStroke(ctx, -3.0, -8.4, -1.6 + 2.4 * veg.bend, -2.0 + 3.2 * veg.bend, 2.1);
   } else if (rod) {
     armStroke(ctx, -2.6, -8.0, 1.6, -5.6, 2.1);
+  } else if (warm) {
+    // 불 쬐기 — 먼 쪽 팔도 앞으로 모아 두 손을 불 쪽에 뻗는다
+    armStroke(ctx, -3.0, -8.4, 5.8, -4.8 + warm.rub * 0.65, 2.1);
   } else if (idle) {
     // 대기 팔 — 숨쉬기에 맞춰 살랑이고, 기지개 때는 머리 위로
     for (const side of [-1, 1] as const) {
@@ -3123,6 +3139,32 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.lineWidth = 0.6;
     ctx.stroke();
     armStroke(ctx, shX, shY, handX, handY, 2.4);
+  } else if (warm) {
+    // 불 쬐기 — 두 손을 앞쪽으로 모아 살짝 위아래로 비비며 모닥불을 쫜다
+    const handX = shX + 5.4 + warm.reach * 1.4;
+    const handY = shY + 4.2 - warm.rub * 0.9;
+    armStroke(ctx, shX, shY, handX, handY, 2.3);
+    // 두 손 · 손끝에 맺히는 온기
+    ctx.fillStyle = '#f6d3ad';
+    ctx.beginPath();
+    ctx.arc(handX, handY, 2.0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 196, 110, 0.85)';
+    ctx.beginPath();
+    ctx.arc(handX + 1.0, handY - 0.4, 1.0, 0, TAU);
+    ctx.fill();
+    // 은은한 주황 불빛 림 — 손 앞에 번지는 따뜻한 기운 (과하지 않게)
+    const gx2 = 10.4;
+    const gy2 = -4.6;
+    const gr = 12 + warm.glow * 2.4;
+    const grad = ctx.createRadialGradient(gx2, gy2, 0.5, gx2, gy2, gr);
+    grad.addColorStop(0, `rgba(255, 178, 86, ${(0.26 + 0.12 * warm.glow).toFixed(3)})`);
+    grad.addColorStop(0.45, `rgba(255, 160, 70, ${(0.12 + 0.05 * warm.glow).toFixed(3)})`);
+    grad.addColorStop(1, 'rgba(255, 150, 60, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(gx2, gy2, gr, 0, TAU);
+    ctx.fill();
   } else if (carrying) {
     // 자원 상자 — 두 손으로 복부 앞에 안정적으로 든다 (몸이 튀면 같이 따라 움직인다)
     const swayX = walking ? Math.sin(stride) * 0.35 : idleM.breathe * 0.25;
@@ -4194,6 +4236,8 @@ interface BandLook {
   stars: number;
   /** 은하수 (0..1) */
   galaxy: number;
+  /** 달 (0..1) — 심야에 가장 또렷하고 새벽에는 은은하게 잦아든다 */
+  moon: number;
 }
 
 /**
@@ -4209,8 +4253,9 @@ const BAND_LOOKS: Record<Lighting, BandLook> = {
     lights: 0.18,
     stars: 0,
     galaxy: 0,
+    moon: 0,
   },
-  day: { tint: null, glow: null, dusk: null, vignette: null, lights: 0, stars: 0, galaxy: 0 },
+  day: { tint: null, glow: null, dusk: null, vignette: null, lights: 0, stars: 0, galaxy: 0, moon: 0 },
   evening: {
     tint: { top: '255, 158, 112', mid: '222, 140, 150', bottom: '108, 116, 198', alpha: 0.94 },
     glow: { top: '255, 140, 86', mid: '214, 112, 128', alpha: 0.36 },
@@ -4219,6 +4264,7 @@ const BAND_LOOKS: Record<Lighting, BandLook> = {
     lights: 1,
     stars: 0.1,
     galaxy: 0,
+    moon: 0.22,
   },
   night: {
     tint: { top: '88, 112, 186', mid: '58, 78, 148', bottom: '32, 46, 108', alpha: 0.9 },
@@ -4228,15 +4274,18 @@ const BAND_LOOKS: Record<Lighting, BandLook> = {
     lights: 1,
     stars: 1,
     galaxy: 0.25,
+    moon: 1,
   },
   dawn: {
-    tint: { top: '84, 74, 168', mid: '74, 88, 178', bottom: '40, 56, 140', alpha: 0.94 },
-    glow: { top: '150, 140, 255', mid: '110, 120, 230', alpha: 0.14 },
-    dusk: { color: '12, 14, 60', alpha: 0.46 },
-    vignette: { color: '8, 10, 50', alpha: 0.48 },
-    lights: 0.85,
-    stars: 0.9,
-    galaxy: 1,
+    // 새벽 — 심야의 짙은 남보라에서 밝은 여명 쪽으로 부드럽게 스며드는 톤
+    tint: { top: '104, 104, 190', mid: '118, 132, 208', bottom: '92, 112, 180', alpha: 0.82 },
+    glow: { top: '196, 176, 255', mid: '150, 160, 240', alpha: 0.17 },
+    dusk: { color: '16, 22, 66', alpha: 0.3 },
+    vignette: { color: '12, 16, 54', alpha: 0.34 },
+    lights: 0.7,
+    stars: 0.45,
+    galaxy: 0.62,
+    moon: 0.4,
   },
 };
 
@@ -4282,22 +4331,46 @@ function drawNightSky(ctx: CanvasRenderingContext2D, w: number, h: number, t: nu
       ctx.arc(s.u * w, s.v * h * 0.58, s.size, 0, TAU);
       ctx.fill();
     }
-    // 달 — 왼쪽 위 둥근 달과 은은한 달빛
-    const mx = w * 0.16;
-    const my = h * 0.12;
-    const mg = ctx.createRadialGradient(mx, my, 0, mx, my, 46);
-    mg.addColorStop(0, `rgba(225, 232, 255, ${0.3 * stars})`);
-    mg.addColorStop(0.4, `rgba(190, 205, 255, ${0.12 * stars})`);
-    mg.addColorStop(1, 'rgba(190, 205, 255, 0)');
-    ctx.fillStyle = mg;
-    ctx.beginPath();
-    ctx.arc(mx, my, 46, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = `rgba(244, 240, 214, ${0.85 * stars})`;
-    ctx.beginPath();
-    ctx.arc(mx, my, 9, 0, TAU);
-    ctx.fill();
   }
+  ctx.restore();
+}
+
+/**
+ * 달빛 — 2027-01-01 개선: 경계선 없는 다단 그라데이션 달 + 넓고 옅은 은빛 후광.
+ *  - 달 원반도 radial gradient 로 가장자리를 부드럽게 날려(Draw hard circle 경계 제거)
+ *  - 후광은 5단계로 아주 천천히 사라져 띠·원 테두리가 보이지 않는다
+ *  - 새벽(dawn>0)에는 달이 살짝 아래로 기울며 크기·밝기가 옅어져 여명에 자연스럽게 묻힌다
+ */
+function drawMoon(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, moon: number, dawn: number) {
+  if (moon <= 0.002) return;
+  const mx = w * (0.16 - 0.03 * dawn);
+  const my = h * (0.12 + 0.14 * dawn);
+  const breathe = 0.94 + 0.06 * Math.sin(t * 0.7);
+  const r = 9 * (1 - 0.14 * dawn);
+  ctx.save();
+  ctx.globalCompositeOperation = 'screen';
+  // 넓고 옅은 은빛 후광 — 5단 그라데이션
+  const haloR = (66 - 10 * dawn) * breathe;
+  const hg = ctx.createRadialGradient(mx, my, r * 0.4, mx, my, haloR);
+  hg.addColorStop(0, `rgba(214, 224, 255, ${(0.15 * moon).toFixed(4)})`);
+  hg.addColorStop(0.28, `rgba(194, 208, 255, ${(0.085 * moon).toFixed(4)})`);
+  hg.addColorStop(0.58, `rgba(180, 196, 252, ${(0.04 * moon).toFixed(4)})`);
+  hg.addColorStop(0.82, `rgba(170, 186, 246, ${(0.014 * moon).toFixed(4)})`);
+  hg.addColorStop(1, 'rgba(170, 186, 246, 0)');
+  ctx.fillStyle = hg;
+  ctx.beginPath();
+  ctx.arc(mx, my, haloR, 0, TAU);
+  ctx.fill();
+  // 달 원반 — 가장자리를 부드럽게 날린 은은한 크림빛
+  const dg = ctx.createRadialGradient(mx - r * 0.22, my - r * 0.25, r * 0.1, mx, my, r);
+  dg.addColorStop(0, `rgba(250, 246, 224, ${(0.78 * moon).toFixed(4)})`);
+  dg.addColorStop(0.55, `rgba(242, 240, 220, ${(0.62 * moon).toFixed(4)})`);
+  dg.addColorStop(0.82, `rgba(226, 230, 236, ${(0.32 * moon).toFixed(4)})`);
+  dg.addColorStop(1, 'rgba(214, 224, 246, 0)');
+  ctx.fillStyle = dg;
+  ctx.beginPath();
+  ctx.arc(mx, my, r, 0, TAU);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -4596,7 +4669,7 @@ function drawNightAmbientFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     ctx.restore();
   }
 
-  // 반딧불이 — 저녁 0.35 · 심야 1 · 새벽 0.7 세기에 따라 개수가 늘고 천천히 떠다닌다
+  // 반딧불이 — 저녁 0.3 · 심야 1 · 새벽 0.55 세기에 따라 개수가 늘고 천천히 떠다닌다
   const level = fireflyLevel(W);
   if (level <= 0.02) return;
   const count = fireflyCount(W);
@@ -4611,19 +4684,19 @@ function drawNightAmbientFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     const bx = w * (0.12 + u * 0.76) + Math.sin(t * speed + phase) * 20;
     const by = h * (0.24 + vv * 0.56) + Math.cos(t * speed * 0.8 + phase * 1.3) * 14;
     const pulse = 0.45 + 0.55 * Math.abs(Math.sin(t * (1.1 + speed) + phase));
-    const a = level * pulse * 0.8;
-    const r = 7 + pulse * 5;
+    const a = level * pulse * 0.62;
+    const r = 5.5 + pulse * 3.5;
     const g = ctx.createRadialGradient(bx, by, 0, bx, by, r);
     g.addColorStop(0, `rgba(235, 255, 170, ${a})`);
-    g.addColorStop(0.35, `rgba(190, 240, 120, ${a * 0.55})`);
+    g.addColorStop(0.35, `rgba(190, 240, 120, ${a * 0.5})`);
     g.addColorStop(1, 'rgba(170, 230, 100, 0)');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(bx, by, r, 0, TAU);
     ctx.fill();
-    ctx.fillStyle = `rgba(250, 255, 205, ${Math.min(1, a * 1.2)})`;
+    ctx.fillStyle = `rgba(250, 255, 205, ${Math.min(1, a * 1.15)})`;
     ctx.beginPath();
-    ctx.arc(bx, by, 1.3 + pulse * 0.6, 0, TAU);
+    ctx.arc(bx, by, 1.0 + pulse * 0.4, 0, TAU);
     ctx.fill();
   }
   ctx.restore();
@@ -4929,6 +5002,11 @@ function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandView
     const galaxy = wt * look.galaxy;
     if (stars > 0.002 || galaxy > 0.002) drawNightSky(ctx, w, h, t, stars, galaxy);
   }
+
+  // 달빛 — 시간대 가중치를 합쳐 한 번만 그린다 (심야→새벽 크로스페이드에 위치·밝기가 함께 잦아든다)
+  let moonPower = 0;
+  for (const band of LIGHTING_BANDS) moonPower += (W[band] ?? 0) * BAND_LOOKS[band].moon;
+  if (moonPower > 0.002) drawMoon(ctx, w, h, t, moonPower, W.dawn ?? 0);
 
   // 불빛 세기 — 시간대 가중치 × 그 시간대의 점등 정도
   let lightsPower = 0;

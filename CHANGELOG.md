@@ -6,6 +6,23 @@
 
 ---
 
+## v2.1.86 (2027-01-01) — 일꾼 이동 속도 완화 · 모닥불 이동·불 쬐기 · 노드 독점 · 잔량 100 · HUD 날짜·K 표기 · 새벽 달빛·반딧불이
+
+- [Change] 일꾼 이동 속도를 대폭 낮춤 — 기본(Lv.1) 0.8→0.2칸/게임분 = 현실 초당 8칸 → 2칸 (8칸 거리 약 4초). 인부 속도 강화 Lv.1~5도 2.0 → 2.4 → 2.9 → 3.5 → 4.2칸/초로 완만하게 (gather.ts WORKER_SPEED · WORKER_SPEEDS)
+- [Change] 걷기 걸음(스트라이드)을 실제 이동 속도에 비례해 맞춤 — 기본 1.6Hz 아장아장 걸음, 강화 레벨이 올라가도 한 걸음당 이동 거리가 일정해 미끄러지지 않음 (motion.ts walkStrideHz · render.ts drawWorker · scene.ts walkSpeed)
+- [Fix] 표시 위치 스무딩 상한을 실제 속도 기준(1.8배)으로 낮춰 느린 이동에서도 끊김·튐 없이 부드럽게 따라감 (gather.ts workerDisplayPos)
+- [Change] 노드 시트에 왕복 이동 시간을 표시하고 분당 수확량을 '채취 + 저장고 왕복 이동' 기준으로 계산 — 실제 시뮬레이션과 일치 (gather.ts nodeRoundTrip · IslandSheets.tsx)
+- [Change] 인부 속도 강화 시트 표시를 현실 초당 칸으로 — '속도 2칸/초' (IslandSheets.tsx · i18n en/ja/zh)
+- [Feat] 모닥불 이동 — 모닥불 탭 → '모닥불 이동' → 초록/빨강 고스트로 자리 선택 → 확정 이동·저장. 물·섬 밖·다른 건물·자원 노드·모닥불 3×3 겹침 차단, 취소/ESC·바깥 탭 시 원위치 (build.ts checkBuildingMove · tryMoveBuilding · IslandView.tsx · IslandSheets.tsx)
+- [Change] 일꾼 고용 스폰을 보관소 입구 → 모닥불 옆 인접 타일로 — 모닥불을 옮겼으면 새 위치, 모닥불이 없을 때만 보관소 입구 폴백. 노드 지정 고용은 모닥불 옆에서 걸어가 채취 (gather.ts workerSpawnTile · hireWorker)
+- [Feat] 유휴 일꾼은 모닥불 둘레 빈 자리에 한 명씩 모여 불 쬐기 — 자리 슬롯 배분, 모닥불을 옮기면 새 모닥불로 걸어가고, 노드 배정 시 일어나 출발, 모닥불이 없으면 일반 대기. 모닥불 바라보기 + 두 손 내밀어 비비는 실시간 모션 + 은은한 주황 불빛 림 (gather.ts campfireSeatsFor · advanceGather toCampfire/warm · motion.ts warmPose · render.ts drawWorker)
+- [Fix] 노드 1개 = 일꾼 1명 독점 — 이미 다른 일꾼이 배정·이동·채취·운반 중인 노드에는 배치·고용·이동 거부, 말풍선 자원 변경은 빈 같은 종류 노드 자동 선택·없으면 안내 토스트. 옛 저장의 중복 배치는 첫 1명만 유지하고 나머지는 유휴로 정리 (gather.ts nodeOccupant · assignWorkerToNode · hireWorker · setWorkerFocus · storage.ts normalizeGather · IslandSheets.tsx)
+- [Change] 자원 노드 잔량 100 — 새 게임 100, 옛 저장의 100,000은 100으로 클램프(0<잔량<100 유지). 잔량 소진 시 일꾼은 모닥불로 걸어가 불 쬐기 (gather.ts NODE_CAPACITY · initialState.ts · storage.ts · scene.ts)
+- [Change] 상단 HUD 자원 숫자 — 100,000 미만은 쉼표 그대로, 100,000 이상은 K(100K·125K), 1,000,000 이상은 M(1M·1.2M)으로 4개 언어 공통 표기 (format.ts compactResourceNumber)
+- [Change] 상단 HUD 시계 옆에 계절·날짜 표시 — '봄 1일' / 'Spring 1' / '春 1日' / '春天 1日', 02:00 다음 날·계절 전환 즉시 반영 (IslandView.tsx · index.css)
+- [Change] 새벽 달빛 개선 — 경계선 없는 다단 그라데이션 달+넓고 옅은 후광, 심야→새벽에 달이 기울며 자연스럽게 잦아들고 여명 톤으로 크로스페이드 (render.ts drawMoon · BAND_LOOKS)
+- [Change] 반딧불이 16마리 → 최대 5마리(약 1/3)로 줄이고 크기·글로우를 은은하게 (ambientFx.ts FIREFLY_MAX · render.ts)
+
 ## v2.1.85 (2027-01-01) — 자원 채취 시간 현실 10초 기준 · 도구 강화 시 점점 단축 (10→8→6→4→2.5초)
 
 - [Change] 자원 채취 시간을 현실 시간 기준으로 — 기본(강화 없음) Lv.1 은 자원 6종 모두 정확히 현실 10초 (1초=게임 10분이라 100게임분). 일꾼 머리 위 게이지도 10초 동안 0→100% 차오름 (gather.ts GATHER_SECONDS · gatherMinutes · render.ts workerGatherMinutes)

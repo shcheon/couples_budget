@@ -243,6 +243,47 @@ export interface DemolishResult {
   reason?: 'protected' | 'missing';
 }
 
+export interface MoveResult {
+  ok: boolean;
+  state: IslandState;
+  building?: Building;
+  reason?: PlacementError | 'missing';
+}
+
+/**
+ * 배치된 건물을 (x, y) 로 옮길 수 있는지 검사한다 (비용 없음).
+ *  - 모닥불: 기존 `checkRect(..., ignoreId)` 로 물·경계·다른 건물·자원 노드·다른 모닥불의 3×3을 막고,
+ *    새 모닥불 둘레 3×3(자기 칸 + 둘레 1칸) 안에 다른 건물이 들어오면 'overlap'.
+ *  - 그 외 건물: 자기 자신을 뺀 checkRect 만 적용.
+ */
+export function checkBuildingMove(state: IslandState, id: string, x: number, y: number): PlacementError | 'missing' | null {
+  const b = state.buildings.find((it) => it.id === id);
+  if (!b) return 'missing';
+  const rect = checkRect(state, x, y, b.w, b.h, id);
+  if (rect) return rect;
+  if (b.kind === 'campfire') {
+    for (const other of state.buildings) {
+      if (other.id === b.id) continue;
+      if (x < other.x + other.w + 1 && x + b.w > other.x - 1 && y < other.y + other.h + 1 && y + b.h > other.y - 1) {
+        return 'overlap';
+      }
+    }
+  }
+  return null;
+}
+
+/** 건물을 새 타일로 이동 — 모닥불을 옮기면 조명·온기·일꾼 불 쬐기 자리도 새 좌표를 따른다 */
+export function tryMoveBuilding(state: IslandState, id: string, x: number, y: number): MoveResult {
+  const cur = state.buildings.find((it) => it.id === id);
+  if (!cur) return { ok: false, state, reason: 'missing' };
+  const err = checkBuildingMove(state, id, x, y);
+  if (err) return { ok: false, state, reason: err };
+  if (cur.x === x && cur.y === y) return { ok: true, state, building: cur };
+  const moved: Building = { ...cur, x, y };
+  const buildings = state.buildings.map((b) => (b.id === id ? moved : b));
+  return { ok: true, state: { ...state, buildings }, building: moved };
+}
+
 /** 가게 종류(19종)인가 — 철거 때 가게 전용 상태(직원·재고·평판 등)를 함께 정리한다 */
 function isShopBuilding(kind: BuildingKind): boolean {
   return SHOPS.some((shop) => shop.id === kind);

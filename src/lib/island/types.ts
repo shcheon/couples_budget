@@ -126,7 +126,7 @@ export interface GatherWorker {
   id: string;
   /** 집중 채취 자원 6종 */
   focus: ResourceKind6;
-  phase: 'idle' | 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
+  phase: 'idle' | 'toCampfire' | 'warm' | 'toNode' | 'gather' | 'toWarehouse' | 'deposit';
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;
   gy: number;

@@ -15820,11 +15820,24 @@ html[data-theme='dark'] .isl-hud .isl-hud-bar.isl-hud-game {
 /* 정보 캡슐 — 시계·방문객·매력도·일꾼 */
 .isl-hud-game .isl-hud-chip.is-clock {
   --c: #d97706;
-  padding: 0 6px;
+  flex-direction: column;
+  gap: 1px;
+  padding: 0 5px;
   border-color: rgba(217, 119, 6, .55);
   background: linear-gradient(180deg, #fffcf3, #fbeccb);
   color: #9a5b0b;
   font-size: 13.5px;
+}
+.isl-hud-game .isl-hud-chip.is-clock b.isl-clock-date {
+  font-size: 9.5px;
+  font-weight: 800;
+  opacity: .82;
+  letter-spacing: -.01em;
+  max-width: 100%;
+}
+.isl-hud-game .isl-hud-chip.is-clock b.isl-clock-time {
+  font-size: 13px;
+  line-height: 1.05;
 }
 .isl-hud-game .isl-hud-chip.is-clock.is-paused { filter: grayscale(.65); opacity: .85; }
 .isl-hud-game .isl-hud-chip.is-guests {
