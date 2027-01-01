@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    "version": "v2.1.93",
+    "date": "2027-01-02",
+    "title": "봉봉아일랜드 저녁·밤 조명 밝게",
+    "items": [
+      "[Change] 저녁·심야·새벽 조명이 너무 어두워 밝게 조정 — 시간대 틴트·어스름·비네트를 약하게 하고 색을 밝게 해 노을·별밤 느낌은 유지하면서 섬이 잘 보이게 (render.ts BAND_LOOKS)"
+    ]
+  },
+  {
     "version": "v2.1.92",
     "date": "2027-01-01",
     "title": "철광석 아이콘 수정",
