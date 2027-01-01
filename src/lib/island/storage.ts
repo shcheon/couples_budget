@@ -855,7 +855,7 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
   const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
   const phase =
-    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit'
+    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'toWarehouse' || value.phase === 'deposit' || value.phase === 'toPoint'
       ? value.phase
       : 'toNode';
   const route = Array.isArray(value.route)
@@ -881,6 +881,7 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
     carryKind,
     carry: num(value.carry, 0, { min: 0, max: 100, int: true }),
     nodeId: typeof value.nodeId === 'string' && value.nodeId ? value.nodeId : null,
+    hold: isRec(value.hold) ? { x: num(value.hold.x, 0, { min: 0, max: 80, int: true }), y: num(value.hold.y, 0, { min: 0, max: 80, int: true }) } : null,
   };
 }
 

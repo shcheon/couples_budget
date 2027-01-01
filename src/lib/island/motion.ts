@@ -311,7 +311,7 @@ export function rodPose(t: number, seed: number): RodPose {
 
 /** 일꾼이 걷는 중인 phase (노드로 · 저장고로 · 모닥불로) */
 export function isWorkerMovingPhase(phase: string): boolean {
-  return phase === 'toNode' || phase === 'toWarehouse' || phase === 'toCampfire';
+  return phase === 'toNode' || phase === 'toWarehouse' || phase === 'toCampfire' || phase === 'toPoint';
 }
 
 /** 불 쬐는 자세의 현재 모습 — 손 비비기 · 손 내밀기 · 몸 호흡 · 불빛 숨쉬기 모두 실시간 리듬 */

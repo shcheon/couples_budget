@@ -192,6 +192,10 @@ interface IslandCanvasProps {
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
   onWorkerAssign?: (workerId: string, kind: string) => void;
+  /** 말풍선 🔥 버튼 — 일꾼을 모닥불로 보낸다 */
+  onWorkerCampfire?: (workerId: string) => void;
+  /** 일꾼 선택 후 땅바닥 탭 — 그 타일로 이동 명령 */
+  onWorkerMoveTo?: (workerId: string, x: number, y: number) => void;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
   trash: TrashItem[];
@@ -606,12 +610,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const seed = workerSeed(wk.id);
           const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, workerAnimSpeed(wk, L.workerSpeed));
           const idleOff =
-            wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
+            wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm' || wk.phase === 'toPoint'
               ? { x: 0, y: 0 }
               : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
           const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
-          const icons = ['🪵','🪨','iron-ore','🪙','🥬','🐟'];
+          const icons = ['🪵','🪨','iron-ore','🪙','🥬','🐟','🔥'];
           const bw = icons.length * 34 + 12;
           // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
           // 위 공간이 없으면(상단 HUD에 잘림) 일꾼 아래로 뒤집어 띄운다.
@@ -678,7 +682,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const seed = workerSeed(wk.id);
             const bob = workerBodyBob(wk.phase, wk.focus, S.time, seed, workerAnimSpeed(wk, L.workerSpeed));
             const idleOff =
-              wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm'
+              wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm' || wk.phase === 'toPoint'
                 ? { x: 0, y: 0 }
                 : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
             const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
@@ -1178,8 +1182,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             if (inBubble || wasTap.bubble) {
               if (inBubble) {
                 const kinds = ['wood','stone','iron','gold','veggie','fish'];
-                const idx = Math.min(5, Math.max(0, Math.floor((px - bx - 6) / 34)));
-                L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
+                const idx = Math.min(6, Math.max(0, Math.floor((px - bx - 6) / 34)));
+                if (idx === 6) L.onWorkerCampfire?.(L.selectedWorkerId);
+                else L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
               }
               tap = null; drag = null;
               canvas.classList.remove('is-dragging');
@@ -1229,6 +1234,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
               else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
               else L.onBuildingTap(hit.id);
+            } else if (L.selectedWorkerId && L.onWorkerMoveTo) {
+              // 일꾼 선택 후 땅바닥 탭 — 그 자리로 이동 명령
+              L.onWorkerMoveTo(L.selectedWorkerId, tx, ty);
             } else {
               L.onBackgroundTap();
             }

@@ -179,7 +179,7 @@ export function workerTilesPerSec(g: Pick<GatherState, 'workerSpeedLv'>): number
  * 말풍선이 일꾼에 붙어 실시간으로 따라간다 (v2.1.54).
  */
 export function workerVisualPos(worker: GatherWorker, extraMinutes: number, speed = WORKER_SPEED): { x: number; y: number } {
-  const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse' || worker.phase === 'toCampfire';
+  const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse' || worker.phase === 'toCampfire' || worker.phase === 'toPoint';
   if (!moving || extraMinutes <= 0) return { x: worker.gx, y: worker.gy };
   let budget = extraMinutes * workerMoveSpeed(worker, speed);
   let x = worker.gx;
@@ -608,7 +608,7 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
   const camps = state.buildings.filter((b) => b.kind === 'campfire');
   const workers = state.gather?.workers ?? [];
   if (camps.length === 0 || workers.length === 0) return out;
-  const idles = workers.filter((w) => !w.nodeId && !(w.carry > 0 && w.carryKind));
+  const idles = workers.filter((w) => !w.nodeId && !w.hold && !(w.carry > 0 && w.carryKind));
   if (idles.length === 0) return out;
   const claimed = new Map<string, Set<string>>();
   const candsByCamp = new Map<string, TileXY[]>();
@@ -963,6 +963,10 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         } else {
           w.phase = 'toNode';
         }
+      } else if (w.hold) {
+        // 땅 이동 명령 중 납품했으면 지정한 자리로 마저 간다
+        w.nodeId = null;
+        w.phase = 'toPoint';
       } else {
         w.nodeId = null;
         w.phase = 'idle';
@@ -1043,6 +1047,47 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       continue;
     }
 
+    if (orig.phase === 'toPoint') {
+      // 사용자가 땅을 눌러 지정한 자리로 이동 — 도착하면 그 자리에 머문다(hold 유지)
+      const dest = orig.hold;
+      if (!dest) {
+        const w = touch();
+        w.phase = 'idle';
+        w.route = [];
+        w.wp = 0;
+        continue;
+      }
+      const dc = { x: dest.x + 0.5, y: dest.y + 0.5 };
+      if (Math.hypot(orig.gx - dc.x, orig.gy - dc.y) < 0.02) {
+        const w = touch();
+        w.phase = 'idle';
+        w.gx = dc.x;
+        w.gy = dc.y;
+        w.tx = dc.x;
+        w.ty = dc.y;
+        w.route = [];
+        w.wp = 0;
+        continue;
+      }
+      const w = touch();
+      const destEnd = w.route[w.route.length - 1];
+      if (w.route.length === 0 || w.wp >= w.route.length || !destEnd || Math.abs(destEnd.x - dc.x) > 0.6 || Math.abs(destEnd.y - dc.y) > 0.6) {
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, dest);
+        w.wp = 0;
+        w.tx = dc.x;
+        w.ty = dc.y;
+      }
+      const arrived = w.route.length === 0 || moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
+      if (arrived) {
+        w.phase = 'idle';
+        w.route = [];
+        w.wp = 0;
+        w.tx = w.gx;
+        w.ty = w.gy;
+      }
+      continue;
+    }
+
     if (orig.phase === 'idle' || orig.phase === 'toCampfire' || orig.phase === 'warm') {
       if (orig.carry > 0 && orig.carryKind) {
         // 들고 있는 자원이 있으면 먼저 보관소에 내려놓는다
@@ -1050,6 +1095,18 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         else {
           const w = touch();
           w.phase = 'idle';
+        }
+        continue;
+      }
+      if (orig.hold) {
+        // 땅 이동 명령으로 지정한 자리에 머문다 — 모닥불로 자동 복귀하지 않는다
+        if (orig.phase !== 'idle' || orig.route.length > 0) {
+          const w = touch();
+          w.phase = 'idle';
+          w.route = [];
+          w.wp = 0;
+          w.tx = orig.gx;
+          w.ty = orig.gy;
         }
         continue;
       }
@@ -1329,10 +1386,10 @@ function startWorking(w: GatherWorker, node: ResourceNode): GatherWorker {
 function startWorkingAt(w: GatherWorker, targetId: string, focus: ResourceKind6): GatherWorker {
   if (w.carry > 0) {
     // 아직 나를 자원이 있으면 먼저 납품한 뒤 새 작업지로 간다
-    return { ...w, nodeId: targetId, focus };
+    return { ...w, nodeId: targetId, focus, hold: null };
   }
   // 옛 목적지(tx/ty)를 현재 위치로 되돌린다 — 남겨 두면 표시 위치가 옛 방향으로 당겨져 튄다
-  return { ...w, nodeId: targetId, focus, phase: 'toNode', route: [], wp: 0, timer: 0, tx: w.gx, ty: w.gy };
+  return { ...w, nodeId: targetId, focus, hold: null, phase: 'toNode', route: [], wp: 0, timer: 0, tx: w.gx, ty: w.gy };
 }
 
 /** 유휴 일꾼 한 명을 이 노드에 배치 (없으면 reason 'no-idle') — 이미 다른 일꾼이 점유한 노드는 거절('occupied') */
@@ -1412,6 +1469,7 @@ export function removeWorkerFromNode(state: IslandState, nodeId: string): Assign
       ? {
           ...w,
           nodeId: null,
+          hold: null,
           phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
           route: [],
           wp: 0,
@@ -1434,6 +1492,7 @@ export function unassignWorker(state: IslandState, workerId: string): AssignResu
       ? {
           ...w,
           nodeId: null,
+          hold: null,
           phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
           route: [],
           wp: 0,
@@ -1444,6 +1503,39 @@ export function unassignWorker(state: IslandState, workerId: string): AssignResu
       : w,
   );
   return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: cur.nodeId ?? '', workerId };
+}
+
+/** 일꾼을 모닥불로 보낸다 — 담당 노드·땅 이동 지정을 풀면 유휴 규칙으로 모닥불 둘레 자리로 걸어간다 */
+export function sendWorkerToCampfire(state: IslandState, workerId: string): AssignResult {
+  const g = state.gather;
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur) return { ok: false, state, nodeId: '', reason: 'missing' };
+  if (!hasCampfire(state)) return { ok: false, state, nodeId: '', reason: 'none' };
+  const workers = g.workers.map((w) =>
+    w.id === workerId
+      ? { ...w, nodeId: null, hold: null, phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'], route: [], wp: 0, timer: 0, tx: w.gx, ty: w.gy }
+      : w,
+  );
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: '', workerId };
+}
+
+/** 일꾼을 지정한 땅 타일로 이동시킨다 — 도착하면 그 자리에 머문다. 갈 수 없는 땅이면 'unreachable' */
+export function moveWorkerToPoint(state: IslandState, workerId: string, tile: TileXY): AssignResult {
+  const g = state.gather;
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur) return { ok: false, state, nodeId: '', reason: 'missing' };
+  if (!isWalkableTile(state, tile.x, tile.y) || !homeLand(state).isHome(tile.x, tile.y)) {
+    return { ok: false, state, nodeId: '', reason: 'unreachable' };
+  }
+  const route = routeTo(state, { x: cur.gx, y: cur.gy }, tile);
+  const already = Math.hypot(cur.gx - (tile.x + 0.5), cur.gy - (tile.y + 0.5)) < 0.6;
+  if (route.length === 0 && !already) return { ok: false, state, nodeId: '', reason: 'unreachable' };
+  const workers = g.workers.map((w) =>
+    w.id === workerId
+      ? { ...w, nodeId: null, hold: { x: tile.x, y: tile.y }, phase: 'toPoint' as GatherWorker['phase'], route, wp: 0, timer: 0, tx: tile.x + 0.5, ty: tile.y + 0.5 }
+      : w,
+  );
+  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: '', workerId };
 }
 
 /** 일꾼 해고 — 마지막 1명은 남긴다 (전부 없으면 채취가 막힌다) */
