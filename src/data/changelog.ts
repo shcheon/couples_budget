@@ -14,6 +14,26 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
 {
+    "version": "v2.1.89",
+    "date": "2027-01-01",
+    "title": "노드 잔량 실시간 차감·0이면 제거 · 잔여량 미니 팝업 · 일꾼 걷기 튜닝 · 모닥불 이동 수정 · 저장고 사방 납품 · 토스트 하단",
+    "items": [
+        "[Fix] 자원을 캐도 맵의 잔여 숫자가 100에 머물던 문제 — 맵 씬 캐시 키(`sceneKey`)에 노드 `remaining` 이 빠져 있어 일꾼이 캐서 노드 배열이 새로 만들어져도 씬을 다시 그리지 않았다. 이제 채취 1회(carryCap)마다 즉시 차감된 잔량이 맵 배지·잔여 팝업·저장에 실시간 반영된다 (render.ts sceneKey · gather.ts advanceGather)",
+        "[Change] 자원 노드를 탭하면 잔여 자원 숫자만 보여 주는 미니 말풍선 — 자원 아이콘 + `95 / 100` 만 표시하고 약 2.8초 뒤 자동으로 닫히며, 다른 곳을 탭하면 즉시 닫힌다. 왕복 시간·분당 수확량·배치/고용 버튼이 있던 노드 시트는 제거 (IslandView.tsx · IslandCanvas.tsx · IslandSheets.tsx · index.css)",
+        "[Change] 일꾼 배치·해제 동선 정리 — 맵에서 일꾼을 탭해 머리 위 말풍선으로 캘 자원을 지정(노드 탭이 일꾼에게 가려지지 않게 노드 우선), 자원 탭의 일꾼 목록에 [일꾼 빼기] 를 추가했다 (IslandCanvas.tsx · IslandView.tsx · IslandSheets.tsx)",
+        "[Feat] 잔량 0 노드 완전 제거 — 맵·히트박스·노드 목록에서 사라지고 통행·건설 가능한 빈 땅이 되며, 잔여량 팝업은 즉시 닫히고 일꾼은 모닥불(warm)로 복귀한다. 옛 저장의 `remaining <= 0` 노드도 불러올 때 자동 제거되고 고갈로 빠진 광석은 보충되지 않는다 (gather.ts · storage.ts · IslandView.tsx)",
+        "[Change] 일꾼 걷기 속도·리듬 튜닝 — 기본 2.7칸/초(강화 Lv.1~5 2.7→3.0→3.4→3.8→4.2), 걷기 2.0사이클/초·한 걸음 0.675칸 일정, 자원을 들면 0.9배로 살짝 묵직, 방향 전환 홀드 0.08초·표시 스무딩 0.04초 (gather.ts WORKER_SPEED · CARRY_SPEED_MULT · motion.ts WALK_STRIDE_HZ · render.ts · IslandCanvas.tsx)",
+        "[Fix] 모닥불 이동이 안 되던 문제 — 모닥불 둘레에 유휴 일꾼들이 앉아 있으면 일꾼 탭 판정(34px)이 모닥불 본체·불꽃 탭을 가로채 일꾼 말풍선만 열렸다. 모닥불 히트박스(위로 44px lift)를 일꾼보다 우선해 건물 시트의 [🔥 모닥불 이동] 이 열리고, 확정/취소 버튼은 버튼 자체만 탭을 받아 다른 타일 탭으로 고스트가 바로 옮겨간다 (IslandCanvas.tsx · IslandView.tsx · index.css)",
+        "[Feat] 저장고 사방 납품 — 모든 저장고 둘레의 상·하·좌·우 통행 가능 칸 중 지금 위치에서 실제 최단 경로가 가장 짧은 면으로 납품하고, 막힌 면은 자동으로 피하며, 납품 직전에는 저장고 중심을 바라본다 (gather.ts nearestWarehouseEntrance · warehouseAdjacentTiles · motion.ts deliveryLookTarget)",
+        "[Change] 토스트를 하단 도크 바 바로 위(96px + safe-area)로 이동 — `top: auto` 를 명시해 top·bottom 동시 지정으로 늘어나지 않는 한 줄 캡슐, 상단 HUD·하단 도크 버튼과 겹치지 않는다. 라이트/다크 대응 (index.css)",
+        "[Change] 건설·모닥불 이동 확정/취소 중 다른 타일(빈 칸·건물)을 탭하면 취소·건물 시트 없이 그 타일로 고스트와 [✓ 확정] [✕ 취소] 버튼이 이동한다. 확정/취소는 버튼 자체를 눌렀을 때만 동작 (IslandCanvas.tsx · index.css)",
+        "[Change] 건설 탭 카드에서 `1×1`·`2×2` 크기 표기 제거 (IslandSheets.tsx)",
+        "[Fix] 자원 부족 건설 카드 비활성 강화 — 회색 배경·그림자 제거·`not-allowed`·아이콘/이름 흐리게, 부족 자원 빨간 숫자는 대비 유지, HTML `disabled` + 핸들러 가드로 클릭해도 배치 모드로 들어가지 않는다. 라이트/다크 (index.css · IslandView.tsx pickBuild)",
+        "[Change] 중간중간 뜨던 랜덤 보너스 터치 이벤트(떠밀려온 조개·낚시·황금 갈매기·표류 상자) 자동 발생 중지 — 남아 있던 이벤트도 다음 틱·불러오기에서 정리 (missions.ts TOUCH_EVENTS_ENABLED = false · storage.ts normalizeTouch)",
+        "[Merge] 픽셀아트 그래픽(v2.1.88)을 그대로 보존한 채 기능·UX 변경을 얹었다 — 픽셀 버퍼 렌더·이미지 스무딩 끄기·바다 색 띠·캔버스 image-rendering: pixelated 유지"
+    ]
+  },
+{
     "version": "v2.1.88",
     "date": "2027-01-01",
     "title": "봉봉아일랜드 픽셀아트 그래픽 개편",

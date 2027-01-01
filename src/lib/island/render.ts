@@ -44,7 +44,7 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
-import { GATHER_MINUTES, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
+import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
 import { DEMOLISH_GLYPH_PATHS } from './glyphs';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import {
@@ -59,6 +59,7 @@ import {
   workerSeed,
   workerBodyBob,
   lookTargetFor,
+  deliveryLookTarget,
   type SwingPose,
 } from './motion';
 import type {
@@ -276,12 +277,17 @@ let LAST_BUILDINGS: Building[] | null = null;
 let LAST_NODES: ResourceNode[] | null = null;
 let LAST_RASTER_DAY = -1;
 
-function sceneKey(v: IslandViewState): string {
+/**
+ * 씬 캐시 키 — 노드 `remaining`(잔량)을 포함한다. 잔량이 빠지면 일꾼이 캐서 노드 배열이 새로
+ * 만들어져도 키가 그대로라 씬(`SCENE`)을 다시 만들지 않고, 맵 위 자원 배지의 숫자가 100 에
+ * 머문다 (2027-01-01 수정: "자원을 캐면 현재 자원의 숫자가 깍여야 해").
+ */
+export function sceneKey(v: IslandViewState): string {
   const tilesSig = v.island.tiles.map((row) => row.map((t) => t[0]).join('')).join('/');
   const bSig = v.buildings
     .map((b) => `${b.id}:${b.kind}:${b.x},${b.y},${b.w},${b.h}:${b.name}`)
     .join('|');
-  const nSig = v.nodes.map((n) => `${n.id}:${n.x},${n.y}:${n.readyOnDay}`).join('|');
+  const nSig = v.nodes.map((n) => `${n.id}:${n.kind}:${n.x},${n.y}:${n.readyOnDay}:${n.remaining ?? NODE_CAPACITY}`).join('|');
   return `${v.island.width}x${v.island.height}@${v.island.originX ?? 0},${v.island.originY ?? 0}:${v.rasterDay}:${tilesSig}:${bSig}:${nSig}`;
 }
 
@@ -1176,7 +1182,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         ? lookTargetFor(worker, v.nodes, v.buildings)
         : worker.phase === 'warm'
           ? campfireLookTarget(worker.gx, worker.gy, v.buildings)
-          : null;
+          : deliveryLookTarget(worker, v.buildings);
       const dp = workerDisplayPos(worker, v.extraMinutes, v.workerSpeed, v.time, `${v.island.width}x${v.island.height}`, v.reduceMotion, look);
       const gx = dp.x;
       const gy = dp.y;
@@ -1210,7 +1216,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
         walk: moving,
-        walkSpeed: (v.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND,
+        walkSpeed: (v.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND * (worker.carry > 0 && worker.carryKind ? CARRY_SPEED_MULT : 1),
         face: dp.face,
         moveX,
         moveY,
