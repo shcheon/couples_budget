@@ -200,6 +200,7 @@ export function createInitialFerry(): FerryState {
     timer: 0,
     duration: 0,
     passengers: 0,
+    toUnload: 0,
     nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
     nextIslandDepart: FERRY_ISLAND_DEPARTURE,
     trips: 0,

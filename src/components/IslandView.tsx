@@ -68,7 +68,7 @@ import {
   isShopKind,
   skillUpStaff,
 } from '../lib/island/shopOps';
-import { dockUpgradeLevel, islandAppealScore, upgradeDock } from '../lib/island/dock';
+import { dockUpgradeLevel, islandAppealScore, islandAppealStats, upgradeDock } from '../lib/island/dock';
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
 import {
   fireWorker,
@@ -201,6 +201,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   /** 날짜 자동 전환("02:00 → 다음 날 06:00") 을 한 번만 토스트로 알리기 위한 기억 */
   const dayKeyRef = useRef<string>(dayKey);
   const [festivalPreview, setFestivalPreview] = useState(false);
+  /** 2027-01-02 — 상단 섬 매력도 게이지를 탭하면 3축(휴식·식사·관광) 점수 팝오버 */
+  const [appealOpen, setAppealOpen] = useState(false);
   /** 축제 당일 중앙 타이틀 — 그날 한 번, 잠깐 떴다 사라진다 (팝업 아님) */
   const [festivalTitleKey, setFestivalTitleKey] = useState<string | null>(null);
   const festivalTitleShownRef = useRef<string | null>(null);
@@ -565,6 +567,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
     setConfirmDemolish(false);
     setNodeId(null);
+    setAppealOpen(false);
     setDock((cur) => (cur === 'shop' || cur === 'node' || cur === 'gather' || cur === 'marketing-office' ? null : cur));
   }, []);
 
@@ -1305,8 +1308,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const festivalStatus = festivalStatusFor(time);
   const todayAbs = absoluteDay(time);
   // Phase 13 — 매력도 · 홍보 중인 가게
-  // 2027-01-02 — 섬 매력도 = 실제 관광객 리뷰 평점(★)을 100점 만점으로 환산한 점수 (리뷰 0건이면 0점)
+  // 2027-01-02 — 섬 매력도 = 섬 만족도 3축(휴식·식사·관광, 각 0~100)의 평균 (반올림, 0~100)
   const appealValue = islandAppealScore(state);
+  const appealAxesNow = islandAppealStats(state).axes;
   // 2027-01-02 — 상단 상태바의 여객선/항구 시간 칩(⛴ 08:00 · 22:00 · 항해 중)은 표시하지 않는다.
   //   여객선은 그래도 하루 1회(08:00 출항 · 22:00 회항) 그대로 운항한다 (guests.ts · ferry.ts).
   const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
@@ -1484,8 +1488,20 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             className="isl-hud-appeal"
             data-hud-info="appeal"
             aria-label={`${t('섬 매력도')} ${appealValue}`}
-            title={`${t('섬 매력도')} ${appealValue} · ${t('관광객이 남긴 리뷰가 좋을수록 올라가요')}`}
+            title={`${t('섬 매력도')} ${appealValue} · ${t('눌러서 휴식·식사·관광 점수 보기')}`}
             data-appeal={appealValue}
+            role="button"
+            tabIndex={0}
+            aria-expanded={appealOpen}
+            aria-haspopup="dialog"
+            data-appeal-toggle="1"
+            onClick={() => setAppealOpen((open) => !open)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                setAppealOpen((open) => !open);
+              }
+            }}
           >
             <span className="isl-hud-appeal-ico" aria-hidden="true">✨</span>
             <span
@@ -1504,6 +1520,31 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             </span>
             <b className="isl-hud-gauge-num" data-appeal-num="1">{appealValue}</b>
           </span>
+          {appealOpen ? (
+            <div
+              className="isl-appeal-pop"
+              role="dialog"
+              data-appeal-popover="1"
+              aria-label={`${t('섬 만족도')} · ${t('휴식')} ${appealAxesNow.rest} · ${t('식사')} ${appealAxesNow.dining} · ${t('관광')} ${appealAxesNow.sightseeing}`}
+            >
+              <span className="isl-appeal-pop-title">✨ {t('섬 매력도')} {appealValue}</span>
+              <span className="isl-appeal-axis" data-appeal-axis="rest">
+                <span className="isl-appeal-axis-ico" aria-hidden="true">🛏</span>
+                <b>{t('휴식')}</b>
+                <em data-appeal-axis-num="rest">{appealAxesNow.rest}</em>
+              </span>
+              <span className="isl-appeal-axis" data-appeal-axis="dining">
+                <span className="isl-appeal-axis-ico" aria-hidden="true">🍽</span>
+                <b>{t('식사')}</b>
+                <em data-appeal-axis-num="dining">{appealAxesNow.dining}</em>
+              </span>
+              <span className="isl-appeal-axis" data-appeal-axis="sightseeing">
+                <span className="isl-appeal-axis-ico" aria-hidden="true">🎡</span>
+                <b>{t('관광')}</b>
+                <em data-appeal-axis-num="sightseeing">{appealAxesNow.sightseeing}</em>
+              </span>
+            </div>
+          ) : null}
           <span className="isl-hud-minirow">
             <span
               className="isl-hud-mini"

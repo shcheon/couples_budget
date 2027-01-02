@@ -7,9 +7,12 @@
  *
  * 위→아래 구성 (게임 메뉴처럼 깔끔한 카드/그리드):
  *  1. 헤더: 건물 아이콘 · 이름 · 우측 철거 / ✕ 닫기
- *  2. 상단 핵심 지표: 누적 매출 (K/M 단위) 크게
+ *  2. 상단 핵심 지표: 누적 매출 — 2027-01-02 지시 "누적 매출을 너무 쓸데없이 크게 잡아줬어" → 슬림 한 줄 칩(24~28px)
  *  3. 생산 능력: 직원 N명 + 활성(해금된) 메뉴 카드 + 실제 제작 시간(초)
- *  4. 직원 · 강화 카드: 코인(G) 전용 — 직원 고용 · 강화(Lv.1~99, 99 MAX) · 커피머신 추가
+ *  4. 직원 · 강화 카드: 코인(G) 전용 — 직원 고용 · 요리(Lv.1~100) · 응대(Lv.1~100 · ★ 리뷰 만족도)
+ *     ※ 2027-01-02 지시 "커피머신은 빼자" — 커피머신 행 없음
+ *     ※ 잠금 · MAX · 코인 부족 행도 네이티브 disabled 로 막지 않고 탭하면 이유를 토스트로 알려 준다
+ *       ("눌러도 아무 반응이 없는데" 제보 수정 — 소프트 비활성: 모양만 흐리게, 탭은 받는다)
  *  5. 미해금 메뉴: 잠금 카드 + 해금 비용(K/M) + [해금] 버튼 (모두 해금되면 구역 숨김 — '해금됨' 배지 없음)
  *  6. 리뷰 보기: 기본 접힘 — 토글 바(평점 + 리뷰 보기 (N건))를 누르면 펼치고 다시 누르면 접힘
  *
@@ -196,6 +199,21 @@ export function ShopSheetTemplate({
           </h3>
         </div>
         <div className="isl-sheet-headr">
+          {/* 2027-01-02 — 누적 매출은 헤더 우측 슬림 칩(22px). 본문 맨 위 배너에서 옮겨 팝업을 더 쓸어 준다 */}
+          <div
+            className="isl-tpl-metric"
+            data-stat={metric.stat ?? 'totalSales'}
+            data-tpl-metric={metric.stat ?? 'totalSales'}
+            aria-label={`${metric.label} ${metric.value}${metric.unit ?? ''}`}
+            title={metric.label}
+          >
+            <span className="isl-tpl-metric-label">{metric.label}</span>
+            <b className="isl-tpl-metric-value" data-tpl-metric-value="1">
+              {metric.icon ? <span className="isl-tpl-metric-ico" aria-hidden="true">{metric.icon}</span> : null}
+              <span>{metric.value}</span>
+              {metric.unit ? <small>{metric.unit}</small> : null}
+            </b>
+          </div>
           {demolish ? <TemplateDemolishButton demolish={demolish} /> : null}
           <button className="icon-btn sheet-close is-icon" type="button" aria-label={t('닫기')} title={t('닫기')} onClick={onClose} data-tpl-close="1">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true" focusable="false">
@@ -206,20 +224,6 @@ export function ShopSheetTemplate({
       </div>
 
       <div className="isl-tray-body isl-tpl-body">
-        {/* ① 핵심 지표 — 코인 아이콘 + 숫자만 (라벨은 aria-label/title 로) */}
-        <div
-          className="isl-tpl-metric"
-          data-stat={metric.stat ?? 'totalSales'}
-          data-tpl-metric={metric.stat ?? 'totalSales'}
-          aria-label={`${metric.label} ${metric.value}${metric.unit ?? ''}`}
-          title={metric.label}
-        >
-          <b className="isl-tpl-metric-value" data-tpl-metric-value="1">
-            {metric.icon ? <span className="isl-tpl-metric-ico" aria-hidden="true">{metric.icon}</span> : null}
-            <span>{metric.value}</span>
-            {metric.unit ? <small>{metric.unit}</small> : null}
-          </b>
-        </div>
 
         {/* ② 생산 능력 — 🧑‍🍳 N + 해금된 메뉴 카드(아이콘 + ⏱시간 + 코인 가격) */}
         <section className="isl-tpl-section isl-tpl-production" data-tpl-section="production" data-cafe-production="1">
@@ -275,7 +279,11 @@ export function ShopSheetTemplate({
             {upgrades.rows.map((row) => {
               const lockedRow = !!row.locked;
               const isMax = !!row.isMax;
-              const disabled = row.disabled ?? (lockedRow || isMax || !row.canBuy);
+              // 2027-01-02 — "눌러도 아무 반응이 없다" 수정: 잠금·MAX·코인 부족은 네이티브 disabled 로 막지 않는다(소프트 비활성).
+              //   모양은 그대로 흐리게/MAX 로 두고, 탭하면 핸들러가 이유를 토스트로 띄운다
+              //   ("직원을 먼저 고용해 주세요" · "최고" · "코인이 부족해요" · "직원 가득 참")
+              const softBlocked = lockedRow || isMax || !row.canBuy;
+              const disabled = row.disabled === true;
               const cls = `isl-tpl-row${lockedRow ? ' is-locked' : isMax ? ' is-max' : row.canBuy ? ' is-on' : ' is-off'}`;
               return (
                 <li key={row.key} className="isl-tpl-row-li">
@@ -283,8 +291,9 @@ export function ShopSheetTemplate({
                     type="button"
                     className={cls}
                     data-tpl-row={row.key}
+                    data-tpl-soft-blocked={softBlocked ? '1' : undefined}
                     disabled={disabled}
-                    aria-disabled={disabled}
+                    aria-disabled={disabled || softBlocked}
                     aria-label={row.ariaLabel}
                     onClick={() => {
                       if (!disabled) row.onAct?.();

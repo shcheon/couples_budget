@@ -14716,9 +14716,10 @@ html[data-theme='dark'] .isl-hud-pill { background: rgba(31,34,46,.9); border-co
 }
 .isl-dock > * { pointer-events: auto; }
 .isl-tray {
-  /* 2027-01-02 사용자 요청 "기본적으로 건물누르면 팝업창이 너무 커. 화면 비율의 50퍼센트를 넘으면 안되" —
-     모든 건물·팝업 시트는 화면 높이의 50% 이하(헤더 고정 + 본문만 내부 스크롤) */
-  max-height: 50dvh; display: flex; flex-direction: column; overflow: hidden;
+  /* 2027-01-02 사용자 요청 "기본적으로 건물누르면 팝업창이 너무 커. 화면 비율의 50퍼센트를 넘으면 안되" →
+     "그리고 팝업창이 여전히 커. 아래 탭때문에 공간이 더 부족해보이네" → "팝업창 40퍼센트로 줄여" —
+     모든 건물·팝업 시트는 화면 높이의 40% 이하(390×844 기준 337px 이하 · 헤더 고정 + 본문만 내부 스크롤) */
+  max-height: 40dvh; display: flex; flex-direction: column; overflow: hidden;
   border-radius: 20px; background: var(--card); border: 1px solid var(--line-2);
   box-shadow: 0 18px 40px -18px rgba(10,40,70,.55); animation: islTrayIn .18s ease-out;
 }
@@ -15059,7 +15060,7 @@ html[data-theme='dark'] .isl-backup-pill.is-error,
 html[data-theme='dark'] .isl-backup-pill.is-offline { background: #4a3a1c; color: #ffd58a; }
 html[data-theme='dark'] .isl-backup-conflict { background: #4a3a1c; color: #ffe6b0; }
 /* 미리보기 트레이 — Phase 11 소리·백업 설정이 한눈에 들어오게 조금 더 펼친다 */
-.isl-tray.isl-preview { max-height: 50dvh; }
+.isl-tray.isl-preview { max-height: 40dvh; }
 .isl-tray.isl-preview .isl-sound-row { padding: 2px 0; }
 .isl-tray.isl-preview .isl-sound-block { padding: 8px 12px 9px; margin-bottom: 8px; }
 .isl-tray.isl-preview .isl-backup-block { padding: 8px 12px 9px; margin-bottom: 10px; }
@@ -15216,7 +15217,7 @@ html[data-theme='dark'] .isl-tray .isl-preview-emoji { background: rgba(255,255,
 html[data-theme='dark'] .isl-hud .isl-hud-appeal { color: #ffb3e6; }
 
 /* 채취(자원 보관함) 트레이 */
-.isl-tray.isl-gather { max-height: 50dvh; }
+.isl-tray.isl-gather { max-height: 40dvh; }
 .isl-gather-bar {
   height: 8px; border-radius: 999px; background: var(--paper-2); overflow: hidden;
   border: 1px solid var(--line-2); margin: 2px 0 10px;
@@ -15503,7 +15504,7 @@ html[data-theme='dark'] .isl-game .isl-cost-chip { background: rgba(245,166,35,.
 .isl-game .isl-toggle { height: 32px; }
 .isl-game .isl-tray-head .sheet-close { width: 40px; height: 40px; }
 /* ⑤ 패널이 섬을 거의 다 덮던 것 — 2027-01-02 모든 팝업/시트를 화면 높이의 50% 이하로 */
-.isl-game .isl-tray.isl-gather, .isl-game .isl-tray.isl-preview { max-height: 50dvh; }
+.isl-game .isl-tray.isl-gather, .isl-game .isl-tray.isl-preview { max-height: 40dvh; }
 /* ⑥ 비활성 버튼이 눌리는 것처럼 보이던 것 */
 .isl-game button:disabled { opacity: .45; filter: grayscale(.5); box-shadow: none !important; transform: none !important; cursor: default; }
 /* ⑦ 건설 카드 가로 스크롤 — 다음 카드가 더 보이게(78%→72%), 스냅은 손가락과 싸우지 않게 proximity */
@@ -15648,7 +15649,7 @@ html[data-theme='dark'] .isl-game .isl-dock .isl-ending-tray {
 /* ==========================================================================
    자원 노드 시트 (v2.1.66) — 클래스가 없어 기본 <ul> 불릿·붙은 글씨로 보이던 것 정리
    ========================================================================== */
-.isl-game .isl-tray.isl-node { max-height: 50dvh; }
+.isl-game .isl-tray.isl-node { max-height: 40dvh; }
 .isl-game .isl-node-stats {
   list-style: none; margin: 4px 0 10px; padding: 0;
   display: flex; flex-direction: column; gap: 6px;
@@ -16398,7 +16399,7 @@ html[data-theme='dark'] .isl-cafe-menu-row { background: rgba(38, 44, 58, .85); 
 .isl-dock .isl-cafe-shop .isl-cafe-lock-note { display: flex; }
 .isl-dock .isl-cafe-shop .isl-cafe-lock-note { align-items: center; margin: 6px 0 8px; }
 /* 2027-01-02 — 카페 시트는 잠금 안내·강화 2종·커피머신·메뉴 4종이 한 화면에 들어오게 넓게 */
-.isl-tray.isl-cafe-shop { max-height: 50dvh; }
+.isl-tray.isl-cafe-shop { max-height: 40dvh; }
 .isl-cafe-shop .isl-tray-body { padding-top: 4px; padding-bottom: 8px; }
 .isl-cafe-shop .isl-shop-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .isl-cafe-shop .isl-stat { padding: 6px 8px; }
@@ -16434,7 +16435,7 @@ html[data-theme='dark'] .isl-cafe-menu-row { background: rgba(38, 44, 58, .85); 
 /* ==========================================================================
    2027-01-02 — 공통 건물 시트 템플릿 (ShopSheetTemplate) · 테이크아웃 카페 적용
    ========================================================================== */
-.isl-tray.isl-shop-tpl { max-height: 50dvh; }
+.isl-tray.isl-shop-tpl { max-height: 40dvh; }
 .isl-shop-tpl .isl-tpl-head { align-items: center; }
 .isl-shop-tpl .isl-tpl-head h3 { display: flex; align-items: center; gap: 8px; }
 .isl-shop-tpl .isl-tpl-head-ico {
@@ -16445,24 +16446,22 @@ html[data-theme='dark'] .isl-cafe-menu-row { background: rgba(38, 44, 58, .85); 
 html[data-theme='dark'] .isl-shop-tpl .isl-tpl-head-ico { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
 .isl-tpl-body { display: flex; flex-direction: column; gap: 10px; }
 
-/* ① 핵심 지표 — 누적 매출 */
+/* ① 핵심 지표 — 누적 매출 (2027-01-02 "누적 매출을 너무 쓸데없이 크게 잡아줬어" → 슬림 한 줄 칩 24~28px) */
 .isl-tpl-metric {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  padding: 10px 12px 11px; border-radius: 16px; text-align: center;
-  background: linear-gradient(180deg, #fff9e6, #ffefc2);
-  border: 1.5px solid rgba(217, 155, 43, .45);
-  box-shadow: 0 2px 0 rgba(160, 110, 20, .18);
+  display: inline-flex; align-self: flex-start; align-items: center; gap: 5px;
+  padding: 2px 9px 2px 8px; border-radius: 999px; text-align: left;
+  background: linear-gradient(180deg, #fff8e2, #ffefc2);
+  border: 1px solid rgba(217, 155, 43, .42);
 }
 html[data-theme='dark'] .isl-tpl-metric {
   background: linear-gradient(180deg, rgba(58, 50, 30, .92), rgba(38, 33, 20, .92));
   border-color: rgba(250, 204, 21, .4);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
 }
-.isl-tpl-metric-label { font-size: 12px; font-weight: 800; color: #8a5a10; letter-spacing: -.01em; }
+.isl-tpl-metric-label { font-size: 10.5px; font-weight: 800; color: #8a5a10; letter-spacing: -.01em; line-height: 1.1; }
 html[data-theme='dark'] .isl-tpl-metric-label { color: #f5d27a; }
-.isl-tpl-metric-value { font-size: 28px; font-weight: 900; line-height: 1.1; color: #4a2e05; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.isl-tpl-metric-value { display: inline-flex; align-items: center; gap: 3px; font-size: 13px; font-weight: 900; line-height: 1.15; color: #4a2e05; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 html[data-theme='dark'] .isl-tpl-metric-value { color: #fff3cf; }
-.isl-tpl-metric-value small { font-size: 14px; font-weight: 800; margin-left: 3px; opacity: .75; }
+.isl-tpl-metric-value small { font-size: 10.5px; font-weight: 800; margin-left: 1px; opacity: .75; }
 
 /* 공통 섹션 */
 .isl-tpl-section {
@@ -16605,6 +16604,51 @@ html[data-theme='dark'] .isl-dock-up-range { color: #a9d9f2; }
 .isl-shop-tpl .isl-tray-body { padding-bottom: 22px; }
 .isl-tpl-reviews { flex: none; }
 
+/* ==========================================================================
+   2027-01-02 — 카페 시트 컴팩트 (지시: "팝업창 40퍼센트로 줄여" · "누적 매출 슬림"
+   · "커피머신은 빼자") — 40dvh(390×844 → 337px 이하) 안에 메뉴·직원·요리·응대가
+   한눈에 들어오게 여백·행 높이를 줄인다. 본문은 그대로 내부 스크롤.
+   ========================================================================== */
+.isl-game .isl-tray.isl-shop-tpl .isl-tray-head { padding: 8px 12px 2px; gap: 6px; }
+.isl-shop-tpl .isl-tpl-head h3 { gap: 6px; }
+.isl-game .isl-tray.isl-shop-tpl .isl-tpl-head h3 { font-size: 15.5px; letter-spacing: -.02em; }
+.isl-shop-tpl .isl-tpl-head-ico { width: 26px; height: 26px; border-radius: 9px; font-size: 15px; }
+.isl-game .isl-tray.isl-shop-tpl .isl-tray-head .sheet-close { width: 34px; height: 34px; }
+.isl-shop-tpl .isl-tpl-head .isl-demolish-btn { width: 32px; height: 32px; }
+.isl-game .isl-tray.isl-shop-tpl .isl-tray-body.isl-tpl-body { padding: 4px 10px 12px; gap: 6px; padding-bottom: 12px; }
+.isl-shop-tpl .isl-tpl-section { padding: 6px 8px 7px; border-radius: 12px; }
+.isl-shop-tpl .isl-tpl-sec-head { margin-bottom: 4px; }
+.isl-shop-tpl .isl-tpl-sec-title { font-size: 12px; }
+.isl-shop-tpl .isl-tpl-staff-pill { padding: 1px 7px; font-size: 12px; gap: 3px; }
+.isl-shop-tpl .isl-tpl-prod-grid { gap: 5px; }
+.isl-shop-tpl .isl-tpl-prod-card { padding: 5px 7px; border-radius: 10px; column-gap: 5px; }
+.isl-shop-tpl .isl-tpl-prod-emoji { font-size: 16px; }
+.isl-shop-tpl .isl-tpl-prod-name { font-size: 11.5px; }
+.isl-shop-tpl .isl-tpl-prod-time { font-size: 10.5px; padding: 1px 5px; border-radius: 6px; }
+.isl-shop-tpl .isl-tpl-prod-sub { font-size: 9.5px; margin-top: -1px; }
+.isl-shop-tpl .isl-tpl-row-list { gap: 4px; }
+.isl-shop-tpl .isl-tpl-row { padding: 5px 8px; gap: 7px; border-radius: 11px; }
+.isl-shop-tpl .isl-tpl-row-emoji { font-size: 16px; }
+.isl-shop-tpl .isl-tpl-row-title { font-size: 12px; }
+.isl-shop-tpl .isl-tpl-row-lv { font-size: 10.5px; }
+.isl-shop-tpl .isl-tpl-row-effect { font-size: 10px; }
+.isl-shop-tpl .isl-tpl-row-cost { font-size: 11px; gap: 3px; }
+.isl-shop-tpl .isl-tpl-row-action { font-size: 10px; padding: 1px 5px; }
+.isl-shop-tpl .isl-tpl-row-cost-num svg, .isl-shop-tpl .isl-tpl-prod-sub svg { width: 11px; height: 11px; }
+.isl-shop-tpl .isl-tpl-locked-grid { gap: 4px; }
+.isl-shop-tpl .isl-tpl-locked-card { padding: 4px 7px; border-radius: 10px; gap: 6px; }
+.isl-shop-tpl .isl-tpl-locked-ico .isl-tpl-prod-emoji { font-size: 15px; }
+.isl-shop-tpl .isl-tpl-locked-mid .isl-tpl-prod-name { font-size: 11px; }
+.isl-shop-tpl .isl-tpl-locked-cost { font-size: 10px; }
+.isl-shop-tpl .isl-tpl-unlock-btn { min-height: 24px; padding: 2px 8px; border-radius: 8px; font-size: 10.5px; gap: 2px; }
+.isl-shop-tpl .isl-tpl-unlock-btn svg { width: 11px; height: 11px; }
+.isl-shop-tpl .isl-tpl-lock-note { margin: 0 0 4px; padding: 4px 7px; font-size: 11px; border-radius: 8px; }
+.isl-shop-tpl .isl-tpl-hint { margin: 4px 2px 0; font-size: 10px; }
+.isl-shop-tpl .isl-tpl-review-toggle { padding: 6px 10px; }
+.isl-shop-tpl .isl-tpl-review-star { font-size: 12px; }
+.isl-shop-tpl .isl-tpl-review-rating { font-size: 12px; }
+.isl-shop-tpl .isl-tpl-review-count { font-size: 10.5px; opacity: .72; }
+
 /* 2027-01-02 — 상단 HUD 섬 매력도 게이지 (온기 빠진 자리 · 0~100%) */
 .isl-hud-game .isl-hud-chip.isl-hud-appeal.is-gauge {
   gap: 4px;
@@ -16643,6 +16687,30 @@ html[data-theme='dark'] .isl-hud-appeal .isl-hud-gauge-fill {
   font-size: 11.5px;
   font-variant-numeric: tabular-nums;
 }
+
+/* 2027-01-02 — 상단 섬 매력도 게이지를 탭하면 뜨는 작은 팝오버: 🛏 휴식 · 🍽 식사 · 🎡 관광 (아이콘 + 숫자) */
+.isl-hud-appeal { pointer-events: auto; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.isl-hud-appeal:active { transform: scale(.97); }
+.isl-appeal-pop {
+  position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
+  display: inline-flex; flex-direction: column; gap: 4px;
+  min-width: 108px; padding: 6px 9px 7px;
+  border-radius: 14px;
+  background: rgba(255, 252, 244, .97); color: #4a2e05;
+  border: 1.5px solid rgba(217, 155, 43, .45);
+  box-shadow: 0 10px 22px -10px rgba(15, 23, 42, .55);
+  pointer-events: auto;
+  font-size: 12px; font-weight: 800;
+  animation: islTrayIn .14s ease-out;
+}
+html[data-theme='dark'] .isl-appeal-pop {
+  background: rgba(38, 33, 20, .97); color: #fff3cf; border-color: rgba(250, 204, 21, .4);
+}
+.isl-appeal-pop-title { font-size: 10.5px; font-weight: 900; opacity: .78; letter-spacing: -.01em; white-space: nowrap; }
+.isl-appeal-axis { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.isl-appeal-axis-ico { font-size: 13px; line-height: 1; }
+.isl-appeal-axis b { font-size: 11.5px; font-weight: 800; opacity: .86; }
+.isl-appeal-axis em { margin-left: auto; padding-left: 8px; font-style: normal; font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; }
 
 /* ==========================================================================
    2027-01-02 — 우측 배속 전환 아이콘 버튼 (상단 HUD 아래 · 우측 가장자리)
@@ -16769,17 +16837,17 @@ html[data-theme='dark'] .isl-speed-fab.is-fast {
 /* ==========================================================================
    2027-01-02 — 카페·모닥불 시트 텍스트 최소화: 아이콘 + 핵심 숫자/버튼 중심
    ========================================================================== */
-.isl-tpl-metric { flex-direction: row; gap: 8px; padding: 8px 12px 9px; }
-.isl-tpl-metric-value { display: inline-flex; align-items: center; gap: 8px; }
+.isl-tpl-metric { flex-direction: row; gap: 5px; padding: 2px 9px 2px 8px; }
+.isl-tpl-metric-value { display: inline-flex; align-items: center; gap: 3px; }
 .isl-tpl-metric-ico { display: inline-flex; align-items: center; }
-.isl-tpl-staff-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 15px; font-weight: 900; }
-.isl-tpl-staff-pill b { font-size: 15px; font-variant-numeric: tabular-nums; }
+.isl-tpl-staff-pill { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; font-weight: 900; }
+.isl-tpl-staff-pill b { font-size: 12px; font-variant-numeric: tabular-nums; }
 .isl-tpl-prod-time { display: inline-flex; align-items: center; gap: 2px; }
-.isl-tpl-locked-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 32px; height: 32px; }
-.isl-tpl-locked-ico .isl-tpl-prod-emoji { font-size: 23px; filter: grayscale(.85); opacity: .55; }
-.isl-tpl-lock { position: absolute; right: -4px; bottom: -5px; font-style: normal; font-size: 11px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3)); }
-.isl-tpl-unlock-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 10px; }
-.isl-tpl-review-count { font-size: 12.5px; font-weight: 800; opacity: .85; font-variant-numeric: tabular-nums; }
+.isl-tpl-locked-ico { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; width: 22px; height: 22px; }
+.isl-tpl-locked-ico .isl-tpl-prod-emoji { font-size: 15px; filter: grayscale(.85); opacity: .55; }
+.isl-tpl-lock { position: absolute; right: -3px; bottom: -3px; font-style: normal; font-size: 9px; line-height: 1; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .3)); }
+.isl-tpl-unlock-btn { display: inline-flex; align-items: center; gap: 2px; padding: 2px 8px; }
+.isl-tpl-review-count { font-size: 10.5px; font-weight: 800; opacity: .72; font-variant-numeric: tabular-nums; }
 .isl-tpl-review-caret { margin-left: auto; }
 
 /* 모닥불 시트 — 큰 아이콘 버튼 2개 (인력 고용 · 모닥불 이동) */
@@ -16805,3 +16873,35 @@ html[data-theme='dark'] .isl-speed-fab.is-fast {
 }
 .isl-campfire-big:active:not(.is-full) { transform: translateY(3px); }
 .isl-campfire-big-arrow { width: 26px; height: 26px; display: block; }
+
+/* ==========================================================================
+   2027-01-02 — 카페 시트 줄바꿈(line-height) · 여백 압축 마무리
+   (본문 기본 line-height 22.7px 가 작은 글씨 행을 부풀리던 것 정리 — 40dvh 안에 3행이 다 보이게)
+   ========================================================================== */
+.isl-shop-tpl .isl-tpl-row-title,
+.isl-shop-tpl .isl-tpl-row-effect,
+.isl-shop-tpl .isl-tpl-row-lv { line-height: 1.18; }
+.isl-shop-tpl .isl-tpl-row-title { font-size: 12.4px; }
+.isl-shop-tpl .isl-tpl-row-effect { font-size: 10.2px; }
+.isl-shop-tpl .isl-tpl-sec-title { line-height: 1.2; }
+.isl-shop-tpl .isl-tpl-prod-name,
+.isl-shop-tpl .isl-tpl-prod-time,
+.isl-shop-tpl .isl-tpl-prod-sub { line-height: 1.15; }
+.isl-shop-tpl .isl-tpl-locked-mid .isl-tpl-prod-name,
+.isl-shop-tpl .isl-tpl-locked-cost { line-height: 1.15; }
+.isl-shop-tpl .isl-tpl-lock-note { line-height: 1.25; }
+.isl-shop-tpl .isl-tpl-row { padding: 4px 8px; }
+.isl-shop-tpl .isl-tpl-row-emoji { line-height: 1; }
+.isl-shop-tpl .isl-tpl-metric-label { line-height: 1.05; }
+.isl-shop-tpl .isl-tpl-metric-value { line-height: 1.05; }
+.isl-shop-tpl .isl-tpl-head-ico { line-height: 1; }
+.isl-game .isl-tray.isl-shop-tpl .isl-tpl-head h3 { line-height: 1.15; }
+.isl-shop-tpl .isl-tpl-prod-emoji { line-height: 1; }
+
+/* 2027-01-02 — 누적 매출 칩을 헤더 우측으로 옮긴 뒤 여백 다듬기 (본문 40dvh 안에 알차게) */
+.isl-shop-tpl .isl-tpl-head .isl-sheet-headr { gap: 5px; }
+.isl-shop-tpl .isl-tpl-head .isl-tpl-metric { flex: 0 0 auto; max-width: 132px; }
+.isl-shop-tpl .isl-tpl-head .isl-tpl-metric-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-shop-tpl .isl-tpl-head .isl-tpl-metric-value { flex: none; }
+.isl-shop-tpl .isl-tpl-section { padding: 5px 8px 6px; }
+.isl-game .isl-tray.isl-shop-tpl .isl-tray-body.isl-tpl-body { gap: 5px; }

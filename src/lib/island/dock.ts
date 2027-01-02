@@ -7,7 +7,8 @@
  *  - 비용: 코인(`G`) 단일 비용 (K/M 축약 표시는 format.ts `compactNumber`)
  *  - 저장: `state.dockUpgradeLv` (없으면 1 — 옛 세이브 호환)
  */
-import type { IslandState, ReviewEntry } from './types';
+import { appealAxes, type AppealAxes } from './appeal';
+import type { IslandState } from './types';
 
 /**
  * 2027-01-02 최종 확정 — 부두·채취·인력 전부 Lv.100 MAX 로 통일.
@@ -73,7 +74,7 @@ export function dockUpgradeCostFor(state: Pick<IslandState, 'dockUpgradeLv'>): n
 
 /* ---------- 2027-01-02 — 부두 레벨별 승객 구간 [min, max] · 섬 매력도 연동 ---------- */
 
-/** 섬 매력도 점수 0~100 — 관광객이 남긴 실제 리뷰 평균(★1~5)을 100점 만점으로 환산. 리뷰 0건이면 0점 */
+/** 섬 매력도 점수 0~100 — 2027-01-02부터 3축(휴식·식사·관광) 평균 (기존 리뷰 평균 환산은 폐지) */
 export const ISLAND_APPEAL_MAX = 100;
 /** 탑승 구간 기준 최소 비율 — baseMin = max(1, floor(max × 0.25)) */
 export const DOCK_MIN_PASSENGER_RATIO = 0.25;
@@ -81,24 +82,29 @@ export const DOCK_MIN_PASSENGER_RATIO = 0.25;
 export interface IslandAppealStats {
   /** 실제 리뷰 건수 */
   count: number;
-  /** 실제 리뷰 평균 (★1~5, 리뷰 없으면 0) */
+  /** 실제 리뷰 평균 (★1~5) — 2027-01-02 3축(휴식·식사·관광) 개편으로 쓰지 않는다 (항상 0) */
   average: number;
-  /** 섬 매력도 점수 (0~100, 리뷰 없으면 0) */
+  /** 섬 매력도 점수 (0~100) = 3축 평균 */
   score: number;
+  axes: AppealAxes;
 }
 
-/** 최근 25개 실제 리뷰로 섬 매력도를 계산한다 (초기 0건 → 0점) */
-export function islandAppealStats(state: Pick<IslandState, 'reviews'>): IslandAppealStats {
-  const list: ReviewEntry[] = (state.reviews ?? []).slice(0, 25);
-  if (list.length === 0) return { count: 0, average: 0, score: 0 };
-  const sum = list.reduce((acc, r) => acc + r.rating, 0);
-  const average = Math.round((sum / list.length) * 100) / 100;
-  const score = Math.round((average / 5) * ISLAND_APPEAL_MAX * 10) / 10;
-  return { count: list.length, average, score: Math.max(0, Math.min(ISLAND_APPEAL_MAX, score)) };
+/**
+ * 2027-01-02 — 섬 매력도 = 섬 만족도 3축(휴식·식사·관광, 각 0~100)의 평균(반올림)
+ * (사용자 지시 "관광객들이 섬에 대한 만족도는 휴식, 식사, 관광과 같은 점수로 섬에 대한 만족도가 반영되야 해")
+ */
+export function islandAppealStats(state: IslandState): IslandAppealStats {
+  const axes = appealAxes(state);
+  return {
+    count: (state.reviews ?? []).slice(0, 25).length,
+    average: 0,
+    score: axes.total,
+    axes,
+  };
 }
 
-/** 섬 매력도 점수 (0~100) */
-export function islandAppealScore(state: Pick<IslandState, 'reviews'>): number {
+/** 섬 매력도 점수 (0~100) — 3축 평균 */
+export function islandAppealScore(state: IslandState): number {
   return islandAppealStats(state).score;
 }
 
@@ -117,7 +123,7 @@ export interface DockPassengerRange {
 }
 
 /** 부두 레벨 + 섬 매력도로 정해지는 여객선 탑승 인원 구간 [min, max] */
-export function dockPassengerRange(state: Pick<IslandState, 'dockUpgradeLv' | 'reviews'>): DockPassengerRange {
+export function dockPassengerRange(state: IslandState): DockPassengerRange {
   const max = ferryCapacity(state);
   const baseMin = Math.max(1, Math.floor(max * DOCK_MIN_PASSENGER_RATIO));
   const appealScore = islandAppealScore(state);
@@ -128,7 +134,7 @@ export function dockPassengerRange(state: Pick<IslandState, 'dockUpgradeLv' | 'r
 }
 
 /** 날짜·시드로 정해지는 그날의 목표 탑승 인원 — [min, max] 구간 안에서 결정적 추첨 */
-export function rollFerryPassengerTarget(state: Pick<IslandState, 'dockUpgradeLv' | 'reviews'>, seed: number): number {
+export function rollFerryPassengerTarget(state: IslandState, seed: number): number {
   const r = dockPassengerRange(state);
   const span = Math.max(0, r.max - r.min);
   if (span <= 0) return r.max;
@@ -137,7 +143,7 @@ export function rollFerryPassengerTarget(state: Pick<IslandState, 'dockUpgradeLv
 }
 
 /** 본토 대기줄에 실제로 띄울 관광객 수 — 목표 탑승 인원을 시각 표시 상한(12명)으로 자른다 */
-export function ferrySpawnCount(state: Pick<IslandState, 'dockUpgradeLv' | 'reviews'>, seed: number): number {
+export function ferrySpawnCount(state: IslandState, seed: number): number {
   return Math.max(1, Math.min(MAINLAND_VISIBLE_MAX, rollFerryPassengerTarget(state, seed)));
 }
 

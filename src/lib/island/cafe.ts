@@ -3,9 +3,11 @@
  *
  * 사용자 요구(2027-01-02):
  *  - 테이크아웃 카페(`takeout-cafe`) 시트에서 직원 카드는 [고용] 과 강화 2종만 —
- *    요리 숙련도 강화(음료 제작 시간 % 단축) · 고객 응대 강화(동시 주문 수 증가)
+ *    요리 숙련도 강화(음료 제작 시간 % 단축) · 고객 응대 강화(리뷰 만족도 ↑)
  *  - 직원이 0명이면 강화 2종은 잠금 + "직원을 먼저 고용해 주세요"
- *  - 커피머신 대수(장비) — 동시 제조 슬롯 = min(응대 동시 주문 수, 커피머신 대수)
+ *  - 2027-01-02 지시 "응대는 리뷰 점수를 높이기 위한 걸로 해줘" / "커피머신은 빼자":
+ *      응대 강화 Lv.1~100 = 리뷰 만족도(음식·서비스 품질 점수) 보너스 (cafeResponseBonus)
+ *      동시 제조 슬롯 = 직원 수만큼 (Math.max(1, staffCount)) — `machines` 필드는 옛 저장 호환용으로만 남긴다
  *  - 메뉴 4종: 아메리카노 2,500G · 카푸치노 3,500G(해금 100,000G) ·
  *    카페라떼 4,000G(해금 200,000G) · 에이드 4,000G(해금 300,000G)
  *  - 현실시간 제작 시간(1x 기준 초):
@@ -53,8 +55,12 @@ export function cafeMenu(id: CafeMenuId | string | undefined | null): CafeMenuDe
 export const CAFE_COOK_PCT = [0, 0.15, 0.28, 0.4, 0.5] as const;
 export const CAFE_COOK_PCT_MAX = 0.9;
 export const CAFE_COOK_PCT_DECAY = 0.94;
-/** 고객 응대 강화 Lv.1~5 — 동시에 주문을 받을 수 있는 개수 (Lv.6~99 는 cafeResponseSlots 공식) */
-export const CAFE_RESPONSE_SLOTS = [1, 2, 3, 4, 5] as const;
+/**
+ * 고객 응대 강화 — 리뷰 만족도(품질 점수) 보너스.
+ *  Lv.1 +0.0 · 1레벨마다 +0.25 · 최대 +4.0 (Lv.17 에서 도달) — `appeal.visitSatisfaction` 의 품질 점수에 더해진다.
+ */
+export const CAFE_RESPONSE_QUALITY_PER_LEVEL = 0.25;
+export const CAFE_RESPONSE_QUALITY_MAX = 4.0;
 /** 2027-01-02 최종 확정 — 부두·채취·인력 전부 Lv.100 MAX 로 통일 (Lv.1~100) */
 export const CAFE_LEVEL_MAX = 100;
 export const CAFE_LEVEL_MIN = 1;
@@ -69,7 +75,10 @@ export const CAFE_RESPONSE_UPGRADE_EXP = 1.7;
 /** 음료 제작 시간 최소 하한 (초) — 99 레벨에서도 0초로 폭발하지 않게 */
 export const CAFE_MIN_SECONDS = 0.15;
 
-/** 커피머신 — 기본 1대 · 최대 5대 · 추가 비용 0 (2027-01-02 테스트용 공짜) */
+/**
+ * 커피머신 — 2027-01-02 지시 "커피머신은 빼자" 로 시트에서 사라졌다.
+ * 옛 저장의 `machines` 필드를 읽고 쓰는 호환용 상수만 남긴다 (동시 제조 슬롯은 직원 수 기준).
+ */
 export const CAFE_MACHINE_BASE = 1;
 export const CAFE_MACHINE_MAX = 5;
 export const CAFE_MACHINE_COST = 0;
@@ -126,11 +135,13 @@ export function cafeCookingPct(cookLv: number): number {
   return Math.round(Math.min(CAFE_COOK_PCT_MAX, Math.max(0, curve)) * 10000) / 10000;
 }
 
-/** 고객 응대 강화 레벨 → 동시 주문 수 (Lv.1~5 1~5건, Lv.6~99 는 4레벨마다 +1건 — 기계 대수와 함께 동시 제조 슬롯을 정한다) */
-export function cafeResponseSlots(responseLv: number): number {
+/**
+ * 고객 응대 강화 레벨 → 리뷰 만족도(품질 점수) 보너스 (0 ~ 4.0).
+ *  관광객이 남기는 리뷰 별점(`ratingForSatisfaction`)과 섬 매력도의 `식사` 점수가 함께 오른다.
+ */
+export function cafeResponseBonus(responseLv: number): number {
   const lv = clampLevel(responseLv);
-  if (lv <= CAFE_RESPONSE_SLOTS.length) return CAFE_RESPONSE_SLOTS[lv - 1];
-  return 5 + Math.floor((lv - 5) / 4);
+  return Math.round(Math.min(CAFE_RESPONSE_QUALITY_MAX, Math.max(0, (lv - 1) * CAFE_RESPONSE_QUALITY_PER_LEVEL)) * 100) / 100;
 }
 
 /** 요리 숙련도 강화 다음 레벨 비용 — Lv.100 이면 null · 그 전엔 0 (2027-01-02 테스트용 공짜) */
@@ -180,14 +191,16 @@ export function cafeStaffCount(state: Pick<IslandState, 'staff'>, shopId: string
   return state.staff.filter((member) => member.shopId === shopId).length;
 }
 
-/** 동시 제조 슬롯 = min(고객 응대 동시 주문 수, 커피머신 대수) */
-export function cafeParallelSlots(responseLv: number, machines: number): number {
-  return Math.max(1, Math.min(cafeResponseSlots(responseLv), Math.max(1, Math.round(machines))));
+/**
+ * 동시 제조 슬롯 — 2027-01-02 커피머신 제거로 "직원 수만큼 동시에 만든다" (최소 1 · 최대 직원 3명).
+ * 응대 강화는 더 이상 동시 주문 수가 아니라 리뷰 만족도 보너스(cafeResponseBonus)를 올린다.
+ */
+export function cafeParallelSlots(staffCount: number): number {
+  return Math.max(1, Math.floor(staffCount));
 }
 
-export function cafeSlotsFor(state: Pick<IslandState, 'cafe' | 'staff'>, shopId: string): number {
-  const cs = cafeShopState(state as Pick<IslandState, 'cafe'>, shopId);
-  return cafeParallelSlots(cs.responseLv, cs.machines);
+export function cafeSlotsFor(state: Pick<IslandState, 'staff'>, shopId: string): number {
+  return cafeParallelSlots(cafeStaffCount(state, shopId));
 }
 
 /** 지금 카페에서 일하는 직원 기준 메뉴 제작 시간(현실 초) */
@@ -260,7 +273,7 @@ export function upgradeCafeCook(state: IslandState, shopId: string): CafeOpResul
   return { ok: true, state: withCafeShopState(spend(state, cost), shopId, next), cost, level: next.cookLv };
 }
 
-/** 고객 응대 강화 — 직원 0명이면 잠금(no-staff) · Lv.1~5 · 동시 주문 1~5건 */
+/** 고객 응대 강화 — 직원 0명이면 잠금(no-staff) · Lv.1~100 · 리뷰 만족도 보너스(cafeResponseBonus) 상승 */
 export function upgradeCafeResponse(state: IslandState, shopId: string): CafeOpResult {
   const b = findCafe(state, shopId);
   if (!b) return { ok: false, state, reason: 'missing' };
@@ -274,7 +287,7 @@ export function upgradeCafeResponse(state: IslandState, shopId: string): CafeOpR
   return { ok: true, state: withCafeShopState(spend(state, cost), shopId, next), cost, level: next.responseLv };
 }
 
-/** 커피머신 추가 — 최대 5대 · 40,000G */
+/** 커피머신 추가 — 2027-01-02 지시로 시트에서 빠졌다 (옛 저장·호출 호환용으로만 남김) */
 export function buyCafeMachine(state: IslandState, shopId: string): CafeOpResult {
   const b = findCafe(state, shopId);
   if (!b) return { ok: false, state, reason: 'missing' };

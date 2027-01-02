@@ -1261,9 +1261,10 @@ export function ShopSheet({
 /* ==========================================================================
    ⑤-2 테이크아웃 카페 전용 시트 (2027-01-02 개편 → 공통 템플릿 ShopSheetTemplate 적용)
    — 헤더: 아이콘 · 이름 · 철거 / ✕
-   — 상단 핵심 지표: 누적 매출 (K/M)
+   — 상단 핵심 지표: 누적 매출 슬림 칩 (K/M)
    — 생산 능력: 직원 N명 + 해금된 메뉴만 활성 카드 (실제 제작 시간(초))
-   — 직원 · 강화: 직원 고용 · 요리 숙련도 강화(Lv.1~99) · 고객 응대 강화(Lv.1~99) · 커피머신 추가
+   — 직원 · 강화: 직원 고용 · 요리 숙련도 강화(Lv.1~100) · 고객 응대 강화(Lv.1~100 · 리뷰 만족도 ★ +0.X)
+     (2027-01-02 지시 "커피머신은 빼자" — 커피머신 행 없음 · 동시 제조 슬롯 = 직원 수)
    — 미해금 메뉴: 해금 안 된 메뉴만 (해금 비용 K/M) — 모두 해금되면 구역 숨김
    — 리뷰 보기: 기본 접힘 토글 바
    — 재고(원두·음료·재료) · 온기 · 대기 인원 · 동시 제조 없음
@@ -1291,6 +1292,8 @@ export function CafeShopSheet({
 }) {
   const { t } = useI18n();
   void onToast;
+  // 2027-01-02 지시 "커피머신은 빼자" — 커피머신 행을 없애 호출 호환을 위해서만 남긴다
+  void onBuyMachine;
   const building = state.buildings.find((b) => b.id === shopId);
   if (!building || building.kind !== 'takeout-cafe') return null;
 
@@ -1299,6 +1302,10 @@ export function CafeShopSheet({
   const cook = model.upgrades.find((u) => u.id === 'cook')!;
   const response = model.upgrades.find((u) => u.id === 'response')!;
   const timeLabel = (secondsText: string) => t('{n}초', { n: secondsText });
+  /** 0.25 → '+0.3' 처럼 소수 한 자리 보너스 표기 */
+  const bonusLabel = (value: number) => `+${(Math.round(value * 10) / 10).toFixed(1)}`;
+  const responseShown = response.isMax ? response.value : response.nextValue ?? response.value;
+  const responseNow = bonusLabel(response.value);
 
   const rows: ShopSheetTemplateRow[] = [
     {
@@ -1336,32 +1343,20 @@ export function CafeShopSheet({
       emoji: '💬',
       title: t('응대'),
       levelLabel: `Lv.${response.level}`,
-      effectLabel: `×${response.isMax ? response.value : response.nextValue ?? response.value}`,
+      // 2027-01-02 지시 "응대는 리뷰 점수를 높이기 위한 걸로 해줘" — 동시 주문(×N) 대신 리뷰 만족도 ★ 보너스
+      effectLabel: `★ ${bonusLabel(responseShown)}`,
       isMax: response.isMax,
       locked: response.locked,
       canBuy: response.canBuy,
       costLabel: response.costText,
       onAct: () => onCafeResponse(building.id),
-      dataAttrs: { 'data-cafe-upgrade': 'response', 'data-level': response.level, 'data-cost': response.cost ?? '' },
-      ariaLabel: `${t('고객 응대 강화')} Lv.${response.level}`,
-    },
-    {
-      key: 'machine',
-      emoji: '☕',
-      title: t('머신'),
-      levelLabel: t('{n}대', { n: model.machine.count }),
-      isMax: model.machine.full,
-      locked: false,
-      canBuy: model.machine.canBuy,
-      costLabel: model.machine.costText,
-      actionLabel: model.machine.full ? undefined : '+',
-      onAct: () => onBuyMachine(building.id),
       dataAttrs: {
-        'data-cafe-machine': building.id,
-        'data-cost': model.machine.cost,
-        'data-cafe-machines': model.machine.count,
+        'data-cafe-upgrade': 'response',
+        'data-level': response.level,
+        'data-cost': response.cost ?? '',
+        'data-response-bonus': response.value,
       },
-      ariaLabel: `${t('커피머신')} ${t('추가')}`,
+      ariaLabel: `${t('고객 응대 강화')} Lv.${response.level} · ★ ${responseNow}`,
     },
   ];
 

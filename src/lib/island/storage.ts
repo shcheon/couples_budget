@@ -428,7 +428,8 @@ const isGuestPhase = (value: unknown): value is GuestPhase =>
   value === 'react' ||
   value === 'leave' ||
   value === 'stay' ||
-  value === 'shuttle';
+  value === 'shuttle' ||
+  value === 'stroll';
 
 function normalizeGuest(value: unknown, index: number): IslandGuest | null {
   if (!isRec(value) || !isGuestPhase(value.phase)) return null;
@@ -602,6 +603,13 @@ function normalizeFerry(raw: unknown): FerryState {
     timer: sailing ? num(raw.timer, 0, { min: 0, max: 600 }) : 0,
     duration: sailing ? num(raw.duration, 0, { min: 0, max: 600 }) : 0,
     passengers: num(raw.passengers, 0, { min: 0, max: 60, int: true }),
+    // 2027-01-02 — 섬 항구 정박 중 하선 대기 승객 수. 옛 세이브에는 없으므로 정박 중이면 승객 전원을 하선 대기로 본다
+    toUnload:
+      raw.toUnload !== undefined
+        ? num(raw.toUnload, 0, { min: 0, max: 60, int: true })
+        : phase === 'island'
+          ? num(raw.passengers, 0, { min: 0, max: 60, int: true })
+          : 0,
     // 출항·회항 시각은 하루 1회 표로 고정 (옛 저장의 4시간 간격 시간표는 버린다)
     nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
     nextIslandDepart: FERRY_ISLAND_DEPARTURE,
