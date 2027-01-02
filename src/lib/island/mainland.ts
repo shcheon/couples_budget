@@ -19,18 +19,26 @@ import { TILE_W, TILE_H } from './iso';
 
 /** 본토가 있는 월드 최소 크기 (80×80 월드 전용 — 옛 작은 격자에는 그리지 않는다) */
 export const MAINLAND_MIN_GRID = 64;
-/** 본토 왼쪽 끝 열 — 남서 숲섬(6..17)과 물 4칸을 비우고 21열부터 */
-export const MAINLAND_X0 = 21;
-/** 본토 오른쪽 끝 열 — 남동 황금섬(62..73)과 물 4칸을 비우고 57열까지 */
-export const MAINLAND_X1 = 57;
-/** 기본 해안선 — 지도 아래 가장자리에서 6칸 위(74행)부터 끝(79행)까지 */
-export const MAINLAND_DEPTH = 6;
+/**
+ * 2027-01-02 추가 요청 "본토랑 섬이 너무 가까워 좀 떨어뜨려줘" — 본토를 섬들에서 멀리:
+ *  - 본토 실제 육지는 30~49열 (양끝 둥근 잔향 제외) — 남서 숲섬(6..17)과 12칸, 남동 황금섬(62..73)과 12칸 바다
+ *  - 본토 북쪽 해안 최소 행은 66행(반도 정상) — 본섬 남쪽(51행)과 14칸 바다
+ *  - 80×80 월드와 기존 저장 좌표(본섬 28..51 · 자원 섬 4개)는 그대로 두고 본토(그리기 전용)만 남쪽·가운데로 옮겼다
+ */
+/** 본토 왼쪽 끝 열 — 남서 숲섬(6..17)과 12칸 바다를 비우고 27열부터(잔향 끝 실제 육지는 30열부터) */
+export const MAINLAND_X0 = 27;
+/** 본토 오른쪽 끝 열 — 남동 황금섬(62..73)과 12칸 바다를 비우고 52열까지(실제 육지는 49열까지) */
+export const MAINLAND_X1 = 52;
+/** 기본 해안선 — 지도 아래 가장자리에서 2칸 위(78행)부터 끝(79행)까지 */
+export const MAINLAND_DEPTH = 2;
 /** 북쪽으로 불쑥 솟은 큰 머리(반도) 중심 열 · 반폭(칸) · 높이(칸) */
-export const HEADLAND_CENTER = 38;
-export const HEADLAND_HALF = 15;
+export const HEADLAND_CENTER = 39.5;
+export const HEADLAND_HALF = 10;
 export const HEADLAND_RISE = 12;
 /** 선착장이 있는 열 */
-export const PIER_X = 42;
+export const PIER_X = 39;
+/** 양끝 잔향이 잦아드는 폭 (열) */
+export const MAINLAND_EDGE_FADE = 3;
 /** 안개가 본토 둘레를 밝혀 주는 반경 (칸) */
 export const MAINLAND_REVEAL_RADIUS = 2;
 /** 타일 한 칸 옆 중심까지의 월드 거리 (대각선 반지름) — 안개 소프트 원 반지름 기준 */
@@ -45,17 +53,13 @@ export const TILE_STEP = Math.hypot(TILE_W / 2, TILE_H / 2);
 export function mainlandTop(x: number, width: number, height: number): number {
   if (width < MAINLAND_MIN_GRID || height < MAINLAND_MIN_GRID) return height;
   if (x < MAINLAND_X0 || x > MAINLAND_X1) return height;
-  let top = height - MAINLAND_DEPTH; // 74
+  let top = height - MAINLAND_DEPTH; // 78
   // 큰 머리(반도) — 가운데가 가장 높고 양옆으로 완만하게 내려간다
   const u = (x - HEADLAND_CENTER) / HEADLAND_HALF;
   if (Math.abs(u) < 1) top -= HEADLAND_RISE * 0.5 * (1 + Math.cos(Math.PI * u));
   // 왼쪽 끝·오른쪽 끝은 둥글게 — 서서히 가늘어지며 물로 잦아든다
-  if (x < MAINLAND_X0 + 4) top += (MAINLAND_X0 + 4 - x) * 1.7;
-  if (x > MAINLAND_X1 - 4) top += (x - (MAINLAND_X1 - 4)) * 1.7;
-  // 남서 숲섬(6..17)과 물 간격 — 본토는 21열부터
-  if (x < 20) return height;
-  // 남동 황금섬(62..73)과 물 간격 — 본토는 57열까지
-  if (x >= 60) return height;
+  if (x < MAINLAND_X0 + MAINLAND_EDGE_FADE) top += (MAINLAND_X0 + MAINLAND_EDGE_FADE - x) * 1.6;
+  if (x > MAINLAND_X1 - MAINLAND_EDGE_FADE) top += (x - (MAINLAND_X1 - MAINLAND_EDGE_FADE)) * 1.6;
   const r = Math.round(top);
   return r >= height ? height : r;
 }
@@ -141,7 +145,7 @@ export function mainlandPier(width: number, height: number): MainlandPier | null
     shoreY,
     harbor: { x: PIER_X + 0.5, y: shoreY + 0.02 },
     berth: { x: PIER_X + 0.5, y: shoreY - 2.3 },
-    lighthouse: { x: 48.4, y: 71.6 },
+    lighthouse: { x: 45.4, y: 77.2 },
   };
 }
 
@@ -176,26 +180,26 @@ export function mainlandDecor(width: number, height: number): MainlandDecor[] {
   // 선착장(잔교 + 매표소) 과 등대 — 좌측 하단 대륙의 머리 둘레
   decor.push({ kind: 'harbor', gx: pier.harbor.x, gy: pier.harbor.y, seed: 501 });
   push('lighthouse', pier.lighthouse.x, pier.lighthouse.y, 505, 1);
-  // 큰 머리 위 언덕들 — 가운데·왼쪽·오른쪽에 크기를 달리해 겹겹이
-  push('hill', 34.6, 66.8, 511, 1.25, 'hillA');
-  push('hill', 31.4, 70.4, 513, 0.95, 'hillB');
-  push('hill', 40.8, 68.2, 517, 0.85, 'hillB');
-  push('hill', 44.6, 72.0, 519, 1.0, 'hillA');
+  // 큰 머리 위 언덕들 — 새 자리(30~49열 · 66~79행)에 맞춰 가운데·왼쪽·오른쪽에 크기를 달리해 겹겹이
+  push('hill', 39.6, 69.2, 511, 1.25, 'hillA');
+  push('hill', 35.4, 74.2, 513, 0.95, 'hillB');
+  push('hill', 43.4, 70.6, 517, 0.85, 'hillB');
+  push('hill', 46.4, 75.2, 519, 1.0, 'hillA');
   // 나무 — 머리 둘레와 양옆 해안 가장자리에 드문드문
-  push('pine', 28.4, 74.6, 521, 0.95);
-  push('roundTree', 32.4, 71.2, 523, 0.95);
-  push('pine', 35.4, 69.6, 525, 0.9);
+  push('pine', 32.4, 77.8, 521, 0.95);
+  push('roundTree', 36.4, 72.6, 523, 0.95);
+  push('pine', 37.6, 70.6, 525, 0.9);
   push('roundTree', 38.6, 70.4, 527, 1.0);
-  push('pine', 41.4, 66.6, 529, 0.9);
-  push('roundTree', 44.6, 70.8, 531, 0.95);
-  push('pine', 47.4, 73.6, 533, 0.9);
-  push('roundTree', 50.6, 76.8, 535, 0.95);
-  push('pine', 25.6, 77.2, 537, 0.9);
-  push('roundTree', 52.4, 78.2, 539, 0.95);
-  push('pine', 30.4, 78.0, 541, 0.9);
-  push('roundTree', 40.4, 77.8, 543, 0.95);
-  push('pine', 46.4, 78.2, 545, 0.9);
-  push('roundTree', 55.2, 77.8, 547, 0.95);
+  push('pine', 41.4, 67.6, 529, 0.9);
+  push('roundTree', 44.6, 71.8, 531, 0.95);
+  push('pine', 47.4, 77.6, 533, 0.9);
+  push('roundTree', 33.6, 78.4, 535, 0.95);
+  push('pine', 41.6, 72.4, 537, 0.9);
+  push('roundTree', 42.4, 78.2, 539, 0.95);
+  push('pine', 39.4, 77.8, 541, 0.9);
+  push('roundTree', 35.6, 78.2, 543, 0.95);
+  push('pine', 47.6, 75.4, 545, 0.9);
+  push('roundTree', 45.6, 78.4, 547, 0.95);
   return decor;
 }
 

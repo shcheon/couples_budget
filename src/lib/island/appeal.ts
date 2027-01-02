@@ -13,13 +13,14 @@
 import { isShopOpen } from './catalog';
 import { absoluteDay } from './layout';
 import { festivalStatusFor } from './season';
+import { cafeMenu, cafeSecondsFor } from './cafe';
 import {
   shopBaseServiceMinutes,
   shopMainSkills,
   shopSkillLevel,
   speedFactorFor,
 } from './shopOps';
-import type { Building, FreshState, IngredientGrade, IslandState, ReviewMood } from './types';
+import type { Building, CafeMenuId, FreshState, IngredientGrade, IslandState, ReviewMood } from './types';
 
 /* ---------- 매력도 ---------- */
 
@@ -143,6 +144,8 @@ export interface VisitSatisfactionOpts {
   fresh: FreshState;
   /** 품절 헛걸음이면 true */
   soldOut?: boolean;
+  /** 2027-01-02 — 테이크아웃 카페: 주문한 메뉴 (제작 속도 점수는 메뉴 기본 시간 × 직원 배율 × 요리 숙련도로 계산) */
+  menu?: CafeMenuId;
 }
 
 export interface VisitSatisfaction {
@@ -178,8 +181,13 @@ export function visitSatisfaction(
   const funScore = entertainmentScore(state);
   const waited = Math.max(0, opts.waitedMinutes);
   const waitScore = clamp10(10 - waited * WAIT_PENALTY_PER_MINUTE);
-  const base = shopBaseServiceMinutes(building.kind);
-  const actual = Math.max(0.5, serviceMinutesExact(state, building));
+  let base = shopBaseServiceMinutes(building.kind);
+  let actual = Math.max(0.5, serviceMinutesExact(state, building));
+  // 2027-01-02 — 테이크아웃 카페는 현실 초 단위 제작 시간(기본 × 직원 배율 × (1 - 요리 숙련도 %))
+  if (building.kind === 'takeout-cafe' && opts.menu) {
+    base = cafeMenu(opts.menu)?.baseSeconds ?? base;
+    actual = Math.max(0.1, cafeSecondsFor(state, building.id, opts.menu));
+  }
   const speedScore = clamp10(SPEED_SCORE_BASE + SPEED_SCORE_SCALE * (base / actual - 1));
   const waitSpeedScore = 0.55 * waitScore + 0.45 * speedScore;
 

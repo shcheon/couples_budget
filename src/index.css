@@ -16326,3 +16326,105 @@ html[data-theme='dark'] .isl-game button.isl-land-card:disabled .isl-cost-line.i
 html[data-theme='dark'] .isl-game .isl-fire-row { background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, .12); }
 html[data-theme='dark'] .isl-game .isl-hire-row .isl-fire-toggle { background: rgba(220, 38, 38, .2); color: #fca5a5; }
 html[data-theme='dark'] .isl-game .isl-hire-row .isl-fire-toggle.is-on { background: #dc2626; color: #fff; }
+
+/* ==========================================================================
+   2027-01-02 — 테이크아웃 카페 개편 시트 · 여객선 시간표 HUD 칩
+   ========================================================================== */
+.isl-hud-game .isl-hud-chip.is-ferry {
+  --c: #0e7490;
+  border-color: rgba(14, 116, 144, .5);
+  background: linear-gradient(180deg, #f0fbff, #d3eef7);
+  color: #0e5a72;
+  font-size: 12px;
+}
+html[data-theme='dark'] .isl-hud-game .isl-hud-chip.is-ferry { border-color: rgba(56, 189, 248, .7); color: #9fdcf5; }
+.isl-cafe-shop .isl-cafe-staff,
+.isl-cafe-shop .isl-cafe-machine,
+.isl-cafe-shop .isl-cafe-menu { border-radius: 14px; }
+.isl-cafe-lock-note {
+  margin: 6px 0 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, .1);
+  color: #b91c1c;
+  font-weight: 800;
+  font-size: 12.5px;
+}
+html[data-theme='dark'] .isl-cafe-lock-note { background: rgba(248, 113, 113, .14); color: #fca5a5; }
+.isl-cafe-upgrades { display: flex; flex-direction: column; gap: 8px; }
+.isl-cafe-upgrade {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(15, 23, 42, .12);
+  background: linear-gradient(180deg, #ffffff, #f7f3ea);
+  color: #1e293b;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.isl-cafe-upgrade.is-off { opacity: .62; }
+.isl-cafe-upgrade.is-locked { opacity: .46; filter: grayscale(.7); cursor: not-allowed; }
+html[data-theme='dark'] .isl-cafe-upgrade {
+  background: linear-gradient(180deg, rgba(46, 52, 68, .95), rgba(28, 33, 46, .95));
+  border-color: rgba(255, 255, 255, .14);
+  color: #eef2f8;
+}
+.isl-cafe-up-emoji { font-size: 20px; flex: none; }
+.isl-cafe-up-mid { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.isl-cafe-up-mid b { font-size: 13px; font-weight: 800; }
+.isl-cafe-up-mid small { font-size: 11.5px; opacity: .8; }
+.isl-cafe-upgrade .isl-tap-cost { font-size: 12px; font-weight: 800; color: #b45309; white-space: nowrap; }
+.isl-cafe-menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.isl-cafe-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(15, 23, 42, .1);
+  background: rgba(255, 255, 255, .7);
+}
+html[data-theme='dark'] .isl-cafe-menu-row { background: rgba(38, 44, 58, .85); border-color: rgba(255, 255, 255, .12); }
+.isl-cafe-menu-row.is-unlocked { border-color: rgba(16, 185, 129, .45); }
+.isl-cafe-menu-emoji { font-size: 20px; flex: none; }
+/* 2027-01-02 — 도크의 설명 문장 숨김 규칙(.isl-dock .isl-note)에서도 카페 시트 안내는 보이게 */
+.isl-dock .isl-cafe-shop .isl-note,
+.isl-dock .isl-cafe-shop .isl-cafe-lock-note { display: flex; }
+.isl-dock .isl-cafe-shop .isl-cafe-lock-note { align-items: center; margin: 6px 0 8px; }
+/* 2027-01-02 — 카페 시트는 잠금 안내·강화 2종·커피머신·메뉴 4종이 한 화면에 들어오게 넓게 */
+.isl-tray.isl-cafe-shop { max-height: 64dvh; }
+.isl-cafe-shop .isl-tray-body { padding-top: 4px; padding-bottom: 8px; }
+.isl-cafe-shop .isl-shop-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.isl-cafe-shop .isl-stat { padding: 6px 8px; }
+.isl-cafe-shop .isl-shop-block { margin-top: 6px; }
+.isl-cafe-shop .isl-cafe-upgrade { padding: 6px 10px; }
+.isl-cafe-shop .isl-cafe-upgrades { gap: 6px; }
+.isl-cafe-shop .isl-cafe-menu-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.isl-cafe-shop .isl-cafe-menu-row { padding: 6px 8px; gap: 6px; }
+.isl-cafe-shop .isl-cafe-menu-row .isl-mini-btn { padding: 3px 6px; font-size: 11px; }
+/* 2027-01-02 — 카페 메뉴 2열 카드 한 줄에 들어오게 글씨·버튼 축소 */
+.isl-cafe-shop .isl-cafe-menu-row .isl-cafe-up-mid b { font-size: 12px; }
+.isl-cafe-shop .isl-cafe-menu-row .isl-cafe-up-mid small { font-size: 10px; }
+.isl-cafe-shop .isl-cafe-menu-row .isl-mini-btn,
+.isl-cafe-shop .isl-cafe-menu-row .is-toggle { padding: 2px 5px; font-size: 9.5px; height: 22px; }
+.isl-cafe-shop .isl-cafe-upgrade .isl-cafe-up-mid small { font-size: 10.5px; }
+.isl-cafe-shop .isl-cafe-upgrade .isl-cafe-up-mid b { font-size: 12.5px; }
+.isl-cafe-shop .isl-cafe-machine .isl-note { margin: 2px 2px 0; font-size: 10.5px; }
+/* 2027-01-02 — 카페 시트 한 화면 압축 */
+.isl-cafe-shop .isl-tray-head { padding: 6px 14px 2px; }
+.isl-cafe-shop .isl-tray-head h3 { font-size: 15px; }
+.isl-cafe-shop .isl-stat { padding: 3px 6px; }
+.isl-cafe-shop .isl-stat b { font-size: 13px; }
+.isl-cafe-shop .isl-cafe-lock-note { margin: 2px 0 4px; padding: 4px 8px; font-size: 11.5px; }
+.isl-cafe-shop .isl-cafe-upgrade { padding: 4px 10px; }
+.isl-cafe-shop .isl-cafe-upgrade .isl-cafe-up-emoji { font-size: 16px; }
+.isl-cafe-shop .isl-cafe-menu-row { flex-wrap: wrap; row-gap: 2px; padding: 4px 8px; }
+.isl-cafe-shop .isl-cafe-menu-row .isl-mini-btn,
+.isl-cafe-shop .isl-cafe-menu-row .is-toggle { padding: 1px 5px; font-size: 9px; height: 19px; }
+.isl-cafe-shop .isl-cafe-menu-row .isl-cafe-up-mid small { white-space: nowrap; }
+.isl-cafe-shop .isl-cafe-menu-emoji { font-size: 16px; }
+.isl-cafe-shop .isl-shop-block .isl-sec-title { font-size: 12.5px; }

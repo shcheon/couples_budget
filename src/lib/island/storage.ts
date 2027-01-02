@@ -25,6 +25,8 @@ import {
   RESOURCE_NODE_KIND,
 } from './gather';
 import { createInitialSim } from './guests';
+import { cafeShopState, createInitialCafeState, CAFE_MENU_IDS } from './cafe';
+import { createInitialFerry, FERRY_MAINLAND_DEPARTURES } from './ferry';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import { createInitialTouch, TOUCH_EVENTS_ENABLED } from './missions';
 import { CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, createInitialMarketing } from './marketing';
@@ -44,6 +46,11 @@ import type {
   AutomationState,
   BoatSize,
   Building,
+  CafeMenuId,
+  CafeShopState,
+  CafeState,
+  FerryState,
+  MainlandTourist,
   CampaignId,
   CampaignState,
   FlowState,
@@ -478,8 +485,20 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     guest.waited = num(value.waited, 0, { min: 0, max: 600, int: true });
   }
   if (typeof value.serviceTotal === 'number' && Number.isFinite(value.serviceTotal)) {
-    guest.serviceTotal = num(value.serviceTotal, 1, { min: 1, max: 600, int: true });
+    guest.serviceTotal = num(value.serviceTotal, 1, { min: 0.05, max: 600 });
   }
+  // 2027-01-02 — 테이크아웃 카페 개편: 예산 · 주문 메뉴 · 항구 승선 대기
+  if (typeof value.budget === 'number' && Number.isFinite(value.budget)) {
+    guest.budget = num(value.budget, 6000, { min: 0, max: 50000, int: true });
+  }
+  if (typeof value.menu === 'string' && (CAFE_MENU_IDS as string[]).includes(value.menu)) {
+    guest.menu = value.menu as CafeMenuId;
+  }
+  if (Array.isArray(value.ordered)) {
+    const ordered = value.ordered.filter((m): m is CafeMenuId => typeof m === 'string' && (CAFE_MENU_IDS as string[]).includes(m));
+    if (ordered.length > 0) guest.ordered = ordered.slice(0, 20);
+  }
+  if (value.atDock === true) guest.atDock = true;
   return guest;
 }
 
@@ -556,6 +575,11 @@ function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencer
   const fx = Array.isArray(raw.fx)
     ? raw.fx.map(normalizeFx).filter((f): f is IslandFx => f !== null).slice(0, 32)
     : [];
+  // 2027-01-02 — 본토 관광객 · 여객선 시간표
+  const mainlandTourists = Array.isArray(raw.mainlandTourists)
+    ? raw.mainlandTourists.map(normalizeTourist).filter((t): t is MainlandTourist => t !== null).slice(0, 80)
+    : [];
+  const ferry = normalizeFerry(raw.ferry);
   const occasional = raw.nextOccasionalMinute;
   const nextOccasionalMinute =
     occasional === null
@@ -584,7 +608,62 @@ function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencer
     todaySpecial: flagPair(raw.todaySpecial, fallback.todaySpecial),
     specialSpawned: flagPair(raw.specialSpawned, { critic: false, influencer: false }),
     viralBoats: num(raw.viralBoats, 0, { min: 0, max: 3, int: true }),
+    mainlandTourists,
+    ferry,
   };
+}
+
+/** 2027-01-02 — 본토 관광객 한 명 검증 */
+function normalizeTourist(value: unknown, index: number): MainlandTourist | null {
+  if (!isRec(value)) return null;
+  const phase =
+    value.phase === 'wander' || value.phase === 'toPier' || value.phase === 'atPier' ? value.phase : null;
+  if (!phase) return null;
+  return {
+    id: num(value.id, index + 1, { min: 1, max: 9999999, int: true }),
+    look: num(value.look, 0, { min: 0, max: 5, int: true }),
+    gx: num(value.gx, 39, { min: 0, max: 80 }),
+    gy: num(value.gy, 76, { min: 0, max: 80 }),
+    tx: num(value.tx, 39, { min: 0, max: 80 }),
+    ty: num(value.ty, 76, { min: 0, max: 80 }),
+    phase,
+    timer: num(value.timer, 0, { min: 0, max: 200 }),
+    departAt: num(value.departAt, FERRY_MAINLAND_DEPARTURES[0], { min: 0, max: 1600, int: true }),
+    budget: num(value.budget, 6000, { min: 0, max: 50000, int: true }),
+    seed: num(value.seed, index + 1, { min: 0, max: 0x7fffffff, int: true }),
+  };
+}
+
+/** 2027-01-02 — 여객선 시간표 상태 검증 */
+function normalizeFerry(raw: unknown): FerryState {
+  const base = createInitialFerry();
+  if (!isRec(raw)) return base;
+  const phase =
+    raw.phase === 'to-island' || raw.phase === 'island' || raw.phase === 'to-mainland' ? raw.phase : 'mainland';
+  return {
+    phase,
+    timer: num(raw.timer, 0, { min: 0, max: 600 }),
+    duration: num(raw.duration, 0, { min: 0, max: 600 }),
+    passengers: num(raw.passengers, 0, { min: 0, max: 60, int: true }),
+    nextMainlandDepart: num(raw.nextMainlandDepart, base.nextMainlandDepart, { min: 0, max: 3000, int: true }),
+    nextIslandDepart: num(raw.nextIslandDepart, base.nextIslandDepart, { min: 0, max: 3000, int: true }),
+    trips: num(raw.trips, 0, { min: 0, int: true }),
+    carriedToIsland: num(raw.carriedToIsland, 0, { min: 0, int: true }),
+    carriedHome: num(raw.carriedHome, 0, { min: 0, int: true }),
+  };
+}
+
+/** 2027-01-02 — 테이크아웃 카페 운영 상태 검증 — 테이크아웃 카페 건물마다 기본값을 메운다 */
+function normalizeCafeState(raw: unknown, buildings: Building[]): CafeState {
+  const base = createInitialCafeState();
+  const rawShops = isRec(raw) && isRec(raw.shops) ? raw.shops : {};
+  const shops: Record<string, CafeShopState> = { ...base.shops };
+  for (const b of buildings) {
+    if (b.kind !== 'takeout-cafe') continue;
+    const r = isRec(rawShops[b.id]) ? rawShops[b.id] : {};
+    shops[b.id] = cafeShopState({ cafe: { shops: { [b.id]: r as unknown as CafeShopState } } }, b.id);
+  }
+  return { shops };
 }
 
 /* ---------- Phase 8 — 가게 운영 상태 검증 ---------- */
@@ -1167,6 +1246,8 @@ export function normalizeState(raw: unknown): IslandState | null {
       }
     : gatherRaw;
   const appeal = normalizeAppeal(raw.appeal);
+  // 2027-01-02 — 테이크아웃 카페 운영 상태
+  const cafe = normalizeCafeState(raw.cafe, buildings);
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, null);
@@ -1196,6 +1277,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     archipelago,
     gather,
     appeal,
+    cafe,
   };
   // 큰 섬인데 군도 정보가 없는 옛 저장이면 군도를 만들어 준다
   return ensureArchipelago(state);
@@ -2030,6 +2112,12 @@ const MIGRATIONS: Record<number, (state: unknown) => unknown> = {
       };
     }
     return next;
+  },
+  12: (state) => {
+    // 2027-01-02 — 테이크아웃 카페 개편: 카페 운영 상태 · 손님 예산 · 본토 관광객·여객선 시간표를 더한다
+    // (없는 칸은 normalizeState 가 기본값으로 메운다 — 기존 저장 좌표·기능은 그대로)
+    if (!isRec(state)) return state;
+    return { ...state };
   },
 };
 

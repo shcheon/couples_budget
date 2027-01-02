@@ -57,6 +57,24 @@ import {
   type UpgradeKey,
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
+import {
+  CAFE_COOK_PCT,
+  CAFE_COOK_UPGRADE_COSTS,
+  CAFE_LEVEL_MAX,
+  CAFE_MACHINE_COST,
+  CAFE_MACHINE_MAX,
+  CAFE_MENUS,
+  CAFE_NEED_STAFF_KEY,
+  CAFE_RESPONSE_SLOTS,
+  CAFE_RESPONSE_UPGRADE_COSTS,
+  CAFE_STAFF_MAX,
+  cafeCheapestUnlockedPrice,
+  cafeMenuUnlocked,
+  cafeParallelSlots,
+  cafeSeconds,
+  cafeShopState,
+  cafeStaffCount,
+} from '../lib/island/cafe';
 import { festivalStatusFor, offSeasonMarketMult, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
 import {
   formatNumber as fmt,
@@ -82,6 +100,7 @@ import {
 import type {
   Building,
   BuildingKind,
+  CafeMenuId,
   CampaignId,
   IngredientGrade,
   IslandState,
@@ -236,18 +255,8 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
       ) : null}
       {building.kind === 'campfire' ? (
         <>
-          {/* 2027-01-02 사용자 요청 "최대 8명 인력 배치도 제거 — 현재 유휴 인원 숫자만" — 👷 N 만 깔끔하게 */}
-          {state ? (
-            <div
-              className="isl-campfire-count"
-              data-campfire-count="1"
-              data-campfire-idle={campfireIdleCount(state, building.id)}
-              aria-label={t('모닥불 일꾼 {n}명', { n: campfireIdleCount(state, building.id) })}
-            >
-              <span className="isl-campfire-count-ico" aria-hidden="true">👷</span>
-              <b>{campfireIdleCount(state, building.id)}</b>
-            </div>
-          ) : null}
+          {/* 2027-01-02 추가 요청 "모닥불 클릭했을때 인력 몇명인지 안보여줘도되" — 👷 N 인력 숫자 표시 제거.
+              남기는 것: 👷 인력 고용 · 10G · 🔥 모닥불 이동 · 우상단 철거 버튼(확인 단계) */}
           {/* 2027-01-02 사용자 요청 "인력 고용은 모닥불에서만 할 수 있도록" — 모닥불 시트 안에서 바로 고용 */}
           {state && onHireWorker ? (
             <div className="isl-campfire-actions">
@@ -1302,6 +1311,301 @@ export function ShopSheet({
         </section>
       ) : null}
 
+    </IslandSheet>
+  );
+}
+
+/* ==========================================================================
+   ⑤-2 테이크아웃 카페 전용 시트 (2027-01-02 개편)
+   — 직원 카드: [고용] + 요리 숙련도 강화 · 고객 응대 강화 2종만 (직원 0명이면 잠금)
+   — 커피머신 카드: 현재 N대 · [커피머신 추가] · 동시 제조 슬롯 = min(응대 수, 머신 수)
+   — 메뉴 4종: 판매가 · 해금 비용 · 현재 제작 시간(직원 수 · 요리 숙련도 반영)
+   ========================================================================== */
+
+export function CafeShopSheet({
+  state,
+  onClose,
+  onToast,
+  shopId,
+  onHire,
+  onCafeCook,
+  onCafeResponse,
+  onBuyMachine,
+  onUnlockMenu,
+  onBuyIngredient,
+  demolish,
+}: SheetProps & {
+  shopId: string;
+  onHire: (shopId: string) => void;
+  onCafeCook: (shopId: string) => void;
+  onCafeResponse: (shopId: string) => void;
+  onBuyMachine: (shopId: string) => void;
+  onUnlockMenu: (shopId: string, menu: CafeMenuId) => void;
+  onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
+  demolish?: DemolishProps;
+}) {
+  const { t } = useI18n();
+  const [reviewsOpen, setReviewsOpen] = useState(false);
+  void onToast;
+  const building = state.buildings.find((b) => b.id === shopId);
+  if (!building || building.kind !== 'takeout-cafe') return null;
+
+  const cs = cafeShopState(state, shopId);
+  const staffCount = cafeStaffCount(state, shopId);
+  const locked = staffCount === 0;
+  const rating = shopRating(state, building.id);
+  const hireCost = hireCostFor(staffCount);
+  const slots = cafeParallelSlots(cs.responseLv, cs.machines);
+  const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 5);
+  const cookPct = CAFE_COOK_PCT[cs.cookLv - 1];
+  const nextCookPct = cs.cookLv < CAFE_LEVEL_MAX ? CAFE_COOK_PCT[cs.cookLv] : null;
+  const cookCost = cs.cookLv < CAFE_LEVEL_MAX ? CAFE_COOK_UPGRADE_COSTS[cs.cookLv - 1] : null;
+  const responseSlots = CAFE_RESPONSE_SLOTS[cs.responseLv - 1];
+  const nextResponseSlots = cs.responseLv < CAFE_LEVEL_MAX ? CAFE_RESPONSE_SLOTS[cs.responseLv] : null;
+  const responseCost = cs.responseLv < CAFE_LEVEL_MAX ? CAFE_RESPONSE_UPGRADE_COSTS[cs.responseLv - 1] : null;
+  const stock = stockSummary(state, building);
+  const needsStock = shopNeedsStock(building.kind);
+  const soldOut = needsStock && stock.total === 0;
+  const byGrade = stockByGrade(state, building.id);
+  const stockProfile = shopStockProfile(building.kind);
+  const stockSection = shopStockSection(building.kind);
+  const canBuyCook = !locked && cookCost !== null && state.resources.coin >= cookCost;
+  const canBuyResponse = !locked && responseCost !== null && state.resources.coin >= responseCost;
+  const canBuyMachine = cs.machines < CAFE_MACHINE_MAX && state.resources.coin >= CAFE_MACHINE_COST;
+
+  return (
+    <IslandSheet
+      id="islShopTitle"
+      title={t(building.name)}
+      className="isl-shop isl-cafe-shop"
+      onClose={onClose}
+      headRight={
+        <>
+          <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
+            ★ {formatRating(rating)}
+          </span>
+          {demolish ? <DemolishButton {...demolish} /> : null}
+        </>
+      }
+    >
+      <div className="isl-shop-stats">
+        <div className="isl-stat">
+          <span>{t('대기')}</span>
+          <b>{t('{n}명', { n: building.waiting ?? 0 })}</b>
+        </div>
+        <div className="isl-stat" data-stat="totalSales">
+          <span>{t('누적 매출')}</span>
+          <b>{fmt(building.totalSales ?? building.todaySales ?? 0)}G</b>
+        </div>
+        <div className="isl-stat" data-cafe-slots={slots}>
+          <span>{t('동시 제조')}</span>
+          <b>{t('{n}잔', { n: slots })}</b>
+        </div>
+      </div>
+
+      {soldOut ? (
+        <p className="isl-soldout-note" role="status" data-soldout="1">
+          <span aria-hidden="true">🚫</span>
+          {t('품절 · {item} 채워 주세요', { item: t(stockProfile.grades.basic.name) })}
+        </p>
+      ) : null}
+
+      {/* ① 직원 카드 — 고용 + 강화 2종만 */}
+      <section className="isl-shop-block isl-cafe-staff" data-cafe-staff={staffCount} data-cafe-locked={locked ? '1' : '0'}>
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">🧑‍🍳 {t('직원')} <small>{staffCount}/{CAFE_STAFF_MAX}</small></h4>
+          {hireCost !== null ? (
+            <button
+              type="button"
+              className={state.resources.coin >= hireCost ? 'isl-mini-btn isl-cafe-hire-btn' : 'isl-mini-btn isl-cafe-hire-btn is-off'}
+              data-cafe-hire={building.id}
+              data-cost={hireCost}
+              onClick={() => onHire(building.id)}
+            >
+              {t('고용')} · {fmt(hireCost)}G
+            </button>
+          ) : (
+            <span className="isl-mini-btn is-toggle is-on">{t('직원 가득 참')}</span>
+          )}
+        </div>
+        {locked ? (
+          <p className="isl-note isl-cafe-lock-note" role="status" data-cafe-lock-note="1">
+            <span aria-hidden="true">🔒</span>
+            {t(CAFE_NEED_STAFF_KEY)}
+          </p>
+        ) : null}
+
+        <div className="isl-cafe-upgrades">
+          <button
+            type="button"
+            className={locked ? 'isl-cafe-upgrade is-locked' : canBuyCook ? 'isl-cafe-upgrade' : 'isl-cafe-upgrade is-off'}
+            data-cafe-upgrade="cook"
+            data-level={cs.cookLv}
+            data-cost={cookCost ?? ''}
+            aria-disabled={locked || !canBuyCook}
+            disabled={locked}
+            onClick={() => {
+              if (!locked) onCafeCook(building.id);
+            }}
+          >
+            <span className="isl-cafe-up-emoji" aria-hidden="true">🍳</span>
+            <span className="isl-cafe-up-mid">
+              <b>{t('요리 숙련도 강화')} <small>Lv.{cs.cookLv}</small></b>
+              <small>
+                {t('제작 시간 -{pct}%', { pct: Math.round(cookPct * 100) })}
+                {nextCookPct !== null ? ` → -${Math.round(nextCookPct * 100)}%` : ` · ${t('최고')}`}
+              </small>
+            </span>
+            <span className="isl-tap-cost">{cookCost !== null ? `🪙${fmt(cookCost)}` : t('최고')}</span>
+          </button>
+          <button
+            type="button"
+            className={locked ? 'isl-cafe-upgrade is-locked' : canBuyResponse ? 'isl-cafe-upgrade' : 'isl-cafe-upgrade is-off'}
+            data-cafe-upgrade="response"
+            data-level={cs.responseLv}
+            data-cost={responseCost ?? ''}
+            aria-disabled={locked || !canBuyResponse}
+            disabled={locked}
+            onClick={() => {
+              if (!locked) onCafeResponse(building.id);
+            }}
+          >
+            <span className="isl-cafe-up-emoji" aria-hidden="true">💬</span>
+            <span className="isl-cafe-up-mid">
+              <b>{t('고객 응대 강화')} <small>Lv.{cs.responseLv}</small></b>
+              <small>
+                {t('동시 주문 {n}건', { n: responseSlots })}
+                {nextResponseSlots !== null ? ` → ${t('{n}건', { n: nextResponseSlots })}` : ` · ${t('최고')}`}
+              </small>
+            </span>
+            <span className="isl-tap-cost">{responseCost !== null ? `🪙${fmt(responseCost)}` : t('최고')}</span>
+          </button>
+        </div>
+      </section>
+
+      {/* ② 커피머신 카드 */}
+      <section className="isl-shop-block isl-cafe-machine" data-cafe-machines={cs.machines}>
+        <div className="isl-block-head">
+          <h4 className="isl-sec-title">☕ {t('커피머신')} <small data-cafe-machine-count={cs.machines}>{t('{n}대', { n: cs.machines })}</small></h4>
+          {cs.machines < CAFE_MACHINE_MAX ? (
+            <button
+              type="button"
+              className={canBuyMachine ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+              data-cafe-machine={building.id}
+              data-cost={CAFE_MACHINE_COST}
+              onClick={() => onBuyMachine(building.id)}
+            >
+              {t('커피머신 추가')} · {fmt(CAFE_MACHINE_COST)}G
+            </button>
+          ) : (
+            <span className="isl-mini-btn is-toggle is-on">{t('최고')} {CAFE_MACHINE_MAX}{t('대')}</span>
+          )}
+        </div>
+        <p className="isl-note">
+          {t('동시 제조 슬롯 = min(고객 응대 {r}건, 커피머신 {m}대) = {n}잔', { r: responseSlots, m: cs.machines, n: slots })}
+        </p>
+      </section>
+
+      {/* ③ 메뉴 4종 & 해금 */}
+      <section className="isl-shop-block isl-cafe-menu">
+        <h4 className="isl-sec-title">📋 {t('메뉴')}</h4>
+        <ul className="isl-cafe-menu-list">
+          {CAFE_MENUS.map((menu) => {
+            const unlocked = cafeMenuUnlocked(state, shopId, menu.id);
+            const seconds = Math.round(cafeSeconds(menu.id, staffCount, cs.cookLv) * 100) / 100;
+            const canUnlock = state.resources.coin >= menu.unlockCost;
+            return (
+              <li
+                key={menu.id}
+                className={unlocked ? 'isl-cafe-menu-row is-unlocked' : 'isl-cafe-menu-row'}
+                data-cafe-menu={menu.id}
+                data-price={menu.price}
+                data-unlocked={unlocked ? '1' : '0'}
+                data-unlock-cost={menu.unlockCost}
+                data-seconds={seconds}
+              >
+                <span className="isl-cafe-menu-emoji" aria-hidden="true">{menu.emoji}</span>
+                <span className="isl-cafe-up-mid">
+                  <b>{t(menu.name)}</b>
+                  <small>{fmt(menu.price)}G · {String(seconds)}s</small>
+                </span>
+                {unlocked ? (
+                  <span className="isl-mini-btn is-toggle is-on" data-menu-unlocked="1">{t('해금됨')}</span>
+                ) : (
+                  <button
+                    type="button"
+                    className={canUnlock ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
+                    data-unlock-menu={menu.id}
+                    data-cost={menu.unlockCost}
+                    onClick={() => onUnlockMenu(building.id, menu.id)}
+                  >
+                    {t('해금')} · {fmt(menu.unlockCost)}G
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+
+      {/* 재고 · 식자재 구매 (기존 유지) */}
+      {needsStock ? (
+        <section className="isl-shop-block">
+          <div className="isl-block-head">
+            <h4 className="isl-sec-title" data-stock-section={building.kind}>
+              <span aria-hidden="true">{stockSection.emoji}</span> {t(stockSection.name)}
+            </h4>
+            <b className="isl-stock-count">{t('{n}/{max}칸', { n: stock.total, max: stock.capacity })}</b>
+          </div>
+          <div className="isl-grade-grid">
+            {GRADES.map((grade) => {
+              const price = marketPriceFor(state, grade.id);
+              const item = stockProfile.grades[grade.id];
+              return (
+                <button
+                  key={grade.id}
+                  type="button"
+                  className={`isl-grade is-${grade.id}`}
+                  data-grade={grade.id}
+                  data-price={price}
+                  onClick={() => onBuyIngredient(building.id, grade.id)}
+                  aria-label={`${t(item.name)} ${t('1칸 구매')} ${price}G`}
+                >
+                  <span className="isl-grade-emoji" aria-hidden="true">{item.emoji}</span>
+                  <span className="isl-grade-name">{t(item.name)}</span>
+                  <b className="isl-grade-price">{price}G</b>
+                  <small className="isl-grade-have">{t('{n}칸', { n: byGrade[grade.id] })}</small>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+
+      <div className="isl-shop-acts">
+        <button
+          type="button"
+          className="isl-btn is-ghost"
+          aria-expanded={reviewsOpen}
+          onClick={() => setReviewsOpen((open) => !open)}
+        >
+          {reviewsOpen ? t('리뷰 접기') : t('리뷰 보기')}
+        </button>
+      </div>
+      {reviewsOpen ? (
+        <section className="isl-shop-reviews">
+          <h4 className="isl-sec-title">{t('최근 리뷰')}</h4>
+          {reviews.length > 0 ? (
+            <ReviewList items={reviews} />
+          ) : (
+            <p className="isl-note">
+              <span aria-hidden="true">💬</span>
+              {t('아직 리뷰가 없어요')}
+            </p>
+          )}
+        </section>
+      ) : null}
+      <span hidden data-cafe-cheapest={cafeCheapestUnlockedPrice(state, shopId)} />
     </IslandSheet>
   );
 }

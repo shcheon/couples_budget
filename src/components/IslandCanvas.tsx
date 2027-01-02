@@ -20,6 +20,8 @@ import type {
   GameSpeed,
   GatherWorker,
   IslandBoat,
+  MainlandTourist,
+  FerryState,
   IslandFx,
   IslandGrid,
   IslandGuest,
@@ -167,6 +169,9 @@ interface IslandCanvasProps {
   simGuests: IslandGuest[];
   simBoats: IslandBoat[];
   simFx: IslandFx[];
+  /** 2027-01-02 — 본토 관광객 · 여객선 시간표 */
+  simTourists?: MainlandTourist[];
+  simFerry?: FerryState | null;
   cafeBusy: boolean;
   // Phase 7
   island: IslandGrid;
@@ -576,6 +581,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         simGuests: L.simGuests,
         simBoats: L.simBoats,
         simFx: L.simFx,
+        simTourists: L.simTourists ?? [],
+        simFerry: L.simFerry ?? null,
         cafeBusy: L.cafeBusy,
         island: L.island,
         buildings: L.buildings,
@@ -878,6 +885,11 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.inside = String(L.simGuests.filter((g) => g.phase === 'inside').length);
       canvas.dataset.reacting = String(L.simGuests.filter((g) => g.phase === 'react').length);
       canvas.dataset.boats = String(L.simBoats.length);
+      canvas.dataset.tourists = String((L.simTourists ?? []).length);
+      canvas.dataset.ferryPhase = L.simFerry?.phase ?? '';
+      canvas.dataset.ferryPassengers = String(L.simFerry?.passengers ?? 0);
+      canvas.dataset.ferryTrips = String(L.simFerry?.trips ?? 0);
+      canvas.dataset.goneGuests = String(L.simFx.filter((f) => f.kind === 'comment').length);
       canvas.dataset.fx = String(L.simFx.length);
       canvas.dataset.fxText = L.simFx.map((f) => `${f.kind}:${f.text}${f.res ? `:${f.res}` : ''}`).join('|');
       canvas.dataset.minute = String(S.minute);

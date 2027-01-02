@@ -186,6 +186,21 @@ export interface GatherState {
 /** Phase 13 — 배 크기 등급 (인원수에 비례): 작은 배 1~4 · 중간 배 5~14 · 큰 배 15명+ */
 export type BoatSize = 'small' | 'medium' | 'large';
 
+/** 2027-01-02 — 테이크아웃 카페 메뉴 4종 */
+export type CafeMenuId = 'americano' | 'cappuccino' | 'latte' | 'ade';
+
+/** 2027-01-02 — 테이크아웃 카페 운영 상태 (가게 id 별): 요리 숙련도·고객 응대 Lv.1~5 · 커피머신 대수 · 해금 메뉴 */
+export interface CafeShopState {
+  cookLv: number;
+  responseLv: number;
+  machines: number;
+  unlocked: CafeMenuId[];
+}
+
+export interface CafeState {
+  shops: Record<string, CafeShopState>;
+}
+
 /** Phase 13 — 가게별 개별 홍보 (마케팅 사무실) */
 export interface ShopAdState {
   shopId: string;
@@ -636,6 +651,56 @@ export interface IslandGuest {
   soldOutHit?: boolean;
   /** 주문·조리 전체 시간 (게임 분) — inside 진행 표시(주문 접수 → 조리) 기준 */
   serviceTotal?: number;
+  /** 2027-01-02 — 테이크아웃 카페: 보유 예산(만족하면 다 쓸 때까지, 불만이면 즉시 이탈) · 주문한 메뉴 */
+  budget?: number;
+  menu?: CafeMenuId;
+  /** 주문 누적 메뉴 (한 번 온 김에 여러 잔) */
+  ordered?: CafeMenuId[];
+  /** 2027-01-02 — 항구에 도착해 여객선 출항을 기다리는 중 (phase 'leave' + atDock) */
+  atDock?: boolean;
+}
+
+/** 2027-01-02 — 본토에서 배회하다 여객선 시간표에 맞춰 섬으로 건너오는 관광객 */
+export interface MainlandTourist {
+  id: number;
+  look: number;
+  gx: number;
+  gy: number;
+  tx: number;
+  ty: number;
+  /** wander 배회 · toPier 선착장으로 이동 · atPier 승선 대기 */
+  phase: 'wander' | 'toPier' | 'atPier';
+  /** 배회 목적지에 머무는 남은 시간 (게임 분) */
+  timer: number;
+  /** 이 관광객이 타려는 본토 출발 시각 (게임 분) */
+  departAt: number;
+  /** 섬에서 쓸 예산 (G) */
+  budget: number;
+  /** 결정적 배회 씨앗 */
+  seed: number;
+}
+
+/** 2027-01-02 — 본토 선착장 ↔ 섬 항구 여객선 시간표 (고정 속도 항해) */
+export type FerryPhase = 'mainland' | 'to-island' | 'island' | 'to-mainland';
+
+export interface FerryState {
+  phase: FerryPhase;
+  /** 항해 남은 게임 분 (거나 섬 정박 중 남은 체류 게임 분) */
+  timer: number;
+  /** 지금 항해 전체 게임 분 (고정 속도 = 거리 / 속도) */
+  duration: number;
+  /** 배에 타고 있는 관광객 수 */
+  passengers: number;
+  /** 다음 본토 출발 시각 (게임 분) */
+  nextMainlandDepart: number;
+  /** 다음 섬 출발 시각 (게임 분) */
+  nextIslandDepart: number;
+  /** 완료한 왕복 횟수 */
+  trips: number;
+  /** 섬으로 실어 온 누적 관광객 수 */
+  carriedToIsland: number;
+  /** 본토로 돌려보낸 누적 관광객 수 */
+  carriedHome: number;
 }
 
 /** Phase 6 — 부두에 들어오고 나가는 배 한 척 (Phase 10: 여객선·수상비행기·열기구 추가) */
@@ -708,6 +773,9 @@ export interface GuestSimState {
   specialSpawned: { critic: boolean; influencer: boolean };
   /** Phase 9 — 인플루언서 대만족 바이럴로 다음 배 인원 ×2 가 남은 횟수 */
   viralBoats: number;
+  /** 2027-01-02 — 본토 관광객 배회 + 여객선 시간표 */
+  mainlandTourists: MainlandTourist[];
+  ferry: FerryState;
 }
 
 /** 게임 상태 전체 — `localStorage` 저장 레코드의 `state` */
@@ -751,6 +819,8 @@ export interface IslandState {
   gather: GatherState;
   /** Phase 13 — 섬 매력도 0~100 (관광객 10점 만족도 ≥6 이면 상승 · <6 이면 하락) */
   appeal: number;
+  /** 2027-01-02 — 테이크아웃 카페 운영 상태 (가게 id 별) */
+  cafe?: CafeState;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

@@ -568,7 +568,7 @@ const STARTER_CAMPFIRE_ID = 'bld-campfire';
  * 모닥불 둘레의 걸을 수 있는 자리(칸) — 2027-01-02 사용자 요청
  * "모닥불을 중심으로 시계방향으로 인력이 계속 추가되고, 자리 없으면 모닥불의 한 칸 띄워서 또 시계방향으로 채우는 식".
  * 모닥불 중심에서 **1링(반지름 1칸, 8자리) → 2링(2칸, 16자리) → 3링(3칸, 24자리) …** 로 넓혀 가며,
- * 링마다 **12시(위)부터 시계방향**(위 → 오른쪽 → 아래 → 왼쪽)으로 차례대로 늘어놓는다.
+ * 링마다 **등각(마름모) 화면 기준 12시 맨 위 꼭짓점 (-r,-r)부터 시계방향**(12시 → 3시 → 6시 → 9시)으로 늘어놓는다.
  * 모닥불 타일·물·다른 건물·자원 노드가 있는 칸은 뺀다. `minCount` 개 이상 모일 때까지 링을 넓힌다.
  */
 export function campfireSeatCandidates(
@@ -589,16 +589,25 @@ export function campfireSeatCandidates(
   };
   const maxR = Math.max(width, height);
   for (let r = 1; r <= maxR && out.length < minCount; r += 1) {
-    // 12시(0,-r)부터 시계방향으로 링 한 바퀴 — 위 변 → 오른쪽 변 → 아래 변 → 왼쪽 변 → 위 변 왼쪽 절반
-    const ring: TileXY[] = [{ x: cx, y: cy - r }];
-    for (let dx = 1; dx <= r; dx += 1) ring.push({ x: cx + dx, y: cy - r });
-    for (let dy = -r + 1; dy <= r; dy += 1) ring.push({ x: cx + r, y: cy + dy });
-    for (let dx = r - 1; dx >= -r; dx -= 1) ring.push({ x: cx + dx, y: cy + r });
-    for (let dy = r - 1; dy >= -r + 1; dy -= 1) ring.push({ x: cx - r, y: cy + dy });
-    for (let dx = -r + 1; dx <= -1; dx += 1) ring.push({ x: cx + dx, y: cy - r });
+    // 2027-01-02 수정 — 등각(마름모) 화면 기준으로 12시 맨 위 꼭짓점 (-r, -r)부터 시계방향.
+    //  그리드 (dx, dy) 는 화면에서 sx=(dx-dy), sy=(dx+dy) 로 보이므로 화면 각도(12시=0, 시계방향 +)로 정렬한다.
+    //  12시 (-r,-r) → 3시 (+r,-r) → 6시 (+r,+r) → 9시 (-r,+r) 순.
+    const ring: { x: number; y: number; ang: number }[] = [];
+    for (let dx = -r; dx <= r; dx += 1) {
+      for (let dy = -r; dy <= r; dy += 1) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const sx = dx - dy;
+        const sy = dx + dy;
+        let ang = Math.atan2(sx, -sy);
+        if (ang < 0) ang += Math.PI * 2;
+        // 같은 각도(수치 오차)면 화면 위→아래 순으로 안정 정렬
+        ring.push({ x: cx + dx, y: cy + dy, ang });
+      }
+    }
+    ring.sort((a, b) => a.ang - b.ang || a.y - b.y || a.x - b.x);
     for (const t of ring) {
       if (blocked(t.x, t.y)) continue;
-      out.push(t);
+      out.push({ x: t.x, y: t.y });
       if (out.length >= minCount) break;
     }
   }
@@ -623,8 +632,8 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
   if (camps.length === 0 || workers.length === 0) return out;
   const idles = workers.filter((w) => !w.nodeId && !w.hold && !(w.carry > 0 && w.carryKind));
   if (idles.length === 0) return out;
-  const candsByCamp = new Map<string, TileXY[]>();
-  for (const w of idles) {
+
+  const nearestCamp = (w: GatherWorker): Building => {
     let cf = camps[0];
     let best = Infinity;
     for (const c of camps) {
@@ -634,17 +643,81 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
         cf = c;
       }
     }
+    return cf;
+  };
+  const candsByCamp = new Map<string, TileXY[]>();
+  const getCands = (cf: Building): TileXY[] => {
     let cands = candsByCamp.get(cf.id);
     if (!cands) {
-      // 2027-01-02 — 모닥불별 8명 제한 해제: 유휴 자리 수만큼(무한 링) 시계방향 자리를 만들어 둔다
-      cands = campfireSeatCandidates(state, cf, idles.length);
+      // 2027-01-02 — 모닥불별 8명 제한 해제: 유휴 자리 수만큼(무한 링) 12시부터 시계방향 자리를 만들어 둔다
+      cands = campfireSeatCandidates(state, cf, Math.max(1, idles.length));
       candsByCamp.set(cf.id, cands);
     }
-    if (cands.length === 0) continue;
-    // 일꾼 번호 순서 = 12시부터 시계방향으로 1링 → 2링 → 3링 … 자리를 하나씩 (번호가 자리를 정해 흔들리지 않는다)
-    const num = Math.max(1, Number(String(w.id).replace(/\D/g, '')) || 1);
-    const seat = cands[(num - 1) % cands.length];
+    return cands;
+  };
+  const takenByCamp = new Map<string, Set<string>>();
+  const taken = (campId: string): Set<string> => {
+    let set = takenByCamp.get(campId);
+    if (!set) { set = new Set<string>(); takenByCamp.set(campId, set); }
+    return set;
+  };
+  const keyOf = (x: number, y: number) => `${x},${y}`;
+
+  // ① 2027-01-02 수정 — 실제로 도착해 불을 쬐는(warm) 일꾼만 자리를 차지한다. 이미 앉은 자리는 그대로 유지(절대 재배치 안 함)
+  for (const w of idles) {
+    if (w.phase !== 'warm') continue;
+    const cf = nearestCamp(w);
+    const tx = Math.floor(w.gx);
+    const ty = Math.floor(w.gy);
+    out[w.id] = { campfireId: cf.id, x: tx, y: ty };
+    taken(cf.id).add(keyOf(tx, ty));
+  }
+
+  // ② 아직 걷는 중(toCampfire) — 가고 있던 자리(목표 좌표)가 아직 비어 있으면 그대로 유지해 중간에 방향을 바꾸지 않는다
+  const pending: GatherWorker[] = [];
+  for (const w of idles) {
+    if (w.phase === 'warm') continue;
+    const cf = nearestCamp(w);
+    const cands = getCands(cf);
+    const used = taken(cf.id);
+    const match = w.phase === 'toCampfire' || w.phase === 'idle'
+      ? cands.find((c) => Math.abs(c.x + 0.5 - w.tx) < 0.01 && Math.abs(c.y + 0.5 - w.ty) < 0.01 && !used.has(keyOf(c.x, c.y)))
+      : undefined;
+    if (match) {
+      out[w.id] = { campfireId: cf.id, x: match.x, y: match.y };
+      used.add(keyOf(match.x, match.y));
+    } else {
+      pending.push(w);
+    }
+  }
+
+  // ③ 2027-01-02 수정 — 이동 중인 일꾼이 안쪽 자리를 미리 예약하지 않도록, 모닥불에 가까워 먼저 도착할 순서로
+  //    화면(등각) 12시 맨 위 꼭짓점 (-r,-r)부터 시계방향의 빈 자리를 하나씩 배정한다.
+  //    (멀리서 오는 일꾼은 자연히 바깥 링(가장자리)으로 밀린다)
+  pending.sort((a, b) => {
+    const ca = nearestCamp(a);
+    const cb = nearestCamp(b);
+    const da = Math.hypot(ca.x + ca.w / 2 - a.gx, ca.y + ca.h / 2 - a.gy);
+    const db = Math.hypot(cb.x + cb.w / 2 - b.gx, cb.y + cb.h / 2 - b.gy);
+    if (Math.abs(da - db) > 1e-9) return da - db;
+    const na = Math.max(1, Number(String(a.id).replace(/\D/g, '')) || 1);
+    const nb = Math.max(1, Number(String(b.id).replace(/\D/g, '')) || 1);
+    return na - nb;
+  });
+  for (const w of pending) {
+    const cf = nearestCamp(w);
+    const used = taken(cf.id);
+    let cands = getCands(cf);
+    // 부족하면 링을 더 넓힌다
+    let seat = cands.find((c) => !used.has(keyOf(c.x, c.y)));
+    if (!seat) {
+      cands = campfireSeatCandidates(state, cf, idles.length + 16);
+      candsByCamp.set(cf.id, cands);
+      seat = cands.find((c) => !used.has(keyOf(c.x, c.y)));
+      if (!seat) continue;
+    }
     out[w.id] = { campfireId: cf.id, x: seat.x, y: seat.y };
+    used.add(keyOf(seat.x, seat.y));
   }
   return out;
 }
