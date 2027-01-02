@@ -48,6 +48,11 @@ import { shuttleBoatPos } from './archipelago';
 import { dockAnchors } from './layout';
 import { FOG_REVEAL_RADIUS, homeLand } from './fog';
 import { MAINLAND_REVEAL_RADIUS, TILE_STEP, hasMainland, mainlandBerth, mainlandReveal } from './mainland';
+import {
+  GUEST_TILES_PER_GAME_MINUTE,
+  boatRoutePointAt,
+  boatVisualPosition,
+} from './ferry';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, UNLOAD_MINUTES, WORKER_SPEED, workerDisplayPos } from './gather';
 import { DEMOLISH_GLYPH_PATHS } from './glyphs';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
@@ -73,6 +78,8 @@ import type {
   GatherWorker,
   IslandBoat,
   IslandFx,
+  MainlandTourist,
+  FerryState,
   IslandGrid,
   IslandGuest,
   Lighting,
@@ -140,6 +147,9 @@ export interface IslandViewState {
   /** Phase 6 — 지금 게임 분(정수)과 그 안에서 흘러간 소수 게임 분 (캔버스가 보간) */
   minute: number;
   extraMinutes: number;
+  /** 2027-01-02 — 본토 관광객 · 여객선 시간표 */
+  simTourists?: MainlandTourist[];
+  simFerry?: FerryState | null;
   /** Phase 6 — 손님 · 배 · 연출 (state.sim) */
   simGuests: IslandGuest[];
   simBoats: IslandBoat[];
@@ -1379,6 +1389,36 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     if (!seenGuests.has(id)) guestDisplay.delete(id);
   }
 
+  // 2027-01-02 — 본토 관광객 — 선착장 둘레를 배회하다 출항 시각이 가까워지면 선착장으로 모여 승선한다 (고정 속도)
+  for (const tm of v.simTourists ?? []) {
+    let px = tm.gx;
+    let py = tm.gy;
+    if (v.extraMinutes > 0 && tm.phase !== 'atPier') {
+      const dx = tm.tx - px;
+      const dy = tm.ty - py;
+      const d = Math.hypot(dx, dy);
+      const step = Math.min(d, v.extraMinutes * GUEST_TILES_PER_GAME_MINUTE);
+      if (d > 1e-6) {
+        px += (dx / d) * step;
+        py += (dy / d) * step;
+      }
+    }
+    const w = iso(px, py);
+    if (!inView(w.x, w.y, 60)) continue;
+    const moving = tm.phase !== 'atPier' && Math.hypot(tm.tx - px, tm.ty - py) > 0.02;
+    const mdir = tm.tx - px - (tm.ty - py);
+    list.push({
+      kind: 'char',
+      x: w.x,
+      y: w.y,
+      depth: w.y / HH + S.depthOffset + 0.02,
+      seed: 400 + tm.id,
+      variant: `guest${tm.look}`,
+      walk: moving,
+      face: moving ? (mdir > 0 ? 1 : -1) : 1,
+    });
+  }
+
   // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 13: 인원수에 따른 배 크기 등급(작은·중간·큰 배)
   // 부두(항구)가 없으면 배 자체가 나타나지 않는다 — 철거 직후 남은 배도 그리지 않는다
   for (const boat of hasDock ? v.simBoats : []) {
@@ -1406,6 +1446,34 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       passengers: boat.phase === 'leave' ? 0 : boat.remaining,
       boatMoving: boat.phase !== 'docked',
     });
+  }
+
+  // 2027-01-02 — 본토 선착장 ↔ 섬 항구 여객선 시간표 배 (고정 속도 항해)
+  if (hasDock && v.simFerry) {
+    const fs = v.simFerry;
+    let fpos: { x: number; y: number } = { x: S.boatFar.x, y: S.boatFar.y };
+    if (fs.phase === 'island') fpos = { x: S.boatDock.x, y: S.boatDock.y };
+    else if (fs.phase === 'to-island' || fs.phase === 'to-mainland') {
+      const duration = Math.max(1, fs.duration);
+      const progress = Math.min(1, Math.max(0, 1 - fs.timer / duration + v.extraMinutes / duration));
+      fpos =
+        fs.phase === 'to-island'
+          ? boatRoutePointAt(S.boatFar, S.boatDock, progress)
+          : boatRoutePointAt(S.boatDock, S.boatFar, progress);
+    }
+    const fw = iso(fpos.x, fpos.y);
+    if (inView(fw.x, fw.y, 140)) {
+      list.push({
+        kind: 'boat',
+        x: fw.x,
+        y: fw.y,
+        depth: fw.y / HH + S.depthOffset,
+        seed: 4242,
+        variant: fs.passengers >= 1 ? 'boatM' : 'boat',
+        passengers: fs.passengers,
+        boatMoving: fs.phase === 'to-island' || fs.phase === 'to-mainland',
+      });
+    }
   }
 
   // Phase 13 — 일꾼 (노드 ↔ 자원 보관함 왕복 · 자원 상자 · 자원별 채취 동작)
@@ -1439,11 +1507,24 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
           moveY = wdy / wl;
         }
       }
+      // 2027-01-02 — 모닥불 뒤쪽(12시 방향) 자리에서 불을 쬐는 일꾼은 모닥불보다 뒤 깊이라 가려졌다.
+      //  불 쬐는 중(warm)이면서 모닥불보다 뒤 깊이면 모닥불 바로 앞 깊이로 올려 머리·몸이 가리지 않게 한다.
+      let depthBias = 0;
+      if (worker.phase === 'warm') {
+        const cf = v.buildings.find(
+          (b) => b.kind === 'campfire' && Math.abs(b.x + 0.5 - gx) <= 6 && Math.abs(b.y + 0.5 - gy) <= 6,
+        );
+        if (cf) {
+          const baseDepth = gx + gy;
+          const campDepth = cf.x + cf.y + 1;
+          if (baseDepth < campDepth) depthBias = campDepth - baseDepth + 0.04 + (baseDepth % 1) * 0.001;
+        }
+      }
       list.push({
         kind: 'worker',
         x: w.x,
         y: w.y,
-        depth: w.y / HH + S.depthOffset + 0.03,
+        depth: w.y / HH + S.depthOffset + 0.03 + depthBias,
         seed: workerSeed(worker.id),
         variant: worker.focus,
         workerPhase: worker.phase,
@@ -1935,14 +2016,11 @@ function drawStump(ctx: CanvasRenderingContext2D, p: PropDef) {
 /* ---------- Phase 6 — 손님·배 위치 (소수 분 보간) ---------- */
 
 /** 손님이 지금 게임 분에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 (걷는 중이면 목적지 쪽으로 미리 당긴다) */
-function guestVisualPos(guest: IslandGuest, extraMinutes: number, S: SceneData): { x: number; y: number } {
+function guestVisualPos(guest: IslandGuest, extraMinutes: number, _S: SceneData): { x: number; y: number } {
   const moving = guest.phase === 'walk' || guest.phase === 'leave' || guest.phase === 'queue';
   if (!moving || extraMinutes <= 0) return { x: guest.gx, y: guest.gy };
-  const tileX = Math.floor(guest.gx);
-  const tileY = Math.floor(guest.gy);
-  const onPath =
-    tileY >= 0 && tileY < S.gridH && tileX >= 0 && tileX < S.gridW && S.tiles[tileY][tileX] === 'path';
-  let budget = extraMinutes * (onPath ? 1.35 : 0.9);
+  // 2027-01-02 — 손님 걷기: 고정 현실시간 속도(월드 칸/초) — 지형·돌길과 상관없이 같은 속도
+  let budget = extraMinutes * GUEST_TILES_PER_GAME_MINUTE;
   let x = guest.gx;
   let y = guest.gy;
   // 저장된 경로를 그대로 따라 미리 걷는다 — 모서리에서 멈췄다 튀는 움직임 방지
@@ -1967,7 +2045,6 @@ function guestVisualPos(guest: IslandGuest, extraMinutes: number, S: SceneData):
   return { x, y };
 }
 
-const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /**
  * 손님 표시 위치 캐시 — 시뮬레이션은 1게임분(현실 1초) 단위로 뛰고 보간(extra)이
@@ -2012,8 +2089,8 @@ function smoothedGuestPos(
     cur.y = target.y;
     return cur;
   }
-  // 걷는 속도(최대 1.35칸/초)보다 조금 빠르게 따라잡되, 한 프레임에 튀지는 않는다
-  const maxStep = frameDt * 2.4;
+  // 걷는 속도(고정 1.6칸/초)보다 조금 빠르게 따라잡되, 한 프레임에 튀지는 않는다
+  const maxStep = frameDt * GUEST_TILES_PER_GAME_MINUTE * 3;
   if (d <= maxStep) {
     cur.x = target.x;
     cur.y = target.y;
@@ -2024,28 +2101,9 @@ function smoothedGuestPos(
   return cur;
 }
 
-/** 배가 지금 단계에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 */
+/** 배가 지금 단계에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 — 고정 속도(호길이 비례) */
 function boatVisualPos(boat: IslandBoat, extraMinutes: number, S: SceneData): { x: number; y: number } {
-  const duration = Math.max(1, boat.duration);
-  const progress = Math.min(1, Math.max(0, 1 - boat.timer / duration + extraMinutes / duration));
-  if (boat.phase === 'docked') return { x: S.boatDock.x, y: S.boatDock.y };
-  // 직선이 아니라 살짝 휘는 항로로 — 접안은 감속, 출항은 가속
-  const curve = (from: { x: number; y: number }, to: { x: number; y: number }, k: number) => {
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    const d = Math.hypot(dx, dy) || 1;
-    const bend = Math.sin(Math.PI * k) * Math.min(1.6, d * 0.12);
-    return {
-      x: lerp(from.x, to.x, k) + (-dy / d) * bend,
-      y: lerp(from.y, to.y, k) + (dx / d) * bend,
-    };
-  };
-  if (boat.phase === 'arrive') {
-    const k = 1 - Math.pow(1 - progress, 2.4); // 부드럽게 감속하며 접안
-    return curve(S.boatFar, S.boatDock, k);
-  }
-  const k = Math.pow(progress, 2); // 천천히 출발해 멀어진다
-  return curve(S.boatDock, S.boatFar, k);
+  return boatVisualPosition(boat, extraMinutes, S.boatDock, S.boatFar);
 }
 
 /* ---------- 가게 (5종 공용 — 카페·샌드위치·베이커리·한식·삼겹살) ---------- */
@@ -6544,7 +6602,11 @@ function drawReactionBubble(
   ctx.restore();
 }
 
-/** 코인 팝업 — `+25G` 가 위로 떠오르며 사라진다 (자원 납품 팝업은 자원 색으로 칠한다) */
+/**
+ * 코인 팝업 — `+25G` 가 위로 떠오르며 사라진다.
+ * 2027-01-02 추가 요청 — 금광석·텃밭 채소·낚시 물고기 저장고 납품도 **공통 코인 아이콘(drawResourceGlyph('coin')) + `+N`**
+ * 한 세트가 깔끔하게 떠올랐다 페이드된다 (흩날리는 다중 코인 drawRisingCoins 는 되살리지 않는다).
+ */
 function drawCoinPopup(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -6553,9 +6615,8 @@ function drawCoinPopup(
   k: number,
   alpha: number,
   color = '#f08a12',
+  icon?: 'coin',
 ) {
-  // 2027-01-02 사용자 요청 — 금광석·채소·물고기 코인 반납은 흩날리는 코인·아이콘 없이
-  // 깔끔하고 선명한 `+숫자` 텍스트 하나만 살짝 떠올랐다 부드럽게 사라진다.
   const rise = k * 16;
   const scale = k < 0.18 ? 0.78 + 0.34 * (k / 0.18) : 1.07 - 0.07 * Math.min(1, (k - 0.18) / 0.22);
   ctx.save();
@@ -6566,11 +6627,21 @@ function drawCoinPopup(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
+  const iconSize = 16;
+  const gap = 3;
+  const textWidth = ctx.measureText(text).width;
+  const total = (icon ? iconSize + gap : 0) + textWidth;
+  const startX = -total / 2;
+  if (icon === 'coin') {
+    // 공통 코인 아이콘 — 흰 테두리 위에 또렷하게
+    drawResourceGlyph(ctx, 'coin', startX + iconSize / 2, 0.5, iconSize);
+  }
+  const tx = startX + (icon ? iconSize + gap : 0) + textWidth / 2;
   ctx.lineWidth = 4;
   ctx.strokeStyle = 'rgba(255, 252, 235, 0.96)';
-  ctx.strokeText(text, 0, 0);
+  ctx.strokeText(text, tx, 0);
   ctx.fillStyle = color;
-  ctx.fillText(text, 0, 0);
+  ctx.fillText(text, tx, 0);
   ctx.restore();
 }
 
@@ -6610,7 +6681,8 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       const coinPop = fx.res === 'gold' || fx.res === 'veggie' || fx.res === 'fish';
       const popColor = coinPop ? '#e08a12' : fx.res ? RESOURCE_INFO[fx.res].color : undefined;
       if (fx.res === 'iron') drawIronOreIcon(ctx, p.x + 12, p.y - 28 - k * 18, 15);
-      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor);
+      // 금광석 · 채소 · 물고기 납품은 모두 [공통 코인 아이콘] + +N 한 세트로 통일
+      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor, coinPop ? 'coin' : undefined);
     }
   }
   ctx.restore();

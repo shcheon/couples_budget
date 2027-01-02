@@ -14,6 +14,7 @@
  */
 import { createInitialAutomation } from './automation';
 import { APPEAL_START } from './appeal';
+import { createInitialCafeState } from './cafe';
 import { createInitialMeta, startCoinFor } from './catalog';
 import { HOME_OFFSET, HOME_SIZE, WORLD_SIZE, outerIslandNodes, stampOuterIslands } from './fog';
 import { createInitialGather, NODE_CAPACITY } from './gather';
@@ -50,8 +51,9 @@ import type {
  *         · gather(보관함·일꾼·업그레이드) · appeal(섬 매력도) · marketing.shopAds(가게별 홍보)
  *         · 손님 10점 만족도 누적(queuedAt·satSum·satCount) · 배 크기(size) · 한줄평 fx
  *  · v10 = Phase 14 RTS 자원 채취: 24×24 시작 섬(4구역) · 노드별 일꾼 고정 배치(idle) · 추가 자원 보관소(다중 보관소 최단 거리 · 용량 합산)
- *  · v11 = 전장의 안개: 80×80 월드 지도 한가운데 기본 섬 · 안개 속 자원 섬 4개 (땅으로 이어져야 채취 가능) */
-export const SCHEMA_VERSION = 11;
+ *  · v11 = 전장의 안개: 80×80 월드 지도 한가운데 기본 섬 · 안개 속 자원 섬 4개 (땅으로 이어져야 채취 가능)
+ *  · v12 = 테이크아웃 카페 개편(요리 숙련도·고객 응대·커피머신·메뉴 해금) · 관광객 예산 · 본토 관광객·여객선 시간표 */
+export const SCHEMA_VERSION = 12;
 /** 새 게임의 첫 저장 리비전 */
 export const INITIAL_SAVE_VERSION = 1;
 
@@ -275,6 +277,7 @@ export function createInitialState(meta?: GameMeta): IslandState {
     // 시작 일꾼 1명은 모닥불 옆에서 출발한다 (자동 지정 없음 — 유휴 대기)
     gather: createInitialGather({ x: HOME_OFFSET + 9.5, y: HOME_OFFSET + 13.5 }, nodes),
     appeal: APPEAL_START,
+    cafe: createInitialCafeState(),
   };
 }
 

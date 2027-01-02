@@ -36,6 +36,7 @@ import { absoluteDay } from './layout';
 import { isShopPromoted, SHOP_AD_SALES_MULT } from './marketing';
 import { resetTouchDay } from './missions';
 import { shopRevenueMult, shopSpeedMult } from './upgrades';
+import { cafeMenuPrice } from './cafe';
 import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources';
 import {
   FESTIVAL_SALES_MULT,
@@ -44,6 +45,7 @@ import {
 } from './season';
 import type {
   Building,
+  CafeMenuId,
   FreshState,
   IngredientGrade,
   InventoryState,
@@ -620,8 +622,25 @@ export const CRITIC_TIP_BONUS = 0.5;
 export function saleBreakdown(
   state: IslandState,
   building: Building,
-  opts: { mood: ReviewMood; grade: IngredientGrade; fresh: FreshState; special?: SpecialGuestKind; vip?: boolean },
+  opts: { mood: ReviewMood; grade: IngredientGrade; fresh: FreshState; special?: SpecialGuestKind; vip?: boolean; menu?: CafeMenuId },
 ): SaleBreakdown {
+  // 2027-01-02 — 테이크아웃 카페: 주문한 메뉴의 판매가 그대로 결제한다 (메뉴 4종 확정 판매가)
+  if (building.kind === 'takeout-cafe' && opts.menu) {
+    const price = cafeMenuPrice(opts.menu);
+    return {
+      base: price,
+      tip: 0,
+      criticBonus: 0,
+      vipBonus: 0,
+      total: price,
+      gradeMult: 1,
+      tipRate: 0,
+      apology: false,
+      festival: false,
+      diversityMult: 1,
+      shopAdMult: 1,
+    };
+  }
   const gradeMult = gradePriceMult(opts.grade, opts.fresh);
   const today = absoluteDay(state.time);
   const apology = state.recovery.apology.activeOnDay === today;
