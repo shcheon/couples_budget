@@ -11,7 +11,7 @@
  *   선착장으로 모여 승선한다. (하루 종일 본토에 다음 손님들이 배회한다)
  */
 import { mulberry32 } from './iso';
-import { mainlandPier, isMainlandTile, mainlandTop } from './mainland';
+import { mainlandPier, isMainlandTile, mainlandTop, mainlandDecor } from './mainland';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import type { FerryState, IslandBoat, MainlandTourist } from './types';
 
@@ -158,8 +158,14 @@ export const FERRY_ISLAND_DEPARTURE = 22 * 60;
 export const FERRY_MAINLAND_DEPARTURES: number[] = [FERRY_MAINLAND_DEPARTURE];
 /** 섬 출항(회항) 시각 표 (하루 1회: 22:00) */
 export const FERRY_ISLAND_DEPARTURES: number[] = [FERRY_ISLAND_DEPARTURE];
-/** 선착장으로 모이기 시작하는 여유 (게임 분) — 08:00 출항 50게임분 전(07:10)부터 */
-export const FERRY_PIER_HEAD_MINUTES = 50;
+/**
+ * 2027-01-02 사용자 요청 "본토에서 섬으로 가는 배를 탈 때 06시부터 탑승 시작해" —
+ * 본토 선착장 승선 시작 시각(06:00). 06:00~08:00 사이에만 선착장으로 모여 배에 오르고,
+ * 08:00 에 출항한다. 그 전(야간·새벽)에는 빈 배로 본토에 정박해 기다린다.
+ */
+export const FERRY_BOARDING_START = 6 * 60;
+/** 선착장으로 모이기 시작하는 여유 (게임 분) — 08:00 출항 120게임분 전(06:00)부터 */
+export const FERRY_PIER_HEAD_MINUTES = FERRY_MAINLAND_DEPARTURE - FERRY_BOARDING_START;
 /** 한 번 출항에 태우는 본토 관광객 수 (기본 Lv.1 기준 — 부두 업그레이드 Lv.1~6 에서는 4~9명) */
 export const FERRY_TOURISTS_PER_TRIP = 4;
 /** 본토 관광객 배회 범위 — 선착장 중심 반경 (칸) */
@@ -211,10 +217,32 @@ export function resetFerryForDay(): FerryState {
 
 export const GUEST_BUDGET_MIN = 3000;
 export const GUEST_BUDGET_MAX = 15000;
-/** 3,000 ~ 15,000G 를 500G 단위로 — 카페 메뉴(2,500 ~ 4,000G)와 어우러지는 범위 */
+/**
+ * 2027-01-02 사용자 요청 "관광객들마다 가진 보유금은 다달라 거지도 잇고 부자도 잇고":
+ * 관광객 보유금 3계층 분포 —
+ *  - 알뜰/거지형 15%: 0 ~ 3,000G (500 단위)
+ *  - 일반 관광객 70%: 3,000 ~ 15,000G (500 단위)
+ *  - 부자/큰손 15%: 15,000 ~ 50,000G (1,000 단위)
+ */
+export const GUEST_BUDGET_RICH_MAX = 50000;
+export const GUEST_BUDGET_POOR_RATE = 0.15;
+export const GUEST_BUDGET_RICH_RATE = 0.15;
+
 export function rollGuestBudget(rand: () => number): number {
-  const steps = Math.round((GUEST_BUDGET_MAX - GUEST_BUDGET_MIN) / 500);
-  return GUEST_BUDGET_MIN + Math.floor(rand() * (steps + 1)) * 500;
+  const tier = rand();
+  if (tier < GUEST_BUDGET_POOR_RATE) {
+    // 알뜰/거지형 — 0 ~ 3,000G 미만 (0,500,…,2,500)
+    const steps = Math.max(1, Math.round(GUEST_BUDGET_MIN / 500)); // 6
+    return Math.floor(rand() * steps) * 500;
+  }
+  if (tier >= 1 - GUEST_BUDGET_RICH_RATE) {
+    // 부자/큰손 — 15,000 ~ 50,000G (경계 15,000 부터는 부자 계층)
+    const steps = Math.round((GUEST_BUDGET_RICH_MAX - GUEST_BUDGET_MAX) / 1000) + 1; // 36
+    return GUEST_BUDGET_MAX + Math.floor(rand() * steps) * 1000;
+  }
+  // 일반 관광객 — 3,000 ~ 15,000G 미만 (3,000,3,500,…,14,500)
+  const steps = Math.round((GUEST_BUDGET_MAX - GUEST_BUDGET_MIN) / 500); // 24
+  return GUEST_BUDGET_MIN + Math.floor(rand() * steps) * 500;
 }
 
 /* ---------- 본토 관광객 ---------- */
@@ -326,4 +354,24 @@ export function nextWanderTarget(t: MainlandTourist, width: number, height: numb
   t.seed = (Math.imul(t.seed, 1664525) + 1013904223) >>> 0;
   const rng = mulberry32(t.seed);
   return wanderSpot(width, height, pier, rng);
+}
+
+/**
+ * 2027-01-02 사용자 요청 "페리가 섬에서 본토로 도착했을 때 사람은 다 내려서 집으로 가야지" —
+ * 본토로 돌아온 귀가 승객이 걸어 들어갈 본토 항구 도시의 건물(도시 블록) 앞 자리.
+ * 관광객 id 로 결정적으로 고르고, 이름 앞 길(도로·광장 쪽)으로 들어간다.
+ */
+export function mainlandHomeTarget(touristId: number, width: number, height: number): Pt {
+  const pier = mainlandPier(width, height);
+  if (!pier) return { x: 0, y: 0 };
+  const blocks = mainlandDecor(width, height).filter((d) => d.kind === 'cityBlock');
+  if (blocks.length > 0) {
+    const b = blocks[Math.abs(Math.floor(touristId) * 7 + 3) % blocks.length];
+    // 건물은 남쪽(행 74.5 · 78.65)에 서 있으므로 앞마당은 북쪽(더 작은 행) 쪽이다
+    const gy = Math.min(height - 0.8, Math.max(0.8, b.gy - 1.05));
+    const gx = Math.min(width - 0.8, Math.max(0.8, b.gx));
+    if (isMainlandTile(Math.floor(gx), Math.floor(gy), width, height)) return { x: gx, y: gy };
+  }
+  // 건물 좌표가 없으면 선착장 앞 광장 안쪽으로
+  return { x: pier.harbor.x, y: Math.min(height - 0.8, pier.harbor.y + 2.2) };
 }

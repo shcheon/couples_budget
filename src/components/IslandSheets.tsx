@@ -297,7 +297,11 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
                       if (canBuy) onUpgradeDock?.(building.id);
                     }}
                   >
-                    {t('부두 업그레이드')} · 🪙 {compactNumber(cost ?? 0)}
+                    <span className="isl-coin-btn-in">
+                      <span>{t('부두 업그레이드')} ·</span>
+                      <ResourceIcon kind="gold" size={14} />
+                      <span>{compactNumber(cost ?? 0)}</span>
+                    </span>
                   </button>
                 )}
               </div>
@@ -306,40 +310,56 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
         </>
       ) : null}
       {building.kind === 'campfire' ? (
-        <>
-          {/* 2027-01-02 추가 요청 "모닥불 클릭했을때 인력 몇명인지 안보여줘도되" — 👷 N 인력 숫자 표시 제거.
-              남기는 것: 👷 인력 고용 · 10G · 🔥 모닥불 이동 · 우상단 철거 버튼(확인 단계) */}
-          {/* 2027-01-02 사용자 요청 "인력 고용은 모닥불에서만 할 수 있도록" — 모닥불 시트 안에서 바로 고용 */}
+        /* 2027-01-02 사용자 요청 "모닥불도 마찬가지" — 글자 대신 큰 아이콘 + 핵심 숫자/버튼만 (aria-label·title 로 접근성 유지)
+           [👷 + 코인 0] 인력 고용 · [🔥 ↔] 모닥불 이동 · 우상단 철거 아이콘 */
+        <div className="isl-campfire-grid">
           {state && onHireWorker ? (
-            <div className="isl-campfire-actions">
-              {nextHire !== null ? (
-                <button
-                  type="button"
-                  className={state.resources.coin >= nextHire ? 'isl-btn is-primary isl-campfire-hire-btn' : 'isl-btn isl-campfire-hire-btn is-soft'}
-                  data-hire-worker="1"
-                  data-campfire-id={building.id}
-                  data-cost={nextHire}
-                  data-campfire-idle={campfireIdleCount(state, building.id)}
-                  onClick={() => onHireWorker(building.id)}
-                >
-                  <span aria-hidden="true">👷</span>
-                  <span>{t('인력 고용 · {cost}G', { cost: fmt(nextHire) })}</span>
-                </button>
-              ) : (
-                <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
-              )}
-            </div>
+            nextHire !== null ? (
+              <button
+                type="button"
+                className="isl-campfire-big is-hire isl-campfire-hire-btn"
+                data-hire-worker="1"
+                data-campfire-id={building.id}
+                data-cost={nextHire}
+                data-campfire-idle={campfireIdleCount(state, building.id)}
+                aria-label={`${t('인력 고용')} · ${t('코인')} ${fmt(nextHire)}`}
+                title={t('인력 고용')}
+                onClick={() => onHireWorker(building.id)}
+              >
+                <span className="isl-campfire-big-ico" aria-hidden="true">👷</span>
+                <span className="isl-campfire-big-sub" aria-hidden="true">
+                  <ResourceIcon kind="gold" size={15} />
+                  <b>{fmt(nextHire)}</b>
+                </span>
+              </button>
+            ) : (
+              <span
+                className="isl-campfire-big is-full"
+                role="status"
+                aria-label={t('일꾼 가득 참')}
+                title={t('일꾼 가득 참')}
+              >
+                <span className="isl-campfire-big-ico" aria-hidden="true">👷</span>
+                <b className="isl-campfire-big-sub" aria-hidden="true">MAX</b>
+              </span>
+            )
           ) : null}
           {onMove ? (
-            /* 2027-01-01 — 모닥불 이동은 하단 시트 안의 큰 주 버튼 하나로만 (다른 곳에 떠 있는 이동 버튼 없음) */
-            <div className="isl-campfire-move">
-              <button type="button" className="isl-btn is-primary isl-campfire-move-btn" data-move-building={building.id} onClick={onMove}>
-                <span className="isl-campfire-move-emoji" aria-hidden="true">🔥</span>
-                <span>{t('모닥불 이동')}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              className="isl-campfire-big is-move isl-campfire-move-btn"
+              data-move-building={building.id}
+              aria-label={t('모닥불 이동')}
+              title={t('모닥불 이동')}
+              onClick={onMove}
+            >
+              <span className="isl-campfire-big-ico" aria-hidden="true">🔥</span>
+              <svg className="isl-campfire-big-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </button>
           ) : null}
-        </>
+        </div>
       ) : null}
       <p className="isl-note">{t('철거하면 건설 비용 일부를 돌려받아요')}</p>
     </IslandSheet>
@@ -349,7 +369,7 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
 /* ---------- 건물 비용 (건설 카드 공용) — 자원 하나가 한 줄, 세로 정렬 · 작은 tabular-nums ---------- */
 
 const BUILD_COST_ROWS: { key: keyof BuildCost; icon: string; label: string }[] = [
-  { key: 'coin', icon: '🪙', label: '코인' },
+  { key: 'coin', icon: 'coin', label: '코인' },
   { key: 'stone', icon: '🪨', label: '돌' },
   { key: 'steel', icon: 'iron-ore', label: '강철' }, // 철광석 그림으로 그린다 (곡괭이·볼트 아님)
 ];
@@ -385,7 +405,7 @@ function BuildCostColumn({ cost, resources, owned }: { cost: BuildCost; resource
             data-short={short ? 1 : 0}
             title={`${t(r.label)} ${fmt(need)}`}
           >
-            <i aria-hidden="true">{r.icon === 'iron-ore' ? <ResourceIcon kind="iron" size={14} /> : r.icon}</i>
+            <i aria-hidden="true">{r.icon === 'iron-ore' ? <ResourceIcon kind="iron" size={14} /> : r.icon === 'coin' ? <ResourceIcon kind="gold" size={14} /> : r.icon}</i>
             <b>{fmt(need)}</b>
           </span>
         );
@@ -978,7 +998,7 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
                     <b className="isl-res-name">{t(info.name)} <small>Lv.{lv}</small></b>
                     <small>{value} · {t('1회 {n}개', { n: carryCap(g) })}</small>
                   </span>
-                  <span className="isl-tap-cost">{cost !== null ? `🪙${fmt(cost)}` : t('최고 레벨')}</span>
+                  <span className="isl-tap-cost">{cost !== null ? (<><ResourceIcon kind="gold" size={13} /><span>{fmt(cost)}</span></>) : t('최고 레벨')}</span>
                 </button>
               </li>
             );
@@ -1012,7 +1032,7 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
                     <b className="isl-res-name">{row.label} <small>Lv.{lv}</small></b>
                     <small>{row.value}</small>
                   </span>
-                  <span className="isl-tap-cost">{cost !== null ? `🪙${fmt(cost)}` : t('최고 레벨')}</span>
+                  <span className="isl-tap-cost">{cost !== null ? (<><ResourceIcon kind="gold" size={13} /><span>{fmt(cost)}</span></>) : t('최고 레벨')}</span>
                 </button>
               </li>
             );
@@ -1284,7 +1304,7 @@ export function CafeShopSheet({
     {
       key: 'hire',
       emoji: '🧑‍🍳',
-      title: t('직원 고용'),
+      title: t('직원'),
       levelLabel: `${model.staffCount}/${model.staffMax}`,
       isMax: model.hire.full,
       locked: false,
@@ -1299,52 +1319,49 @@ export function CafeShopSheet({
     {
       key: 'cook',
       emoji: '🍳',
-      title: t('요리 숙련도 강화'),
+      title: t('요리'),
       levelLabel: `Lv.${cook.level}`,
-      effectLabel: (() => {
-        const cur = cook.value === 0 ? '0' : `-${cook.value}`;
-        return cook.isMax
-          ? t('제작 시간 {p}%', { p: cur })
-          : `${t('제작 시간 {p}%', { p: cur })} → -${cook.nextValue}%`;
-      })(),
+      // 2027-01-02 텍스트 최소화 — 긴 설명 대신 짧은 수치 하나 (제작 시간 -15%)
+      effectLabel: `-${cook.isMax ? cook.value : cook.nextValue ?? cook.value}%`,
       isMax: cook.isMax,
       locked: cook.locked,
       canBuy: cook.canBuy,
       costLabel: cook.costText,
       onAct: () => onCafeCook(building.id),
       dataAttrs: { 'data-cafe-upgrade': 'cook', 'data-level': cook.level, 'data-cost': cook.cost ?? '' },
+      ariaLabel: `${t('요리 숙련도 강화')} Lv.${cook.level}`,
     },
     {
       key: 'response',
       emoji: '💬',
-      title: t('고객 응대 강화'),
+      title: t('응대'),
       levelLabel: `Lv.${response.level}`,
-      effectLabel: response.isMax
-        ? t('동시 주문 {n}건', { n: response.value })
-        : `${t('동시 주문 {n}건', { n: response.value })} → ${t('{n}건', { n: response.nextValue ?? response.value })}`,
+      effectLabel: `×${response.isMax ? response.value : response.nextValue ?? response.value}`,
       isMax: response.isMax,
       locked: response.locked,
       canBuy: response.canBuy,
       costLabel: response.costText,
       onAct: () => onCafeResponse(building.id),
       dataAttrs: { 'data-cafe-upgrade': 'response', 'data-level': response.level, 'data-cost': response.cost ?? '' },
+      ariaLabel: `${t('고객 응대 강화')} Lv.${response.level}`,
     },
     {
       key: 'machine',
       emoji: '☕',
-      title: t('커피머신'),
+      title: t('머신'),
       levelLabel: t('{n}대', { n: model.machine.count }),
       isMax: model.machine.full,
       locked: false,
       canBuy: model.machine.canBuy,
       costLabel: model.machine.costText,
-      actionLabel: model.machine.full ? undefined : t('추가'),
+      actionLabel: model.machine.full ? undefined : '+',
       onAct: () => onBuyMachine(building.id),
       dataAttrs: {
         'data-cafe-machine': building.id,
         'data-cost': model.machine.cost,
         'data-cafe-machines': model.machine.count,
       },
+      ariaLabel: `${t('커피머신')} ${t('추가')}`,
     },
   ];
 
@@ -1356,16 +1373,18 @@ export function CafeShopSheet({
       title={t(building.name)}
       onClose={onClose}
       demolish={demolish}
-      metric={{ label: t('누적 매출'), icon: '🪙', value: model.totalSalesText, stat: 'totalSales' }}
+      metric={{ label: t('누적 매출'), icon: <ResourceIcon kind="gold" size={16} />, value: model.totalSalesText, stat: 'totalSales' }}
       production={{
         title: t('생산 능력'),
         staffLabel: t('직원 {n}명', { n: model.staffCount }),
+        staffIcon: '🧑‍🍳',
+        staffCount: model.staffCount,
         items: model.production.map((item) => ({
           id: item.id,
           emoji: item.emoji,
           name: t(item.name),
           timeLabel: timeLabel(item.secondsText),
-          subLabel: `🪙 ${item.priceText}`,
+          subLabel: (<><ResourceIcon kind="gold" size={12} /><span>{item.priceText}</span></>),
           dataAttrs: { 'data-seconds': item.seconds },
         })),
         emptyLabel: t('아직 해금된 메뉴가 없어요'),

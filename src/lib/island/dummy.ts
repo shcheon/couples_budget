@@ -152,13 +152,12 @@ export const SHOPS: DummyShop[] = [
 ];
 
 /**
- * 스킬업 비용 — 다음 레벨 n 기준 `80 × n^1.6 G` 반올림 (GDD §10-G).
- * GDD 예시값과 맞추려고 거듭제곱을 소수 둘째 자리까지 자른 뒤 곱한다
- * (Lv.2 242G · Lv.10 3,185G).
+ * 스킬업 비용 — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용): 전부 0.
+ * (Lv.10 MAX 제한은 그대로 — 최고 레벨이면 스킬업 버튼이 사라진다)
  */
 export function skillUpCost(currentLv: number): number {
-  const next = Math.min(10, currentLv + 1);
-  return Math.round(80 * Number(Math.pow(next, 1.6).toFixed(2)));
+  void currentLv;
+  return 0;
 }
 
 export interface DummyGrade {

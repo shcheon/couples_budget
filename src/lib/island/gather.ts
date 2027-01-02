@@ -162,8 +162,8 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
   marketing: [0, 0, 0, 0],
   boat: [0, 0, 0, 0],
 };
-/** 일꾼 생산 비용 — 2027-01-01 사용자 요청 "인력고용은 10g으로 바꿔줘" · 2027-01-02 "인력 고용 10G 유지" */
-export const WORKER_HIRE_COSTS = [10, 10, 10, 10, 10, 10] as const;
+/** 일꾼 생산 비용 — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용): 전부 0 */
+export const WORKER_HIRE_COSTS = [0, 0, 0, 0, 0, 0] as const;
 /**
  * 일꾼 이동 속도 (칸 / 게임 분).
  * 2027-01-01 1차: "이동속도도 너무 빨라 줄여" — 0.8 → 0.2칸/게임분(현실 초당 2.0칸).

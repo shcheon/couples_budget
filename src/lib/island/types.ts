@@ -20,8 +20,8 @@ export type Lighting = 'morning' | 'day' | 'evening' | 'night' | 'dawn';
 /** 수동 미리보기 조명 — 낮 / 저녁 (자동 시간대 조명 위에 덮어쓴다). null 이면 자동 */
 export type LightingOverride = 'day' | 'evening';
 
-/** 배속 — 1x / 2x / 4x (GDD §2) */
-export type GameSpeed = 1 | 2 | 4;
+/** 배속 — 1x / 2x / 4x / 10x (2027-01-02 우측 배속 버튼: 1× → 2× → 4× → 10× 순환) */
+export type GameSpeed = 1 | 2 | 4 | 10;
 
 /** 직원 스킬 3축 (GDD §7-1) */
 export type SkillAxis = 'cook' | 'speed' | 'service';
@@ -668,8 +668,8 @@ export interface MainlandTourist {
   gy: number;
   tx: number;
   ty: number;
-  /** wander 배회 · toPier 선착장으로 이동 · atPier 승선 대기 */
-  phase: 'wander' | 'toPier' | 'atPier';
+  /** wander 배회 · toPier 선착장으로 이동 · atPier 승선 대기 · goHome 하선 후 본토 도시로 귀가 */
+  phase: 'wander' | 'toPier' | 'atPier' | 'goHome';
   /** 배회 목적지에 머무는 남은 시간 (게임 분) */
   timer: number;
   /** 이 관광객이 타려는 본토 출발 시각 (게임 분) */

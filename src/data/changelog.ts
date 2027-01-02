@@ -14,6 +14,28 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v2.1.115',
+    date: '2027-01-02',
+    title: "봉봉 아일랜드 코인 아이콘 통일 · 투명 HUD(우상단 자원 세로 열) · 아이콘 도크 탭 · 카페·모닥불 시트 텍스트 최소화 · 테스트 무료화 · 배속(1/2/4/10×) · 팝업 50% · 여객선 하선/06:00 승선 · 본토 카메라 · 자원별 일꾼 복장 · 관광객 3계층(보유금·외형) · 건물 이름 라벨 제거",
+    items: [
+      "[Fix] 코인 아이콘 통일 — `ShopSheetTemplate.tsx`·`IslandSheets.tsx` 의 `🪙` 이모지를 상단 HUD 와 같은 `<ResourceIcon kind=\"gold\" />` 로 교체(카페 누적 매출·메뉴 판매가·직원 고용·요리/응대 강화·커피머신·미해금 해금 버튼, 나무 부두 업그레이드, 모닥불 인력 고용, 자원 탭 채취·인력 강화, 건설 비용 열) · 버튼 안 `inline-flex` 정렬(`gap: 3px`) · 390×844 넘침 0",
+      "[UI] 상단 HUD 투명 개편 — 배경·박스 없는 HUD: 좌상단 날짜·시간 + 섬 매력도 슬림 게이지(`role=progressbar`) + 방문객/일꾼, 우상단 자원 수치(코인·목재·돌·철광석) 세로 일렬(`.isl-hud-clean`·`.isl-hud-left`·`.isl-hud-rescol`·`.isl-hud-resitem`, text-shadow·아이콘 drop-shadow 로 밝은 잔디·밤 하늘 가독성) · 별도 `gold` 자원 이미지는 HUD 에 표시하지 않음(코인 SVG 1칸뿐)",
+      "[UI] 하단 도크 탭 아이콘화 — `.isl-action` 시각 글자 라벨 제거, 46px 아이콘 타일·28px SVG, `aria-label`·`title`·`data-dock-tab` 유지",
+      "[UI] 카페 시트 텍스트 최소화 — `ShopSheetTemplate.tsx`: 누적 매출 = 코인 SVG + 숫자(라벨은 aria-label) · 생산 능력 헤더 `🧑‍🍳 N`(`data-cafe-staff-count`) · 메뉴 `⏱ 1초` + 코인 가격 · 강화 행 아이콘 + 짧은 이름(직원·요리·응대·머신) + `Lv.N`/짧은 수치(`-15%`·`×2`·`+`) + 코인 0 · 미해금 흐린 메뉴 아이콘 + 🔒 + 코인 가격 버튼 · 리뷰 토글 `★ 평점 (건수) ▾` · i18n en·ja·zh `요리`·`응대`·`머신` 추가",
+      "[UI] 모닥불 시트 아이콘화 — `BuildingSheet` 큰 아이콘 버튼 2개: 👷 + 코인 0(인력 고용) · 🔥 + ↔(모닥불 이동), `aria-label`·`title` 유지 · `.isl-campfire-big` 스타일",
+      "[Change] 테스트용 무료화 — 모든 건설·업그레이드 비용 0: `build.ts`(`buildCost`·`scaledBuildCost`·`landTilePrice`) · `cafe.ts`(메뉴 `unlockCost` 0·커피머신 0·요리/응대 강화 0) · `shopOps.ts` `HIRE_COSTS` 0 · `dummy.ts` `skillUpCost` 0 · `dock.ts` `DOCK_UPGRADE_COSTS` 0 · `gather.ts` `WORKER_HIRE_COSTS`·`GATHER_SPEED_COSTS`·`GATHER_UPGRADE_COSTS` 0 — MAX 잠금·직원 0명 강화 잠금은 유지",
+      "[Feature] 배속 버튼 — 우상단 자원 열 아래 `1×→2×→4×→10×` 순환(`clock.ts` `GAME_SPEEDS`·`nextGameSpeed`·`withSpeed`·`gameMinutesForRealMs(speed)` · `useIslandGame.ts` tick · `storage.ts` `normalizeTime` speed 허용 · `IslandView.tsx` `.isl-speed-fab`, 2× 이상 강조 · 실제 시계·채취·채취·리뷰·여객선 흐름에 반영)",
+      "[Change] 팝업 높이 제한 — `.isl-tray` 계열(일반·자원·노드·카페·shop-tpl·build·preview) `max-height: 50dvh` + 본문 내부 스크롤(390×844 기준 422px 이하)",
+      "[Fix] 여객선 — 본토 도착 시 승객 전원 하선(`ferry.passengers` 0) 후 `goHome` 관광객이 도시 건물로 2.4칸/초 귀가·도착 시 제거(`ferry.ts` `mainlandHomeTarget` · `guests.ts` · `types.ts` `MainlandTourist.phase 'goHome'` · `storage.ts` `normalizeTourist`) · 본토 승선 06:00 시작(`FERRY_BOARDING_START=360`)·08:00 출항 · 출항 후 선착장 대기(`atPier`/`toPier`) 0(남은 손님 `goHome`) · 다음 날 06:00 재승선",
+      "[Change] 격자무늬는 건설 중에만 — `render.ts` `drawIslandBase(showChecker)`: 평소 잔디 단색, `buildGrid`(배치·이동·땅 선택)일 때만 체커+격자 · `IslandCanvas.tsx` `buildGrid = !!L.tool` · 캐시 키에 buildGrid 포함",
+      "[Fix] 최대 축소 시 본토 잘림 — `IslandCanvas.tsx` `contentWorldBounds`·`contentFitZoom`·`zoomMin`(본섬+해협+본토 항구 도시 기준) · 최소 줌에서 콘텐츠 중앙 정렬(390×844 에서 섬·해협·본토 전체가 잘림 없이)",
+      "[Change] 맵 건물 이름 텍스트 제거 — `render.ts` `drawShop` 간판 글자 제거(간판 판·장식 그림은 유지) · 선택 건물 이름표 `drawNameplate` 제거 — 상점·저장고·창고 등 모든 건물(이름은 건물 탭 시 여는 시트 헤더에만)",
+      "[Feature] 일꾼 자원별 복장 — `render.ts` `workerOutfitFor`·`WORKER_LOOKS`: wood 벌목꾼(빨간 플란넬 체크 + 짙은 비니) · stone/iron/gold 광부(남색 작업복 + 노란 안전모, 철·금은 헤드램프) · veggie 농부(초록 멜빵 + 밀짚모자) · fish 어부(파란 조끼 + 버킷햇) · warm/idle 기본 일꾼 복장 · 담당·운반 자원에 따라 이동·채취·운반 중 일관 유지",
+      "[Feature] 관광객 보유금 3계층 — `ferry.ts` `rollGuestBudget`: 거지/알뜰 15%(0~2,500G) · 일반 70%(3,000~14,500G) · 부자/큰손 15%(15,000~50,000G) · `guests.ts` `chooseGuestShop(budget)` 예산에 맞는 가게만(카페는 살 수 있는 해금 메뉴, 그 외는 기본가 이상) · 입장 시 살 수 있는 메뉴/기본가 확인, 못 사면 주문 없이 조용히 귀가(불만 리뷰 없음) · 만족하면 남은 예산 안에서 여러 번 소비, 부자라도 불만족이면 잔액 남기고 즉시 귀가",
+      "[Feature] 관광객 계층별 외형 — `render.ts` `guestTierOf`·`guestVariant`·`tierLook`: 거지/알뜰(수수한 회색·갈색 옷차림, 천 보따리, 모자 없음) · 일반(기존 파스텔 여행객 룩) · 부자/VIP(네이비·버건디·크림 코트, 선글라스, 작은 금빛 왕관, 금빛 쇼핑백) — 본토 관광객·섬 손님 공통",
+    ],
+  },
+  {
     version: 'v2.1.114',
     date: '2027-01-02',
     title: "봉봉 아일랜드 공통 건물 시트 템플릿(테이크아웃 카페 적용) · 재고/온기 제거 · 초기 리뷰 0 · Lv.100 통일 · 부두 업그레이드·여객선 인원 배지·섬 매력도 게이지",

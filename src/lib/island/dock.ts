@@ -24,12 +24,11 @@ export const FERRY_BASE_CAPACITY = 4;
 export const FERRY_CAPACITY_PER_UPGRADE = 1;
 /** Lv.100 최대 정원 — 4 + 99 = 103명 (안전 상한 겸 최대값) */
 export const FERRY_CAPACITY_MAX = FERRY_BASE_CAPACITY + FERRY_CAPACITY_PER_UPGRADE * DOCK_UPGRADE_MAX_COUNT;
-/** 업그레이드 비용 곡선 — Lv.n → n+1: round(2500 × n^1.8) 코인 단일 비용 (99단계, 최대 약 9.8M) */
+/** 업그레이드 비용 곱선 — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용):
+ *  Lv.1~100 업그레이드 99회 전부 0 코인 (MAX 잠금·정원 증가 규칙은 그대로) */
 export const DOCK_UPGRADE_COST_BASE = 2500;
 export const DOCK_UPGRADE_COST_EXP = 1.8;
-export const DOCK_UPGRADE_COSTS: readonly number[] = Array.from({ length: DOCK_UPGRADE_MAX_COUNT }, (_, i) =>
-  Math.round(DOCK_UPGRADE_COST_BASE * Math.pow(i + 1, DOCK_UPGRADE_COST_EXP)),
-);
+export const DOCK_UPGRADE_COSTS: readonly number[] = Array.from({ length: DOCK_UPGRADE_MAX_COUNT }, () => 0);
 /** 본토 선착장 대기줄에 실제로 표시하는 최대 관광객 수 — 그 이상은 성능을 위해 생략 (탑승 인원은 배 위 숫자 배지) */
 export const MAINLAND_VISIBLE_MAX = 12;
 

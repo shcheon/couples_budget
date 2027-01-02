@@ -35,7 +35,9 @@ import { useIslandCloudBackup, type BackupNotice } from '../lib/island/useIsland
 import {
   displayMinute,
   isDayEnd,
+  nextGameSpeed,
   withPaused,
+  withSpeed,
 } from '../lib/island/clock';
 import { startNextDayWorld } from '../lib/island/world';
 import { formatClock, formatNumber } from '../lib/island/selectors';
@@ -239,6 +241,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     if (toastTimer.current !== null) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   }, []);
+
+  /** 2027-01-02 사용자 요청 "우측에 배속 아이콘도 추가해줘 테스트좀 하게" — 1× → 2× → 4× → 10× 순환 */
+  const handleCycleSpeed = useCallback(() => {
+    update((cur) => withSpeed(cur, nextGameSpeed(cur.time.speed)));
+  }, [update]);
 
   /* ---------- Phase 11 — Supabase 자동 백업 (게스트·미로그인은 조용히 로컬만) ---------- */
 
@@ -1340,7 +1347,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           ariaLabel={t('봉봉 아일랜드 섬 지도')}
           onShopTap={openShopDock}
           minute={time.minute}
-          speed={1}
+          speed={time.speed}
           paused={time.paused}
           simGuests={state.sim.guests}
           simBoats={state.sim.boats}
@@ -1464,99 +1471,116 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         ) : null}
       </div>
 
-      {/* 상단 게임 HUD — 보기 전용(탭해도 아무 시트·팝업이 열리지 않는다)
-          자원마다 고유 색 배지 · 반투명 캡슐 · 숫자 고정폭(tabular-nums)으로 한눈에 들어오게 */}
-      <header className="isl-hud">
-        <div className="isl-hud-bar isl-hud-game" role="status">
-          <div className="isl-hud-row isl-hud-res-row">
+      {/* 상단 게임 HUD — 2027-01-02 최신: 배경·박스 없는 투명 HUD
+          좌상단 = 날짜·시간 + 섬 매력도 슬림 게이지 + 방문객/일꾼
+          우상단 = 자원 수치(코인·목재·돌·철광석) 세로 일렬 — text-shadow/드롭섀도로만 가독성 확보 */}
+      <header className="isl-hud isl-hud-clean">
+        <div className="isl-hud-left" role="status">
+          <span className={time.paused ? 'isl-hud-clock is-paused' : 'isl-hud-clock'} data-hud-info="clock">
+            <b className="isl-clock-date" data-hud-date>{dateLabel}</b>
+            <b className="isl-clock-time" data-hud-time>{clockLabel}</b>
+          </span>
+          <span
+            className="isl-hud-appeal"
+            data-hud-info="appeal"
+            aria-label={`${t('섬 매력도')} ${appealValue}`}
+            title={`${t('섬 매력도')} ${appealValue} · ${t('관광객이 남긴 리뷰가 좋을수록 올라가요')}`}
+            data-appeal={appealValue}
+          >
+            <span className="isl-hud-appeal-ico" aria-hidden="true">✨</span>
             <span
-              className="isl-hud-chip is-res is-coin"
-              data-hud-res="coin"
-              aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}
-              title={t('코인')}
+              className="isl-hud-gauge"
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={appealValue}
+              data-appeal-gauge="1"
             >
-              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="gold" size={15} /></span>
-              <b>{compactNumber(coinDisplay, lang)}</b>
+              <i
+                className="isl-hud-gauge-fill"
+                data-appeal-fill={appealValue}
+                style={{ width: `${Math.max(0, Math.min(100, appealValue))}%` }}
+              />
             </span>
+            <b className="isl-hud-gauge-num" data-appeal-num="1">{appealValue}</b>
+          </span>
+          <span className="isl-hud-minirow">
             <span
-              className="isl-hud-chip is-res is-wood"
-              data-hud-res="wood"
-              aria-label={`${t('목재')} ${formatNumber(resources.wood)}`}
-              title={t('목재')}
-            >
-              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="wood" size={15} /></span>
-              <b>{compactNumber(woodDisplay, lang)}</b>
-            </span>
-            <span
-              className="isl-hud-chip is-res is-stone"
-              data-hud-res="stone"
-              aria-label={`${t('돌')} ${formatNumber(resources.stone)}`}
-              title={t('돌')}
-            >
-              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="stone" size={15} /></span>
-              <b>{compactNumber(stoneDisplay, lang)}</b>
-            </span>
-            <span
-              className="isl-hud-chip is-res is-steel"
-              data-hud-res="steel"
-              aria-label={`${t('강철')} ${formatNumber(resources.steel)}`}
-              title={t('강철')}
-            >
-              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="iron" size={15} /></span>
-              <b>{compactNumber(steelDisplay, lang)}</b>
-            </span>
-          </div>
-          <div className="isl-hud-row isl-hud-info-row">
-            <span className={time.paused ? 'isl-hud-chip is-clock is-paused' : 'isl-hud-chip is-clock'} data-hud-info="clock">
-              <b className="isl-clock-date" data-hud-date>{dateLabel}</b>
-              <b className="isl-clock-time" data-hud-time>{clockLabel}</b>
-            </span>
-            <span
-              className="isl-hud-chip is-guests"
+              className="isl-hud-mini"
               data-hud-info="guests"
               aria-label={`${t('방문객')} ${state.sim.guests.length}${t('명')}`}
               title={t('방문객')}
             >
-              <span className="isl-hud-emoji" aria-hidden="true">👥</span>
+              <span aria-hidden="true">👥</span>
               <b>{state.sim.guests.length}</b>
             </span>
-            {/* Phase 13 — 섬 매력도 ✨ (관광객 10점 만족도 ≥6 → ↑ · <6 → ↓) */}
             <span
-              className="isl-hud-chip is-appeal isl-hud-appeal is-gauge"
-              data-hud-info="appeal"
-              aria-label={`${t('섬 매력도')} ${appealValue}`}
-              title={`${t('섬 매력도')} ${appealValue} · ${t('관광객이 남긴 리뷰가 좋을수록 올라가요')}`}
-              data-appeal={appealValue}
-            >
-              <span className="isl-hud-emoji" aria-hidden="true">✨</span>
-              <span
-                className="isl-hud-gauge"
-                role="progressbar"
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={appealValue}
-                data-appeal-gauge="1"
-              >
-                <i
-                  className="isl-hud-gauge-fill"
-                  data-appeal-fill={appealValue}
-                  style={{ width: `${Math.max(0, Math.min(100, appealValue))}%` }}
-                />
-              </span>
-              <b className="isl-hud-gauge-num" data-appeal-num="1">{appealValue}</b>
-            </span>
-            <span
-              className="isl-hud-chip is-workers"
+              className="isl-hud-mini"
               data-hud-res="workers"
               aria-label={`${t('일꾼')} ${state.gather.workers.length}`}
               title={t('일꾼')}
             >
-              <span className="isl-hud-emoji" aria-hidden="true">👷</span>
+              <span aria-hidden="true">👷</span>
               <b>{state.gather.workers.length}</b>
             </span>
-          </div>
+          </span>
+        </div>
+        <div className="isl-hud-rescol" role="status">
+          <span
+            className="isl-hud-resitem is-coin"
+            data-hud-res="coin"
+            aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}
+            title={t('코인')}
+          >
+            <ResourceIcon kind="gold" size={15} />
+            <b>{compactNumber(coinDisplay, lang)}</b>
+          </span>
+          <span
+            className="isl-hud-resitem is-wood"
+            data-hud-res="wood"
+            aria-label={`${t('목재')} ${formatNumber(resources.wood)}`}
+            title={t('목재')}
+          >
+            <ResourceIcon kind="wood" size={15} />
+            <b>{compactNumber(woodDisplay, lang)}</b>
+          </span>
+          <span
+            className="isl-hud-resitem is-stone"
+            data-hud-res="stone"
+            aria-label={`${t('돌')} ${formatNumber(resources.stone)}`}
+            title={t('돌')}
+          >
+            <ResourceIcon kind="stone" size={15} />
+            <b>{compactNumber(stoneDisplay, lang)}</b>
+          </span>
+          <span
+            className="isl-hud-resitem is-steel"
+            data-hud-res="steel"
+            aria-label={`${t('강철')} ${formatNumber(resources.steel)}`}
+            title={t('강철')}
+          >
+            <ResourceIcon kind="iron" size={15} />
+            <b>{compactNumber(steelDisplay, lang)}</b>
+          </span>
         </div>
       </header>
+
+      {/* 2027-01-02 사용자 요청 — 우측 상단 HUD 아래 배속 전환 아이콘 버튼 (탭마다 1× → 2× → 4× → 10×)
+          2× 이상이면 강조색 · 게임 시계/여객선/관광객/일꾼/리뷰가 그 배속으로 흐른다 */}
+      <button
+        type="button"
+        className={time.speed >= 2 ? 'isl-speed-fab is-fast' : 'isl-speed-fab'}
+        data-speed-btn="1"
+        data-speed={time.speed}
+        aria-label={t('배속 {speed}x', { speed: time.speed })}
+        title={t('배속 {speed}x', { speed: time.speed })}
+        onClick={handleCycleSpeed}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+          <path d="M3.5 5.5v13l8-6.5-8-6.5Zm8.6 0v13l8-6.5-8-6.5Z" fill="currentColor" />
+        </svg>
+        <b>{time.speed}×</b>
+      </button>
 
       {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
 
@@ -1705,12 +1729,14 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               className={dock === item.kind || (item.kind === 'build' && !!tool) ? 'isl-action is-on' : 'isl-action'}
               type="button"
               aria-pressed={dock === item.kind}
+              aria-label={item.label}
+              title={item.label}
+              data-dock-tab={item.kind}
               onClick={() => toggleDock(item.kind)}
             >
               <span className={`isl-act-ico ${item.cls}`} aria-hidden="true">
                 {item.icon}
               </span>
-              <span className="isl-act-label">{item.label}</span>
             </button>
           ))}
         </nav>

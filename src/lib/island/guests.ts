@@ -63,13 +63,14 @@ import {
 import { ferryCapacity, ferrySpawnCount } from './dock';
 import {
   createInitialFerry,
+  FERRY_BOARDING_START,
   FERRY_ISLAND_DEPARTURE,
   FERRY_MAINLAND_DEPARTURE,
-  FERRY_PIER_HEAD_MINUTES,
   GUEST_BUDGET_MAX,
   GUEST_BUDGET_MIN,
   GUEST_TILES_PER_GAME_MINUTE,
   boatTravelGameMinutes,
+  mainlandHomeTarget,
   mainlandPierSpot,
   moveTouristFixedSpeed,
   nextWanderTarget,
@@ -116,6 +117,7 @@ import type {
   IslandFx,
   IslandGuest,
   IslandState,
+  MainlandTourist,
   ReviewCause,
   ReviewEntry,
   ReviewMood,
@@ -569,6 +571,8 @@ export interface ShopChoiceOptions {
   excludeId?: string;
   /** 가게별 지금 대기줄 길이 */
   queueLenOf: (shopId: string) => number;
+  /** 2027-01-02 — 관광객 남은 보유금(budget). 주면 그 돈으로 살 수 있는 가게·메뉴만 고른다 */
+  budget?: number;
 }
 
 /**
@@ -591,6 +595,14 @@ export function chooseGuestShop(
     const b = rt.b;
     if (b.id === opts.excludeId) continue;
     if (!shopAcceptingOrders(b.kind, state.time.minute)) continue; // 영업 종료 — 주문 안 받음
+    // 2027-01-02 — 보유금에 맞는 곳만: 카페는 살 수 있는 해금 메뉴가 있어야, 다른 가게는 기본가 이상 있어야
+    if (opts.budget !== undefined) {
+      if (b.kind === 'takeout-cafe') {
+        if (cafeAffordableMenus(state, b.id, opts.budget).length === 0) continue;
+      } else if (opts.budget < shopBasePrice(b.kind)) {
+        continue;
+      }
+    }
     const queueLen = opts.queueLenOf(b.id);
     if (queueLen >= rt.queueMax) continue; // 자동 분산 — 대기줄이 찬 가게는 건너뛴다
     let w = 1;
@@ -741,28 +753,58 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     }
   } else {
     // ②-1 본토 관광객 — 항구(부두) 유무와 상관없이 본토 육지를 배회한다 (승선·출항은 부두가 있을 때만)
-    if (mainlandTourists.length === 0) {
+    //  2027-01-02 — 귀가(goHome) 중인 사람은 "배를 기다리는 관광객" 이 아니다 (도시로 걸어 들어가면 사라진다)
+    const activeTouristCount = () => mainlandTourists.filter((t) => t.phase !== 'goHome').length;
+    if (activeTouristCount() === 0) {
       const seedA = (sim.seed + today * 7919 + minute) >>> 0;
       const seeded = spawnMainlandTouristsForDay(FW, FH, minute, seedA, nextId, ferrySpawnCount(state, seedA));
       if (seeded.tourists.length > 0) {
-        mainlandTourists = seeded.tourists;
+        // 귀가 중인 사람(goHome)은 그대로 두고 새로 배회할 손님만 뒤에 붙인다
+        mainlandTourists = [...mainlandTourists, ...seeded.tourists];
         nextId = seeded.nextId;
         ferryChanged = true;
       }
     }
+    /** 본토로 돌아온 사람을 도시 건물 앞으로 걸어가게 한다 (goHome) */
+    const sendTouristHome = (t: MainlandTourist) => {
+      const home = mainlandHomeTarget(t.id, FW, FH);
+      t.tx = home.x;
+      t.ty = home.y;
+      t.phase = 'goHome';
+      t.timer = 0;
+    };
+    const homeArrived = new Set<number>();
     mainlandTourists.forEach((t, index) => {
+      if (t.phase === 'goHome') {
+        // 2027-01-02 사용자 요청 "페리가 섬에서 본토로 도착했을 때 사람은 다 내려서 집으로 가야지"
+        //  — 고정 속도(2.4칸/초)로 본토 도시 건물 앞까지 걸어간 뒤 도착하면 사라진다
+        if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) homeArrived.add(t.id);
+        return;
+      }
+      // 2027-01-02 사용자 요청 "본토에서 섬으로 가는 배를 탈 때 06시부터 탑승 시작해" /
+      //   "08시 이후에는 페리가 이미 떠난 후니까 대기하는 사람은 없어도 돼"
+      //  — 선착장 대기·승선은 06:00~08:00 (배가 본토에 정박 중일 때) 뿐이다.
+      //    그 밖의 시간(야간·새벽 · 08:00 출항 후)에는 선착장에 서 있지 않는다 — 남아 있으면 집으로 돌아간다
+      const departureMinute = minute >= t.departAt && minute - t.departAt <= 1;
+      const boardingWindow =
+        hasDock && ferry.phase === 'mainland' && ((minute >= FERRY_BOARDING_START && minute < t.departAt) || departureMinute);
+      if ((t.phase === 'atPier' || t.phase === 'toPier') && !boardingWindow) {
+        sendTouristHome(t);
+        if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) homeArrived.add(t.id);
+        return;
+      }
       if (t.phase === 'atPier') {
         t.tx = t.gx;
         t.ty = t.gy;
         return;
       }
-      // 08:00 출항 50게임분 전(07:10)부터 선착장으로 모인다 — 부두가 있고 배가 본토에 있을 때만
+      // 06:00(360)부터 선착장으로 모인다 — 부두가 있고 배가 본토에 있을 때만
       if (
         t.phase === 'wander' &&
         hasDock &&
         ferry.phase === 'mainland' &&
-        minute >= t.departAt - FERRY_PIER_HEAD_MINUTES &&
-        minute <= t.departAt + 1
+        minute >= FERRY_BOARDING_START &&
+        minute < t.departAt
       ) {
         const spot = mainlandPierSpot(index, ferryPier, FW, FH);
         t.tx = spot.x;
@@ -788,6 +830,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         }
       }
     });
+    if (homeArrived.size > 0) {
+      // 귀가 완료 — 도시 건물 앞에 닿은 사람은 목록에서 사라진다
+      mainlandTourists = mainlandTourists.filter((t) => !homeArrived.has(t.id));
+      ferryChanged = true;
+    }
 
     if (!hasDock) {
       // 항구 0개 — 여객선은 절대 운항하지 않는다 (운항 중이던 배는 즉시 회수)
@@ -801,10 +848,12 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           ferry.nextMainlandDepart = FERRY_MAINLAND_DEPARTURE;
           ferryChanged = true;
         }
-        // 2027-01-02 사용자 요청 "본토에서 페리에 사람들이 타는 거는 아무 때나 탈 수 있어. 단 출발 시간만 맞추면 돼"
-        //  — 본토에 정박 중이고 자리가 있으면 선착장에 도착하는 즉시 승선한다 (출항은 08:00 그대로)
+        // 2027-01-02 사용자 요청 "본토에서 섬으로 가는 배를 탈 때 06시부터 탑승 시작해" —
+        //  본토에서의 승선은 06:00(360)부터 08:00 출항 전까지. 그 전(야간·새벽)에는 빈 배로 대기하고
+        //  선착장에 사람이 있어도 태우지 않는다 (전날 돌아온 배는 passengers 0).
+        const boardingOpen = minute >= FERRY_BOARDING_START && minute < ferry.nextMainlandDepart;
         const instantCap = ferryCapacity(state);
-        if (ferry.passengers < instantCap) {
+        if (boardingOpen && ferry.passengers < instantCap) {
           let added = 0;
           mainlandTourists = mainlandTourists.filter((t) => {
             if (t.phase === 'atPier' && ferry.passengers + added < instantCap) {
@@ -833,6 +882,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             }
             return true;
           });
+          // 2027-01-02 사용자 요청 "08시 이후에는 페리가 이미 떠난 후니까 대기하는 사람은 없어도 돼"
+          //  — 정원이 차 못 탔거나 선착장으로 오던 사람은 선착장에 남지 않고 도시 건물로 돌아간다 (goHome)
+          for (const t of mainlandTourists) {
+            if (t.phase === 'atPier' || t.phase === 'toPier') sendTouristHome(t);
+          }
           const extra = boarded - ferry.passengers;
           ferry = {
             ...ferry,
@@ -843,12 +897,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             carriedToIsland: ferry.carriedToIsland + extra,
           };
           ferryChanged = true;
-          // 배가 떠난 뒤에도 본토에는 다음 날 08:00에 탈 다음 손님들이 배회한다
-          if (mainlandTourists.length === 0) {
+          // 배가 떠난 뒤에도 본토에는 다음 날 08:00에 탈 다음 손님들이 배회한다 (귀가 중인 사람은 제외)
+          if (!mainlandTourists.some((t) => t.phase !== 'goHome')) {
             const seedB = (sim.seed + today * 7919 + minute + 1) >>> 0;
             const next = spawnMainlandTouristsForDay(FW, FH, minute, seedB, nextId, ferrySpawnCount(state, seedB));
             if (next.tourists.length > 0) {
-              mainlandTourists = next.tourists;
+              // 귀가 중인 사람(goHome)은 그대로 두고 다음 날 손님만 뒤에 붙인다
+              mainlandTourists = [...mainlandTourists, ...next.tourists];
               nextId = next.nextId;
             }
           }
@@ -866,7 +921,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       } else if (ferry.phase === 'island') {
         if (ferry.passengers > 0) {
           // 도착하면 한 명씩 하선 — 예산을 들고 섬에서 하루 종일 자유 관광(카페 등 소비)
-          const target = chooseGuestShop(state, runtimes, rand, { queueLenOf });
+          // 2027-01-02 — 관광객마다 보유금이 다르다(거지형·일반·부자형): 예산에 맞는 가게만 고른다
+          const guestBudget = rollGuestBudget(rand);
+          const target = chooseGuestShop(state, runtimes, rand, { queueLenOf, budget: guestBudget });
           guests.push({
             id: nextId++,
             look: Math.floor(rand() * GUEST_LOOK_COUNT),
@@ -878,7 +935,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             timer: 0,
             wp: 0,
             born: minute,
-            budget: rollGuestBudget(rand),
+            budget: guestBudget,
             ...(target ? { shopId: target.id, visitsLeft: rollExtraVisits(rand) } : {}),
           });
           ferry.passengers -= 1;
@@ -909,17 +966,41 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       } else if (ferry.phase === 'to-mainland') {
         ferry.timer -= 1;
         if (ferry.timer <= 0) {
+          // 2027-01-02 사용자 요청 "페리가 섬에서 본토로 도착했을 때 사람은 다 내려서 집으로 가야지"
+          //  — 접안 즉시 타고 있던 승객 전원이 본토 선착장에 내려(passengers 0 → 빈 배 · 배지 숨김)
+          //     각자 본토 도시 건물 앞으로 고정 속도(2.4칸/초)로 걸어가 도착하면 사라진다 (goHome)
+          const landing = ferry.passengers;
+          const homeTrips = ferry.trips + 1;
+          for (let i = 0; i < landing; i += 1) {
+            const spot = mainlandPierSpot(i, ferryPier, FW, FH);
+            const home = mainlandHomeTarget(nextId, FW, FH);
+            mainlandTourists.push({
+              id: nextId++,
+              look: Math.floor(rand() * GUEST_LOOK_COUNT),
+              gx: spot.x,
+              gy: spot.y,
+              tx: home.x,
+              ty: home.y,
+              phase: 'goHome',
+              timer: 0,
+              departAt: FERRY_MAINLAND_DEPARTURE,
+              budget: rollGuestBudget(rand),
+              seed: Math.floor(rand() * 0x7fffffff),
+            });
+          }
           ferry = {
             ...ferry,
             phase: 'mainland',
             passengers: 0,
             timer: 0,
             duration: 0,
-            trips: ferry.trips + 1,
+            trips: homeTrips,
             nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
           };
+          ferryChanged = true;
+        } else {
+          ferryChanged = true;
         }
-        ferryChanged = true;
       }
     }
   }
@@ -1188,7 +1269,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (!rt) {
         // 가게가 사라졌거나(철거·비시즌) 아직 정하지 않았으면 새로 고른다
         if (guest.shopId !== undefined && !shopById.has(guest.shopId)) guest.shopId = undefined;
-        const alt = chooseGuestShop(state, runtimes, rand, { queueLenOf });
+        const alt = chooseGuestShop(state, runtimes, rand, { queueLenOf, budget: guest.budget ?? GUEST_BUDGET_MAX });
         if (!alt) {
           guest.phase = 'leave';
           guest.wp = 0;
@@ -1214,7 +1295,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           const waiting = queueOf(rt.b.id);
           // 2027-01-02 — 재고 기능 제거: 재고 0이어도 품절 없이 정상 주문·판매한다.
           // 2027-01-02 — 테이크아웃 카페: 예산으로 살 수 있는 해금 메뉴가 없으면 주문 없이 항구로 돌아간다
-          if (rt.b.kind === 'takeout-cafe' && cafeAffordableMenus(state, rt.b.id, guest.budget ?? GUEST_BUDGET_MAX).length === 0) {
+          // 2027-01-02 — 보유금에 맞는 것만: 살 수 있는 게 없는 가게면 주문 없이 조용히 돌아간다 (불만 리뷰 없음)
+          const arriveBudget = guest.budget ?? GUEST_BUDGET_MAX;
+          const cannotAfford =
+            rt.b.kind === 'takeout-cafe'
+              ? cafeAffordableMenus(state, rt.b.id, arriveBudget).length === 0
+              : arriveBudget < shopBasePrice(rt.b.kind);
+          if (cannotAfford) {
             guest.phase = 'leave';
             guest.atDock = false;
             guest.visitsLeft = 0;
@@ -1270,7 +1357,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             guest.ty = spot.y;
           } else {
             // 대기줄이 꽉 참 — 덜 붐비는 다른 가게로 가거나, 갈 곳이 없으면 실망하고 떠난다
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: rt.b.id, queueLenOf });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: rt.b.id, queueLenOf, budget: guest.budget ?? GUEST_BUDGET_MAX });
             if (alt) {
               guest.shopId = alt.id;
             } else {
@@ -1435,7 +1522,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           const visitsLeft = guest.visitsLeft ?? 0;
           if (lastKind === 'takeout-cafe') {
             // 같은 카페에 다시 줄 서거나, 다른 가게가 있으면 그곳으로
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget });
             const same =
               guest.shopId && runtimes.has(guest.shopId) && cafeAffordableMenus(state, guest.shopId, budget).length > 0
                 ? shopById.get(guest.shopId) ?? null
@@ -1450,7 +1537,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               leaveNow();
             }
           } else if (visitsLeft > 0) {
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget });
             if (alt) {
               guest.visitsLeft = visitsLeft - 1;
               guest.shopId = alt.id;
@@ -1572,12 +1659,32 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (b.kind === 'takeout-cafe') {
         // 2027-01-02 — 해금 메뉴 중 예산으로 살 수 있는 것을 주문, 제작 시간 = 기본 × 직원 배율 × (1 - 요리 숙련도 %)
         const affordable = cafeAffordableMenus(state, b.id, front.budget ?? GUEST_BUDGET_MAX);
+        if (affordable.length === 0) {
+          // 살 수 있는 메뉴가 없다 — 주문 없이 조용히 돌아간다 (돈 못 썼다고 불만 리뷰 없음)
+          front.phase = 'leave';
+          front.atDock = false;
+          front.visitsLeft = 0;
+          front.shopId = undefined;
+          front.wp = 0;
+          clearRoute(front);
+          return true;
+        }
         const pick = affordable[Math.floor(rand() * affordable.length)] ?? cafeMenu(DEFAULT_CAFE_MENU)!;
         front.menu = pick.id;
         const orderMinutes = cafeOrderMinutesFor(state, b.id, pick.id);
         front.timer = orderMinutes;
         front.serviceTotal = orderMinutes;
       } else {
+        if ((front.budget ?? GUEST_BUDGET_MAX) < shopBasePrice(b.kind)) {
+          // 보유금이 기본가보다 적다 — 주문 없이 조용히 돌아간다
+          front.phase = 'leave';
+          front.atDock = false;
+          front.visitsLeft = 0;
+          front.shopId = undefined;
+          front.wp = 0;
+          clearRoute(front);
+          return true;
+        }
         front.timer = rt.serviceMinutes;
         front.serviceTotal = rt.serviceMinutes;
       }

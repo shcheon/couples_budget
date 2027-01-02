@@ -15,10 +15,11 @@
  *
  * 재고(원두·음료·재료) · 온기 · 대기 인원 · 동시 제조 표시는 없다.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useI18n } from '../../lib/i18n';
 import { DEMOLISH_GLYPH_PATHS } from '../../lib/island/glyphs';
 import type { ReviewCause, ReviewMood } from '../../lib/island/types';
+import { ResourceIcon } from '../ResourceIcon';
 
 export interface ShopSheetTemplateDemolish {
   canDemolish: boolean;
@@ -28,7 +29,8 @@ export interface ShopSheetTemplateDemolish {
 
 export interface ShopSheetTemplateMetric {
   label: string;
-  icon?: string;
+  /** 아이콘 — 상단 HUD 와 같은 코인 SVG (`<ResourceIcon kind="gold" />`) 등 */
+  icon?: ReactNode;
   value: string;
   /** 값 뒤 단위 (예: G) */
   unit?: string;
@@ -41,8 +43,8 @@ export interface ShopSheetTemplateProductionItem {
   emoji: string;
   name: string;
   timeLabel: string;
-  /** 판매가 등 보조 정보 */
-  subLabel?: string;
+  /** 판매가 등 보조 정보 (예: 코인 아이콘 + `2.5K`) */
+  subLabel?: ReactNode;
   dataAttrs?: Record<string, string | number>;
 }
 
@@ -72,7 +74,7 @@ export interface ShopSheetTemplateRow {
   locked?: boolean;
   /** 코인 부족 등으로 살 수 없음 */
   canBuy: boolean;
-  /** 우측 비용 표시 (🪙 34.8K) — null 이면 MAX 표시 */
+  /** 우측 비용 표시 (코인 아이콘 + 34.8K) — null 이면 MAX 표시 */
   costLabel: string | null;
   /** 우측에 표시할 버튼/뱃지 문구 */
   actionLabel?: string;
@@ -100,6 +102,9 @@ export interface ShopSheetTemplateProps {
   production: {
     title: string;
     staffLabel: string;
+    /** 2027-01-02 텍스트 최소화 — 헤더는 아이콘+숫자만 (예: 🧑‍🍳 2). 없으면 title·staffLabel 글자 */
+    staffIcon?: string;
+    staffCount?: number;
     items: ShopSheetTemplateProductionItem[];
     emptyLabel?: string;
     /** 생산 능력 잠금 안내 (직원 0명 등) */
@@ -201,23 +206,34 @@ export function ShopSheetTemplate({
       </div>
 
       <div className="isl-tray-body isl-tpl-body">
-        {/* ① 핵심 지표 — 누적 매출 (K/M) */}
-        <div className="isl-tpl-metric" data-stat={metric.stat ?? 'totalSales'} data-tpl-metric={metric.stat ?? 'totalSales'}>
-          <span className="isl-tpl-metric-label">
-            {metric.icon ? <span aria-hidden="true">{metric.icon}</span> : null}
-            {metric.label}
-          </span>
+        {/* ① 핵심 지표 — 코인 아이콘 + 숫자만 (라벨은 aria-label/title 로) */}
+        <div
+          className="isl-tpl-metric"
+          data-stat={metric.stat ?? 'totalSales'}
+          data-tpl-metric={metric.stat ?? 'totalSales'}
+          aria-label={`${metric.label} ${metric.value}${metric.unit ?? ''}`}
+          title={metric.label}
+        >
           <b className="isl-tpl-metric-value" data-tpl-metric-value="1">
-            {metric.value}
+            {metric.icon ? <span className="isl-tpl-metric-ico" aria-hidden="true">{metric.icon}</span> : null}
+            <span>{metric.value}</span>
             {metric.unit ? <small>{metric.unit}</small> : null}
           </b>
         </div>
 
-        {/* ② 생산 능력 — 직원 N명 + 해금된 메뉴만 */}
+        {/* ② 생산 능력 — 🧑‍🍳 N + 해금된 메뉴 카드(아이콘 + ⏱시간 + 코인 가격) */}
         <section className="isl-tpl-section isl-tpl-production" data-tpl-section="production" data-cafe-production="1">
           <header className="isl-tpl-sec-head">
-            <h4 className="isl-tpl-sec-title">{production.title}</h4>
-            <span className="isl-tpl-badge is-staff" data-cafe-staff-count={production.staffLabel}>{production.staffLabel}</span>
+            {production.staffCount !== undefined ? (
+              <h4 className="isl-tpl-sec-title" aria-label={`${production.title} · ${production.staffLabel}`} title={`${production.title} · ${production.staffLabel}`}>
+                <span className="isl-tpl-staff-pill" data-cafe-staff-count={production.staffLabel}>
+                  <span aria-hidden="true">{production.staffIcon ?? '🧑‍🍳'}</span>
+                  <b>{production.staffCount}</b>
+                </span>
+              </h4>
+            ) : (
+              <h4 className="isl-tpl-sec-title">{production.title}</h4>
+            )}
           </header>
           {production.locked ? (
             <p className="isl-tpl-lock-note" role="status" data-tpl-production-locked="1">
@@ -237,7 +253,7 @@ export function ShopSheetTemplate({
                 >
                   <span className="isl-tpl-prod-emoji" aria-hidden="true">{item.emoji}</span>
                   <b className="isl-tpl-prod-name">{item.name}</b>
-                  <span className="isl-tpl-prod-time" data-cafe-prod-time={item.timeLabel}>{item.timeLabel}</span>
+                  <span className="isl-tpl-prod-time" data-cafe-prod-time={item.timeLabel} aria-label={`${t('제작 시간')} ${item.timeLabel}`}><span aria-hidden="true">⏱</span> {item.timeLabel}</span>
                   {item.subLabel ? <small className="isl-tpl-prod-sub">{item.subLabel}</small> : null}
                 </li>
               ))}
@@ -296,8 +312,8 @@ export function ShopSheetTemplate({
                           {row.actionLabel ? <span className="isl-tpl-row-action">{row.actionLabel}</span> : null}
                           {row.costLabel ? (
                             <span className="isl-tpl-row-cost-num">
-                              {row.costLabel}
-                              <span aria-hidden="true"> 🪙</span>
+                              <ResourceIcon kind="gold" size={13} />
+                              <span>{row.costLabel}</span>
                             </span>
                           ) : null}
                         </>
@@ -310,19 +326,22 @@ export function ShopSheetTemplate({
           </ul>
         </section>
 
-        {/* ④ 미해금 메뉴 — 해금 안 된 메뉴만 (모두 해금되면 구역 숨김) */}
+        {/* ④ 미해금 메뉴 — 흐린 메뉴 아이콘 + 🔒 + 코인 가격 버튼 (글자 최소화) */}
         {locked.items.length > 0 ? (
-          <section className="isl-tpl-section isl-tpl-locked" data-tpl-section="locked" data-cafe-locked="1">
-            <header className="isl-tpl-sec-head">
-              <h4 className="isl-tpl-sec-title">{locked.title}</h4>
-            </header>
+          <section className="isl-tpl-section isl-tpl-locked" data-tpl-section="locked" data-cafe-locked="1" aria-label={locked.title}>
             <ul className="isl-tpl-locked-grid">
               {locked.items.map((item) => (
                 <li key={item.id} className="isl-tpl-locked-card" data-cafe-menu={item.id} data-unlocked="0" {...item.dataAttrs}>
-                  <span className="isl-tpl-prod-emoji is-dim" aria-hidden="true">{item.emoji}</span>
+                  <span className="isl-tpl-locked-ico" aria-hidden="true">
+                    <span className="isl-tpl-prod-emoji is-dim">{item.emoji}</span>
+                    <i className="isl-tpl-lock">🔒</i>
+                  </span>
                   <span className="isl-tpl-locked-mid">
                     <b className="isl-tpl-prod-name">{item.name}</b>
-                    <small className="isl-tpl-locked-cost" data-unlock-cost-label={item.costLabel}>🪙 {item.costLabel}</small>
+                    <small className="isl-tpl-locked-cost" data-unlock-cost-label={item.costLabel}>
+                      <ResourceIcon kind="gold" size={12} />
+                      <span>{item.costLabel}</span>
+                    </small>
                   </span>
                   <button
                     type="button"
@@ -330,11 +349,14 @@ export function ShopSheetTemplate({
                     data-unlock-menu={item.id}
                     disabled={!item.canBuy}
                     aria-disabled={!item.canBuy}
+                    aria-label={`${item.buttonLabel} ${item.name} · ${item.costLabel}`}
+                    title={item.buttonLabel}
                     onClick={() => {
                       if (item.canBuy) item.onBuy();
                     }}
                   >
-                    {item.buttonLabel}
+                    <ResourceIcon kind="gold" size={13} />
+                    <b>{item.costLabel}</b>
                   </button>
                 </li>
               ))}
@@ -343,26 +365,25 @@ export function ShopSheetTemplate({
           </section>
         ) : null}
 
-        {/* ⑤ 리뷰 보기 — 기본 접힘 */}
+        {/* ⑤ 리뷰 — ★ 평점 (건수) + 화살표 토글 하나로 (기본 접힘) */}
         <section className="isl-tpl-section isl-tpl-reviews" data-tpl-section="reviews" data-cafe-reviews="1">
           <button
             type="button"
             className={reviewsOpen ? 'isl-tpl-review-toggle is-open' : 'isl-tpl-review-toggle'}
             aria-expanded={reviewsOpen}
             aria-controls={reviewTitleId}
+            aria-label={`${reviewsOpen ? reviews.collapseLabel : reviews.toggleLabel} ${reviews.ratingLabel} (${reviews.countLabel})`}
+            title={reviewsOpen ? reviews.collapseLabel : reviews.toggleLabel}
             data-cafe-reviews-toggle="1"
             onClick={() => setReviewsOpen((open) => !open)}
           >
             <span className="isl-tpl-review-star" aria-hidden="true">★</span>
             <b className="isl-tpl-review-rating" data-cafe-rating={reviews.ratingLabel}>{reviews.ratingLabel}</b>
-            <span className="isl-tpl-review-label">
-              {reviewsOpen ? reviews.collapseLabel : reviews.toggleLabel} ({reviews.countLabel})
-            </span>
+            <span className="isl-tpl-review-count">({reviews.count})</span>
             <span className={reviewsOpen ? 'isl-tpl-review-caret is-open' : 'isl-tpl-review-caret'} aria-hidden="true">▾</span>
           </button>
           {reviewsOpen ? (
-            <div id={reviewTitleId} className="isl-tpl-review-body" data-cafe-reviews-open="1">
-              <h4 className="isl-tpl-sub-title">{reviews.title}</h4>
+            <div id={reviewTitleId} className="isl-tpl-review-body" data-cafe-reviews-open="1" aria-label={reviews.title}>
               {reviews.items.length > 0 ? (
                 <ul className="isl-reviews">
                   {reviews.items.map((review, index) => (

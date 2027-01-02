@@ -56,6 +56,7 @@ import type {
   FreshState,
   GameMeta,
   GameSettings,
+  GameSpeed,
   GatherState,
   GatherWorker,
   GuestPhase,
@@ -199,7 +200,7 @@ const isBuildingKind = (value: unknown): value is Building['kind'] =>
 
 function normalizeTime(raw: unknown, init: TimeState): TimeState {
   const r = isRec(raw) ? raw : {};
-  const speed = 1 as const; // 배속 제거 — 옛 저장의 2x/4x도 1x로
+  const speed: GameSpeed = r.speed === 2 || r.speed === 4 || r.speed === 10 ? r.speed : 1; // 2027-01-02 배속 버튼(1×·2×·4×·10×)
   return {
     season: isSeason(r.season) ? r.season : init.season,
     day: num(r.day, init.day, { min: 1, max: 28, int: true }),
@@ -571,7 +572,7 @@ function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencer
 function normalizeTourist(value: unknown, index: number): MainlandTourist | null {
   if (!isRec(value)) return null;
   const phase =
-    value.phase === 'wander' || value.phase === 'toPier' || value.phase === 'atPier' ? value.phase : null;
+    value.phase === 'wander' || value.phase === 'toPier' || value.phase === 'atPier' || value.phase === 'goHome' ? value.phase : null;
   if (!phase) return null;
   return {
     id: num(value.id, index + 1, { min: 1, max: 9999999, int: true }),
