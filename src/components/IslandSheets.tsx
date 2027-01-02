@@ -15,23 +15,20 @@ import { SEASON_LABEL_KEYS } from '../lib/island/initialState';
 import {
   canAfford,
   LANDSCAPE_SPECS,
-  MATERIAL_PRICES,
   landTilePrice,
   landTileRefund,
   deletableLandTiles,
   scaledBuildCost,
   specFor,
   type BuildCost,
-  type MaterialKey,
 } from '../lib/island/build';
-import { AUTO_ORDER_COST, ROBOT_COST } from '../lib/island/automation';
 import {
   isShopOpen,
   shopNeedsStock,
   shopSeason,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
-import { shopStockItem, shopStockProfile, shopStockSection } from '../lib/island/shopStockNames';
+import { shopStockProfile, shopStockSection } from '../lib/island/shopStockNames';
 import { processingSlots } from '../lib/island/guests';
 import {
   CAMPAIGN_ORDER,
@@ -42,7 +39,6 @@ import {
   SHOP_AD_SALES_MULT,
 } from '../lib/island/marketing';
 import {
-  CAMPFIRE_MAX_IDLE,
   campfireIdleCount,
   carryCap,
   formatGatherSeconds,
@@ -75,7 +71,6 @@ import {
   hireCostFor,
   isShopKind,
   marketPriceFor,
-  marketTrendFor,
   RECOVERY_SPEC,
   recoveryStatus,
   rootCauseSummary,
@@ -222,7 +217,6 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
   const { t } = useI18n();
   const g = state?.gather;
   const nextHire = g ? workerHireCost(g.workers.length) : null;
-  const campfireFull = building.kind === 'campfire' && !!state && campfireIdleCount(state, building.id) >= CAMPFIRE_MAX_IDLE;
   return (
     <IslandSheet
       id="islBuildingTitle"
@@ -242,19 +236,16 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
       ) : null}
       {building.kind === 'campfire' ? (
         <>
-          {/* 2027-01-02 사용자 요청 "모닥불에 인력 현황숫자만 보여줘" — 긴 안내 대신 숫자만(현재 유휴 / 최대 8명) */}
+          {/* 2027-01-02 사용자 요청 "최대 8명 인력 배치도 제거 — 현재 유휴 인원 숫자만" — 👷 N 만 깔끔하게 */}
           {state ? (
             <div
               className="isl-campfire-count"
               data-campfire-count="1"
               data-campfire-idle={campfireIdleCount(state, building.id)}
-              data-campfire-max={CAMPFIRE_MAX_IDLE}
-              aria-label={t('모닥불 일꾼 {n}/{max}명', { n: campfireIdleCount(state, building.id), max: CAMPFIRE_MAX_IDLE })}
+              aria-label={t('모닥불 일꾼 {n}명', { n: campfireIdleCount(state, building.id) })}
             >
               <span className="isl-campfire-count-ico" aria-hidden="true">👷</span>
               <b>{campfireIdleCount(state, building.id)}</b>
-              <span className="isl-campfire-count-sep" aria-hidden="true">/</span>
-              <span className="isl-campfire-count-max">{CAMPFIRE_MAX_IDLE}</span>
             </div>
           ) : null}
           {/* 2027-01-02 사용자 요청 "인력 고용은 모닥불에서만 할 수 있도록" — 모닥불 시트 안에서 바로 고용 */}
@@ -263,11 +254,10 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
               {nextHire !== null ? (
                 <button
                   type="button"
-                  className={state.resources.coin >= nextHire && !campfireFull ? 'isl-btn is-primary isl-campfire-hire-btn' : 'isl-btn isl-campfire-hire-btn is-soft'}
+                  className={state.resources.coin >= nextHire ? 'isl-btn is-primary isl-campfire-hire-btn' : 'isl-btn isl-campfire-hire-btn is-soft'}
                   data-hire-worker="1"
                   data-campfire-id={building.id}
                   data-cost={nextHire}
-                  data-campfire-full={campfireFull ? 1 : 0}
                   data-campfire-idle={campfireIdleCount(state, building.id)}
                   onClick={() => onHireWorker(building.id)}
                 >
@@ -277,11 +267,6 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
               ) : (
                 <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
               )}
-              {campfireFull ? (
-                <p className="isl-note is-warn" data-campfire-full-hint="1">
-                  {t('모닥불에 있는 일꾼이 많아요. 일꾼을 일 시킨 뒤 고용해 주세요')}
-                </p>
-              ) : null}
             </div>
           ) : null}
           {onMove ? (
@@ -379,13 +364,11 @@ export function BuildSheet({
   onClose,
   onToast,
   onPickBuild,
-  onBuyMaterial,
   onEditMode,
   onStartLand,
   onStartLandDelete,
 }: SheetProps & {
   onPickBuild: (kind: BuildingKind) => void;
-  onBuyMaterial: (material: MaterialKey) => void;
   onEditMode: () => void;
   onStartLand: () => void;
   onStartLandDelete: () => void;
@@ -504,32 +487,6 @@ export function BuildSheet({
       </>) : null}
       </>)}
 
-      {/* 부두 상인 고급 자재 구매 (강철 12G) */}
-      {category === 'props' && state.buildings.some((b) => b.kind === 'dock') ? <section className="isl-card isl-merchant">
-        <h4 className="isl-sec-title">{t('부두 상인')}</h4>
-        <p className="isl-note">{t('강철 12G로 고급 자재를 사요')}</p>
-        <div className="isl-merchant-row">
-          {(['steel'] as const).map((mat) => (
-            <div key={mat} className="isl-merchant-item">
-              <span className="isl-shop-emoji" aria-hidden="true"><ResourceIcon kind="iron" size={20} /></span>
-              <div className="isl-merchant-info">
-                <b>{t('강철')}</b>
-                <span>🪙{fmt(MATERIAL_PRICES[mat])}</span>
-                <small>🎒{state.resources[mat]}</small>
-              </div>
-              <button
-                type="button"
-                className="isl-mini-btn is-buy"
-                data-material={mat}
-                onClick={() => onBuyMaterial(mat)}
-                aria-label={`${t('강철')} ${t('구매')} ${fmt(MATERIAL_PRICES[mat])}G`}
-              >
-                {t('구매')}
-              </button>
-            </div>
-          ))}
-        </div>
-      </section> : null}
     </IslandSheet>
   );
 }
@@ -630,85 +587,6 @@ function StaffBlock({ state, building, onHire, onSkillUp }: { state: IslandState
           {t('직원 가득 참')}
         </p>
       )}
-    </section>
-  );
-}
-
-interface AutomationActions {
-  onBuyRobot: () => void;
-  onToggleRobot: () => void;
-  onBuyAutoOrder: () => void;
-  onToggleAutoOrder: () => void;
-}
-
-/** 자동화 도우미: 청소 로봇 2,500G · 자동 발주 도우미 3,000G + ON/OFF 토글 */
-function AutomationBlock({ state, shopKind, onBuyRobot, onToggleRobot, onBuyAutoOrder, onToggleAutoOrder }: { state: IslandState; shopKind: string } & AutomationActions) {
-  const { t } = useI18n();
-  const auto = state.automation;
-  const autoBasicItem = shopStockItem(shopKind, 'basic');
-  return (
-    <section className="isl-card isl-automation" aria-label={t('자동화 도우미')} data-automation-unlocked="1">
-      <h4 className="isl-sec-title">🤖 {t('자동화 도우미')}</h4>
-      <div className="isl-auto-list">
-        <div className="isl-auto-card" data-auto="robot" data-owned={auto.robot.owned ? '1' : '0'} data-enabled={auto.robot.enabled ? '1' : '0'}>
-          <span className="isl-auto-emoji" aria-hidden="true">🧹</span>
-          <div className="isl-auto-mid">
-            <b>{t('청소 로봇')}</b>
-            <small>{t('쓰레기 1개/게임 10분 자동 소화 · 온기 +1')}</small>
-            {auto.robot.owned ? <small className="isl-auto-count">{t('청소 {n}회', { n: auto.robotCleaned })}</small> : null}
-          </div>
-          {auto.robot.owned ? (
-            <button
-              type="button"
-              className={auto.robot.enabled ? 'isl-mini-btn is-toggle is-on' : 'isl-mini-btn is-toggle'}
-              data-toggle="robot"
-              aria-pressed={auto.robot.enabled}
-              onClick={onToggleRobot}
-            >
-              {auto.robot.enabled ? t('ON') : t('OFF')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="isl-mini-btn"
-              data-buy="robot"
-              onClick={onBuyRobot}
-            >
-              {fmt(ROBOT_COST)}G
-            </button>
-          )}
-        </div>
-        <div className="isl-auto-card" data-auto="autoOrder" data-owned={auto.autoOrder.owned ? '1' : '0'} data-enabled={auto.autoOrder.enabled ? '1' : '0'}>
-          <span className="isl-auto-emoji" aria-hidden="true">📦</span>
-          <div className="isl-auto-mid">
-            <b>{t('자동 발주 도우미')}</b>
-            <small>{t('재고 20% 이하 시 {item} 자동 발주 · 시세 1.2배 초과면 내일로', { item: t(autoBasicItem.name) })}</small>
-            {auto.autoOrder.owned ? (
-              <small className="isl-auto-count">{t('발주 {n}칸 · {c}G 사용', { n: auto.autoOrderCount, c: fmt(auto.autoOrderSpent) })}</small>
-            ) : null}
-          </div>
-          {auto.autoOrder.owned ? (
-            <button
-              type="button"
-              className={auto.autoOrder.enabled ? 'isl-mini-btn is-toggle is-on' : 'isl-mini-btn is-toggle'}
-              data-toggle="autoOrder"
-              aria-pressed={auto.autoOrder.enabled}
-              onClick={onToggleAutoOrder}
-            >
-              {auto.autoOrder.enabled ? t('ON') : t('OFF')}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="isl-mini-btn"
-              data-buy="autoOrder"
-              onClick={onBuyAutoOrder}
-            >
-              {fmt(AUTO_ORDER_COST)}G
-            </button>
-          )}
-        </div>
-      </div>
     </section>
   );
 }
@@ -1135,14 +1013,9 @@ export function ShopSheet({
   onSkillUp,
   onBuyIngredient,
   onRecovery,
-  onBuyRobot,
-  onToggleRobot,
-  onBuyAutoOrder,
-  onToggleAutoOrder,
   demolish,
 }: SheetProps &
-  StaffActions &
-  AutomationActions & {
+  StaffActions & {
     shopId: string;
     onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
     onRecovery: (key: RecoveryKey) => void;
@@ -1166,19 +1039,13 @@ export function ShopSheet({
   const freshLots = freshLotsSummary(state, building.id);
   const causes = rootCauseSummary(state, building.id);
   const discards = state.opsLog.filter((entry) => entry.kind === 'freshDiscard' && entry.shopId === building.id).slice(0, 2);
-  // Phase 10 — 시즌 한정 시설 · 펜션 숙박 · 자동 발주
+  // Phase 10 — 시즌 한정 시설 · 펜션 숙박
   const seasonDef = shopSeason(building.kind);
   const openNow = isShopOpen(building, state.time.season);
   const seasonName = seasonDef ? t(SEASON_LABEL_KEYS[seasonDef]) : '';
   const isPension = building.kind === 'pension';
   const stayCount = state.sim.guests.filter((g) => g.phase === 'stay' && g.shopId === building.id).length;
   const pensionCond = isPension ? pensionMorningCondition(state, building) : null;
-  const autoState = state.automation.autoOrder.owned
-    ? state.automation.autoOrder.enabled
-      ? t('자동 발주 ON')
-      : t('자동 발주 OFF')
-    : t('자동 발주 · Lv.3 해금');
-  const autoOn = state.automation.autoOrder.owned && state.automation.autoOrder.enabled;
 
   return (
     <IslandSheet
@@ -1201,9 +1068,9 @@ export function ShopSheet({
           <span>{t('대기')}</span>
           <b>{t('{n}명', { n: building.waiting ?? 0 })}</b>
         </div>
-        <div className="isl-stat">
-          <span>{t('오늘 매출')}</span>
-          <b>{fmt(building.todaySales ?? 0)}G</b>
+        <div className="isl-stat" data-stat="totalSales">
+          <span>{t('누적 매출')}</span>
+          <b>{fmt(building.totalSales ?? building.todaySales ?? 0)}G</b>
         </div>
         {isPension ? (
           <div className="isl-stat" data-stay={stayCount}>
@@ -1312,11 +1179,6 @@ export function ShopSheet({
             {t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', { grade: t(stockProfile.grades[entry.grade].name), qty: entry.qty })}
           </p>
         ))}
-        <div className="isl-fresh">
-          <span className={autoOn ? 'isl-chip is-on' : 'isl-chip is-off'} data-auto-chip={autoOn ? 'on' : 'off'}>
-            {autoState}
-          </span>
-        </div>
       </section>
       )}
 
@@ -1327,14 +1189,11 @@ export function ShopSheet({
           <h4 className="isl-sec-title" data-buy-section={building.kind}>
             <span aria-hidden="true">{stockSection.emoji}</span> {t('{section} 구매', { section: t(stockSection.name) })}
           </h4>
-          <span className="isl-market-label">{t('오늘의 시세')}</span>
         </div>
         <div className="isl-grade-grid">
           {GRADES.map((grade) => {
+            // 2027-01-02 사용자 요청 "식자재 시세도 안 바껴도 돼" — 시세 변동 없이 정가 고정
             const price = marketPriceFor(state, grade.id);
-            const trend = marketTrendFor(state, grade.id);
-            const trendLabel =
-              trend === 'up' ? t('어제보다 비싸요') : trend === 'down' ? t('어제보다 싸요') : t('어제와 같아요');
             const item = stockProfile.grades[grade.id];
             return (
               <button
@@ -1343,20 +1202,15 @@ export function ShopSheet({
                 className={`isl-grade is-${grade.id}`}
                 data-grade={grade.id}
                 data-price={price}
-                data-trend={trend}
+                data-trend="same"
                 data-item={item.name}
                 onClick={() => onBuyIngredient(building.id, grade.id)}
-                aria-label={`${t(item.name)} ${t('1칸 구매')} ${price}G · ${trendLabel}`}
-                title={`${trendLabel} · ${t(grade.name)}`}
+                aria-label={`${t(item.name)} ${t('1칸 구매')} ${price}G`}
+                title={`${t(grade.name)} · ${price}G`}
               >
                 <span className="isl-grade-emoji" aria-hidden="true">{item.emoji}</span>
                 <span className="isl-grade-name">{t(item.name)}</span>
-                <b className="isl-grade-price">
-                  {price}G
-                  <small className={`isl-trend is-${trend}`} aria-hidden="true">
-                    {trend === 'up' ? '▲' : trend === 'down' ? '▼' : '–'}
-                  </small>
-                </b>
+                <b className="isl-grade-price">{price}G</b>
                 <small className="isl-grade-have">{t('{n}칸', { n: byGrade[grade.id] })}</small>
               </button>
             );
@@ -1448,15 +1302,6 @@ export function ShopSheet({
         </section>
       ) : null}
 
-      {/* Phase 13 — 직원 탭이 사라져 자동화 도우미(청소 로봇·자동 발주)는 가게 관리 시트 안으로 들어왔다 */}
-      <AutomationBlock
-        state={state}
-        shopKind={building.kind}
-        onBuyRobot={onBuyRobot}
-        onToggleRobot={onToggleRobot}
-        onBuyAutoOrder={onBuyAutoOrder}
-        onToggleAutoOrder={onToggleAutoOrder}
-      />
     </IslandSheet>
   );
 }

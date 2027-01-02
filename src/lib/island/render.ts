@@ -48,7 +48,7 @@ import { shuttleBoatPos } from './archipelago';
 import { dockAnchors } from './layout';
 import { FOG_REVEAL_RADIUS, homeLand } from './fog';
 import { MAINLAND_REVEAL_RADIUS, TILE_STEP, hasMainland, mainlandBerth, mainlandReveal } from './mainland';
-import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
+import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, UNLOAD_MINUTES, WORKER_SPEED, workerDisplayPos } from './gather';
 import { DEMOLISH_GLYPH_PATHS } from './glyphs';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import {
@@ -64,6 +64,7 @@ import {
   workerBodyBob,
   lookTargetFor,
   deliveryLookTarget,
+  unloadPose,
   type SwingPose,
 } from './motion';
 import type {
@@ -1451,6 +1452,10 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
             ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutesByResource?.[worker.focus] ?? v.workerGatherMinutes ?? GATHER_MINUTES[0])))
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
+        unloadProgress:
+          worker.phase === 'unload'
+            ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / UNLOAD_MINUTES))
+            : undefined,
         walk: moving,
         walkSpeed: (v.workerSpeed ?? WORKER_SPEED) * GAME_MINUTES_PER_REAL_SECOND * (worker.carry > 0 && worker.carryKind ? CARRY_SPEED_MULT : 1),
         face: dp.face,
@@ -1528,6 +1533,25 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 
   list.sort((a, b) => a.depth - b.depth);
 
+  // 2027-01-02 — 저장고 납품 피드백: 짐을 내려놓는(unload) 일꾼 곁의 저장고가 '톡' 튀고 반짝인다
+  const depositFxByBuilding = new Map<string, { thump: number; pop: number }>();
+  if (v.workers && v.workers.length > 0) {
+    for (const wk of v.workers) {
+      if (wk.phase !== 'unload') continue;
+      const u = Math.min(1, Math.max(0, 1 - (wk.timer - v.extraMinutes) / UNLOAD_MINUTES));
+      const pose = unloadPose(u);
+      if (pose.thump <= 0.01) continue;
+      let bestB: Building | null = null;
+      let bestD = Infinity;
+      for (const b of v.buildings) {
+        if (b.kind !== 'warehouse') continue;
+        const d = Math.hypot(b.x + b.w / 2 - wk.gx, b.y + b.h / 2 - wk.gy);
+        if (d < bestD && d <= 3.2) { bestD = d; bestB = b; }
+      }
+      if (bestB) depositFxByBuilding.set(bestB.id, { thump: pose.thump, pop: pose.pop });
+    }
+  }
+
   for (const p of list) {
     // Phase 7 — 방금 놓은 건물만 살짝 튀는 스케일 바운스
     let bounce = 1;
@@ -1559,6 +1583,14 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       ctx.translate(-p.x, -p.y);
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = p.alpha;
+    const depFx = p.kind === 'warehouse' && p.buildingId ? depositFxByBuilding.get(p.buildingId) : undefined;
+    if (depFx && depFx.thump > 0.001) {
+      // 납품 순간 저장고가 살짝 커졌다 제자리로 — '톡' 받는 바운스
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      ctx.scale(1 + 0.035 * depFx.thump, 1 + 0.06 * depFx.thump);
+      ctx.translate(-p.x, -p.y);
+    }
     switch (p.kind) {
       case 'shop':
       case 'cafe':
@@ -1653,6 +1685,24 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         break;
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = 1;
+    if (depFx && depFx.thump > 0.001) ctx.restore();
+    if (depFx && depFx.pop > 0.02) {
+      // 저장고 위로 톡 퍼지는 따뜻한 링 + 반짝이
+      const ry = p.y - 30;
+      const rx = p.x;
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 240, 180, ${(0.75 * depFx.pop).toFixed(3)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(rx, ry, 5 + 11 * (1 - depFx.pop), 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 250, 214, ${(0.9 * depFx.pop).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(rx + 9, ry - 8, 1.5 * depFx.pop + 0.6, 0, TAU);
+      ctx.arc(rx - 8, ry - 5, 1.2 * depFx.pop + 0.5, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
     if (bounce !== 1 || collapsing) ctx.restore();
     // 자원 노드는 자원이라고 티 나게 — 머리 위 자원 아이콘 배지
     if (p.resourceKind) drawResourceBadge(ctx, p, t);
@@ -1745,28 +1795,6 @@ function drawIronOreIcon(ctx: CanvasRenderingContext2D, x: number, y: number, si
   ctx.restore();
 }
 
-/** 금광석 납품 — 코인 여러 개가 빙글빙글 돌며 위로 떠오른다 */
-function drawRisingCoins(ctx: CanvasRenderingContext2D, x: number, y: number, k: number, alpha: number) {
-  ctx.save();
-  for (let i = 0; i < 6; i += 1) {
-    const ph = Math.min(1, Math.max(0, k * 1.25 - i * 0.07));
-    if (ph <= 0) continue;
-    const cx = x + (i - 2.5) * 11 + Math.sin(ph * 5 + i * 1.7) * 3;
-    const cy = y - ph * 52;
-    const squash = Math.abs(Math.cos(ph * Math.PI * 3 + i));
-    ctx.globalAlpha = alpha * (ph > 0.75 ? Math.max(0, 1 - (ph - 0.75) / 0.25) : 1);
-    ctx.beginPath();
-    ctx.ellipse(cx, cy, 5.2 * (0.25 + 0.75 * squash), 5.2, 0, 0, TAU);
-    ctx.fillStyle = '#f6c945'; ctx.fill();
-    ctx.strokeStyle = '#c98f12'; ctx.lineWidth = 1.3; ctx.stroke();
-    if (squash > 0.45) {
-      ctx.beginPath();
-      ctx.ellipse(cx, cy, 3.1 * squash, 3.1, 0, 0, TAU);
-      ctx.strokeStyle = 'rgba(201,143,18,0.8)'; ctx.lineWidth = 1; ctx.stroke();
-    }
-  }
-  ctx.restore();
-}
 
 /**
  * 자원 하나를 캔버스 위에 그린다 — 상단 HUD(ResourceIcon)와 맵 배지가 같은 공통 그림을 쓴다.
@@ -3510,9 +3538,11 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const gathering = phase === 'gather';
   const warming = phase === 'warm';
   const waiting = phase === 'wait';
+  const unloading = phase === 'unload';
   const walking = !!p.walk && !gathering;
   const carrying = !!p.carryKind;
-  const idle = !gathering && !walking && !warming;
+  const idle = !gathering && !walking && !warming && !unloading;
+  const un = unloading ? unloadPose(p.unloadProgress ?? 0) : null;
   const toolKind = p.variant ?? 'wood';
   const face: 1 | -1 = p.face ?? 1;
   const seed = p.seed;
@@ -3539,6 +3569,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
   else if (warm) lean = 0.09 + 0.035 * warm.breathe;
+  else if (un) lean = 0.04 + 0.34 * un.bend;
   else if (idle) lean = (waiting ? 0.035 : 0) + idleM.sway * 0.02;
 
   // ---------- 그림자 · 발걸음 먼지 (땅에 고정) ----------
@@ -3607,6 +3638,9 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // 먼 쪽 팔 (몸 뒤) — 하는 일에 맞춰 미리 정한다
   if (swing) {
     armStroke(ctx, -3.0, -8.4, -5.8, -4.2 + swing.windup * 1.6, 2.1);
+  } else if (un) {
+    // 저장고 납품 — 먼 쪽 팔도 앞으로 모아 상자를 저장고 쪽에 밀어 넣는다
+    armStroke(ctx, -3.2, shY, 4.2 + 5.2 * un.slide, -4.8 - 1.0 * un.slide, 2.1);
   } else if (carrying && dirVert) {
     // 앞·뒷모습 운반 — 왼쪽 팔은 상자 왼쪽을 받친다 (뒷모습은 몸에 가려 손만 보인다)
     armStroke(ctx, -3.4, shY, -7.6, -4.4 + (walking ? Math.sin(stride) * 0.3 : 0), 2.1);
@@ -3926,6 +3960,37 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.beginPath();
     ctx.arc(gx2, gy2, gr, 0, TAU);
     ctx.fill();
+  } else if (un) {
+    // 저장고 납품 — ① 상자를 앞으로 내밀며 고개 숙이고 ② 상자가 저장고 쪽으로 쏙 들어가며 작아진다 ③ 반짝임
+    const push = 5.6 + 5.8 * un.slide + 0.9 * un.reach;
+    const cx = push;
+    const cy = -2.0 - 1.6 * un.slide;
+    if (un.crateAlpha > 0.01) {
+      ctx.save();
+      ctx.globalAlpha = un.crateAlpha;
+      ctx.translate(cx, cy);
+      ctx.scale(un.crateScale, un.crateScale);
+      drawCarriedCrate(ctx, p.carryKind!, 0, 0);
+      ctx.restore();
+      ctx.globalAlpha = 1;
+    }
+    // 상자를 미는 앞쪽 팔
+    armStroke(ctx, shX, shY, cx + 1.4, cy - 2.4, 2.3);
+    if (un.pop > 0.02) {
+      const px = cx + 2.2;
+      const py = cy - 1.4;
+      const rr = 3 + 5.5 * (1 - un.pop);
+      ctx.strokeStyle = `rgba(255, 238, 170, ${(0.85 * un.pop).toFixed(3)})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, rr, 0, TAU);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255, 248, 210, ${(0.9 * un.pop).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(px + rr * 0.75, py - rr * 0.65, 1.1 + 0.6 * un.pop, 0, TAU);
+      ctx.arc(px - rr * 0.65, py - rr * 0.9, 0.9 + 0.5 * un.pop, 0, TAU);
+      ctx.fill();
+    }
   } else if (carrying && dirBack) {
     // 뒷모습 운반 — 상자는 몸 앞에 있어 몸 뒤에서는 양쪽 가장자리만 살짝 보인다
     const swayX = walking ? Math.sin(stride) * 0.35 : 0;
@@ -5427,25 +5492,136 @@ const STARS = (() => {
   }));
 })();
 
+/* ---------- 2027-01-02 — 저녁·심야 조명 오버레이 텍스처 캐시 (프레임 최적화) ----------
+ * 매 프레임 화면 전체(390×844@2x = 780×1688)에 그라디언트를 다시 칠하면 소프트웨어 래스터에서
+ * 한 장에 2~2.5ms 씩(곱하기 틴트 · 스크린 글로우 · 비네트 · 은하수) 저녁·심야에만 프레임이 떨어진다.
+ * 시간대(밴드)마다 한 번 그려 둔 비트맵을 캐시해 두고 프레임마다 drawImage + globalAlpha 로 얹는다.
+ * 그라디언트를 픽셀마다 새로 평가하지 않아 같은 그림이 훨씬 싸게 나온다.
+ */
+const LIGHT_TEX = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
+
+function lightTex(
+  key: string,
+  w: number,
+  h: number,
+  dpr: number,
+  paint: (g: CanvasRenderingContext2D, w: number, h: number) => void,
+): HTMLCanvasElement | OffscreenCanvas | null {
+  const k = `${key}|${w}x${h}@${dpr}`;
+  const hit = LIGHT_TEX.get(k);
+  if (hit) return hit;
+  if (LIGHT_TEX.size > 48) LIGHT_TEX.clear();
+  const c = makeOffscreen(w * dpr, h * dpr);
+  if (!c) return null;
+  const g = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) return null;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  paint(g as unknown as CanvasRenderingContext2D, w, h);
+  LIGHT_TEX.set(k, c);
+  return c;
+}
+
+/** 방사형 불빛 스프라이트 — 색 하나당 한 번만 그린다 (반지름·깜빡임은 그릴 때 스케일·알파로) */
+const GLOW_SPRITES = new Map<string, HTMLCanvasElement | OffscreenCanvas>();
+const GLOW_SPRITE_PX = 128;
+function glowSprite(color: string): HTMLCanvasElement | OffscreenCanvas | null {
+  const hit = GLOW_SPRITES.get(color);
+  if (hit) return hit;
+  if (GLOW_SPRITES.size > 24) GLOW_SPRITES.clear();
+  const c = makeOffscreen(GLOW_SPRITE_PX, GLOW_SPRITE_PX);
+  if (!c) return null;
+  const g = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) return null;
+  const r = GLOW_SPRITE_PX / 2;
+  const grad = g.createRadialGradient(r, r, 0, r, r, r);
+  grad.addColorStop(0, `rgba(${color}, 1)`);
+  grad.addColorStop(0.35, `rgba(${color}, 0.5)`);
+  grad.addColorStop(0.7, `rgba(${color}, 0.18)`);
+  grad.addColorStop(1, `rgba(${color}, 0)`);
+  g.fillStyle = grad;
+  g.fillRect(0, 0, GLOW_SPRITE_PX, GLOW_SPRITE_PX);
+  GLOW_SPRITES.set(color, c);
+  return c;
+}
+
+/** 달 스프라이트 — 후광(5단) + 원반을 한 장에 구워 둔다 (반지름 66px 기준) */
+const MOON_SPRITE_PX = 140;
+let MOON_SPRITE: HTMLCanvasElement | OffscreenCanvas | null | undefined;
+function moonSprite(): HTMLCanvasElement | OffscreenCanvas | null {
+  if (MOON_SPRITE !== undefined) return MOON_SPRITE;
+  const c = makeOffscreen(MOON_SPRITE_PX, MOON_SPRITE_PX);
+  if (!c) { MOON_SPRITE = null; return null; }
+  const g = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) { MOON_SPRITE = null; return null; }
+  const ox = MOON_SPRITE_PX / 2;
+  const oy = MOON_SPRITE_PX / 2;
+  const haloR = 66;
+  const hg = g.createRadialGradient(ox, oy, 9 * 0.4, ox, oy, haloR);
+  hg.addColorStop(0, 'rgba(214, 224, 255, 0.15)');
+  hg.addColorStop(0.28, 'rgba(194, 208, 255, 0.085)');
+  hg.addColorStop(0.58, 'rgba(180, 196, 252, 0.04)');
+  hg.addColorStop(0.82, 'rgba(170, 186, 246, 0.014)');
+  hg.addColorStop(1, 'rgba(170, 186, 246, 0)');
+  g.fillStyle = hg;
+  g.beginPath();
+  g.arc(ox, oy, haloR, 0, TAU);
+  g.fill();
+  const r = 9;
+  const dg = g.createRadialGradient(ox - r * 0.22, oy - r * 0.25, r * 0.1, ox, oy, r);
+  dg.addColorStop(0, 'rgba(250, 246, 224, 0.78)');
+  dg.addColorStop(0.55, 'rgba(242, 240, 220, 0.62)');
+  dg.addColorStop(0.82, 'rgba(226, 230, 236, 0.32)');
+  dg.addColorStop(1, 'rgba(214, 224, 246, 0)');
+  g.fillStyle = dg;
+  g.beginPath();
+  g.arc(ox, oy, r, 0, TAU);
+  g.fill();
+  MOON_SPRITE = c;
+  return c;
+}
+
 /** 별밤·새벽 — 별(반짝임)·달·은하수 띠 (screen 합성) */
-function drawNightSky(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, stars: number, galaxy: number) {
+function drawNightSky(ctx: CanvasRenderingContext2D, w: number, h: number, t: number, stars: number, galaxy: number, dpr = 1) {
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   if (galaxy > 0.002) {
-    const g = ctx.createLinearGradient(0, 0, w, h * 0.7);
-    g.addColorStop(0, 'rgba(0, 0, 0, 0)');
-    g.addColorStop(0.35, `rgba(176, 156, 255, ${0.16 * galaxy})`);
-    g.addColorStop(0.55, `rgba(140, 170, 255, ${0.22 * galaxy})`);
-    g.addColorStop(0.75, `rgba(176, 156, 255, ${0.12 * galaxy})`);
-    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(0, h * 0.05);
-    ctx.lineTo(w, h * 0.35);
-    ctx.lineTo(w, h * 0.62);
-    ctx.lineTo(0, h * 0.28);
-    ctx.closePath();
-    ctx.fill();
+    // 은하수 띠 — 밴드당 한 번 그린 텍스처를 globalAlpha=galaxy 로 얹는다
+    const gtex = lightTex('galaxy', w, h, dpr, (g, ww, hh) => {
+      const gr = g.createLinearGradient(0, 0, ww, hh * 0.7);
+      gr.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      gr.addColorStop(0.35, 'rgba(176, 156, 255, 0.16)');
+      gr.addColorStop(0.55, 'rgba(140, 170, 255, 0.22)');
+      gr.addColorStop(0.75, 'rgba(176, 156, 255, 0.12)');
+      gr.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.moveTo(0, hh * 0.05);
+      g.lineTo(ww, hh * 0.35);
+      g.lineTo(ww, hh * 0.62);
+      g.lineTo(0, hh * 0.28);
+      g.closePath();
+      g.fill();
+    });
+    if (gtex) {
+      ctx.globalAlpha = Math.min(1, galaxy);
+      ctx.drawImage(gtex as CanvasImageSource, 0, 0, w, h);
+      ctx.globalAlpha = 1;
+    } else {
+      const g = ctx.createLinearGradient(0, 0, w, h * 0.7);
+      g.addColorStop(0, 'rgba(0, 0, 0, 0)');
+      g.addColorStop(0.35, `rgba(176, 156, 255, ${0.16 * galaxy})`);
+      g.addColorStop(0.55, `rgba(140, 170, 255, ${0.22 * galaxy})`);
+      g.addColorStop(0.75, `rgba(176, 156, 255, ${0.12 * galaxy})`);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.05);
+      ctx.lineTo(w, h * 0.35);
+      ctx.lineTo(w, h * 0.62);
+      ctx.lineTo(0, h * 0.28);
+      ctx.closePath();
+      ctx.fill();
+    }
   }
   if (stars > 0.002) {
     for (const s of STARS) {
@@ -5473,6 +5649,19 @@ function drawMoon(ctx: CanvasRenderingContext2D, w: number, h: number, t: number
   const my = h * (0.12 + 0.14 * dawn);
   const breathe = 0.94 + 0.06 * Math.sin(t * 0.7);
   const r = 9 * (1 - 0.14 * dawn);
+  // 2027-01-02 — 후광·원반은 한 번 구운 스프라이트를 스케일·알파로 얹는다 (매 프레임 radial gradient 2장 제거)
+  const sprite = moonSprite();
+  if (sprite) {
+    const s = (1 - 0.15 * dawn) * breathe;
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    ctx.globalAlpha = Math.min(1, moon);
+    ctx.translate(mx, my);
+    ctx.scale(s, s);
+    ctx.drawImage(sprite as CanvasImageSource, -MOON_SPRITE_PX / 2, -MOON_SPRITE_PX / 2, MOON_SPRITE_PX, MOON_SPRITE_PX);
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.globalCompositeOperation = 'screen';
   // 넓고 옅은 은빛 후광 — 5단 그라데이션
@@ -6079,7 +6268,7 @@ function drawTouchEvents(ctx: CanvasRenderingContext2D, _S: SceneData, v: Island
 }
 
 function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
-  const { width: w, height: h, lightingWeights: W } = v;
+  const { width: w, height: h, lightingWeights: W, dpr } = v;
   const t = v.time;
 
   // 시간대 오버레이 — 가중치가 있는 시간대만 그린다 (전환 중에는 둘이 섞인다)
@@ -6089,44 +6278,128 @@ function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandView
     const look = BAND_LOOKS[band];
 
     if (look.tint) {
-      // 곱하기 합성 — 섬과 바다에 그 시간대의 빛을 입힌다
-      const k = wt * look.tint.alpha;
-      ctx.save();
-      ctx.globalCompositeOperation = 'multiply';
-      const g = ctx.createLinearGradient(w * 0.15, 0, w * 0.4, h);
-      g.addColorStop(0, `rgba(${look.tint.top}, ${k})`);
-      g.addColorStop(0.46, `rgba(${look.tint.mid}, ${k})`);
-      g.addColorStop(1, `rgba(${look.tint.bottom}, ${k})`);
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
+      // 곱하기 합성 — 섬과 바다에 그 시간대의 빛을 입힌다 (밴드별 1회 구운 텍스처 + globalAlpha=wt)
+      const tint = look.tint;
+      const tex = lightTex(`tint:${band}`, w, h, dpr, (g, ww, hh) => {
+        const lg = g.createLinearGradient(ww * 0.15, 0, ww * 0.4, hh);
+        lg.addColorStop(0, `rgba(${tint.top}, ${tint.alpha})`);
+        lg.addColorStop(0.46, `rgba(${tint.mid}, ${tint.alpha})`);
+        lg.addColorStop(1, `rgba(${tint.bottom}, ${tint.alpha})`);
+        g.fillStyle = lg;
+        g.fillRect(0, 0, ww, hh);
+      });
+      if (tex) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        ctx.globalAlpha = wt;
+        ctx.drawImage(tex as CanvasImageSource, 0, 0, w, h);
+        ctx.restore();
+      } else {
+        const k = wt * look.tint.alpha;
+        ctx.save();
+        ctx.globalCompositeOperation = 'multiply';
+        const g = ctx.createLinearGradient(w * 0.15, 0, w * 0.4, h);
+        g.addColorStop(0, `rgba(${look.tint.top}, ${k})`);
+        g.addColorStop(0.46, `rgba(${look.tint.mid}, ${k})`);
+        g.addColorStop(1, `rgba(${look.tint.bottom}, ${k})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+        ctx.restore();
+      }
     }
 
-    if (look.glow) {
-      // 하늘 빛이 물 위로 번지는 기운 (스크린 합성)
-      const k = wt * look.glow.alpha;
-      ctx.save();
-      ctx.globalCompositeOperation = 'screen';
-      const hg = ctx.createLinearGradient(0, 0, 0, h * 0.6);
-      hg.addColorStop(0, `rgba(${look.glow.top}, ${k})`);
-      hg.addColorStop(0.45, `rgba(${look.glow.mid}, ${k * 0.5})`);
-      hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      ctx.fillStyle = hg;
-      ctx.fillRect(0, 0, w, h * 0.6);
-      ctx.restore();
+    if (look.glow || look.galaxy > 0.002) {
+      // 하늘 빛 글로우 + 은하수 — 둘 다 스크린 합성이라 밴드별로 한 장에 합쳐 한 번만 블렌드한다
+      const glow = look.glow;
+      const gal = look.galaxy;
+      const gtex = lightTex(`screen:${band}`, w, h, dpr, (g, ww, hh) => {
+        if (glow) {
+          const hg = g.createLinearGradient(0, 0, 0, hh * 0.6);
+          hg.addColorStop(0, `rgba(${glow.top}, ${glow.alpha})`);
+          hg.addColorStop(0.45, `rgba(${glow.mid}, ${glow.alpha * 0.5})`);
+          hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          g.fillStyle = hg;
+          g.fillRect(0, 0, ww, hh * 0.6);
+        }
+        if (gal > 0.002) {
+          const gg = g.createLinearGradient(0, 0, ww, hh * 0.7);
+          gg.addColorStop(0, 'rgba(0, 0, 0, 0)');
+          gg.addColorStop(0.35, `rgba(176, 156, 255, ${0.16 * gal})`);
+          gg.addColorStop(0.55, `rgba(140, 170, 255, ${0.22 * gal})`);
+          gg.addColorStop(0.75, `rgba(176, 156, 255, ${0.12 * gal})`);
+          gg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          g.fillStyle = gg;
+          g.beginPath();
+          g.moveTo(0, hh * 0.05);
+          g.lineTo(ww, hh * 0.35);
+          g.lineTo(ww, hh * 0.62);
+          g.lineTo(0, hh * 0.28);
+          g.closePath();
+          g.fill();
+        }
+      });
+      if (gtex) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = wt;
+        ctx.drawImage(gtex as CanvasImageSource, 0, 0, w, h);
+        ctx.restore();
+      } else {
+        if (look.glow) {
+          const k = wt * look.glow.alpha;
+          ctx.save();
+          ctx.globalCompositeOperation = 'screen';
+          const hg = ctx.createLinearGradient(0, 0, 0, h * 0.6);
+          hg.addColorStop(0, `rgba(${look.glow.top}, ${k})`);
+          hg.addColorStop(0.45, `rgba(${look.glow.mid}, ${k * 0.5})`);
+          hg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = hg;
+          ctx.fillRect(0, 0, w, h * 0.6);
+          ctx.restore();
+        }
+        if (wt * look.galaxy > 0.002) drawNightSky(ctx, w, h, t, 0, wt * look.galaxy, dpr);
+      }
     }
 
-    if (look.dusk) {
-      // 어스름 덧칠
-      ctx.save();
-      ctx.fillStyle = `rgba(${look.dusk.color}, ${wt * look.dusk.alpha})`;
-      ctx.fillRect(0, 0, w, h);
-      ctx.restore();
+    if (look.dusk || look.vignette) {
+      // 어스름 덧칠 + 비네트 — 둘 다 어두운 source-over 층이라 한 장에 합쳐 한 번만 얹는다
+      const dusk = look.dusk;
+      const vig = look.vignette;
+      const dtex = lightTex(`dark:${band}`, w, h, dpr, (g, ww, hh) => {
+        if (dusk) {
+          g.fillStyle = `rgba(${dusk.color}, ${dusk.alpha})`;
+          g.fillRect(0, 0, ww, hh);
+        }
+        if (vig) {
+          const vg = g.createRadialGradient(ww / 2, hh * 0.5, Math.min(ww, hh) * 0.38, ww / 2, hh * 0.5, Math.max(ww, hh) * 0.72);
+          vg.addColorStop(0, `rgba(${vig.color}, 0)`);
+          vg.addColorStop(1, `rgba(${vig.color}, ${vig.alpha})`);
+          g.fillStyle = vg;
+          g.fillRect(0, 0, ww, hh);
+        }
+      });
+      if (dtex) {
+        ctx.save();
+        ctx.globalAlpha = wt;
+        ctx.drawImage(dtex as CanvasImageSource, 0, 0, w, h);
+        ctx.restore();
+      } else {
+        if (look.dusk) {
+          ctx.fillStyle = `rgba(${look.dusk.color}, ${wt * look.dusk.alpha})`;
+          ctx.fillRect(0, 0, w, h);
+        }
+        if (look.vignette) {
+          const vg = ctx.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.38, w / 2, h * 0.5, Math.max(w, h) * 0.72);
+          vg.addColorStop(0, `rgba(${look.vignette.color}, 0)`);
+          vg.addColorStop(1, `rgba(${look.vignette.color}, ${wt * look.vignette.alpha})`);
+          ctx.fillStyle = vg;
+          ctx.fillRect(0, 0, w, h);
+        }
+      }
     }
 
     const stars = wt * look.stars;
-    const galaxy = wt * look.galaxy;
-    if (stars > 0.002 || galaxy > 0.002) drawNightSky(ctx, w, h, t, stars, galaxy);
+    if (stars > 0.002) drawNightSky(ctx, w, h, t, stars, 0, dpr);
   }
 
   // 달빛 — 시간대 가중치를 합쳐 한 번만 그린다 (심야→새벽 크로스페이드에 위치·밝기가 함께 잦아든다)
@@ -6153,6 +6426,15 @@ function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandView
       const sx = w / 2 + (L.x - v.camX) * v.zoom;
       const sy = oy + (L.y - v.camY) * v.zoom;
       const r = L.r * v.zoom * (L.flicker ? fl : breath) * (0.94 + 0.06 * Math.sin(breathT * 1.7 + L.x * 0.05));
+      if (r <= 0.5) continue;
+      // 2027-01-02 — 색 하나당 한 번 구운 방사형 스프라이트를 스케일·globalAlpha 로 얹는다
+      const sprite = glowSprite(L.color);
+      if (sprite) {
+        ctx.globalAlpha = a;
+        ctx.drawImage(sprite as CanvasImageSource, sx - r, sy - r, r * 2, r * 2);
+        continue;
+      }
+      ctx.globalAlpha = 1;
       const grad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r);
       grad.addColorStop(0, `rgba(${L.color}, ${a})`);
       grad.addColorStop(0.35, `rgba(${L.color}, ${a * 0.5})`);
@@ -6164,19 +6446,6 @@ function drawLighting(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandView
       ctx.fill();
     }
     ctx.restore();
-  }
-
-  // 비네트 — 시간대마다 다른 색·세기
-  for (const band of LIGHTING_BANDS) {
-    const wt = W[band] ?? 0;
-    if (wt <= 0.001) continue;
-    const vig = BAND_LOOKS[band].vignette;
-    if (!vig) continue;
-    const vg = ctx.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.38, w / 2, h * 0.5, Math.max(w, h) * 0.72);
-    vg.addColorStop(0, `rgba(${vig.color}, 0)`);
-    vg.addColorStop(1, `rgba(${vig.color}, ${wt * vig.alpha})`);
-    ctx.fillStyle = vg;
-    ctx.fillRect(0, 0, w, h);
   }
 }
 
@@ -6285,29 +6554,24 @@ function drawCoinPopup(
   k: number,
   alpha: number,
   color = '#f08a12',
-  coinGlyph = false,
 ) {
-  const rise = k * 18;
-  const scale = k < 0.18 ? 0.7 + 0.5 * (k / 0.18) : 1.05 - 0.05 * Math.min(1, (k - 0.18) / 0.2);
+  // 2027-01-02 사용자 요청 — 금광석·채소·물고기 코인 반납은 흩날리는 코인·아이콘 없이
+  // 깔끔하고 선명한 `+숫자` 텍스트 하나만 살짝 떠올랐다 부드럽게 사라진다.
+  const rise = k * 16;
+  const scale = k < 0.18 ? 0.78 + 0.34 * (k / 0.18) : 1.07 - 0.07 * Math.min(1, (k - 0.18) / 0.22);
   ctx.save();
   ctx.globalAlpha = alpha;
   ctx.translate(x + 28, y - rise);
   ctx.scale(scale, scale);
-  ctx.font = '800 12px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+  ctx.font = '800 14px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  const display = coinGlyph ? text.replace(/^🪙\s*/, '') : text;
-  const tw = ctx.measureText(display).width;
-  if (coinGlyph) {
-    // 2027-01-02 — 물고기·채소·금광석 납품도 같은 코인 아이콘(상단 HUD 와 같은 drawResourceGlyph)으로 표시
-    drawResourceGlyph(ctx, 'coin', -(tw / 2) - 9, 0, 15);
-  }
-  ctx.lineWidth = 3.6;
-  ctx.strokeStyle = 'rgba(255, 252, 235, 0.95)';
-  ctx.strokeText(display, 0, 0);
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = 'rgba(255, 252, 235, 0.96)';
+  ctx.strokeText(text, 0, 0);
   ctx.fillStyle = color;
-  ctx.fillText(display, 0, 0);
+  ctx.fillText(text, 0, 0);
   ctx.restore();
 }
 
@@ -6342,12 +6606,12 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       drawCommentBubble(ctx, p.x, p.y - 38 - k * 9, text, fx.sat ?? 0, fx.appealDir ?? 'same', scale, alpha);
     } else {
       const alpha = k > 0.62 ? Math.max(0, (1 - k) / 0.38) : 1;
-      // 2027-01-02 — 금광석 · 채소 · 물고기 납품은 모두 코인으로 통일: 떠오르는 코인 + 코인 아이콘 + +NG
+      // 2027-01-02 — 금광석 · 채소 · 물고기 납품은 모두 코인으로 통일:
+      // 흩날리는 코인 여러 개 없이 깔끔한 `+숫자` 텍스트 하나만 띄운다.
       const coinPop = fx.res === 'gold' || fx.res === 'veggie' || fx.res === 'fish';
       const popColor = coinPop ? '#e08a12' : fx.res ? RESOURCE_INFO[fx.res].color : undefined;
-      if (coinPop) drawRisingCoins(ctx, p.x, p.y - 24, k, alpha);
       if (fx.res === 'iron') drawIronOreIcon(ctx, p.x + 12, p.y - 28 - k * 18, 15);
-      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor, coinPop);
+      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor);
     }
   }
   ctx.restore();

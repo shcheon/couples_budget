@@ -1466,6 +1466,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     return {
       ...building,
       ...(building.todaySales !== undefined ? { todaySales: (building.todaySales ?? 0) + add } : {}),
+      // 누적 매출 — 날이 바뀌어도 계속 쌓인다 (2027-01-02 "오늘 매출 말고 누적 매출만")
+      ...(add > 0 ? { totalSales: (building.totalSales ?? building.todaySales ?? 0) + add } : {}),
       ...(building.waiting !== undefined && !sameWaiting ? { waiting } : {}),
     };
   });

@@ -22,12 +22,6 @@ import {
   spendStarOnPerk,
 } from '../lib/island/catalog';
 import { transportInfo } from '../lib/island/guests';
-import {
-  buyAutoOrder,
-  buyRobot,
-  toggleAutoOrder,
-  toggleRobot,
-} from '../lib/island/automation';
 import { getIslandAudio } from '../lib/island/audio';
 import { useIslandCloudBackup, type BackupNotice } from '../lib/island/useIslandCloudBackup';
 import {
@@ -51,10 +45,8 @@ import {
   tryBuyLandTile,
   tryMoveBuilding,
   specFor,
-  tryBuyMaterial,
   tryDemolishBuilding,
   tryPlaceBuilding,
-  type MaterialKey,
   type PlacementError,
 } from '../lib/island/build';
 import { absoluteDay } from '../lib/island/layout';
@@ -644,20 +636,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     return () => window.clearTimeout(timer);
   }, [confirmDemolish]);
 
-  const handleBuyMaterial = useCallback(
-    (material: MaterialKey) => {
-      const res = tryBuyMaterial(state, material);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('coin');
-        showToast(t('{name} +1 · {cost}G', { name: t('강철'), cost: res.price ?? 0 }));
-      } else {
-        showToast(t('코인이 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
   const startLandMode = useCallback(() => {
     setDock(null);
     setEditMode(false);
@@ -867,8 +845,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       update(() => res.state);
       audio.playSfx('coin');
       showToast(t('인력 고용 완료 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
-    } else if (res.reason === 'campfire-full') {
-      showToast(t('모닥불에 있는 일꾼이 많아요. 일꾼을 일 시킨 뒤 고용해 주세요'));
     } else if (res.reason === 'max') {
       showToast(t('일꾼 가득 찼어요'));
     } else {
@@ -1038,44 +1014,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   );
 
   /* ---------- Phase 10 — 자동화 도우미 · 봉봉 스타 특전 · 뉴게임+ ---------- */
-
-  const handleBuyRobot = useCallback(() => {
-    const res = buyRobot(state);
-    if (res.ok) {
-      update(() => res.state);
-      audio.playSfx('coin');
-      showToast(t('청소 로봇 영입 · 쓰레기를 알아서 치워요'));
-    } else if (res.reason === 'locked') showToast(t('섬 Lv.3에 열려요'));
-    else showToast(t('코인이 부족해요'));
-  }, [state, update, showToast, t]);
-
-  const handleToggleRobot = useCallback(() => {
-    const res = toggleRobot(state);
-    if (res.ok) {
-      update(() => res.state);
-      audio.playSfx('notify');
-      showToast(res.state.automation.robot.enabled ? t('청소 로봇 ON') : t('청소 로봇 OFF'));
-    }
-  }, [state, update, showToast, t]);
-
-  const handleBuyAutoOrder = useCallback(() => {
-    const res = buyAutoOrder(state);
-    if (res.ok) {
-      update(() => res.state);
-      audio.playSfx('coin');
-      showToast(t('자동 발주 도우미 영입 · 재고가 줄면 알아서 발주해요'));
-    } else if (res.reason === 'locked') showToast(t('섬 Lv.3에 열려요'));
-    else showToast(t('코인이 부족해요'));
-  }, [state, update, showToast, t]);
-
-  const handleToggleAutoOrder = useCallback(() => {
-    const res = toggleAutoOrder(state);
-    if (res.ok) {
-      update(() => res.state);
-      audio.playSfx('notify');
-      showToast(res.state.automation.autoOrder.enabled ? t('자동 발주 ON') : t('자동 발주 OFF'));
-    }
-  }, [state, update, showToast, t]);
 
   const handleSpendStar = useCallback(
     (perkId: PerkId) => {
@@ -1618,7 +1556,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onClose={closeDock}
             onToast={showToast}
             onPickBuild={pickBuild}
-            onBuyMaterial={handleBuyMaterial}
             onEditMode={startEditMode}
             onStartLand={startLandMode}
             onStartLandDelete={startLandDeleteMode}
@@ -1658,10 +1595,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onSkillUp={handleSkillUp}
             onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
-            onBuyRobot={handleBuyRobot}
-            onToggleRobot={handleToggleRobot}
-            onBuyAutoOrder={handleBuyAutoOrder}
-            onToggleAutoOrder={handleToggleAutoOrder}
             demolish={demolishProps}
           />
         ) : null}

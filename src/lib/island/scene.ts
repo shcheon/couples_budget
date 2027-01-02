@@ -108,6 +108,8 @@ export interface PropDef {
   carryKind?: string;
   /** 채취 진행률 0~1 (머리 위 프로그레스바) */
   gatherProgress?: number;
+  /** 저장고 납품 동작 진행률 0~1 (2027-01-02 — 상자를 저장고로 쏙 넣는 연출) */
+  unloadProgress?: number;
   /** 일꾼 걷는 방향(월드 단위 벡터) — 발걸음 먼지가 뒤로 흩날리게 */
   moveX?: number;
   moveY?: number;

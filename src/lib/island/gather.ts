@@ -104,8 +104,14 @@ export const NODE_KIND_EMOJI: Record<ResourceNodeKind, string> = {
 export const START_WORKERS = 1;
 /** 최대 일꾼 수 */
 export const MAX_WORKERS = 50;
-/** 모닥불 한 곳에 붙어 있을 수 있는 유휴 일꾼 최대 수 (2027-01-02 사용자 요청) */
+/** 옛 저장·테스트 호환 — 2027-01-02 사용자 요청으로 모닥불 유휴 8명 제한은 해제됐다 (무한 링 배치) */
 export const CAMPFIRE_MAX_IDLE = 8;
+/**
+ * 저장고에 도착해 짐을 내려놓는 동작 시간 (게임 분) — 현실 0.4초.
+ * 2027-01-02 사용자 요청 "자원을 저장고에 넣을때 자연스럽진 않네":
+ * 도착하자마자 상자가 툭 사라지고 180° 튀지 않도록, 잠깐 고개 숙여 상자를 저장고로 쏙 넣는 구간을 둔다.
+ */
+export const UNLOAD_MINUTES = 4;
 /** 자원 노드마다 캘 수 있는 수량 한정 — 2027-01-01 사용자 요청 "자원 개수가 10만인데 일단 100으로 변경" */
 export const NODE_CAPACITY = 100;
 /** 노드 잔량 — 옛 저장에 없으면 가득 찬 것으로 본다. 100 초과(옛 100,000)는 100으로 클램프 */
@@ -559,7 +565,10 @@ function freeTileNear(state: IslandState, cx: number, cy: number): TileXY {
 const STARTER_CAMPFIRE_ID = 'bld-campfire';
 
 /**
- * 모닥불 둘레의 걸을 수 있는 자리(칸) — 가까운 링(둘레 1칸)부터, 앞줄(남쪽)을 먼저.
+ * 모닥불 둘레의 걸을 수 있는 자리(칸) — 2027-01-02 사용자 요청
+ * "모닥불을 중심으로 시계방향으로 인력이 계속 추가되고, 자리 없으면 모닥불의 한 칸 띄워서 또 시계방향으로 채우는 식".
+ * 모닥불 중심에서 **1링(반지름 1칸, 8자리) → 2링(2칸, 16자리) → 3링(3칸, 24자리) …** 로 넓혀 가며,
+ * 링마다 **12시(위)부터 시계방향**(위 → 오른쪽 → 아래 → 왼쪽)으로 차례대로 늘어놓는다.
  * 모닥불 타일·물·다른 건물·자원 노드가 있는 칸은 뺀다. `minCount` 개 이상 모일 때까지 링을 넓힌다.
  */
 export function campfireSeatCandidates(
@@ -580,15 +589,17 @@ export function campfireSeatCandidates(
   };
   const maxR = Math.max(width, height);
   for (let r = 1; r <= maxR && out.length < minCount; r += 1) {
-    // 앞줄(남쪽, dy=+r) 먼저 → 위쪽 마지막
-    for (let dy = r; dy >= -r; dy -= 1) {
-      for (let dx = -r; dx <= r; dx += 1) {
-        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
-        const x = cx + dx;
-        const y = cy + dy;
-        if (blocked(x, y)) continue;
-        out.push({ x, y });
-      }
+    // 12시(0,-r)부터 시계방향으로 링 한 바퀴 — 위 변 → 오른쪽 변 → 아래 변 → 왼쪽 변 → 위 변 왼쪽 절반
+    const ring: TileXY[] = [{ x: cx, y: cy - r }];
+    for (let dx = 1; dx <= r; dx += 1) ring.push({ x: cx + dx, y: cy - r });
+    for (let dy = -r + 1; dy <= r; dy += 1) ring.push({ x: cx + r, y: cy + dy });
+    for (let dx = r - 1; dx >= -r; dx -= 1) ring.push({ x: cx + dx, y: cy + r });
+    for (let dy = r - 1; dy >= -r + 1; dy -= 1) ring.push({ x: cx - r, y: cy + dy });
+    for (let dx = -r + 1; dx <= -1; dx += 1) ring.push({ x: cx + dx, y: cy - r });
+    for (const t of ring) {
+      if (blocked(t.x, t.y)) continue;
+      out.push(t);
+      if (out.length >= minCount) break;
     }
   }
   return out;
@@ -612,7 +623,6 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
   if (camps.length === 0 || workers.length === 0) return out;
   const idles = workers.filter((w) => !w.nodeId && !w.hold && !(w.carry > 0 && w.carryKind));
   if (idles.length === 0) return out;
-  const claimed = new Map<string, Set<string>>();
   const candsByCamp = new Map<string, TileXY[]>();
   for (const w of idles) {
     let cf = camps[0];
@@ -624,27 +634,17 @@ export function campfireSeatsFor(state: Pick<IslandState, 'island' | 'buildings'
         cf = c;
       }
     }
-    let set = claimed.get(cf.id);
-    if (!set) {
-      set = new Set<string>();
-      claimed.set(cf.id, set);
-    }
     let cands = candsByCamp.get(cf.id);
     if (!cands) {
+      // 2027-01-02 — 모닥불별 8명 제한 해제: 유휴 자리 수만큼(무한 링) 시계방향 자리를 만들어 둔다
       cands = campfireSeatCandidates(state, cf, idles.length);
       candsByCamp.set(cf.id, cands);
     }
     if (cands.length === 0) continue;
-    const num = Number(String(w.id).replace(/\D/g, '')) || 1;
-    const start = num % cands.length;
-    for (let k = 0; k < cands.length; k += 1) {
-      const t = cands[(start + k) % cands.length];
-      const key = `${t.x},${t.y}`;
-      if (set.has(key)) continue;
-      set.add(key);
-      out[w.id] = { campfireId: cf.id, x: t.x, y: t.y };
-      break;
-    }
+    // 일꾼 번호 순서 = 12시부터 시계방향으로 1링 → 2링 → 3링 … 자리를 하나씩 (번호가 자리를 정해 흔들리지 않는다)
+    const num = Math.max(1, Number(String(w.id).replace(/\D/g, '')) || 1);
+    const seat = cands[(num - 1) % cands.length];
+    out[w.id] = { campfireId: cf.id, x: seat.x, y: seat.y };
   }
   return out;
 }
@@ -711,7 +711,8 @@ export function workerSpawnTile(state: IslandState, target: GatherTarget | null,
     } else {
       cf = camps.find((c) => c.id === STARTER_CAMPFIRE_ID) ?? camps[0];
     }
-    const cands = campfireSeatCandidates(state, cf, 1);
+    // 2027-01-02 — 빈 자리를 찾으려면 한 바퀴가 아니라 넉넉히(일꾼 수 + 1) 후보를 받아 첫 빈자리를 잡는다
+    const cands = campfireSeatCandidates(state, cf, (state.gather?.workers.length ?? 0) + 1);
     if (cands.length > 0) {
       const taken = new Set<string>();
       for (const w of state.gather?.workers ?? []) {
@@ -1208,6 +1209,18 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       }
     };
 
+    /** 저장고 옆에 도착 — 잠깐 상자를 내려놓는 동작(unload)을 시작한다 (timer 가 다 되면 depositNow) */
+    const beginUnload = () => {
+      const w = touch();
+      w.phase = 'unload';
+      w.timer = UNLOAD_MINUTES;
+      w.route = [];
+      w.wp = 0;
+      w.waitSince = undefined;
+      w.tx = w.gx;
+      w.ty = w.gy;
+    };
+
     /** 지금 자리에서 가장 가까운 보관소 입구로 출발한다 — 보관소가 없으면 들고 기다린다 */
     const haulToWarehouse = () => {
       const w = touch();
@@ -1225,8 +1238,23 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       w.phase = 'toWarehouse';
       w.route = routeTo(state, { x: w.gx, y: w.gy }, entrance);
       w.wp = 0;
-      if (w.route.length === 0) depositNow();
+      if (w.route.length === 0) beginUnload();
     };
+
+    if (orig.phase === 'unload') {
+      // 저장고 앞에서 짐을 내려놓는 중 — timer 가 다 되면 자원 증가 + `+N` 팝업
+      if (!(orig.carry > 0 && orig.carryKind)) {
+        depositNow();
+        continue;
+      }
+      if (orig.timer - 1 > 0) {
+        const w = touch();
+        w.timer = orig.timer - 1;
+        continue;
+      }
+      depositNow();
+      continue;
+    }
 
     if (orig.phase === 'toWarehouse' || orig.phase === 'deposit') {
       // 들고 있는 자원을 보관소로 옮기는 중 (또는 보관소가 생기길 들고 기다리는 중)
@@ -1249,7 +1277,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         const w = touch();
         w.phase = 'toWarehouse';
         const arrived = moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
-        if (arrived) depositNow();
+        if (arrived) beginUnload();
         continue;
       }
       const entrance = nearestWarehouseEntrance(state, { x: orig.gx, y: orig.gy });
@@ -1267,12 +1295,12 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       }
       const route = routeTo(state, { x: orig.gx, y: orig.gy }, entrance);
       if (route.length === 0) {
-        // 이미 저장고 옆 칸에 서 있다 — 바로 납품
+        // 이미 저장고 옆 칸에 서 있다 — 바로 내려놓는 동작으로
         const w = touch();
         w.phase = 'toWarehouse';
         w.route = [];
         w.wp = 0;
-        depositNow();
+        beginUnload();
         continue;
       }
       const w = touch();
@@ -1280,7 +1308,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       w.route = route;
       w.wp = 0;
       const arrived = moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
-      if (arrived) depositNow();
+      if (arrived) beginUnload();
       continue;
     }
 
@@ -1595,7 +1623,8 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         kind: 'coin' as const,
         gx: p.gx,
         gy: p.gy,
-        text: coinKind ? `🪙 +${p.qty * RESOURCE_INFO[p.kind].price}G` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
+        // 2027-01-02 사용자 요청 "코인을 여러개 보여주지 않아도 되. +숫자 형태로만" — 코인 반납은 `+숫자`만
+        text: coinKind ? `+${p.qty * RESOURCE_INFO[p.kind].price}` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
         born: minute,
         ttl: 16,
         res: coinKind ? ('gold' as const) : p.kind,
@@ -1999,7 +2028,7 @@ export interface HireWorkerResult {
   state: IslandState;
   workerId?: string;
   cost?: number;
-  reason?: 'max' | 'coin' | 'occupied' | 'unreachable' | 'campfire-full';
+  reason?: 'max' | 'coin' | 'occupied' | 'unreachable';
 }
 
 /**
@@ -2018,25 +2047,7 @@ export function hireWorker(state: IslandState, nodeId?: string | null, campfireI
     if (!target) return { ok: false, state, cost, reason: 'max' };
     if (!isTargetConnected(state, nodeId)) return { ok: false, state, cost, reason: 'unreachable' };
   }
-  // 모닥불에 붙어 있는 유휴 일꾼이 8명 이상이면 고용을 거부한다 (모닥불별 cap — 일꾼을 일 시키면 다시 고용 가능)
-  const camps = state.buildings.filter((b) => b.kind === 'campfire');
-  let capCamp: string | null = null;
-  if (camps.length > 0) {
-    if (campfireId && camps.some((c) => c.id === campfireId)) {
-      capCamp = campfireId;
-    } else if (target) {
-      const from = target.building
-        ? { x: target.building.x + target.building.w / 2, y: target.building.y + target.building.h / 2 }
-        : { x: target.node!.x + 0.5, y: target.node!.y + 0.5 };
-      capCamp = nearestCampfireId(state, from.x, from.y);
-    } else {
-      const starter = camps.find((c) => c.id === STARTER_CAMPFIRE_ID) ?? camps[0];
-      capCamp = starter.id;
-    }
-  }
-  if (capCamp && campfireIdleCount(state, capCamp) >= CAMPFIRE_MAX_IDLE) {
-    return { ok: false, state, cost, reason: 'campfire-full' };
-  }
+  // 2027-01-02 사용자 요청 — 모닥불 유휴 8명 제한 제거: 자리가 모자라면 바깥 링으로 시계방향 계속 늘어선다
   if (state.resources.coin < cost) return { ok: false, state, cost, reason: 'coin' };
   // 스폰은 선택한 모닥불 옆 (없으면 담당 노드와 가까운 모닥불 · 시작 모닥불 · 모닥불이 없으면 보관소 입구)
   const spawnTile = workerSpawnTile(state, target ?? null, campfireId);
