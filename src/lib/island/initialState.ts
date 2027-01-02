@@ -106,6 +106,7 @@ export const START_TIME: TimeState = {
 export const START_SETTINGS: GameSettings = {
   lightingOverride: null,
   reducedMotion: false,
+  revealMap: false,
   sound: {
     enabled: true,
     bgm: true,

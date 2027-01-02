@@ -42,6 +42,8 @@ import {
   SHOP_AD_SALES_MULT,
 } from '../lib/island/marketing';
 import {
+  CAMPFIRE_MAX_IDLE,
+  campfireIdleCount,
   carryCap,
   formatGatherSeconds,
   gatherSecondsAt,
@@ -216,8 +218,11 @@ export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishPro
 }
 
 /** 건물(가게·사무실·보관함 아닌 배치 항목) 패널 — 이름과 우측 상단 철거 버튼 */
-export function BuildingSheet({ building, onClose, demolish, onMove }: { building: Building; onClose: () => void; demolish: DemolishProps; onMove?: () => void }) {
+export function BuildingSheet({ building, state, onClose, demolish, onMove, onHireWorker }: { building: Building; state?: IslandState; onClose: () => void; demolish: DemolishProps; onMove?: () => void; onHireWorker?: (campfireId: string) => void }) {
   const { t } = useI18n();
+  const g = state?.gather;
+  const nextHire = g ? workerHireCost(g.workers.length) : null;
+  const campfireFull = building.kind === 'campfire' && !!state && campfireIdleCount(state, building.id) >= CAMPFIRE_MAX_IDLE;
   return (
     <IslandSheet
       id="islBuildingTitle"
@@ -238,6 +243,33 @@ export function BuildingSheet({ building, onClose, demolish, onMove }: { buildin
       {building.kind === 'campfire' ? (
         <>
           <p className="isl-note">{t('모닥불 곁에서 쉬는 일꾼들이 이 자리로 모여요')}</p>
+          {/* 2027-01-02 사용자 요청 "인력 고용은 모닥불에서만 할 수 있도록" — 모닥불 시트 안에서 바로 고용 */}
+          {state && onHireWorker ? (
+            <div className="isl-campfire-actions">
+              {nextHire !== null ? (
+                <button
+                  type="button"
+                  className={state.resources.coin >= nextHire && !campfireFull ? 'isl-btn is-primary isl-campfire-hire-btn' : 'isl-btn isl-campfire-hire-btn is-soft'}
+                  data-hire-worker="1"
+                  data-campfire-id={building.id}
+                  data-cost={nextHire}
+                  data-campfire-full={campfireFull ? 1 : 0}
+                  data-campfire-idle={campfireIdleCount(state, building.id)}
+                  onClick={() => onHireWorker(building.id)}
+                >
+                  <span aria-hidden="true">👷</span>
+                  <span>{t('인력 고용 · {cost}G', { cost: fmt(nextHire) })}</span>
+                </button>
+              ) : (
+                <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
+              )}
+              {campfireFull ? (
+                <p className="isl-note is-warn" data-campfire-full-hint="1">
+                  {t('모닥불에 있는 일꾼이 많아요. 일꾼을 일 시킨 뒤 고용해 주세요')}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {onMove ? (
             /* 2027-01-01 — 모닥불 이동은 하단 시트 안의 큰 주 버튼 하나로만 (다른 곳에 떠 있는 이동 버튼 없음) */
             <div className="isl-campfire-move">
@@ -272,6 +304,14 @@ function BuildCostColumn({ cost, resources, owned }: { cost: BuildCost; resource
   const { t } = useI18n();
   if (owned) return <span className="isl-cost-chip is-own">{t('시작 기본 제공')}</span>;
   const rows = BUILD_COST_ROWS.filter((r) => (cost[r.key] ?? 0) > 0);
+  if (rows.length === 0) {
+    // 모든 건설 비용이 0(공짜) — 카드마다 깔끔하게 '무료' 한 줄
+    return (
+      <span className="isl-build-cost isl-cost-right is-col">
+        <span className="isl-cost-line is-free" data-cost-free="1">{t('무료')}</span>
+      </span>
+    );
+  }
   return (
     <span className="isl-build-cost isl-cost-right is-col">
       {rows.map((r) => {
@@ -348,9 +388,13 @@ export function BuildSheet({
     { id: 'land', emoji: '🏝️', name: '땅 사기', ids: [] as string[] },
   ];
   const resourceKinds = ['warehouse', 'vegetable-garden', 'fishing-spot'];
+  // 2027-01-02 사용자 요청 "나무부두 마케팅 오피스는 관광카테고리로 옮겨줘" — 소품·시설이 아닌 관광으로
+  const tourLandscapeKinds = ['dock', 'marketing-office'];
   const landscapeSpecs = LANDSCAPE_SPECS.filter((spec) => {
     if (spec.kind === 'dock' && state.buildings.some((b) => b.kind === 'dock')) return false;
-    return category === 'resource' ? resourceKinds.includes(spec.kind) : !resourceKinds.includes(spec.kind);
+    if (category === 'resource') return resourceKinds.includes(spec.kind);
+    if (category === 'tour') return tourLandscapeKinds.includes(spec.kind);
+    return !resourceKinds.includes(spec.kind) && !tourLandscapeKinds.includes(spec.kind);
   });
   const active = categories.find((c) => c.id === category);
   const shops = [...SHOPS].filter((shop) => active?.ids.includes(shop.id)).sort((a, b) => a.coin - b.coin);
@@ -412,10 +456,11 @@ export function BuildSheet({
         <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
       ) : null}
 
-      {category === 'props' || category === 'resource' ? (<>
+      {category === 'props' || category === 'resource' || category === 'tour' ? (<>
       {category === 'props' ? <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
         <DemolishGlyph /> {t('제거')}
       </button> : null}
+      {category === 'tour' && landscapeSpecs.length > 0 ? <h4 className="isl-sec-title isl-build-sub">{t('관광 시설')}</h4> : null}
       <ul className="isl-land-list">
         {landscapeSpecs.map((spec) => {
           const cost = scaledBuildCost(state, spec.cost);
@@ -867,15 +912,15 @@ interface GatherActions {
   onUpgrade: (which: UpgradeKey) => void;
   /** 자원 6종별 채취 강화 — 그 자원만 한 단계 오른다 */
   onUpgradeResource: (kind: ResourceKind6) => void;
-  onHireWorker: () => void;
   onFireWorker: (workerId: string) => void;
+  /** 일꾼 목록에서 일꾼을 누르면 그 위치로 화면을 옮긴다 */
+  onFocusWorker?: (workerId: string) => void;
 }
 
-export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResource, onHireWorker, onFireWorker }: SheetProps & GatherActions) {
+export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResource, onFireWorker, onFocusWorker }: SheetProps & GatherActions) {
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
-  const nextHire = workerHireCost(g.workers.length);
   // 일꾼 이동 속도는 현실 초당 칸 수로 보여 준다 (Lv.1 2칸/초 → Lv.5 4.2칸/초)
   const workerSpeedValue = t('속도 {n}칸/초', { n: workerTilesPerSec(g).toFixed(1).replace(/\.0$/, '') });
 
@@ -886,38 +931,52 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
       className="isl-gather"
       onClose={onClose}
     >
+      {/* 2027-01-02 사용자 요청 — 인력 고용은 모닥불 시트로 이동. 자원 탭은 일꾼 목록·위치 포커스·해고 관리 전용 */}
       <section className="isl-card isl-gather-workers">
         <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('인력 고용')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
-          <span style={{ display: 'flex', gap: 6 }}>
-            {nextHire !== null ? (
-              <button
-                type="button"
-                className={state.resources.coin >= nextHire ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                data-hire-worker="1"
-                data-cost={nextHire}
-                onClick={() => onHireWorker()}
-              >
-                {t('인력 고용 · {cost}G', { cost: fmt(nextHire) })}
-              </button>
-            ) : (
-              <span className="isl-mini-btn is-toggle is-on">{t('일꾼 가득 참')}</span>
-            )}
-            <button
-              type="button"
-              className={g.workers.length > 1 ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-              data-fire-worker="1"
-              disabled={g.workers.length <= 1}
-              onClick={() => {
-                const idle = [...g.workers].reverse().find((w) => !w.nodeId);
-                const target = idle ?? g.workers[g.workers.length - 1];
-                if (target) onFireWorker(target.id);
-              }}
-            >
-              {t('해고')}
-            </button>
-          </span>
+          <h4 className="isl-sec-title">{t('인력 현황')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
         </div>
+        <ul className="isl-worker-list">
+          {g.workers.map((w) => {
+            const info = RESOURCE_INFO[w.focus];
+            return (
+              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
+                <button
+                  type="button"
+                  className="isl-worker-pick"
+                  data-focus-worker={w.id}
+                  onClick={() => onFocusWorker?.(w.id)}
+                >
+                  <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : '🧑‍🌾'}</span>
+                  <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                  <span className="isl-worker-focus">
+                    {w.phase === 'wait'
+                      ? <>⏳ {t('순서를 기다리는 중')}</>
+                      : w.nodeId
+                        ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
+                        : w.phase === 'warm'
+                          ? `🔥 ${t('불 쬐는 중')}`
+                          : w.phase === 'toCampfire'
+                            ? `🚶 ${t('모닥불로 가는 중')}`
+                            : w.phase === 'toPoint'
+                              ? `🚶 ${t('이동 중')}`
+                              : `💤 ${t('유휴')}`}
+                  </span>
+                </button>
+                {g.workers.length > 1 ? (
+                  <button
+                    type="button"
+                    className="isl-mini-btn"
+                    data-fire-worker={w.id}
+                    onClick={() => onFireWorker(w.id)}
+                  >
+                    {t('해고')}
+                  </button>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
         <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
         <p className="isl-note">{t('노드를 누르면 남은 자원 숫자만 보여요')}</p>
       </section>
@@ -1493,6 +1552,9 @@ interface PreviewSheetProps {
   /** Phase 11 — 소리 설정 (settings.sound 저장·복원) */
   sound: SoundSettings;
   onChangeSound: (patch: Partial<SoundSettings>) => void;
+  /** 2027-01-02 — 맵 전체 밝히기 (전장의 안개 표시 토글) */
+  revealMap: boolean;
+  onChangeRevealMap: (on: boolean) => void;
   /** Phase 11 — Supabase 자동 백업 상태 */
   backup: CloudBackupUiState;
   onBackupNow: () => void;
@@ -1556,6 +1618,8 @@ export function PreviewSheet({
   onReset,
   sound,
   onChangeSound,
+  revealMap,
+  onChangeRevealMap,
   backup,
   onBackupNow,
   onRestoreRemote,
@@ -1584,6 +1648,25 @@ export function PreviewSheet({
       className="isl-preview"
       onClose={onClose}
     >
+      {/* 2027-01-02 — 설정: 맵 전체 밝히기 (전장의 안개 표시만 끄는 토글) */}
+      <div className="isl-sound-block" data-map-block>
+        <div className="isl-sound-head">
+          <b>{t('맵 전체 밝히기')}</b>
+          <button
+            type="button"
+            className={revealMap ? 'isl-toggle is-on' : 'isl-toggle'}
+            aria-pressed={revealMap}
+            aria-label={`${t('맵 전체 밝히기')} ${revealMap ? t('켜짐') : t('꺼짐')}`}
+            data-reveal-map-toggle="1"
+            data-reveal-map={revealMap ? 'on' : 'off'}
+            onClick={() => onChangeRevealMap(!revealMap)}
+          >
+            {revealMap ? t('켜짐') : t('꺼짐')}
+          </button>
+        </div>
+        <p className="isl-note">{t('켜면 전장의 안개를 걷고 섬 전체를 밝게 보여요')}</p>
+      </div>
+
       {/* Phase 11 — 소리 설정 (Web Audio 합성 · BGM 은 배속과 무관하게 1x 고정) */}
       <div className="isl-sound-block" data-sound-block>
         <div className="isl-sound-head">

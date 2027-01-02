@@ -14,7 +14,6 @@
  *  돌길 5G·돌 1 / 가로등 40G·목재 2 / 벤치 30G·목재 3 / 나무 20G·목재 1 / 꽃 15G.
  */
 import { SHOPS } from './dummy';
-import { roundCostMult } from './catalog';
 import { homeLand } from './fog';
 import { baseTerrainAt, inBounds } from './layout';
 import { applyResourceDelta } from './resources';
@@ -31,9 +30,9 @@ export interface BuildCost {
   steel?: number;
 }
 
-/** 건설 비용 단일 소스 — 코인·돌·철광석만. 예전 목재(wood) 몫은 돌(stone)로 합산해 옮긴다 (목재 요구 제거) */
-export function buildCost(coin = 0, stone = 0, steel = 0, legacyWood = 0): BuildCost {
-  return { coin, stone: stone + legacyWood, steel };
+/** 건설 비용 단일 소스 — 코인·돌·철광석만. 2027-01-02 사용자 요청 "건설비용들 다 공짜로해놔" 로 모든 건설 비용 0 */
+export function buildCost(_coin = 0, _stone = 0, _steel = 0, _legacyWood = 0): BuildCost {
+  return { coin: 0, stone: 0, steel: 0 };
 }
 
 export interface BuildSpec {
@@ -128,10 +127,9 @@ function warehouseTooCloseToNode(state: IslandState, x: number, y: number, w: nu
  * 2027-01-02 사용자 요청 "모든 건물은 코인, 철광석, 돌 비용만 지불하면 지을 수 있게" —
  * 비용은 coin · stone · steel 3종만 돌려준다 (상위 v2.1.94 의 '전부 공짜' 를 대체).
  */
-export function scaledBuildCost(state: IslandState, cost: BuildCost): BuildCost {
-  const mult = roundCostMult(state.meta);
-  const scaled = (v: number | undefined) => Math.round((v ?? 0) * mult);
-  return { coin: scaled(cost.coin), stone: scaled(cost.stone), steel: scaled(cost.steel) };
+export function scaledBuildCost(_state: IslandState, _cost: BuildCost): BuildCost {
+  // 2027-01-02 사용자 요청 "건설비용들 다 공짜로해놔" — 모든 건물·시설 건설 비용 0 (자원 부족 비활성 없음)
+  return { coin: 0, stone: 0, steel: 0 };
 }
 
 /**
@@ -336,8 +334,8 @@ function isShopBuilding(kind: BuildingKind): boolean {
  *    시스템 구조물이라 보호하고, 화면에서도 철거 버튼을 아예 보여 주지 않는다 (거절 토스트 없음)
  */
 export function isDemolitionProtected(_state: IslandState, building: Building): boolean {
-  // 2027-01-01 사용자 요청 "모닥불은 제거 안되게해줘" — 모닥불은 철거 불가(이동만 가능). 군도 다리·셔틀 정류장도 보호
-  return building.kind === 'campfire' || building.kind === 'bridge' || building.kind === 'shuttle-stop';
+  // 2027-01-02 사용자 요청 "모닥불 제거 가능하게 해주고" — 모닥불 철거 보호 해제. 군도 다리·셔틀 정류장만 보호
+  return building.kind === 'bridge' || building.kind === 'shuttle-stop';
 }
 
 /** 철거한 가게를 가리키던 손님 정리 — 걷던 손님은 새 가게를 고르거나 떠나고, 대기·체류 중이던 손님도

@@ -256,7 +256,7 @@ export function buildingProp(b: Building): PropDef | null {
     case 'shuttle-stop': return propAt('shuttleStop', b.x + 0.5, b.y + 0.55, { buildingId: b.id, seed: hash2(b.x, b.y, 43) % 1000 });
     case 'warehouse': return boxProp('warehouse', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: 26 },
       { variant: 'warehouse', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 47) % 1000 });
-    case 'vegetable-garden': return propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, { buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000 });
+    case 'vegetable-garden': return boxProp('veggie', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h }, { buildingId: b.id, variant: 'veggie', seed: hash2(b.x, b.y, 53) % 1000 });
     case 'fishing-spot': return propAt('fish', b.x + b.w / 2, b.y + b.h / 2 + 0.12, { buildingId: b.id, variant: 'fish', scale: 1.9, seed: hash2(b.x, b.y, 59) % 1000 });
     default: return null;
   }
@@ -650,9 +650,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         break;
       }
       case 'vegetable-garden': {
-        // 텃밭 건물 — 일꾼이 밭을 일구고 수확해 저장고에 반납하면 코인이 쌓인다
-        props.push(propAt('veggie', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
-          buildingId: b.id, variant: 'veggie', scale: 1.9, seed: hash2(b.x, b.y, 53) % 1000,
+        // 텃밭 건물 — 2×2(4칸) 부지 전체를 채우는 밭 (일꾼이 밭을 일구고 수확해 저장고에 반납하면 코인이 쌓인다)
+        props.push(boxProp('veggie', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h }, {
+          buildingId: b.id, variant: 'veggie', seed: hash2(b.x, b.y, 53) % 1000,
         }));
         break;
       }

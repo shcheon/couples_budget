@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { demolishBubbleRect, ghostActionAnchor, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
+import { demolishBubbleRect, drawResourceGlyph, ghostActionAnchor, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
   hitTest,
@@ -71,9 +71,13 @@ function drawIronOreIcon(ctx: CanvasRenderingContext2D, x: number, y: number, si
   ctx.restore();
 }
 
-/** 자원 아이콘 한 칸 — 'iron-ore' 면 광석 그림, 아니면 이모지 글자 */
+/** 자원 아이콘 한 칸 — 공통 자원 그림(나무·돌·철광석·금광석=코인) 또는 이모지 글자 */
 function drawResourceIcon(ctx: CanvasRenderingContext2D, icon: string, x: number, y: number, size: number) {
   if (icon === 'iron-ore') { drawIronOreIcon(ctx, x, y, size); return; }
+  if (icon === 'wood' || icon === 'stone' || icon === 'iron' || icon === 'gold' || icon === 'veggie' || icon === 'fish') {
+    drawResourceGlyph(ctx, icon, x, y, size);
+    return;
+  }
   ctx.font = `${size}px sans-serif`;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText(icon, x, y);
@@ -191,6 +195,8 @@ interface IslandCanvasProps {
   onNodeTap: (id: string) => void;
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
+  /** 2027-01-02 — 자원 탭 일꾼 목록에서 누른 일꾼 위치로 카메라를 옮긴다 */
+  focusRequest?: { x: number; y: number; seq: number } | null;
   onWorkerAssign?: (workerId: string, kind: string) => void;
   /** 말풍선 🔥 버튼 — 일꾼을 모닥불로 보낸다 */
   onWorkerCampfire?: (workerId: string) => void;
@@ -210,6 +216,8 @@ interface IslandCanvasProps {
   onTouchTap: (id: number) => void;
   // Phase 11 — 반딧불이·유성·꽃잎·물결 반짝임·글로우 호흡 (움직임 줄이기 설정)
   reducedMotion?: boolean;
+  /** 2027-01-02 — 설정 '맵 전체 밝히기' — 전장의 안개 레이어를 끈다 */
+  revealMap?: boolean;
   // Phase 10 — 19종 가게 창문 불빛 · 펜션 숙박 · 비시즌 휴업 팻말 · 청소 로봇 · 군도 셔틀 · 교통 단계
   busyShopIds: string[];
   stayCounts: Record<string, number>;
@@ -332,6 +340,8 @@ interface State {
   /** 마지막으로 알린 고스트 버튼 앵커 서명 — 같은 값이면 콜백을 다시 부르지 않는다 */
   lastGhostUi: string;
   lastNodeUi: string;
+  /** 마지막으로 처리한 카메라 포커스 요청 번호 */
+  focusSeq: number;
 }
 
 export default function IslandCanvas(props: IslandCanvasProps) {
@@ -394,6 +404,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       upgradeFxDoneId: -1,
       lastGhostUi: '',
       lastNodeUi: '',
+      focusSeq: 0,
     };
     stateRef.current = S;
 
@@ -476,6 +487,15 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         }
       }
       if (!L.tool && S.ghost) S.ghost = null;
+      // 2027-01-02 — 자원 탭 일꾼 목록에서 누른 일꾼으로 카메라 이동
+      if (L.focusRequest && L.focusRequest.seq !== S.focusSeq) {
+        S.focusSeq = L.focusRequest.seq;
+        const wp = isoPoint(L.focusRequest.x, L.focusRequest.y);
+        S.cam.x = wp.x;
+        S.cam.y = wp.y;
+        S.cam.zoom = Math.min(ZOOM_MAX, Math.max(S.cam.zoom, 0.9));
+        clampCam();
+      }
       // 2027-01-01 — 탭해 고정한 미리보기: 그 자리에 고스트를 고정하고, 바로 위에 뜰 [✓ 확정] [✕ 취소] 버튼 좌표를 알린다
       const pinned = !!(L.tool && L.ghostPin && (L.tool.type === 'place' || L.tool.type === 'move'));
       if (pinned && L.tool && L.ghostPin) {
@@ -573,6 +593,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         weatherTime: S.weatherTime,
         ambientTime: S.ambientTime,
         reduceMotion: S.reduce,
+        revealMap: L.revealMap,
         busyShopIds: L.busyShopIds,
         stayCounts: L.stayCounts,
         offSeasonIds: L.offSeasonIds,
@@ -599,7 +620,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             S.bubbleWorkerId = wk.id;
             S.bubbleBorn = performance.now();
           }
-          const look = wk.phase === 'gather' || wk.phase === 'deposit'
+          const look = wk.phase === 'gather' || wk.phase === 'wait' || wk.phase === 'deposit'
             ? lookTargetFor(wk, L.nodes, L.buildings)
             : wk.phase === 'warm'
               ? campfireLookTarget(wk.gx, wk.gy, L.buildings)
@@ -612,10 +633,10 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const idleOff =
             wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm' || wk.phase === 'toPoint'
               ? { x: 0, y: 0 }
-              : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+              : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit' && wk.phase !== 'wait');
           const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
-          const icons = ['🪵','🪨','iron-ore','🪙','🥬','🐟','🔥'];
+          const icons = ['wood','stone','iron','gold','veggie','fish','🔥'];
           const bw = icons.length * 34 + 12;
           // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
           // 위 공간이 없으면(상단 HUD에 잘림) 일꾼 아래로 뒤집어 띄운다.
@@ -684,7 +705,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const idleOff =
               wk.phase === 'gather' || wk.phase === 'toNode' || wk.phase === 'toWarehouse' || wk.phase === 'toCampfire' || wk.phase === 'warm' || wk.phase === 'toPoint'
                 ? { x: 0, y: 0 }
-                : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit');
+                : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit' && wk.phase !== 'wait');
             const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
             const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
             const z = Math.max(0.55, S.cam.zoom);
@@ -913,7 +934,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // 검증용 — 일꾼별 바라보는 쪽 (1 오른쪽 · -1 왼쪽) · 화면 표시 좌표(보간 포함)
       canvas.dataset.workerFace = L.workers
         .map((w) => {
-          const look = w.phase === 'gather' || w.phase === 'deposit'
+          const look = w.phase === 'gather' || w.phase === 'wait' || w.phase === 'deposit'
             ? lookTargetFor(w, L.nodes, L.buildings)
             : w.phase === 'warm'
               ? campfireLookTarget(w.gx, w.gy, L.buildings)
