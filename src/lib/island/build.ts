@@ -5,7 +5,7 @@
  *  - 자유 배치 + 겹침 검사: 물 타일·섬 밖·다른 건물/노드와 겹치면 배치 불가
  *  - 비용 차감: 건설 비용(코인·목재·돌·강철)은 `applyResourceDelta` 로 차감 (0 하한)
  *  - 배치된 항목(건물·소품·길 전부)은 이동 불가, 철거만 가능
- *  - 철거 환급: 건설 코인의 50% · 자재의 30% (소수점 버림)
+ *  - 철거 환급 없음
  *  - 채집: 나무 1그루 목재 3 (재생 1일) · 바위 1개 돌 3 (재생 2일)
  *  - 고급 자재: 강철 12G/개 (부두 상인, 목재·돌은 구매 불가)
  *  - 땅 확장: 해안 바다 칸을 한 칸씩 사서 늘린다 (레벨 단계 없음)
@@ -327,7 +327,6 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
 export interface DemolishResult {
   ok: boolean;
   state: IslandState;
-  refund?: BuildCost;
   building?: Building;
   reason?: 'protected' | 'missing';
 }
@@ -507,25 +506,17 @@ function cleanupAfterDemolish(state: IslandState, building: Building): IslandSta
   return next;
 }
 
-/** 철거 — 코인 50% · 자재 30% 환급 (소수점 버림). 누를 수 있는 건물은 무조건 철거된다 */
+/** 철거 — 환급 없음. 누를 수 있는 건물은 무조건 철거된다 */
 export function tryDemolishBuilding(state: IslandState, id: string): DemolishResult {
   const building = state.buildings.find((b) => b.id === id);
   if (!building) return { ok: false, state, reason: 'missing' };
   if (isDemolitionProtected(state, building)) {
     return { ok: false, state, building, reason: 'protected' };
   }
-  const spec = specFor(building.kind);
-  const paid = spec ? scaledBuildCost(state, spec.cost) : {};
-  const refundOf = (value: number | undefined, rate: number) => Math.max(0, Math.floor((value ?? 0) * rate));
-  const refund: BuildCost = {
-    coin: refundOf(paid.coin, 0.5),
-    stone: refundOf(paid.stone, 0.3),
-    steel: refundOf(paid.steel, 0.3),
-  };
-  let next = applyResourceDelta(state, refund);
+  let next = state;
   next = { ...next, buildings: next.buildings.filter((b) => b.id !== id) };
   next = cleanupAfterDemolish(next, building);
-  return { ok: true, state: next, refund, building };
+  return { ok: true, state: next, building };
 }
 
 /* ---------- 자재 채집 · 부두 상인 고급 자재 ---------- */

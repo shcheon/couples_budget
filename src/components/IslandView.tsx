@@ -4,7 +4,6 @@ import IslandCanvas, { type CanvasBuildFxProp, type CanvasGhostUi, type CanvasNo
 import {
   BuildSheet,
   BuildingSheet,
-  CafeShopSheet,
   GatherSheet,
   MarketingOfficeSheet,
   PreviewSheet,
@@ -23,14 +22,6 @@ import {
   spendStarOnPerk,
 } from '../lib/island/catalog';
 import { transportInfo } from '../lib/island/guests';
-import {
-  buyCafeMachine,
-  unlockCafeMenu,
-  upgradeCafeCook,
-  upgradeCafeResponse,
-} from '../lib/island/cafe';
-import { formatFerryClock } from '../lib/island/ferry';
-import type { CafeMenuId } from '../lib/island/types';
 import { getIslandAudio } from '../lib/island/audio';
 import { useIslandCloudBackup, type BackupNotice } from '../lib/island/useIslandCloudBackup';
 import {
@@ -613,7 +604,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       setConfirmDemolish(false);
       setDock(null);
       setTool(null);
-      showToast(t('철거 완료 · 환급 +{n}G', { n: formatNumber(res.refund?.coin ?? 0) }));
+      showToast(t('철거 완료'));
     } else if (res.reason === 'protected') {
       showToast(protectedText(selectedBuilding.kind));
     }
@@ -725,75 +716,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         showToast(t('{grade} +1칸 · {cost}G', { grade: t(item.name), cost: formatNumber(res.price ?? 0) }));
       } else if (res.reason === 'capacity') {
         showToast(t('재고가 가득 찼어요'));
-      } else if (res.reason === 'coin') {
-        showToast(t('코인이 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  /* ---------- 2027-01-02 — 테이크아웃 카페 개편 핸들러 ---------- */
-  const handleCafeCook = useCallback(
-    (targetShopId: string) => {
-      const res = upgradeCafeCook(state, targetShopId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('levelup');
-        showToast(t('요리 숙련도 강화 · Lv.{lv}', { lv: res.level ?? 1 }));
-      } else if (res.reason === 'no-staff') {
-        showToast(t('직원을 먼저 고용해 주세요'));
-      } else if (res.reason === 'max') {
-        showToast(t('최고'));
-      } else if (res.reason === 'coin') {
-        showToast(t('코인이 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleCafeResponse = useCallback(
-    (targetShopId: string) => {
-      const res = upgradeCafeResponse(state, targetShopId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('levelup');
-        showToast(t('고객 응대 강화 · Lv.{lv}', { lv: res.level ?? 1 }));
-      } else if (res.reason === 'no-staff') {
-        showToast(t('직원을 먼저 고용해 주세요'));
-      } else if (res.reason === 'max') {
-        showToast(t('최고'));
-      } else if (res.reason === 'coin') {
-        showToast(t('코인이 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleCafeMachine = useCallback(
-    (targetShopId: string) => {
-      const res = buyCafeMachine(state, targetShopId);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('coin');
-        showToast(t('커피머신 추가 · {n}대', { n: res.level ?? 1 }));
-      } else if (res.reason === 'max') {
-        showToast(t('커피머신 가득 참'));
-      } else if (res.reason === 'coin') {
-        showToast(t('코인이 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
-  const handleUnlockMenu = useCallback(
-    (targetShopId: string, menu: CafeMenuId) => {
-      const res = unlockCafeMenu(state, targetShopId, menu);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('coin');
-        showToast(t('메뉴 해금 완료'));
-      } else if (res.reason === 'already') {
-        showToast(t('이미 해금된 메뉴예요'));
       } else if (res.reason === 'coin') {
         showToast(t('코인이 부족해요'));
       }
@@ -1340,23 +1262,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const todayAbs = absoluteDay(time);
   // Phase 13 — 매력도 · 홍보 중인 가게
   const appealValue = Math.round(state.appeal * 10) / 10;
-  // 2027-01-02 — 부두(항구)가 있을 때만 여객선 시간표 칩: 다음 출발(또는 도착) 시각
-  const hasDockNow = state.buildings.some((b) => b.kind === 'dock');
-  const ferryState = state.sim.ferry;
-  const ferryNextClock = !hasDockNow || !ferryState
-    ? null
-    : ferryState.phase === 'mainland'
-      ? formatFerryClock(ferryState.nextMainlandDepart)
-      : ferryState.phase === 'island'
-        ? formatFerryClock(ferryState.nextIslandDepart)
-        : t('항해 중');
-  const ferryNextLabel = !hasDockNow || !ferryState
-    ? null
-    : ferryState.phase === 'mainland'
-      ? t('본토 출발 {time}', { time: formatFerryClock(ferryState.nextMainlandDepart) })
-      : ferryState.phase === 'island'
-        ? t('섬 출발 {time}', { time: formatFerryClock(ferryState.nextIslandDepart) })
-        : t('여객선 항해 중');
   const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
   const promotedLabel = t('홍보 중');
 
@@ -1400,8 +1305,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           simGuests={state.sim.guests}
           simBoats={state.sim.boats}
           simFx={state.sim.fx}
-          simTourists={state.sim.mainlandTourists}
-          simFerry={state.sim.ferry}
           cafeBusy={cafeBusy}
           island={state.island}
           buildings={state.buildings}
@@ -1594,19 +1497,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               <span className="isl-hud-emoji" aria-hidden="true">👷</span>
               <b>{state.gather.workers.length}</b>
             </span>
-            {ferryNextLabel ? (
-              <span
-                className="isl-hud-chip is-ferry"
-                data-hud-info="ferry"
-                data-ferry-phase={ferryState?.phase}
-                data-ferry-next={ferryState?.phase === 'island' ? ferryState?.nextIslandDepart : ferryState?.nextMainlandDepart}
-                aria-label={`${t('여객선 시간표')} ${ferryNextLabel}`}
-                title={`${t('여객선 시간표')} · ${ferryNextLabel}`}
-              >
-                <span className="isl-hud-emoji" aria-hidden="true">⛴</span>
-                <b>{ferryNextClock}</b>
-              </span>
-            ) : null}
           </div>
         </div>
       </header>
@@ -1693,24 +1583,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           />
         ) : null}
         {dock === 'shop' ? (
-          selectedBuilding && selectedBuilding.kind === 'takeout-cafe' ? (
-            <CafeShopSheet
-              state={state}
-              onClose={() => {
-                closeDock();
-                setSelectedId(null);
-              }}
-              onToast={showToast}
-              shopId={shopId}
-              onHire={handleHire}
-              onCafeCook={handleCafeCook}
-              onCafeResponse={handleCafeResponse}
-              onBuyMachine={handleCafeMachine}
-              onUnlockMenu={handleUnlockMenu}
-              onBuyIngredient={handleBuyIngredient}
-              demolish={demolishProps}
-            />
-          ) : (
           <ShopSheet
             state={state}
             onClose={() => {
@@ -1725,7 +1597,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onRecovery={handleRecovery}
             demolish={demolishProps}
           />
-          )
         ) : null}
         {dock === 'settle' ? (
           <SettleSheet
