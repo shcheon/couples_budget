@@ -25,7 +25,7 @@ export const HOME_SIZE = 24;
 /** 기본 섬 좌상단 (월드 한가운데) */
 export const HOME_OFFSET = (WORLD_SIZE - HOME_SIZE) / 2;
 /** 이어진 육지 둘레로 밝혀지는 반경 (칸) — 그 바깥 2칸은 점점 검어지는 경계 */
-export const FOG_REVEAL_RADIUS = 3;
+export const FOG_REVEAL_RADIUS = 5;
 
 export interface OuterIslandDef {
   id: string;

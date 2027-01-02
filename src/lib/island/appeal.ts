@@ -83,6 +83,17 @@ export const FUN_LANDSCAPE: { kind: Building['kind']; weight: number; cap: numbe
   { kind: 'flowers', weight: 0.2, cap: 1.0 },
   { kind: 'tree', weight: 0.15, cap: 0.6 },
   { kind: 'campfire', weight: 0.25, cap: 0.5 },
+  // 2027-01-02 — 조경·휴식 개별 아이템 (꽃 3종 · 야자수 · 파라솔 · 썬베드 · 석등 · 꽃 아치 · 분수대 · 정자)
+  { kind: 'hibiscus', weight: 0.2, cap: 0.8 },
+  { kind: 'rose', weight: 0.2, cap: 0.8 },
+  { kind: 'plumeria', weight: 0.2, cap: 0.8 },
+  { kind: 'palm', weight: 0.2, cap: 0.8 },
+  { kind: 'parasol', weight: 0.3, cap: 1.0 },
+  { kind: 'sunbed', weight: 0.3, cap: 1.0 },
+  { kind: 'stone-lantern', weight: 0.25, cap: 0.8 },
+  { kind: 'flower-arch', weight: 0.4, cap: 1.2 },
+  { kind: 'fountain', weight: 0.5, cap: 1.5 },
+  { kind: 'gazebo', weight: 0.5, cap: 1.5 },
 ];
 /** 축제일 보너스 */
 export const FUN_FESTIVAL_BONUS = 1.5;
@@ -127,7 +138,11 @@ export const QUALITY_LEVEL_BONUS = 0.6;
 export const QUALITY_APOLOGY_BONUS = 0.5;
 export const QUALITY_REMODELING_BONUS = 1.0;
 
-/** 가중치 */
+/** 2027-01-02 — 리뷰 기본 출발점: ★5 (10점 만점의 10점). 여기서 부정 경험만큼 감점한다 */
+export const REVIEW_BASE_SCORE = 10;
+/** 즐길 거리 기준선 — 이보다 낮으면 소폭 감점, 높으면 보너스 */
+export const REVIEW_FUN_BASE = 5;
+/** 가중치 (옛 혼합식 — 호환용으로 남김) */
 export const SAT_W_WAITSPEED = 0.32;
 export const SAT_W_QUALITY = 0.43;
 export const SAT_W_FUN = 0.25;
@@ -146,6 +161,8 @@ export interface VisitSatisfactionOpts {
   soldOut?: boolean;
   /** 2027-01-02 — 테이크아웃 카페: 주문한 메뉴 (제작 속도 점수는 메뉴 기본 시간 × 직원 배율 × 요리 숙련도로 계산) */
   menu?: CafeMenuId;
+  /** 2027-01-02 — 이 관광객이 섬을 걸으며 조경을 감상한 가점 (유흥·즐길 거리 점수에 더한다) */
+  decorBonus?: number;
 }
 
 export interface VisitSatisfaction {
@@ -178,7 +195,7 @@ export function visitSatisfaction(
   building: Building,
   opts: VisitSatisfactionOpts,
 ): VisitSatisfaction {
-  const funScore = entertainmentScore(state);
+  const funScore = clamp10(entertainmentScore(state) + (opts.decorBonus ?? 0));
   const waited = Math.max(0, opts.waitedMinutes);
   const waitScore = clamp10(10 - waited * WAIT_PENALTY_PER_MINUTE);
   let base = shopBaseServiceMinutes(building.kind);
@@ -216,7 +233,17 @@ export function visitSatisfaction(
         cafeResponse,
     );
   }
-  const raw = SAT_W_WAITSPEED * waitSpeedScore + SAT_W_QUALITY * qualityScore + SAT_W_FUN * funScore;
+  // 2027-01-02 — "관광객들 리뷰는 기본 5점부터 시작이야": 쾌적한 방문은 ★5(10점)에서 출발해
+  //  대기 지연 · 느린 속도 · 낮은 품질 · 즐길거리 부족만큼 감점하고, 응대·속도·조경 감상 보너스가 감점을 상쇄한다.
+  const waitDeduct = Math.min(4, Math.max(0, 10 - waitScore) * 0.5);
+  const speedDeduct = Math.min(4, Math.max(0, SPEED_SCORE_BASE - speedScore) * 0.35);
+  const qualityDeduct = Math.min(5, Math.max(0, QUALITY_BY_GRADE.basic - qualityScore) * 0.45) + (opts.soldOut ? 2 : 0);
+  const funDeduct = Math.min(2, Math.max(0, REVIEW_FUN_BASE - funScore) * 0.18);
+  const qualityBonus = Math.max(0, qualityScore - QUALITY_BY_GRADE.basic) * 0.5;
+  const speedBonus = Math.max(0, speedScore - SPEED_SCORE_BASE) * 0.2;
+  const funBonus = Math.max(0, funScore - REVIEW_FUN_BASE) * 0.15;
+  const decorBonus = Math.max(0, opts.decorBonus ?? 0);
+  const raw = REVIEW_BASE_SCORE - waitDeduct - speedDeduct - qualityDeduct - funDeduct + qualityBonus + speedBonus + funBonus + decorBonus;
   const score = Math.min(10, Math.max(1, Math.round(raw)));
   return { score, waitScore, speedScore, waitSpeedScore, qualityScore, funScore, raw };
 }
@@ -234,7 +261,10 @@ export function moodForSatisfaction(sat: number): ReviewMood {
   return 'bad';
 }
 
-/** 10점 만족도 → 리뷰 별점 1~5 (기존 평판 ★1~5 와 일관) */
+/**
+ * 10점 만족도 → 리뷰 별점 1~5 (기존 평판 ★1~5 와 일관)
+ * 2027-01-02 — 기본 ★5 출발: 9~10 → ★5 · 7~8 → ★4 · 6 → ★3 · 4~5 → ★2 · 1~3 → ★1
+ */
 export function ratingForSatisfaction(sat: number): number {
   if (sat >= 9) return 5;
   if (sat >= 7) return 4;
@@ -295,7 +325,52 @@ export const SIGHTSEEING_FACILITY_WEIGHTS: { kind: Building['kind']; weight: num
   { kind: 'flowers', weight: 4, cap: 8 },
   { kind: 'tree', weight: 3, cap: 6 },
   { kind: 'lamp', weight: 2, cap: 4 },
+  // 2027-01-02 — 조경·휴식 개별 아이템 (작은 꽃·나무 < 중형 파라솔·썬베드·석등 < 대형 분수대·정자·꽃 아치)
+  { kind: 'hibiscus', weight: 3, cap: 6 },
+  { kind: 'rose', weight: 3, cap: 6 },
+  { kind: 'plumeria', weight: 3, cap: 6 },
+  { kind: 'palm', weight: 3, cap: 6 },
+  { kind: 'parasol', weight: 4, cap: 8 },
+  { kind: 'sunbed', weight: 4, cap: 8 },
+  { kind: 'stone-lantern', weight: 4, cap: 8 },
+  { kind: 'flower-arch', weight: 6, cap: 12 },
+  { kind: 'fountain', weight: 8, cap: 16 },
+  { kind: 'gazebo', weight: 8, cap: 16 },
 ];
+
+/**
+ * 2027-01-02 — 조경 감상(decorScore): 관광객이 조경 옆을 지나가면 감상한 것으로 기록하고,
+ * 그 점수만큼 관광객 만족도(유흥·즐길 거리)와 섬 관광 점수가 오른다. 값이 클수록(비쌀수록) 더 올라간다.
+ *  소형(꽃 3종·야자수·벤치·가로등) 1 · 중형(비치 파라솔·썬베드·석등) 2 · 대형(꽃 아치 3 · 분수대·정자 4)
+ */
+export const DECOR_VIEW_SCORE: Partial<Record<Building['kind'], number>> = {
+  hibiscus: 1,
+  rose: 1,
+  plumeria: 1,
+  palm: 1,
+  tree: 1,
+  flowers: 1,
+  bench: 1,
+  lamp: 1,
+  parasol: 2,
+  sunbed: 2,
+  'stone-lantern': 2,
+  'flower-arch': 3,
+  fountain: 4,
+  gazebo: 4,
+};
+/** 조경을 감상한 것으로 보는 거리 (칸) — 아이템 중심에서 이 반경 안을 지나가면 */
+export const DECOR_VIEW_RADIUS = 2.6;
+/** 조경 감상 누적으로 관광 점수에 더하는 최대 가산점 */
+export const SIGHTSEEING_VIEW_BONUS_CAP = 18;
+/** 조경 하나의 감상 가치 (0=감상 대상 아님) */
+export function decorViewScore(kind: Building['kind'] | string): number {
+  return DECOR_VIEW_SCORE[kind as Building['kind']] ?? 0;
+}
+/** 관광객들이 조경을 지나가며 감상한 누적 점수 → 관광 점수 가산 (비례, 상한 있음) */
+export function sightseeingViewBonus(state: Pick<IslandState, 'decorViewed'>): number {
+  return Math.min(SIGHTSEEING_VIEW_BONUS_CAP, Math.max(0, state.decorViewed ?? 0) * 0.5);
+}
 /** 축제일 관광 가산점 */
 export const SIGHTSEEING_FESTIVAL_BONUS = 10;
 
@@ -354,6 +429,8 @@ export function sightseeingScore(state: IslandState): number {
     sum += Math.min(item.cap, n * item.weight);
   }
   if (festivalStatusFor(state.time).active) sum += SIGHTSEEING_FESTIVAL_BONUS;
+  // 2027-01-02 — 관광객이 조경을 지나가며 감상한 점수만큼 관광 점수가 오른다 (비례 · 상한)
+  sum += sightseeingViewBonus(state);
   return clamp100(sum);
 }
 

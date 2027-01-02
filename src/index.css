@@ -16905,3 +16905,89 @@ html[data-theme='dark'] .isl-speed-fab.is-fast {
 .isl-shop-tpl .isl-tpl-head .isl-tpl-metric-value { flex: none; }
 .isl-shop-tpl .isl-tpl-section { padding: 5px 8px 6px; }
 .isl-game .isl-tray.isl-shop-tpl .isl-tray-body.isl-tpl-body { gap: 5px; }
+
+/* ==========================================================================
+   2027-01-02 (v2.1.117) — 하단 탭 바 + 팝업(트레이)을 하나의 일체형 카드로
+   · 팝업이 열려 있으면: 상단 둥근 모서리 → 팝업 본문 → 하단 탭 바 가 틈 0px·같은 배경으로 이어진다
+   · 전체 높이는 40~45dvh 안쪽으로 컴팩트하게
+   ========================================================================== */
+.isl-game .isl-dock.is-merged { gap: 0; }
+.isl-game .isl-dock.is-merged .isl-tray,
+.isl-game .isl-dock.is-merged .isl-ending-tray {
+  margin: 0;
+  border-left: 0; border-right: 0; border-bottom: 0 !important;
+  border-radius: 24px 24px 0 0 !important;
+  max-height: calc(45dvh - 88px);
+  background: var(--ac-paper); color: var(--ac-ink);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.7), 0 -10px 24px -12px rgba(107,79,42,.6) !important;
+  animation: islTrayIn .2s ease-out;
+}
+.isl-game .isl-dock.is-merged .isl-tray .isl-tray-body { padding: 4px 10px 10px; }
+.isl-game .isl-dock.is-merged .isl-tray-head { padding: 8px 12px 2px; }
+.isl-game .isl-dock.is-merged .isl-tray-head h3 { font-size: 15.5px; }
+.isl-game .isl-dock.is-merged .isl-tray-head .sheet-close { width: 34px; height: 34px; }
+.isl-game .isl-dock.is-merged .isl-actions {
+  position: relative;
+  border: 0 !important;
+  border-radius: 0 !important;
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+  gap: 6px;
+  background: var(--ac-paper);
+  box-shadow: inset 0 2px 0 rgba(255,255,255,.7), 0 -6px 18px -12px rgba(107,79,42,.5);
+}
+.isl-game .isl-dock.is-merged .isl-actions::before {
+  content: ''; position: absolute; left: 14px; right: 14px; top: 2px;
+  border-top: 1.5px dashed rgba(169,116,63,.42);
+}
+.isl-game .isl-dock.is-merged .isl-action {
+  height: 46px; min-height: 46px; border-radius: 15px !important;
+  background: rgba(169,116,63,.12); color: var(--ac-ink);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.65);
+}
+.isl-game .isl-dock.is-merged .isl-action.is-on {
+  background: var(--ac-leaf); color: #fff; transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 3px 0 var(--ac-leaf-deep);
+}
+.isl-game .isl-dock.is-merged .isl-act-ico { width: 30px; height: 30px; border-radius: 11px !important; }
+.isl-game .isl-dock.is-merged .isl-act-ico svg { width: 18px; height: 18px; }
+.isl-game .isl-dock.is-merged .isl-tool-banner,
+.isl-game .isl-dock.is-merged .isl-edit-bar { margin: 0; border-radius: 24px 24px 0 0 !important; border-bottom: 0; }
+
+/* 2027-01-02 — "리스트 항목들이 너무 크다": 건설·조경·자원 탭 목록을 슬림 2열 그리드로 */
+.isl-game .isl-tray .isl-build-list,
+.isl-game .isl-tray .isl-land-list {
+  display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px;
+  padding: 0 0 4px;
+}
+.isl-game .isl-tray .isl-build-card,
+.isl-game .isl-tray .isl-land-card {
+  flex: none; flex-direction: row; align-items: center; gap: 6px;
+  padding: 5px 7px; min-height: 42px; border-radius: 12px !important; text-align: left;
+  box-shadow: 0 2px 0 rgba(169,116,63,.26) !important;
+}
+.isl-game .isl-tray .isl-shop-emoji {
+  width: 30px; height: 30px; min-width: 30px; font-size: 19px !important; border-radius: 10px !important;
+}
+.isl-game .isl-tray .isl-build-mid { min-width: 0; gap: 0; flex: 1; }
+.isl-game .isl-tray .isl-build-top { justify-content: flex-start; }
+.isl-game .isl-tray .isl-build-name { font-size: 12px !important; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.isl-game .isl-tray .isl-build-cost { gap: 2px; }
+.isl-game .isl-tray .isl-cost-chip { font-size: 10.5px !important; padding: 1px 5px !important; }
+.isl-game .isl-build-categories { gap: 6px; padding: 2px 0 6px; }
+.isl-game .isl-build-category { padding: 9px 4px; gap: 3px; border-radius: 13px; }
+.isl-game .isl-build-category span { font-size: 23px; }
+.isl-game .isl-build-category b { font-size: 11.5px; }
+/* 자원 탭 · 상점 목록 행도 슬림하게 */
+.isl-game .isl-tray .isl-res-row,
+.isl-game .isl-tray .isl-worker-row,
+.isl-game .isl-tray .isl-upg-row,
+.isl-game .isl-tray .isl-promo-row { padding: 6px 8px !important; border-radius: 12px !important; gap: 6px; }
+.isl-game .isl-tray .isl-res-ico, .isl-game .isl-tray .isl-promo-emoji { width: 30px; height: 30px; min-width: 30px; font-size: 18px !important; border-radius: 10px !important; }
+.isl-game .isl-tray .isl-res-name, .isl-game .isl-tray .isl-mkt-name, .isl-game .isl-tray .isl-worker-name { font-size: 12.5px !important; }
+.isl-game .isl-tray .isl-res-meta, .isl-game .isl-tray .isl-sheet-sub { font-size: 10.5px !important; }
+.isl-game .isl-tray .isl-res-acts { gap: 4px !important; }
+.isl-game .isl-tray .isl-res-acts .isl-mini-btn { height: 30px; min-height: 30px; font-size: 11px !important; padding: 0 7px !important; }
+.isl-game .isl-tray .isl-btn { padding: 4px 9px; min-height: 32px; font-size: 12px; }
+.isl-game .isl-tray .isl-card { padding: 7px 9px; border-radius: 13px !important; }
+.isl-game .isl-tray .isl-sec-title { font-size: 11.5px; margin: 4px 0 3px; }
+.isl-game .isl-tray .isl-tab, .isl-game .isl-tray .isl-mkt-tab { height: 30px; min-height: 30px; font-size: 11.5px; padding: 0 10px; }

@@ -3,6 +3,27 @@
   "updated": "2027-01-02",
   "versions": [
     {
+      "version": "v2.1.117",
+      "date": "2027-01-02",
+      "title": "봉봉 아일랜드 본토 남쪽 끝자리 항구 도시 · 관광객 자유 산책 · 진짜 열대 바다(수심 그라데이션·물결·거품) · 조경 감상 관광 점수 · 조경·휴식 10종 추가 · 일꾼 작업복 규칙 · 테이크아웃 컵 · 가게 건물 개선 · 하단 도크 일체형 패널 · 리뷰 ★5 기본 출발",
+      "items": [
+        "[Feat] 본토를 맵 남서쪽 끝자리로 — `mainland.ts`: 80×80 월드 남쪽 경계(79행)에 맞닿는 반도형 대륙(`MAINLAND_X0=27..X1=52`, `MAINLAND_TOP_ROW=63`, `HEADLAND_CENTER=39.5`) · `mainlandPier` 선착장(요트 정박 `berth=(39.5, shoreY-2.3)`) · `mainlandDecor` 항구 도시(잔교·등대·탑승구·대기 정류장·불라드·가로등·가로수·벤치·스카이라인 8채+양옆 6채·공원) · `mainlandRoadLines` 도로 중심선 · `mainlandPaveKind` 보도/광장/대로/골목 포장 · `mainlandRevealCells` 월드 안 둘레 바다 + 맵 경계 너머 남쪽 바다 안개 밝힘(반경 5)",
+        "[Feat] 최대 줌아웃 '홈 뷰' — `IslandCanvas.tsx` `homeViewZoom(cw)=clamp(cw/1500,0.15,0.62)`(390→0.26) · `homeViewCam` 카메라 고정(-229.5,-123.4) → 최대 줌아웃에서 본토 항구가 화면 좌하단 가장자리에 바다와 함께 시원하게 붙는다 · `render.ts` 안개 마스크 확장(OUTER_ISLANDS 재가림으로 미연결 자원 섬 누출 방지)",
+        "[UI] 진짜 바다 텍스처 — `render.ts` `drawSea`·`shallowLayer`: 해안 얕은 에메랄드/아쿠아 → 터콰이즈 → 깊은 코발트/네이비 수심 그라데이션 7단 · 사인파 스웰(`SWELLS`)·물결선(`WAVES`, 어두운 그림자선+흰 선)·햇빛 반짝임(`SPARKS`, 타원형) · 해안선 따라 흰 거품(`drawShore`) · 밤에는 기존 조명 틴트와 자연스럽게 어두운 남색 바다",
+        "[Feat] 상가를 이용하지 않는 관광객도 섬을 산책 — `guests.ts` `strollWalkableTiles`(걸을 수 있는 타일 풀 1회 수집)·`pickStrollTile`(같은 섬 안 2.5~18칸 무작위)·`sendToStroll`(가게 없음/예산 소진/살 수 있는 메뉴 없음/반응 종료 → 바로 사라지지 않고 산책) · 목적지 도착 뒤 2~5분 짧게 쉬었다가 다시 출발 · 20:00~22:00 승선 창구·22:00 회항 로직은 그대로",
+        "[Feat] 조경 감상 → 관광 점수 — `appeal.ts` `DECOR_VIEW_SCORE`(소형 꽃·야자수·벤치 1 · 중형 파라솔·썬베드·석등 2 · 꽃 아치 3 · 분수대·정자 4) · `decorViewScore`·`DECOR_VIEW_RADIUS=2.6`·`sightseeingViewBonus`(누적 감상 ×0.5, 최대 +18) → `sightseeingScore`·3축 게이지·부두 탑승 인원까지 연동 · `guests.ts` 관광객이 걷다가 반경 2.6칸 안 조경을 처음 볼 때만 감상 기록(`decorSeen`·`decorSeenIds`) · `visitSatisfaction` 유흥 가점(`decorBonus`) · `types.ts`/`storage.ts` `decorViewed` 정규화",
+        "[Feat] 조경·휴식 개별 아이템 10종 — `types.ts`/`build.ts` `palm`🌴 · `hibiscus`🌺 · `rose`🌹 · `plumeria`🌼 · `parasol`🏖 · `sunbed`🛏 · `stone-lantern`🏮 · `flower-arch`🌸 · `fountain`⛲ · `gazebo`🛕 (모두 테스트 무료 비용 0 · 옛 `tree`/`flowers` 저장 호환 · `legacy` 로 목록에서만 숨김) · `scene.ts` `decor` 프롭 + 석등 밤 불빛 · `render.ts` `drawDecor`(꽃 3종·분수대 물줄기·파라솔·썬베드·꽃 아치·석등·정자 고퀄 등각) · 건설 카테고리 `소품 · 시설` → `조경 · 휴식` · en/ja/zh 번역 추가",
+        "[UI] 가게 건물을 더 예쁘게 — `render.ts` `drawShop` 재작성: 시각 높이 1.24배(`shopVisualHeight`, 충돌 발자국 그대로) · 석재 터·기둥·2층 창·화분 상자 · 창틀·창살·유리 반사광·진열 선반 · 나무 문·계단·손잡이 · 스캘럽 줄무늬 차양+그림자 · 처마 돌출 지붕·기와 줄・용마루·굴뚝(연기) · 간판 픽토그램 확대·전구",
+        "[UI] 일꾼 작업복 규칙 — `render.ts` `workerOutfitFor`: `toNode·gather·wait·toWarehouse·unload·deposit` 일 때만 자원 복장(벌목꾼·광부·농부·어부), `idle·warm·toCampfire·toPoint` 는 이전 자원이 남아 있어도 항상 기본 복장 · 벌목꾼 팔레트 재조정(벽돌·버건디 플란넬 #8e3b35 + 진청 데님 #354d6b + 차콜 비니 #2c3645 + 가죽 벨트)",
+        "[UI] 서 있는 관광객은 가만히 — `render.ts` `drawChar`: 관광객(`guest*`)은 설 때 걷기·기지개·흔들림 없이 정지 자세, 실제 좌표 이동(경로/목표 거리) 중에만 걷기 모션 · `drawProps` 걷기 판정 거리 기준",
+        "[Feat] 테이크아웃 음료 컵 — `guests.ts` `DRINK_HOLD_MINUTES=150`·`completeVisit` 에서 구매 시 `holdingDrink`/`drinkUntil` · 부두 도착·만료 시 비움 · `render.ts` `DRINK_CUP_LOOK` 미니 컵(뚜껑·빨대·메뉴 색 americano/cappuccino/latte/ade) 한 손에 들고 가끔 홀짝 · `types.ts`/`storage.ts` 정규화",
+        "[Feat] 리뷰 ★5 기본 출발 — `appeal.ts` `REVIEW_BASE_SCORE=10`: 대기 지연·느린 속도·낮은 품질·즐길 거리 부족만큼 감점, 응대/속도/조경 감상 보너스가 상쇄 · `ratingForSatisfaction` 9~10 ★5 · 7~8 ★4 · 6 ★3 · 4~5 ★2 · 1~3 ★1",
+        "[Fix] 고객 응대 강화 Lv.100 상한 — `cafe.ts` `CAFE_RESPONSE_QUALITY_PER_LEVEL=0.05`·`CAFE_RESPONSE_QUALITY_MAX=4.95` → Lv.1 0.0 · Lv.20 +0.95 · Lv.50 +2.45 · Lv.100 +4.95 매 레벨 증가 · `IslandSheets.tsx` `bonusLabel` 소수 둘째 자리 표기",
+        "[UI] 하단 탭 바+팝업 일체형 카드 — `IslandView.tsx` `isl-dock is-merged` · `index.css` 팝업 상단 둥근 모서리 → 점선 구분선 → 탭 바(같은 종이 배경, 틈 0px, 전체 45dvh 이내) · 건설/조경/자원 목록 슬림 2열 그리드(패딩 5~7px, 간격 6px, 이모지 30px, 이름 12px)",
+        "[Fix] 저장고 납품 시 불룩 커지던 스케일 바운스 제거(`render.ts` drawProps) — 건물 본체는 고정 크기, 링 반짝임·코인 팝업만 유지"
+      ]
+    },
+    {
       "version": "v2.1.116",
       "date": "2027-01-02",
       "title": "봉봉 아일랜드 카페 응대→리뷰 만족도 · 커피머신 제거 · 버튼 무반응 수정 · 팝업 40dvh · 손님 20시 승선 · 섬 만족도 3축(휴식·식사·관광) · 간판 픽토그램 · 야자수 · 열대 꽃 · 자연 그림자",

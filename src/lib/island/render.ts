@@ -29,6 +29,7 @@ import {
   buildingProp,
   boxCorners,
   propWindowCenter,
+  shopVisualHeight,
   type SceneData,
   type PropDef,
   type RimVertex,
@@ -47,8 +48,8 @@ import {
 import { shuttleBoatPos } from './archipelago';
 import { dockAnchors } from './layout';
 import { dockVisualTier } from './dock';
-import { FOG_REVEAL_RADIUS, homeLand } from './fog';
-import { MAINLAND_REVEAL_RADIUS, TILE_STEP, hasMainland, mainlandBerth, mainlandReveal } from './mainland';
+import { OUTER_ISLANDS, FOG_REVEAL_RADIUS, homeLand } from './fog';
+import { TILE_STEP, hasMainland, mainlandBerth, mainlandRevealCells } from './mainland';
 import {
   FERRY_SPEED_TILES_PER_SEC,
   GUEST_TILES_PER_GAME_MINUTE,
@@ -252,6 +253,56 @@ let SEA_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
 let SEA_KEY = '';
 let BASE_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
 let BASE_KEY = '';
+let SHALLOW_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
+let SHALLOW_KEY = '';
+
+/** 수심 그라데이션 월드 경계 — 본섬·자원 섬·남쪽 가장자리 본토 해안이 모두 들어오는 범위 */
+const SHALLOW_BOX = { x0: -1700, x1: 780, y0: -980, y1: 1160 };
+
+/**
+ * 2027-01-02 — 진짜 바다 수심 그라데이션(얕은 바다 띠) — 해안선 루프를 따라 여러 겹의 부드러운 띠를 그려
+ *   해안 얕은 에메랄드/아쿠아 → 터콰이즈 → 깊은 코발트/네이비로 이어지는 물빛을 만든다.
+ *   월드 좌표 기준 오프스크린 캔버스(씬이 바뀔 때만 한 번) → 매 프레임은 비트맵 한 장만 그려 가볍다.
+ *   (물가 거품 drawShore 보다 아래, 물결선보다 위에 깔린다 — drawSea 에서 그린다)
+ */
+function shallowLayer(S: SceneData, sceneSig: string): HTMLCanvasElement | OffscreenCanvas | null {
+  if (SHALLOW_CACHE && SHALLOW_KEY === sceneSig) return SHALLOW_CACHE;
+  const sc = 0.5;
+  const c = makeOffscreen((SHALLOW_BOX.x1 - SHALLOW_BOX.x0) * sc, (SHALLOW_BOX.y1 - SHALLOW_BOX.y0) * sc);
+  if (!c) return null;
+  const g = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) return null;
+  g.setTransform(sc, 0, 0, sc, -SHALLOW_BOX.x0 * sc, -SHALLOW_BOX.y0 * sc);
+  g.clearRect(SHALLOW_BOX.x0, SHALLOW_BOX.y0, SHALLOW_BOX.x1 - SHALLOW_BOX.x0, SHALLOW_BOX.y1 - SHALLOW_BOX.y0);
+  g.lineJoin = 'round';
+  g.lineCap = 'round';
+  const loops = S.rimLoops && S.rimLoops.length > 0 ? S.rimLoops : [S.rim];
+  // 바깥(넓고 푸른)에서 안쪽(좁고 밝은 온록빛)으로 — 겹쳐 그려 자연스러운 수심 그라데이션
+  const bands: [number, string][] = [
+    [280, 'rgba(8, 92, 128, 0.50)'],
+    [210, 'rgba(13, 120, 148, 0.56)'],
+    [150, 'rgba(20, 152, 164, 0.64)'],
+    [100, 'rgba(36, 190, 184, 0.74)'],
+    [58, 'rgba(84, 224, 208, 0.82)'],
+    [26, 'rgba(162, 246, 230, 0.86)'],
+    [9, 'rgba(226, 255, 246, 0.55)'],
+  ];
+  for (const loop of loops) {
+    if (loop.length <= 3) continue;
+    g.beginPath();
+    g.moveTo(loop[0].x, loop[0].y);
+    for (let i = 1; i < loop.length; i += 1) g.lineTo(loop[i].x, loop[i].y);
+    g.closePath();
+    for (const [wid, col] of bands) {
+      g.lineWidth = wid;
+      g.strokeStyle = col;
+      g.stroke();
+    }
+  }
+  SHALLOW_CACHE = c;
+  SHALLOW_KEY = sceneSig;
+  return c;
+}
 
 /** 바다 배경 그라디언트(정적) — 화면 크기·dpr 이 바뀔 때만 다시 그린다 */
 function seaLayer(w: number, h: number, dpr: number): HTMLCanvasElement | OffscreenCanvas | null {
@@ -262,16 +313,18 @@ function seaLayer(w: number, h: number, dpr: number): HTMLCanvasElement | Offscr
   const g2 = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
   if (!g2) return null;
   g2.setTransform(dpr, 0, 0, dpr, 0, 0);
+  // 2027-01-02 — 진짜 열대 바다: 먼 바다 깊은 코발트/네이비 → 수평선 쪽은 조금 밝은 터콰이즈 블루
   const g = g2.createLinearGradient(w * 0.1, 0, w * 0.35, h);
-  g.addColorStop(0, '#7fd8d2');
-  g.addColorStop(0.4, '#4fc3c9');
-  g.addColorStop(0.78, '#35a8bd');
-  g.addColorStop(1, '#2b96ad');
+  g.addColorStop(0, '#167a9c');
+  g.addColorStop(0.32, '#0f6389');
+  g.addColorStop(0.66, '#0c4d75');
+  g.addColorStop(1, '#093a5e');
   g2.fillStyle = g;
   g2.fillRect(0, 0, w, h);
+  // 햇살이 내려앉은 듯한 밝은 물빛
   const rg = g2.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
-  rg.addColorStop(0, 'rgba(160, 236, 238, 0.34)');
-  rg.addColorStop(1, 'rgba(160, 236, 238, 0)');
+  rg.addColorStop(0, 'rgba(120, 226, 232, 0.22)');
+  rg.addColorStop(1, 'rgba(120, 226, 232, 0)');
   g2.fillStyle = rg;
   g2.fillRect(0, 0, w, h);
   SEA_CACHE = c;
@@ -367,9 +420,13 @@ function fogMaskLayer(v: IslandViewState): FogMask | null {
     FOG_MASK_DIMS === dims
   ) return FOG_MASK;
 
-  const halfX = ((W + H) / 2) * (TILE_W / 2) + 150 + CLIFF;
-  const halfY = ((W + H) / 2) * (TILE_H / 2) + 150 + CLIFF;
-  const MS = 0.5; // 월드 px → 마스크 px (½ 해상도면 충분하고 가볍다)
+  // 2027-01-02 — 안개 마스크 캔버스: 80×80 월드 전체(마름모 ±1600·±880) + 남쪽 맵 경계 너머 바다(밝힘)까지 덮는다
+  const worldHalfX = ((W + H) / 2) * (TILE_W / 2);
+  const worldHalfY = ((W + H) / 2) * (TILE_H / 2);
+  const bigWorld = hasMainland(W, H);
+  const halfX = bigWorld ? Math.max(worldHalfX + 150 + CLIFF, 2060) : worldHalfX + 150 + CLIFF;
+  const halfY = bigWorld ? Math.max(worldHalfY + 150 + CLIFF, 1800) : worldHalfY + 150 + CLIFF;
+  const MS = bigWorld ? 0.42 : 0.5; // 월드 px → 마스크 px (½ 해상도면 충분하고 가볍다)
   const c = makeOffscreen(halfX * 2 * MS, halfY * 2 * MS);
   if (!c) return null;
   const g = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
@@ -392,19 +449,12 @@ function fogMaskLayer(v: IslandViewState): FogMask | null {
     }
   }
 
-  // 2) 지도 가장자리 본토 — 늘 보이는 지형이라 둘레를 부드럽게 비워 준다
-  if (hasMainland(W, H)) {
-    const md = mainlandReveal(W, H);
-    const Rm = MAINLAND_REVEAL_RADIUS - 1; // 0=본토 · 1=해안 바로 바깥 바다까지
-    for (let j = 0; j < H; j += 1) {
-      for (let i = 0; i < W; i += 1) {
-        const dm = md[j * W + i];
-        if (dm < 0 || dm > Rm) continue;
-        const c2 = tileCenter(i, j);
-        const base = (Rm - dm + 0.55) * TILE_STEP + 16;
-        const jitter = 0.8 + 0.4 * fogHash01(i, j, 11);
-        fogDisc(g, c2.x, c2.y, base * jitter, 16);
-      }
+  // 2) 지도 가장자리 본토 — 늘 보이는 지형이라 둘레 바다와 남쪽 맵 경계 너머 바다까지 부드럽게 비워 준다
+  if (bigWorld) {
+    for (const mc of mainlandRevealCells(W, H)) {
+      const c2 = tileCenter(mc.x, mc.y);
+      const jitter = 0.86 + 0.26 * fogHash01(mc.x, mc.y, 11);
+      fogDisc(g, c2.x, c2.y, mc.rad * jitter, mc.soft);
     }
   }
 
@@ -429,6 +479,43 @@ function fogMaskLayer(v: IslandViewState): FogMask | null {
       const c2 = iso(gx, gy);
       const jitter = 0.84 + 0.3 * fogHash01(Math.round(gx * 4), Math.round(gy * 4), 17);
       fogDisc(g, c2.x, c2.y, (2.05 * TILE_STEP + 12) * jitter, 20);
+    }
+  }
+
+  // 4) 이어지지 않은 자원 섬 — 남쪽 바다·본토 둘레 밝힘이 숨은 자원 섬까지 번지지 않도록 안개를 다시 덮는다
+  if (bigWorld) {
+    const home2 = homeLand({ island: v.island, buildings: v.buildings });
+    for (const def of OUTER_ISLANDS) {
+      let connected = false;
+      for (let dy = 0; dy < def.h && !connected; dy += 1) {
+        for (let dx = 0; dx < def.w; dx += 1) {
+          if (home2.isHome(def.x + dx, def.y + dy)) {
+            connected = true;
+            break;
+          }
+        }
+      }
+      if (connected) continue;
+      const pTop = iso(def.x, def.y);
+      const pRight = iso(def.x + def.w, def.y);
+      const pLeft = iso(def.x, def.y + def.h);
+      const pBottom = iso(def.x + def.w, def.y + def.h);
+      const cx = (pTop.x + pRight.x + pLeft.x + pBottom.x) / 4;
+      const cy = (pTop.y + pRight.y + pLeft.y + pBottom.y) / 4;
+      const rx = Math.max(Math.abs(pRight.x - pTop.x), Math.abs(pLeft.x - pBottom.x)) / 2 + 40;
+      const ry = Math.max(Math.abs(pBottom.y - pTop.y), Math.abs(pRight.y - pLeft.y)) / 2 + 30;
+      g.save();
+      g.globalCompositeOperation = 'destination-out';
+      g.translate(cx, cy);
+      g.scale(1, ry / rx);
+      const gr = g.createRadialGradient(0, 0, rx * 0.72, 0, 0, rx);
+      gr.addColorStop(0, 'rgba(0,0,0,1)');
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr;
+      g.beginPath();
+      g.arc(0, 0, rx, 0, TAU);
+      g.fill();
+      g.restore();
     }
   }
 
@@ -530,6 +617,19 @@ const SPARKS = (() => {
   const r = mulberry32(555);
   return Array.from({ length: 26 }, () => ({ u: r(), v: r(), phase: r() * TAU, size: 0.8 + r() * 1.1 }));
 })();
+const SWELLS = (() => {
+  const r = mulberry32(4242);
+  return Array.from({ length: 14 }, () => ({
+    u: r(),
+    v: r(),
+    len: 70 + r() * 120,
+    amp: 3 + r() * 5,
+    speed: 3 + r() * 6,
+    phase: r() * TAU,
+    alpha: 0.05 + r() * 0.07,
+    thick: 2.4 + r() * 3.2,
+  }));
+})();
 
 /* ---------- 공통 그리기 도우미 ---------- */
 
@@ -612,7 +712,7 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   ctx.clearRect(0, 0, w, h);
 
-  drawSea(ctx, v);
+  drawSea(ctx, S, v, SCENE_KEY);
 
   // 물가 거품(움직임) — 섬 바닥보다 먼저 그려 바닥이 거품 안쪽을 덮게 한다 (원래 순서 그대로)
   ctx.save();
@@ -1097,39 +1197,68 @@ function drawBuildFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
 
 /* ---------- 바다 ---------- */
 
-function drawSea(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+function drawSea(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState, sceneSig: string) {
   const { width: w, height: h, time: t, dpr } = v;
   const seaBg = seaLayer(w, h, dpr);
   if (seaBg) {
-    // Phase 12 — 정적 바다 배경은 캐시 비트맵 한 장으로 (같은 그라디언트 두 겹)
+    // Phase 12 — 정적 바다 배경은 캐시 비트맵 한 장으로 (깊은 코발트 그라디언트)
     ctx.drawImage(seaBg as CanvasImageSource, 0, 0, w, h);
   } else {
     const g = ctx.createLinearGradient(w * 0.1, 0, w * 0.35, h);
-    g.addColorStop(0, '#7fd8d2');
-    g.addColorStop(0.4, '#4fc3c9');
-    g.addColorStop(0.78, '#35a8bd');
-    g.addColorStop(1, '#2b96ad');
+    g.addColorStop(0, '#167a9c');
+    g.addColorStop(0.32, '#0f6389');
+    g.addColorStop(0.66, '#0c4d75');
+    g.addColorStop(1, '#093a5e');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-
-    // 햇살이 내려앉은 듯한 밝은 물빛
     const rg = ctx.createRadialGradient(w * 0.3, h * 0.14, 0, w * 0.3, h * 0.14, Math.max(w, h) * 0.62);
-    rg.addColorStop(0, 'rgba(160, 236, 238, 0.34)');
-    rg.addColorStop(1, 'rgba(160, 236, 238, 0)');
+    rg.addColorStop(0, 'rgba(120, 226, 232, 0.22)');
+    rg.addColorStop(1, 'rgba(120, 226, 232, 0)');
     ctx.fillStyle = rg;
     ctx.fillRect(0, 0, w, h);
   }
 
-  // 잔잔한 물결 결 — 화면을 천천히 흐른다
+  // 2027-01-02 — 수심 그라데이션: 해안을 따라 얕은 에메랄드/아쿠아 → 터콰이즈 → 깊은 코발트로 퍼지는 얕은 바다 띠
+  const shallow = shallowLayer(S, sceneSig);
+  if (shallow) {
+    ctx.save();
+    ctx.translate(w / 2, h / 2 + h * 0.02);
+    ctx.scale(v.zoom, v.zoom);
+    ctx.translate(-v.camX, -v.camY);
+    ctx.drawImage(shallow as CanvasImageSource, SHALLOW_BOX.x0, SHALLOW_BOX.y0, SHALLOW_BOX.x1 - SHALLOW_BOX.x0, SHALLOW_BOX.y1 - SHALLOW_BOX.y0);
+    ctx.restore();
+  }
+
+  // 잔잔한 물결 결 — 화면을 천천히 흐른다 (수심 그라데이션 위에 깔리는 물결·햇빛 반짝임)
   const span = w + 80;
   const k = clamp(w / 390, 0.7, 1.8);
   ctx.lineCap = 'round';
+  // ① 아주 느리게 흐르는 큰 너울 — 은은한 푸른 빛결
+  for (const wv of SWELLS) {
+    const x = (((wv.u * span + t * wv.speed) % span) + span) % span - 60;
+    const y = wv.v * h + Math.sin(t * 0.25 + wv.phase) * 5;
+    const len = wv.len * k;
+    const breathe = 0.65 + 0.35 * Math.sin(t * 0.35 + wv.phase);
+    ctx.strokeStyle = `rgba(140, 232, 238, ${wv.alpha * breathe})`;
+    ctx.lineWidth = wv.thick * k;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.bezierCurveTo(x + len * 0.3, y - wv.amp, x + len * 0.62, y + wv.amp * 0.8, x + len, y - wv.amp * 0.2);
+    ctx.stroke();
+  }
+  // ② 잔물결선 — 흰살이 살랑이는 잔결 (아래 푸른 그림자 한 줄 + 흰 선)
   for (const wv of WAVES) {
     const x = (((wv.u * span + t * wv.speed) % span) + span) % span - 40;
     const y = wv.v * h + Math.sin(t * 0.5 + wv.phase) * 2.4;
     const len = wv.len * k;
     const breathe = 0.75 + 0.25 * Math.sin(t * 0.9 + wv.phase);
-    ctx.strokeStyle = `rgba(228, 250, 252, ${wv.alpha * breathe})`;
+    ctx.strokeStyle = `rgba(6, 42, 72, ${wv.alpha * 0.9 * breathe})`;
+    ctx.lineWidth = wv.thick * k + 0.9;
+    ctx.beginPath();
+    ctx.moveTo(x, y + 1.5);
+    ctx.quadraticCurveTo(x + len * 0.5, y - wv.amp * 1.6 + 1.5, x + len, y + 1.5);
+    ctx.stroke();
+    ctx.strokeStyle = `rgba(236, 253, 255, ${wv.alpha * breathe})`;
     ctx.lineWidth = wv.thick * k;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -1142,13 +1271,15 @@ function drawSea(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     ctx.stroke();
   }
 
-  // 반짝이는 물빛 점
+  // ③ 햇빛 반짝임 — 반짝이는 물빛 점 + 길게 미끄러지는 글린트
   for (const s of SPARKS) {
     const a = Math.max(0, Math.sin(t * 1.2 + s.phase));
     if (a < 0.05) continue;
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + a * 0.34})`;
+    const gx = s.u * w + Math.sin(t * 0.3 + s.phase) * 4;
+    const gy = s.v * h + Math.cos(t * 0.27 + s.phase) * 2;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.12 + a * 0.4})`;
     ctx.beginPath();
-    ctx.arc(s.u * w, s.v * h, s.size * k, 0, TAU);
+    ctx.ellipse(gx, gy, s.size * k * 1.9, s.size * k * 0.7, -0.2, 0, TAU);
     ctx.fill();
   }
 }
@@ -1408,11 +1539,13 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     const pos = smoothedGuestPos(g, v, S, frameDt);
     const w = iso(pos.x, pos.y);
     if (!inView(w.x, w.y, 60)) continue;
+    // 2027-01-02 — 실제로 좌표가 이동 중일 때만 걷기 모션 (서 있을 때는 가만히 서 있는 자세)
+    const targetDist = Math.hypot(g.tx - pos.x, g.ty - pos.y);
+    const hasRoute = !!(g.route && g.wp < g.route.length);
     const walking =
-      g.phase === 'walk' ||
-      g.phase === 'leave' ||
-      g.phase === 'stroll' ||
-      (g.phase === 'queue' && Math.hypot(g.tx - pos.x, g.ty - pos.y) > 0.06);
+      g.phase === 'queue'
+        ? targetDist > 0.05
+        : (g.phase === 'walk' || g.phase === 'leave' || g.phase === 'stroll') && (hasRoute || targetDist > 0.05);
     // 화면 x 는 (gx - gy) 에 비례한다 — 향하는 쪽으로 고개를 돌린다
     const dir = g.tx - pos.x - (g.ty - pos.y);
     const face: 1 | -1 = Math.abs(dir) > 0.05 ? (dir > 0 ? 1 : -1) : 1;
@@ -1430,6 +1563,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       face,
       dir: walking ? screenDir(g.tx - pos.x, g.ty - pos.y) : undefined,
       alpha,
+      ...(g.holdingDrink ? { drink: g.holdingDrink } : {}),
     });
   }
   for (const id of guestDisplay.keys()) {
@@ -1459,7 +1593,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       : smoothWalkStep(curT ?? null, { x: px, y: py }, frameDt, GUEST_TILES_PER_SEC);
     touristDisplay.set(tm.id, { x: dispT.x, y: dispT.y, clock: v.time });
     const w = iso(dispT.x, dispT.y);
-    const moving = tm.phase !== 'atPier' && Math.hypot(tm.tx - dispT.x, tm.ty - dispT.y) > 0.02;
+    const moving = tm.phase !== 'atPier' && Math.hypot(tm.tx - dispT.x, tm.ty - dispT.y) > 0.05;
     const mdir = tm.tx - dispT.x - (tm.ty - dispT.y);
     const face: 1 | -1 = moving ? (mdir > 0 ? 1 : -1) : 1;
     if (!inView(w.x, w.y, 60)) continue;
@@ -1697,14 +1831,8 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       ctx.translate(-p.x, -p.y);
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = p.alpha;
-    const depFx = p.kind === 'warehouse' && p.buildingId ? depositFxByBuilding.get(p.buildingId) : undefined;
-    if (depFx && depFx.thump > 0.001) {
-      // 납품 순간 저장고가 살짝 커졌다 제자리로 — '톡' 받는 바운스
-      ctx.save();
-      ctx.translate(p.x, p.y);
-      ctx.scale(1 + 0.035 * depFx.thump, 1 + 0.06 * depFx.thump);
-      ctx.translate(-p.x, -p.y);
-    }
+    // 2027-01-02 — "자원을 저장고에 넣을 때 불룩 커지게 안 올려도 돼": 납품 순간 저장고 본체는 커지거나 흔들리지 않는다
+    // (상자 내려놓기 동작·+N 코인 팝업은 그대로 유지)
     switch (p.kind) {
       case 'shop':
       case 'cafe':
@@ -1754,6 +1882,9 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         break;
       case 'bench':
         drawBench(ctx, p);
+        break;
+      case 'decor':
+        drawDecor(ctx, p, t);
         break;
       case 'char':
         drawChar(ctx, p, t);
@@ -1821,7 +1952,8 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       drawFerryPassengerBadge(ctx, p.x, p.y - 66, p.passengers ?? 0);
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = 1;
-    if (depFx && depFx.thump > 0.001) ctx.restore();
+    // 2027-01-02 — 저장고가 불룩 커지던 스케일 바운스 제거: 건물 본체는 고정 크기, 위로 퍼지는 링 반짝임만 남긴다
+    const depFx = p.kind === 'warehouse' && p.buildingId ? depositFxByBuilding.get(p.buildingId) : undefined;
     if (depFx && depFx.pop > 0.02) {
       // 저장고 위로 톡 퍼지는 따뜻한 링 + 반짝이
       const ry = p.y - 30;
@@ -2532,78 +2664,168 @@ function drawSignPictogram(
 function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState) {
   const fw = p.fw ?? 2;
   const fd = p.fd ?? 2;
-  const h = p.h ?? 30;
-  const look = SHOP_LOOKS[p.variant ?? 'takeout-cafe'] ?? SHOP_LOOKS['takeout-cafe'];
+  const hBase = p.h ?? 30;
+  // 2027-01-02 — "가게 건물은 좀 커져도 되니까 건물을 진짜 이쁘게": 발자국(격자)은 그대로 두고 그리는 키를 1.24배로
+  const h = shopVisualHeight(hBase);
+  const variant = p.variant ?? 'takeout-cafe';
+  const look = SHOP_LOOKS[variant] ?? SHOP_LOOKS['takeout-cafe'];
   const c = boxCorners(p.x, p.y, fw, fd);
+  const e = 0.22; // 처마 오버행 (칸) — 지붕이 벽 밖으로 살짝 나온다
+  const busy =
+    (p.buildingId !== undefined && (v.busyShopIds ?? []).includes(p.buildingId)) ||
+    (variant === 'takeout-cafe' && v.cafeBusy);
+  const offSeason = p.buildingId !== undefined && (v.offSeasonIds ?? []).includes(p.buildingId);
+  const glass = offSeason ? '#cfd6dc' : busy ? '#fffbe4' : '#ffe9b4';
+  const t = v.time;
 
-  // 땅 그림자
-  ctx.fillStyle = 'rgba(20, 70, 55, 0.22)';
+  // 땅 그림자 (처마 그늘까지 조금 넉넉하게)
+  ctx.fillStyle = 'rgba(20, 70, 55, 0.24)';
   ctx.beginPath();
-  ctx.moveTo(c.top.x + 3, c.top.y + 4);
-  ctx.lineTo(c.right.x + 5, c.right.y + 4);
-  ctx.lineTo(c.bt.x + 3, c.bt.y + 6);
-  ctx.lineTo(c.left.x - 3, c.left.y + 4);
+  ctx.moveTo(c.top.x + 5, c.top.y + 6);
+  ctx.lineTo(c.right.x + 8, c.right.y + 6);
+  ctx.lineTo(c.bt.x + 4, c.bt.y + 8);
+  ctx.lineTo(c.left.x - 6, c.left.y + 6);
   ctx.closePath();
   ctx.fill();
 
-  /* 오른쪽(+gx) 벽면 */
+  /* ---------- 오른쪽(+gx) 벽면 ---------- */
   ctx.save();
   ctx.transform(-HW, HH, 0, -1, c.right.x, c.right.y);
   ctx.fillStyle = look.wallShade;
   ctx.fillRect(0, 0, fd, h);
-  ctx.fillStyle = 'rgba(60, 34, 14, 0.22)';
-  for (let u = 0.36; u < fd; u += 0.36) ctx.fillRect(u, 0, 0.03, h);
-  ctx.fillStyle = look.trim;
-  ctx.fillRect(0, 0, fd, 4.5);
-  ctx.fillStyle = '#6e4428';
-  ctx.fillRect(0, h - 2.2, fd, 2.2);
-  const posterW = Math.min(1.1, fd * 0.5);
-  ctx.fillStyle = '#fff7e6';
-  ctx.fillRect(0.26, 9, posterW, 12);
-  ctx.fillStyle = look.awnA;
-  ctx.fillRect(0.26, 9, posterW, 3.2);
+  // 벽 패널 결
+  ctx.fillStyle = 'rgba(60, 34, 14, 0.18)';
+  for (let u = 0.3; u < fd; u += 0.3) ctx.fillRect(u, 3.2, 0.028, h - 5.4);
+  // 하단 석재 터
+  ctx.fillStyle = 'rgba(255, 244, 226, 0.16)';
+  ctx.fillRect(0, 0, fd, 3.2);
+  ctx.fillStyle = 'rgba(40, 24, 10, 0.24)';
+  ctx.fillRect(0, 3.2, fd, 0.45);
+  // 측면 창 — 나무 틀 + 유리 + 반사광
+  const swN = fd >= 1.8 ? 2 : 1;
+  for (let k = 0; k < swN; k += 1) {
+    const su = (fd / swN) * (k + 0.5) - 0.3;
+    const sv = h * 0.46;
+    ctx.fillStyle = look.trim;
+    rrPath(ctx, su - 0.05, sv - 0.5, 0.72, h * 0.32 + 1.0, 1.2);
+    ctx.fill();
+    ctx.fillStyle = glass;
+    rrPath(ctx, su + 0.03, sv, 0.56, h * 0.32 - 0.1, 0.8);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.beginPath();
+    ctx.moveTo(su + 0.1, sv + h * 0.3);
+    ctx.lineTo(su + 0.26, sv + h * 0.3);
+    ctx.lineTo(su + 0.44, sv + 0.4);
+    ctx.lineTo(su + 0.3, sv + 0.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = look.trim;
+    ctx.fillRect(su + 0.3, sv, 0.04, h * 0.32 - 0.1);
+  }
+  // 배수관
+  ctx.fillStyle = look.roofEdge;
+  ctx.fillRect(fd - 0.12, 2.6, 0.08, h - 5.4);
+  // 처마 그늘
+  ctx.fillStyle = 'rgba(30, 16, 6, 0.30)';
+  ctx.fillRect(0, h - 2.8, fd, 2.8);
+  // 위에서 비치는 살짝 밝은 벽
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.fillRect(0, h * 0.45, fd, h * 0.5);
   ctx.restore();
 
-  /* 앞(+gy) 벽면 — 창·판매대·차양 */
+  /* ---------- 앞(+gy) 벽면 ---------- */
   ctx.save();
   ctx.transform(HW, HH, 0, -1, c.left.x, c.left.y);
   ctx.fillStyle = look.wall;
   ctx.fillRect(0, 0, fw, h);
-  ctx.fillStyle = 'rgba(120, 74, 38, 0.18)';
-  for (let u = 0.5; u < fw; u += 0.5) ctx.fillRect(u, 0, 0.03, h);
-  // 판매대 아래 벽
-  ctx.fillStyle = look.trim;
-  ctx.fillRect(0, 0, fw, 5.6);
+  // 세로 판자 결
+  ctx.fillStyle = 'rgba(120, 74, 38, 0.16)';
+  for (let u = 0.36; u < fw; u += 0.36) ctx.fillRect(u, 3.4, 0.028, h - 6.2);
+  // 하단 석재 터 + 밝은 턱
   ctx.fillStyle = look.wallShade;
-  ctx.fillRect(0, 5.6, fw, 1.2);
-  // 서비스 창 — 가게 안에 손님이 있으면 밝아진다
-  const winU = Math.max(0.1, fw * 0.14);
-  const winW = Math.max(0.5, fw - winU * 2);
-  const winV = 8.2;
-  const winH = Math.max(10, h * 0.48);
-  ctx.fillStyle = '#5f3a1c';
-  ctx.fillRect(winU - 0.08, winV - 0.8, winW + 0.16, winH + 1.6);
-  const busy =
-    (p.buildingId !== undefined && (v.busyShopIds ?? []).includes(p.buildingId)) ||
-    (p.variant === 'takeout-cafe' && v.cafeBusy);
-  const offSeason = p.buildingId !== undefined && (v.offSeasonIds ?? []).includes(p.buildingId);
-  ctx.fillStyle = offSeason ? '#cfd6dc' : busy ? '#fff8d8' : '#ffe7ab';
+  ctx.fillRect(0, 0, fw, 3.3);
+  ctx.fillStyle = 'rgba(255, 246, 230, 0.42)';
+  ctx.fillRect(0, 3.3, fw, 0.5);
+  // 모서리 기둥
+  ctx.fillStyle = look.trim;
+  ctx.fillRect(0, 3.3, 0.14, h - 3.3);
+  ctx.fillRect(fw - 0.14, 3.3, 0.14, h - 3.3);
+  // 층 구분 띠 (2층집 느낌)
+  const twoStory = h >= 36;
+  const floorY = Math.round(h * 0.56);
+  if (twoStory) {
+    ctx.fillStyle = look.trim;
+    ctx.fillRect(0, floorY, fw, 0.9);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.26)';
+    ctx.fillRect(0, floorY + 0.9, fw, 0.28);
+    // 2층 작은 창 2개
+    const n2 = fw >= 2 ? 2 : 1;
+    for (let k = 0; k < n2; k += 1) {
+      const u2 = (fw / n2) * (k + 0.5) - (n2 === 2 ? 0.24 : 0.2);
+      const w2 = n2 === 2 ? 0.48 : 0.4;
+      ctx.fillStyle = look.trim;
+      rrPath(ctx, u2 - 0.04, floorY + 2.0, w2 + 0.08, h - floorY - 4.0, 1.1);
+      ctx.fill();
+      ctx.fillStyle = glass;
+      rrPath(ctx, u2 + 0.02, floorY + 2.3, w2, h - floorY - 4.6, 0.8);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.34)';
+      ctx.beginPath();
+      ctx.moveTo(u2 + 0.07, floorY + 2.3 + (h - floorY - 4.6) * 0.9);
+      ctx.lineTo(u2 + 0.2, floorY + 2.3 + (h - floorY - 4.6) * 0.9);
+      ctx.lineTo(u2 + 0.36, floorY + 2.4);
+      ctx.lineTo(u2 + 0.26, floorY + 2.4);
+      ctx.closePath();
+      ctx.fill();
+      // 창 아래 작은 화분 상자
+      ctx.fillStyle = '#8a5a30';
+      ctx.fillRect(u2 - 0.02, floorY + 1.5, w2 + 0.04, 0.55);
+      ctx.fillStyle = '#4fae62';
+      ctx.fillRect(u2 + 0.02, floorY + 1.9, w2 - 0.04, 0.42);
+      ctx.fillStyle = k % 2 === 0 ? '#ff6b8a' : '#ffd15c';
+      ctx.beginPath();
+      ctx.arc(u2 + w2 * 0.3, floorY + 2.2, 0.07, 0, TAU);
+      ctx.arc(u2 + w2 * 0.72, floorY + 2.15, 0.06, 0, TAU);
+      ctx.fill();
+    }
+  }
+
+  // 서비스 창 (1층)
+  const hasDoor = fw >= 1.6;
+  const doorW = hasDoor ? Math.min(0.62, fw * 0.28) : 0;
+  const doorU = fw - doorW - 0.12;
+  const winU = hasDoor ? 0.2 : Math.max(0.1, fw * 0.14);
+  const winW = hasDoor ? Math.max(0.5, doorU - winU - 0.12) : Math.max(0.5, fw - winU * 2);
+  const winV = 5.4;
+  const winH = Math.max(10, Math.min(floorY - 6.2, h * 0.36));
+  // 창틀 (나무 프레임)
+  ctx.fillStyle = look.trim;
+  rrPath(ctx, winU - 0.09, winV - 0.9, winW + 0.18, winH + 1.9, 1.2);
+  ctx.fill();
+  ctx.fillStyle = look.wall;
+  // 창 안 유리
+  ctx.fillStyle = glass;
   ctx.fillRect(winU, winV, winW, winH);
-  // 2027-01-02 — 유리 반짝임(사선 하이라이트)으로 창문을 살린다
+  // 유리 반짝임 (사선 하이라이트 2줄)
   ctx.save();
   ctx.beginPath();
   ctx.rect(winU, winV, winW, winH);
   ctx.clip();
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
   ctx.beginPath();
-  ctx.moveTo(winU + winW * 0.2, winV); ctx.lineTo(winU + winW * 0.42, winV);
-  ctx.lineTo(winU + winW * 0.12, winV + winH); ctx.lineTo(winU - winW * 0.1, winV + winH);
+  ctx.moveTo(winU + winW * 0.16, winV); ctx.lineTo(winU + winW * 0.36, winV);
+  ctx.lineTo(winU + winW * 0.08, winV + winH); ctx.lineTo(winU - winW * 0.1, winV + winH);
   ctx.closePath(); ctx.fill();
   ctx.beginPath();
-  ctx.moveTo(winU + winW * 0.62, winV); ctx.lineTo(winU + winW * 0.7, winV);
-  ctx.lineTo(winU + winW * 0.4, winV + winH); ctx.lineTo(winU + winW * 0.32, winV + winH);
+  ctx.moveTo(winU + winW * 0.56, winV); ctx.lineTo(winU + winW * 0.64, winV);
+  ctx.lineTo(winU + winW * 0.36, winV + winH); ctx.lineTo(winU + winW * 0.28, winV + winH);
   ctx.closePath(); ctx.fill();
   ctx.restore();
+  // 창살 (세로 기둥 1~2개)
+  const mull = winW >= 1.2 ? 2 : 1;
+  ctx.fillStyle = look.trim;
+  for (let k = 1; k <= mull; k += 1) ctx.fillRect(winU + (winW * k) / (mull + 1) - 0.025, winV, 0.05, winH);
   // 선반·진열
   ctx.fillStyle = 'rgba(150, 95, 45, 0.42)';
   ctx.fillRect(winU, winV + winH * 0.55, winW, 0.5);
@@ -2616,30 +2838,81 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
     ctx.ellipse(ju, winV + winH * 0.78, jr, 2.4, 0, 0, TAU);
     ctx.fill();
   }
-  // 차양
-  const awY = h * 0.72;
-  const awH = Math.min(7.6, h * 0.24);
-  const stripes = Math.max(4, Math.round(fw / 0.34));
+  // 창 아래 화분 상자
+  ctx.fillStyle = '#8a5a30';
+  ctx.fillRect(winU - 0.06, winV - 1.35, winW + 0.12, 0.6);
+  ctx.fillStyle = '#3f9a58';
+  ctx.fillRect(winU, winV - 0.95, winW, 0.42);
+  ctx.fillStyle = look.awnA;
+  for (let k = 0; k < 3; k += 1) {
+    ctx.beginPath();
+    ctx.arc(winU + winW * (0.2 + k * 0.3), winV - 0.75, 0.07, 0, TAU);
+    ctx.fill();
+  }
+  // 문 — 나무 프레임 + 유리 + 손잡이 + 문 앞 계단
+  if (hasDoor) {
+    const dv = 3.35;
+    const dh = Math.min(h * 0.44, floorY - 5.2 + 2);
+    ctx.fillStyle = look.trim;
+    rrPath(ctx, doorU - 0.05, dv - 0.15, doorW + 0.1, dh + 0.3, 1.1);
+    ctx.fill();
+    ctx.fillStyle = look.roofEdge;
+    ctx.fillRect(doorU + 0.02, dv, doorW - 0.04, dh);
+    // 문 유리창
+    ctx.fillStyle = glass;
+    rrPath(ctx, doorU + 0.1, dv + dh * 0.45, doorW - 0.2, dh * 0.48, 0.8);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.moveTo(doorU + 0.14, dv + dh * 0.45 + dh * 0.4);
+    ctx.lineTo(doorU + 0.22, dv + dh * 0.45 + dh * 0.4);
+    ctx.lineTo(doorU + 0.34, dv + dh * 0.5);
+    ctx.lineTo(doorU + 0.26, dv + dh * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    // 손잡이
+    ctx.fillStyle = '#ffd977';
+    ctx.beginPath();
+    ctx.arc(doorU + doorW - 0.13, dv + dh * 0.42, 0.06, 0, TAU);
+    ctx.fill();
+    // 문 앞 계단
+    ctx.fillStyle = '#d6cbb8';
+    ctx.fillRect(doorU - 0.08, 0, doorW + 0.16, 3.3);
+  }
+
+  // 차양 (줄무늬 패브릭 + 스캘럽 끝 + 그림자)
+  const awY = twoStory ? floorY + 0.5 : Math.round(h * 0.63);
+  const awH = Math.min(8.4, h * 0.22);
+  const stripes = Math.max(4, Math.round(fw / 0.26));
   const sw = fw / stripes;
+  // 차양이 벽에 드리우는 그림자
+  ctx.fillStyle = 'rgba(50, 28, 10, 0.20)';
+  ctx.fillRect(0, awY - awH - 0.6, fw, awH);
   for (let k = 0; k < stripes; k += 1) {
     const u0 = k * sw;
     ctx.fillStyle = k % 2 === 0 ? look.awnA : look.awnB;
     ctx.fillRect(u0, awY, sw, awH);
     ctx.beginPath();
-    ctx.ellipse(u0 + sw / 2, awY, sw / 2, 2.0, 0, 0, TAU);
+    ctx.ellipse(u0 + sw / 2, awY, sw / 2, 2.2, 0, 0, TAU);
     ctx.fill();
   }
-  ctx.fillStyle = 'rgba(60, 34, 14, 0.2)';
-  ctx.fillRect(0, awY - 1.2, fw, 1.2);
-  ctx.fillStyle = 'rgba(60, 34, 14, 0.14)';
-  ctx.fillRect(0, awY + awH - 0.8, fw, 0.8);
+  // 차양 윗부분 하이라이트 띠와 아래 그늘
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.28)';
+  ctx.fillRect(0, awY + awH - 1.4, fw, 0.7);
+  ctx.fillStyle = 'rgba(60, 34, 14, 0.18)';
+  ctx.fillRect(0, awY + awH - 0.6, fw, 0.6);
+  // 차양 지지대
   ctx.fillStyle = look.trim;
-  ctx.fillRect(0, h - 1.6, fw, 1.6);
+  ctx.fillRect(0, awY + awH - 0.2, 0.07, awH * 0.7);
+  ctx.fillRect(fw - 0.07, awY + awH - 0.2, 0.07, awH * 0.7);
+
+  // 처마 그늘 (벽 맨 위)
+  ctx.fillStyle = 'rgba(30, 16, 6, 0.30)';
+  ctx.fillRect(0, h - 2.6, fw, 2.6);
   ctx.restore();
 
   // 손님이 있으면 김이 모락모락
   if (busy) {
-    const t = v.time;
     const win = propWindowCenter(p);
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 250, 235, 0.85)';
@@ -2648,7 +2921,7 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
     for (let i = 0; i < 3; i += 1) {
       const phase = (t * 0.55 + i * 0.37) % 1;
       const sx = win.x - 8 + i * 8;
-      const sy = win.y - 28 - phase * 16;
+      const sy = win.y - 34 - phase * 16;
       ctx.globalAlpha = (1 - phase) * 0.7;
       ctx.beginPath();
       ctx.moveTo(sx, sy);
@@ -2658,55 +2931,126 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
     ctx.restore();
   }
 
-  /* 지붕 윗면 */
+  /* ---------- 지붕 (처마 돌출 + 기와 결 + 용마루 + 굴뚝) ---------- */
   ctx.save();
   ctx.transform(HW, HH, -HW, HH, c.top.x, c.top.y - h);
+  const ru0 = -e;
+  const rv0 = -e;
+  const rw = fw + e * 2;
+  const rd = fd + e * 2;
   ctx.fillStyle = look.roof;
-  ctx.fillRect(0, 0, fw, fd);
-  ctx.fillStyle = 'rgba(120, 74, 38, 0.22)';
-  for (let vv = 0.34; vv < fd; vv += 0.34) ctx.fillRect(0, vv, fw, 0.035);
-  ctx.fillStyle = look.roofEdge;
-  ctx.fillRect(0, 0, fw, 0.09);
-  ctx.fillRect(0, fd - 0.09, fw, 0.09);
-  ctx.fillRect(0, 0, 0.07, fd);
-  ctx.fillRect(fw - 0.07, 0, 0.07, fd);
-  // 2027-01-02 — 지붕 능선 하이라이트 한 줄
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
-  ctx.fillRect(0.12, 0.13, fw - 0.24, 0.05);
+  ctx.fillRect(ru0, rv0, rw, rd);
+  // 기와 줄 — 가로 방향 음영/하이라이트 줄
+  for (let vv = rv0 + 0.12; vv < rv0 + rd; vv += 0.22) {
+    ctx.fillStyle = 'rgba(40, 24, 10, 0.16)';
+    ctx.fillRect(ru0 + 0.06, vv, rw - 0.12, 0.055);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.10)';
+    ctx.fillRect(ru0 + 0.06, vv + 0.055, rw - 0.12, 0.05);
+  }
+  // 기와 마루 골 — 세로 방향 줄
+  for (let uu = ru0 + 0.16; uu < ru0 + rw; uu += 0.24) {
+    ctx.fillStyle = 'rgba(40, 24, 10, 0.10)';
+    ctx.fillRect(uu, rv0 + 0.08, 0.04, rd - 0.16);
+  }
+  // 용마루 — 지붕 가운데를 가로지르는 둥근 마루 (밑그림 + 하이라이트)
+  const ridgeAlongU = fw >= fd;
+  if (ridgeAlongU) {
+    const vc = rv0 + rd * 0.5;
+    ctx.fillStyle = look.roofEdge;
+    ctx.fillRect(ru0 + 0.16, vc - 0.16, rw - 0.32, 0.32);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.fillRect(ru0 + 0.2, vc - 0.1, rw - 0.4, 0.08);
+  } else {
+    const uc = ru0 + rw * 0.5;
+    ctx.fillStyle = look.roofEdge;
+    ctx.fillRect(uc - 0.16, rv0 + 0.16, 0.32, rd - 0.32);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.fillRect(uc - 0.1, rv0 + 0.2, 0.08, rd - 0.4);
+  }
+  // 처마 끝 테두리 (fascia) — 어두운 선 + 안쪽 밝은 띠
+  ctx.strokeStyle = look.roofEdge;
+  ctx.lineWidth = 0.11;
+  ctx.strokeRect(ru0 + 0.02, rv0 + 0.02, rw - 0.04, rd - 0.04);
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+  ctx.lineWidth = 0.05;
+  ctx.strokeRect(ru0 + 0.12, rv0 + 0.12, rw - 0.24, rd - 0.24);
   ctx.restore();
 
-  /* 지붕 간판 */
+  // 굴뚝 — 지붕 위 작은 벽돌 굴뚝 (지붕 윗면에 서서 연기)
+  if (fw >= 1.6) {
+    const cgx = (p.gx0 ?? 0) + fw * 0.74;
+    const cgy = (p.gy0 ?? 0) + fd * 0.26;
+    const cb = iso(cgx, cgy);
+    const topY = cb.y - h - 13;
+    const cw2 = 4.6;
+    // 왼쪽 면
+    ctx.fillStyle = look.wallShade;
+    ctx.beginPath();
+    ctx.moveTo(cb.x - cw2, topY + 4); ctx.lineTo(cb.x, topY + 7.5); ctx.lineTo(cb.x, cb.y - h + 2); ctx.lineTo(cb.x - cw2, cb.y - h - 1.5);
+    ctx.closePath(); ctx.fill();
+    // 오른쪽 면
+    ctx.fillStyle = look.wall;
+    ctx.beginPath();
+    ctx.moveTo(cb.x, topY + 7.5); ctx.lineTo(cb.x + cw2, topY + 4); ctx.lineTo(cb.x + cw2, cb.y - h - 1.5); ctx.lineTo(cb.x, cb.y - h + 2);
+    ctx.closePath(); ctx.fill();
+    // 굴뚝 뚜껑
+    ctx.fillStyle = look.roofEdge;
+    ctx.beginPath();
+    ctx.moveTo(cb.x, topY + 1.4); ctx.lineTo(cb.x + cw2 + 1, topY + 4); ctx.lineTo(cb.x, topY + 7.4); ctx.lineTo(cb.x - cw2 - 1, topY + 4);
+    ctx.closePath(); ctx.fill();
+    // 연기 (가게가 바쁠 때)
+    if (busy) {
+      ctx.fillStyle = 'rgba(255, 252, 244, 0.6)';
+      for (let k = 0; k < 2; k += 1) {
+        const ph = (t * 0.4 + k * 0.5) % 1;
+        ctx.globalAlpha = (1 - ph) * 0.55;
+        ctx.beginPath();
+        ctx.arc(cb.x + Math.sin(t * 1.4 + k) * 2.2, topY + 1 - ph * 12, 2.2 + ph * 2.6, 0, TAU);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  /* ---------- 지붕 간판 ---------- */
   const gx0 = p.gx0 ?? 0;
   const gy0 = p.gy0 ?? 0;
   const leftBase = iso(gx0 + 0.04, gy0 + fd - 0.04);
   const faceW = fw * HW;
-  const signW = Math.max(46, faceW - 2);
+  const signW = Math.max(50, faceW - 2);
   const over = Math.max(0, signW - faceW) / 2;
-  const signTop = { x: leftBase.x - over, y: leftBase.y - (h + 29) - over * (HH / HW) };
-  const signH = 25;
+  const signH = 27;
+  const signTop = { x: leftBase.x - over, y: leftBase.y - (h + 30) - over * (HH / HW) };
   // 2027-01-02 사용자 요청 "건물마다 가게이름 텍스트 안넣어도 돼" — 간판 판(장식 그림)은 그대로 두고 가게 이름 글자만 뺀다
   ctx.save();
   ctx.transform(1, HH / HW, 0, 1, signTop.x, signTop.y);
+  // 간판 지지 기둥
   ctx.fillStyle = look.trim;
-  ctx.fillRect(signW * 0.12, signH - 1, 2.6, 9);
-  ctx.fillRect(signW * 0.85, signH - 1, 2.6, 9);
-  ctx.fillRect(0, 0, signW, signH);
+  ctx.fillRect(signW * 0.12, signH - 1, 2.8, 11);
+  ctx.fillRect(signW * 0.85, signH - 1, 2.8, 11);
+  // 간판 판 + 위 작은 처마
+  ctx.fillStyle = look.trim;
+  rrPath(ctx, -1, -2.6, signW + 2, signH + 3.4, 2.2);
+  ctx.fill();
   ctx.fillStyle = '#fff8e9';
-  ctx.fillRect(2.4, 2.4, signW - 4.8, signH - 4.8);
+  rrPath(ctx, 2.0, 2.0, signW - 4.0, signH - 4.0, 1.6);
+  ctx.fill();
   ctx.fillStyle = look.awnA;
-  ctx.fillRect(2.4, signH - 4.2, signW - 4.8, 1.8);
-  // 2027-01-02 사용자 지시 "건물에 텍스트가 빠져서 ... 으로 되어 있는데 디자인을 다 바꿔줘" —
-  //  점 3개 장식을 없애고 건물 종류별 귀여운 픽토그램 미니 간판으로 바꾼다
-  ctx.strokeStyle = 'rgba(120, 80, 34, 0.26)';
+  ctx.fillRect(3.2, signH - 5.2, signW - 6.4, 2.2);
+  ctx.fillStyle = 'rgba(255,255,255,0.5)';
+  ctx.fillRect(3.2, signH - 3.0, signW - 6.4, 0.6);
+  // 픽토그램 — 건물 종류별 귀여운 미니 그림 (텍스트 없음)
+  ctx.strokeStyle = 'rgba(120, 80, 34, 0.2)';
   ctx.lineWidth = 1;
-  ctx.strokeRect(3.6, 3.6, signW - 7.2, signH - 8.6);
-  ctx.fillStyle = 'rgba(120, 80, 34, 0.5)';
-  for (const bx of [signW * 0.12 + 1.3, signW * 0.85 + 1.3]) {
+  ctx.strokeRect(3.4, 3.4, signW - 6.8, signH - 9.4);
+  drawSignPictogram(ctx, variant, signW / 2, signH / 2 - 1.2, 9.8, look);
+  // 전구 점 2개
+  ctx.fillStyle = busy ? '#ffd75e' : 'rgba(150, 105, 50, 0.55)';
+  for (const bx of [signW * 0.09, signW * 0.91]) {
     ctx.beginPath();
-    ctx.arc(bx, signH - 4.2, 1.1, 0, TAU);
+    ctx.arc(bx, signH - 6.6, 1.5, 0, TAU);
     ctx.fill();
   }
-  drawSignPictogram(ctx, p.variant ?? 'takeout-cafe', signW / 2, signH / 2 - 0.8, 8.8, look);
   ctx.restore();
 
   // Phase 10 — 펜션 숙박 인원 배지 (숙박 중인 팀)
@@ -2715,13 +3059,13 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
     const win = propWindowCenter(p);
     ctx.save();
     ctx.fillStyle = 'rgba(38, 56, 92, 0.86)';
-    rrPath(ctx, win.x - 26, win.y - 46, 54, 18, 8);
+    rrPath(ctx, win.x - 26, win.y - 74, 54, 18, 8);
     ctx.fill();
     ctx.fillStyle = '#fff7e0';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.font = '800 10px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
-    ctx.fillText(`🛏 ${stayN}팀`, win.x + 1, win.y - 36.5, 50);
+    ctx.fillText(`🛏 ${stayN}팀`, win.x + 1, win.y - 64.5, 50);
     ctx.restore();
   }
 
@@ -4796,13 +5140,16 @@ interface WorkerLook {
   hatDark: string;
   hatBand?: string;
   flannel?: boolean;
+  /** 2027-01-02 — 작업 바지 색 (없으면 기존 갈색 작업화 바지) */
+  pants?: string;
+  pantsShade?: string;
 }
 
 const WORKER_LOOKS: Record<WorkerOutfit, WorkerLook> = {
   // 유휴·모닥불(warm/idle) — 기존 기본 일꾼 복장 (초록 작업복 + 밀집모자)
   default: { body: '#3f9a78', bodyShade: '#2e7a5f', trim: '#2e7a5f', pocket: '#358a6a', strap: '#8a5a33', hat: 'straw', hatMain: '#e8c66a', hatDark: '#c9a94c' },
-  // 나무(wood) — 벌목꾼: 빨간 체크 플란넬 상의 + 어두운 비니
-  lumber: { body: '#c9483c', bodyShade: '#a5372d', trim: '#7e2a22', pocket: '#b83f34', strap: '#5a3a22', hat: 'beanie', hatMain: '#333846', hatDark: '#22252f', hatBand: '#8a2c24', flannel: true },
+  // 나무(wood) — 벌목꾼: 차분한 벽돌·버건디 플란넬 셔츠 + 진청 데님 작업바지 + 갈색 가죽 벨트 + 짙은 차콜/네이비 니트 비니
+  lumber: { body: '#8e3b35', bodyShade: '#6f2c28', trim: '#5c3d28', pocket: '#7e342f', strap: '#5c3d28', hat: 'beanie', hatMain: '#2c3645', hatDark: '#1e2632', hatBand: '#a84a40', flannel: true, pants: '#354d6b', pantsShade: '#293c54' },
   // 돌·철·금(stone/iron/gold) — 광부: 남색 작업복 + 노란 안전모 (철·금은 헤드램프 반짝)
   miner: { body: '#3b56a0', bodyShade: '#2c4280', trim: '#24376b', pocket: '#34509a', strap: '#f2b632', hat: 'hardhat', hatMain: '#f8c21c', hatDark: '#d39a08', hatBand: '#33415c' },
   // 채소(veggie) — 농부: 초록 멜빵바지 + 밀짚모자
@@ -4811,9 +5158,12 @@ const WORKER_LOOKS: Record<WorkerOutfit, WorkerLook> = {
   fisher: { body: '#4c8fd6', bodyShade: '#3571b3', trim: '#2a5b94', pocket: '#3f82c8', strap: '#e9e1cf', hat: 'bucket', hatMain: '#e7d8b6', hatDark: '#b8a47c', hatBand: '#274a78' },
 };
 
-/** 지금 복장 — 유휴·모닥불은 기본, 그 외에는 운반 중인 자원(있으면) 또는 담당 자원의 복장 */
-function workerOutfitFor(phase: string, focus: string, carryKind?: string): WorkerOutfit {
-  if (phase === 'warm' || phase === 'idle') return 'default';
+/** 2027-01-02 — 일꾼 작업복 목록: 실제로 일하는(채취·운반) 상태에서만 그 자원의 복장을 입는다.
+ *  idle · warm · toCampfire · toPoint 처럼 일하지 않는 상태는 task/focus 에 이전 자원이 남아 있어도 항상 기본 복장. */
+const WORK_OUTFIT_PHASES = new Set(['toNode', 'gather', 'wait', 'toWarehouse', 'unload', 'deposit']);
+/** 지금 복장 — 일하는 중에만 운반 중인 자원(있으면) 또는 담당 자원의 복장, 그 밖엔 기본 일꾼 복장 */
+export function workerOutfitFor(phase: string, focus: string, carryKind?: string): WorkerOutfit {
+  if (!WORK_OUTFIT_PHASES.has(phase)) return 'default';
   const kind = carryKind ?? focus;
   if (kind === 'wood') return 'lumber';
   if (kind === 'stone' || kind === 'iron' || kind === 'steel' || kind === 'gold') return 'miner';
@@ -4921,8 +5271,8 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.ellipse(fx + (dirVert ? 0 : 0.9), fy, dirVert ? 1.7 : 2.0, 1.1, 0, 0, TAU);
     ctx.fill();
   };
-  leg(farFoot.x, farFoot.y, '#4a3828', 2.1);
-  leg(nearFoot.x, nearFoot.y, '#5a4634', 2.4);
+  leg(farFoot.x, farFoot.y, look.pantsShade ?? '#4a3828', 2.1);
+  leg(nearFoot.x, nearFoot.y, look.pants ?? '#5a4634', 2.4);
 
   // ---------- 상체 (골반 기준으로 기울인다) ----------
   ctx.save();
@@ -6566,6 +6916,470 @@ function drawFence(ctx: CanvasRenderingContext2D, p: PropDef) {
   }
 }
 
+/**
+ * 2027-01-02 — 조경·휴식 개별 아이템 (휴양지 분위기):
+ *   🌺 히비스커스 · 🌹 장미 · 🌼 플루메리아 · ⛲ 분수대 · 🏖 비치 파라솔 · 🛏 썬베드 · 🌸 꽃 아치 · 🏮 석등 · 🛕 정자
+ * 모두 코드로만 그린다. 분수대 물줄기·파라솔 그림자·석등 불빛은 시간(t)에 따라 살랑인다.
+ */
+function drawDecor(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const sc = p.scale ?? 1;
+  if (sc !== 1) {
+    ctx.save();
+    ctx.translate(p.x, p.y);
+    ctx.scale(sc, sc);
+    ctx.translate(-p.x, -p.y);
+  }
+  drawDecorBody(ctx, p, t);
+  if (sc !== 1) ctx.restore();
+}
+
+function drawDecorBody(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const variant = p.variant ?? 'hibiscus';
+  const x = p.x;
+  const y = p.y;
+  const seed = p.seed;
+  const rng = mulberry32((seed + 17) >>> 0);
+
+  if (variant === 'hibiscus' || variant === 'rose' || variant === 'plumeria') {
+    // 잎 덤불 — 초록 잎 뭉치 위에 꽃
+    const leafCol = variant === 'rose' ? '#2f7f4a' : '#2c9a63';
+    const leafCol2 = variant === 'rose' ? '#256640' : '#1f7d52';
+    ellipseFill(ctx, x, y + 1, 10, 4.6, 'rgba(18,58,42,0.22)');
+    const leaves: [number, number, number][] = [[-5, -1, 5.4], [4.6, -0.6, 5.0], [0, -2.6, 6.2]];
+    for (const [lx, ly, r] of leaves) ellipseFill(ctx, x + lx, y + ly, r, r * 0.72, leafCol2);
+    ellipseFill(ctx, x - 2, y - 3.4, 5.4, 3.8, leafCol);
+    ellipseFill(ctx, x + 3.2, y - 3.2, 4.6, 3.4, leafCol);
+    const flowers: [number, number, number][] = [[-3.6, -5.4, 1.0], [3.4, -5.0, 0.92], [0.2, -7.8, 1.05], [-0.6, -3.8, 0.8], [4.4, -7.0, 0.72]];
+    for (let i = 0; i < flowers.length; i += 1) {
+      const [fx, fy, s] = flowers[i];
+      const sway = Math.sin(t * 1.4 + i + seed) * 0.4;
+      const cx = x + fx + sway;
+      const cy = y + fy;
+      if (variant === 'hibiscus') {
+        // 히비스커스 — 선명한 코랄/핫핑크 5장 꽃잎 + 노란 중심
+        const petal = i % 2 === 0 ? '#ff5a7a' : '#ff7a45';
+        for (let k = 0; k < 5; k += 1) {
+          const a = (k / 5) * TAU + 0.3;
+          ellipseFill(ctx, cx + Math.cos(a) * 2.3 * s, cy + Math.sin(a) * 1.9 * s, 2.0 * s, 1.6 * s, petal);
+        }
+        ellipseFill(ctx, cx, cy, 1.2 * s, 1.1 * s, '#ffd447');
+        ellipseFill(ctx, cx, cy, 0.55 * s, 0.5 * s, '#b3352e');
+      } else if (variant === 'rose') {
+        // 장미 — 진빨강 풍성한 꽃잎 나선 + 짙은 중심
+        ellipseFill(ctx, cx, cy, 2.7 * s, 2.5 * s, '#c81e3a');
+        ellipseFill(ctx, cx - 0.4 * s, cy - 0.5 * s, 1.9 * s, 1.7 * s, '#e33a55');
+        ctx.strokeStyle = '#8f1229';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 1.2 * s, 0.4, 4.4);
+        ctx.stroke();
+        ellipseFill(ctx, cx + 0.2 * s, cy, 0.55 * s, 0.55 * s, '#ff8a9c');
+      } else {
+        // 플루메리아 — 크림빛 꽃잎 5장 + 노란 중심
+        for (let k = 0; k < 5; k += 1) {
+          const a = (k / 5) * TAU + 0.62;
+          ellipseFill(ctx, cx + Math.cos(a) * 2.6 * s, cy + Math.sin(a) * 2.1 * s, 2.2 * s, 1.7 * s, '#fff6e2');
+        }
+        ellipseFill(ctx, cx, cy, 1.25 * s, 1.1 * s, '#ffd447');
+        ellipseFill(ctx, cx, cy, 0.5 * s, 0.45 * s, '#ff9d2e');
+      }
+    }
+    // 잔디 밑 풀잎 몇 가닥
+    ctx.strokeStyle = '#2a9a5f';
+    ctx.lineWidth = 1.1;
+    ctx.lineCap = 'round';
+    for (let k = 0; k < 3; k += 1) {
+      const gx0 = x - 6 + k * 5.4;
+      ctx.beginPath();
+      ctx.moveTo(gx0, y + 1.4);
+      ctx.quadraticCurveTo(gx0 + 1.0, y - 2.4, gx0 + 2.6 + Math.sin(t * 1.8 + k) * 0.6, y - 4.2);
+      ctx.stroke();
+    }
+    return;
+  }
+
+  if (variant === 'parasol') {
+    // 비치 파라솔 — 알록달록 줄무늬 우산 + 나무 기둥 + 은은한 그림자
+    ellipseFill(ctx, x + 3, y + 1.6, 10.5, 4.2, 'rgba(18,58,42,0.20)');
+    // 기둥
+    ctx.strokeStyle = '#b98a52';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y - 21);
+    ctx.stroke();
+    // 우산 살대
+    const topY = y - 25;
+    const sway = Math.sin(t * 1.1 + seed) * 0.5;
+    ctx.save();
+    ctx.translate(x + sway, 0);
+    const rx = 13.5;
+    const ry = 6.4;
+    // 우산 조각 (부채꼴 8조각 교대 색)
+    for (let k = 0; k < 8; k += 1) {
+      const a0 = Math.PI + (k / 8) * Math.PI;
+      const a1 = Math.PI + ((k + 1) / 8) * Math.PI;
+      ctx.fillStyle = k % 2 === 0 ? '#ff6f61' : '#fff5e2';
+      ctx.beginPath();
+      ctx.moveTo(0, topY);
+      ctx.lineTo(Math.cos(a0) * rx, topY + 8 + Math.sin(a0) * ry);
+      ctx.lineTo(Math.cos(a1) * rx, topY + 8 + Math.sin(a1) * ry);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 우산 아래 그늘 띠 + 꼭지
+    ctx.fillStyle = 'rgba(120,70,30,0.18)';
+    ctx.beginPath();
+    ctx.ellipse(0, topY + 8, rx, ry, 0, 0, Math.PI);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-6, topY + 4.4);
+    ctx.quadraticCurveTo(0, topY + 1.8, 6, topY + 4.4);
+    ctx.stroke();
+    ellipseFill(ctx, 0, topY - 0.4, 1.4, 1.2, '#ffd447');
+    ctx.restore();
+    return;
+  }
+
+  if (variant === 'sunbed') {
+    // 썬베드 — 원목 라운저 + 파스텔 비치 타월 + 미니 베개
+    ellipseFill(ctx, x + 2, y + 1.4, 11, 4.0, 'rgba(18,58,42,0.2)');
+    // 원목 프레임 (비스듬한 등받이)
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(-0.1);
+    // 다리
+    ctx.fillStyle = '#8a5a30';
+    ctx.fillRect(-9.4, -4.2, 2.0, 4.6);
+    ctx.fillRect(6.6, -4.2, 2.0, 4.6);
+    // 매트리스(라운저)
+    ctx.fillStyle = '#d9a05f';
+    rrPath(ctx, -11, -8.2, 21, 4.2, 1.8);
+    ctx.fill();
+    // 등받이 (비스듬히 세운 머리 쪽)
+    ctx.fillStyle = '#c98f52';
+    ctx.beginPath();
+    ctx.moveTo(-11, -8.2);
+    ctx.lineTo(-14.4, -14.4);
+    ctx.lineTo(-10.0, -15.2);
+    ctx.lineTo(-6.6, -8.2);
+    ctx.closePath();
+    ctx.fill();
+    // 파스텔 비치 타월 (줄무늬)
+    const towel = ['#8fd7e8', '#fff2f6', '#8fd7e8', '#fff2f6'];
+    for (let k = 0; k < 4; k += 1) {
+      ctx.fillStyle = towel[k];
+      ctx.fillRect(-6.2 + k * 3.2, -8.4, 3.0, 4.0);
+    }
+    // 미니 베개
+    rrPath(ctx, -13.4, -13.6, 5.0, 2.8, 1.3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
+    ctx.restore();
+    return;
+  }
+
+  if (variant === 'flower-arch') {
+    // 꽃 아치 — 포토존 아치 + 덩굴 + 꽃 장식
+    ellipseFill(ctx, x + 1, y + 1.2, 10, 3.8, 'rgba(18,58,42,0.2)');
+    const postH = 23;
+    // 두 기둥
+    ctx.strokeStyle = '#a97a45';
+    ctx.lineWidth = 2.6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(x - 6.4, y);
+    ctx.lineTo(x - 6.4, y - postH + 2);
+    ctx.moveTo(x + 6.4, y);
+    ctx.lineTo(x + 6.4, y - postH + 2);
+    ctx.stroke();
+    // 아치 곡선
+    ctx.strokeStyle = '#b98a52';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    ctx.moveTo(x - 6.4, y - postH + 2);
+    ctx.quadraticCurveTo(x, y - postH - 6.4, x + 6.4, y - postH + 2);
+    ctx.stroke();
+    // 덩굴 (초록 잎 줄기)
+    ctx.strokeStyle = '#2f9a5c';
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(x - 6.6, y - 1);
+    ctx.lineTo(x - 6.6, y - postH + 2);
+    ctx.quadraticCurveTo(x, y - postH - 7.4, x + 6.6, y - postH + 2);
+    ctx.lineTo(x + 6.6, y - 1);
+    ctx.stroke();
+    // 잎·꽃들
+    const archPts: [number, number][] = [
+      [-6.8, -3], [-6.6, -9], [-6.4, -15], [-5.0, -19.6], [-2.6, -22.6], [0, -23.6], [2.6, -22.6], [5.0, -19.6], [6.4, -15], [6.6, -9], [6.8, -3],
+    ];
+    for (let i = 0; i < archPts.length; i += 1) {
+      const [ax, ay] = archPts[i];
+      const sway = Math.sin(t * 1.3 + i * 0.7 + seed) * 0.5;
+      ellipseFill(ctx, x + ax + sway, y + ay + 1.2, 2.1, 1.4, i % 2 === 0 ? '#3aa866' : '#2a8a54');
+      const pc = ['#ff6f9c', '#ffd447', '#fff6e2', '#ff8a5c'][i % 4];
+      ellipseFill(ctx, x + ax + sway, y + ay, 1.5, 1.3, pc);
+      if (i % 2 === 0) ellipseFill(ctx, x + ax + sway, y + ay, 0.55, 0.5, '#c9821e');
+    }
+    // 아치 아래 반짝임 (살짝)
+    const tw = 0.5 + 0.5 * Math.sin(t * 2.4 + seed);
+    ctx.strokeStyle = `rgba(255, 250, 210, ${(0.35 + 0.45 * tw).toFixed(3)})`;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x - 1.6, y - 28); ctx.lineTo(x + 1.6, y - 28);
+    ctx.moveTo(x, y - 29.6); ctx.lineTo(x, y - 26.4);
+    ctx.stroke();
+    return;
+  }
+
+  if (variant === 'stone-lantern') {
+    // 석등 — 아기자기한 정원 석등 (밤에 따뜻한 불빛)
+    ellipseFill(ctx, x + 1, y + 1.2, 7.5, 3.0, 'rgba(18,58,42,0.22)');
+    // 받침 돌
+    ellipseFill(ctx, x, y - 1.2, 5.6, 2.6, '#b9b2a4');
+    ellipseFill(ctx, x, y - 2.4, 5.6, 2.4, '#d6cfc0');
+    // 기둥
+    ctx.fillStyle = '#c9c2b3';
+    rrPath(ctx, x - 1.7, y - 11.4, 3.4, 9.2, 1.0);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(90,80,64,0.25)';
+    ctx.fillRect(x + 0.4, y - 11.4, 1.3, 9.2);
+    // 불 들어오는 등 부분
+    ctx.fillStyle = '#9d9686';
+    rrPath(ctx, x - 4.0, y - 18.4, 8.0, 7.2, 1.4);
+    ctx.fill();
+    const flick = 0.75 + 0.25 * Math.sin(t * 4.2 + seed);
+    const lit = ctx.createRadialGradient(x, y - 15.0, 0, x, y - 15.0, 5.4);
+    lit.addColorStop(0, `rgba(255, 238, 170, ${(0.98 * flick).toFixed(3)})`);
+    lit.addColorStop(0.55, `rgba(255, 196, 96, ${(0.8 * flick).toFixed(3)})`);
+    lit.addColorStop(1, 'rgba(255, 170, 60, 0.12)');
+    ctx.fillStyle = lit;
+    rrPath(ctx, x - 2.7, y - 17.4, 5.4, 5.2, 1.0);
+    ctx.fill();
+    // 창살
+    ctx.strokeStyle = '#8a8274';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 17.4); ctx.lineTo(x, y - 12.2);
+    ctx.moveTo(x - 2.7, y - 15.0); ctx.lineTo(x + 2.7, y - 15.0);
+    ctx.stroke();
+    // 지붕 돌 (작은 육각 지붕)
+    ctx.fillStyle = '#8f8878';
+    ctx.beginPath();
+    ctx.moveTo(x - 5.8, y - 18.2);
+    ctx.lineTo(x, y - 23.6);
+    ctx.lineTo(x + 5.8, y - 18.2);
+    ctx.quadraticCurveTo(x, y - 16.6, x - 5.8, y - 18.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.moveTo(x - 3.2, y - 19.6);
+    ctx.lineTo(x, y - 22.6);
+    ctx.lineTo(x + 1.0, y - 22.4);
+    ctx.lineTo(x - 2.0, y - 19.2);
+    ctx.closePath();
+    ctx.fill();
+    ellipseFill(ctx, x, y - 24.0, 1.4, 1.2, '#7e7768');
+    return;
+  }
+
+  if (variant === 'fountain') {
+    // 분수대 — 석조 원형 분수 + 살랑이는 물줄기
+    ellipseFill(ctx, x + 2, y + 2, 16, 8.0, 'rgba(18,58,42,0.2)');
+    // 바깥 석조 테두리
+    ellipseFill(ctx, x, y - 2.2, 14.5, 7.4, '#c3bcae');
+    ellipseFill(ctx, x, y - 4.4, 14.5, 7.4, '#e6dfd0');
+    ellipseFill(ctx, x, y - 4.4, 12.0, 5.9, '#b8e9ec');
+    // 물 (수면) — 살랑이는 물결
+    const water = ctx.createRadialGradient(x, y - 5.2, 1, x, y - 5.2, 11.5);
+    water.addColorStop(0, '#a9f3ec');
+    water.addColorStop(0.55, '#5fd6d8');
+    water.addColorStop(1, '#3fb1c6');
+    ctx.fillStyle = water;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 4.6, 11.6, 5.5, 0, 0, TAU);
+    ctx.fill();
+    // 수면 물결 고리 (퍼지는)
+    for (let k = 0; k < 2; k += 1) {
+      const rr = (t * 0.35 + k * 0.5) % 1;
+      ctx.strokeStyle = `rgba(255,255,255,${(0.5 * (1 - rr)).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(x, y - 4.6, 3 + rr * 8.6, 1.4 + rr * 4.0, 0, 0, TAU);
+      ctx.stroke();
+    }
+    // 가운데 기둥 + 위 그릇
+    ctx.fillStyle = '#d6cfc0';
+    rrPath(ctx, x - 2.2, y - 13.0, 4.4, 9.0, 1.2);
+    ctx.fill();
+    ctx.fillStyle = '#efe9db';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 13.4, 6.0, 2.5, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#bfeef0';
+    ctx.beginPath();
+    ctx.ellipse(x, y - 13.8, 4.6, 1.7, 0, 0, TAU);
+    ctx.fill();
+    // 기둥 위 물대
+    ctx.fillStyle = '#e6dfd0';
+    rrPath(ctx, x - 1.3, y - 21.0, 2.6, 7.4, 1.0);
+    ctx.fill();
+    ellipseFill(ctx, x, y - 21.6, 2.4, 1.6, '#d6cfc0');
+    // 물줄기 — 위에서 둥글게 쏟아지는 아치 물줄기 (살랑임)
+    ctx.strokeStyle = 'rgba(236, 255, 252, 0.92)';
+    ctx.lineWidth = 1.5;
+    ctx.lineCap = 'round';
+    for (let k = -2; k <= 2; k += 1) {
+      if (k === 0) continue;
+      const spread = k * 4.6;
+      const wave = Math.sin(t * 3.6 + k * 1.4) * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y - 22.6);
+      ctx.quadraticCurveTo(x + spread * 0.7 + wave, y - 25.8 - Math.abs(k) * 0.8, x + spread, y - 14.6);
+      ctx.stroke();
+    }
+    // 중앙 분수 물기둥
+    const jet = 3.2 + Math.sin(t * 5.2) * 0.7;
+    ctx.beginPath();
+    ctx.moveTo(x, y - 22.8);
+    ctx.lineTo(x, y - 22.8 - jet);
+    ctx.stroke();
+    // 물방울 반짝임
+    for (let k = 0; k < 4; k += 1) {
+      const ph = (t * 0.9 + k * 0.25) % 1;
+      const dx = (k - 1.5) * 5.4;
+      const dy = -22 - Math.sin(ph * Math.PI) * 7;
+      ctx.fillStyle = `rgba(255,255,255,${(0.7 * (1 - ph)).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x + dx, y + dy, 1.0, 0, TAU);
+      ctx.fill();
+    }
+    // 석조 받침 하이라이트
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+    ctx.lineWidth = 1.1;
+    ctx.beginPath();
+    ctx.ellipse(x, y - 4.6, 14.3, 7.1, 0, Math.PI * 1.08, Math.PI * 1.72);
+    ctx.stroke();
+    return;
+  }
+
+  if (variant === 'gazebo') {
+    // 정자 — 원목 기둥 4개 + 기와 지붕 + 바닥 데크 + 벤치
+    ellipseFill(ctx, x + 2, y + 2.4, 17, 8.0, 'rgba(18,58,42,0.24)');
+    // 바닥 데크 (마름모)
+    ctx.fillStyle = '#caa06a';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 8.4);
+    ctx.lineTo(x + 13, y - 2.6);
+    ctx.lineTo(x, y + 3.2);
+    ctx.lineTo(x - 13, y - 2.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90,60,30,0.35)';
+    ctx.lineWidth = 0.9;
+    for (let k = -2; k <= 2; k += 1) {
+      ctx.beginPath();
+      ctx.moveTo(x - 13 + Math.abs(k) * 0, y - 2.6 + k * 1.1);
+      ctx.lineTo(x + 13, y - 2.6 + k * 1.1);
+      ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.beginPath();
+    ctx.moveTo(x, y - 8.4);
+    ctx.lineTo(x + 13, y - 2.6);
+    ctx.lineTo(x, y + 0.1);
+    ctx.lineTo(x - 13, y - 2.6);
+    ctx.closePath();
+    ctx.fill();
+    // 기둥 4개 (뒤 2 + 앞 2)
+    const postH = 22;
+    const post = (px: number, py: number, dark: boolean) => {
+      ctx.fillStyle = dark ? '#8f5c30' : '#c98f52';
+      ctx.fillRect(px - 1.3, py - postH, 2.6, postH);
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      ctx.fillRect(px - 1.3, py - postH, 0.9, postH);
+    };
+    post(x - 9.0, y - 5.6, true);
+    post(x + 9.0, y - 5.6, true);
+    // 정자 안 벤치 (뒤쪽)
+    ctx.fillStyle = '#a9743f';
+    rrPath(ctx, x - 7.4, y - 9.0, 14.8, 2.6, 1.2);
+    ctx.fill();
+    ctx.fillStyle = '#c98f52';
+    rrPath(ctx, x - 7.0, y - 11.6, 14.0, 2.0, 1.0);
+    ctx.fill();
+    post(x - 11.2, y - 2.4, false);
+    post(x + 11.2, y - 2.4, false);
+    // 난간 (앞 두 기둥 사이)
+    ctx.strokeStyle = '#b9824c';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(x - 11.2, y - 8.4);
+    ctx.lineTo(x - 2.4, y - 4.4);
+    ctx.moveTo(x + 2.4, y - 4.4);
+    ctx.lineTo(x + 11.2, y - 8.4);
+    ctx.stroke();
+    // 지붕 — 두툼한 팔작/기와 지붕 (마름모 + 윗면)
+    const roofY = y - 6.4 - postH;
+    // 처마 아래 그늘
+    ctx.fillStyle = 'rgba(40,24,10,0.25)';
+    ctx.beginPath();
+    ctx.moveTo(x, roofY - 1.0);
+    ctx.lineTo(x + 17.5, roofY + 3.6);
+    ctx.lineTo(x, roofY + 8.4);
+    ctx.lineTo(x - 17.5, roofY + 3.6);
+    ctx.closePath();
+    ctx.fill();
+    // 기와 지붕 윗면
+    const roofGrad = ctx.createLinearGradient(x, roofY - 9, x, roofY + 6);
+    roofGrad.addColorStop(0, '#d0574a');
+    roofGrad.addColorStop(0.6, '#b23a33');
+    roofGrad.addColorStop(1, '#8f2a28');
+    ctx.fillStyle = roofGrad;
+    ctx.beginPath();
+    ctx.moveTo(x, roofY - 9.4);
+    ctx.lineTo(x + 17.5, roofY + 2.4);
+    ctx.lineTo(x, roofY + 7.6);
+    ctx.lineTo(x - 17.5, roofY + 2.4);
+    ctx.closePath();
+    ctx.fill();
+    // 기와 골 — 중심에서 처마로 퍼지는 선 4줄
+    ctx.strokeStyle = 'rgba(60,16,14,0.28)';
+    ctx.lineWidth = 0.9;
+    for (let k = 1; k <= 3; k += 1) {
+      const f = k / 4;
+      ctx.beginPath();
+      ctx.moveTo(x, roofY - 9.4 + 16.0 * f);
+      ctx.lineTo(x + 17.5 * f, roofY + 2.4 + 5.2 * f);
+      ctx.moveTo(x, roofY - 9.4 + 16.0 * f);
+      ctx.lineTo(x - 17.5 * f, roofY + 2.4 + 5.2 * f);
+      ctx.stroke();
+    }
+    // 용마루 + 꼭지
+    ctx.fillStyle = '#7d2422';
+    rrPath(ctx, x - 2.0, roofY - 11.8, 4.0, 3.0, 1.2);
+    ctx.fill();
+    ellipseFill(ctx, x, roofY - 12.4, 1.7, 1.5, '#ffd166');
+    // 처마 하이라이트
+    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(x - 17.5, roofY + 2.4);
+    ctx.lineTo(x, roofY - 9.4);
+    ctx.lineTo(x + 17.5, roofY + 2.4);
+    ctx.stroke();
+    return;
+  }
+
+  // 알 수 없는 variant — 작은 관목으로 대체
+  ellipseFill(ctx, x, y, 6, 4, '#3d9a5c');
+  void rng;
+}
+
 function drawBench(ctx: CanvasRenderingContext2D, p: PropDef) {
   const x = p.x;
   const y = p.y;
@@ -6676,6 +7490,14 @@ function tierLook(base: CharLook, tier: Exclude<GuestTier, 'normal'>, lookIndex:
   };
 }
 
+/** 2027-01-02 — 테이크아웃 음료 컵 색 (메뉴별로 한눈에 구분) */
+const DRINK_CUP_LOOK: Record<string, { liquid: string; lid: string; straw: string; label: string }> = {
+  americano: { liquid: '#4a2c18', lid: '#3a2415', straw: '#d9a066', label: '#c9996a' },
+  cappuccino: { liquid: '#c99b6b', lid: '#f6ead8', straw: '#8b5a2b', label: '#f1dfc4' },
+  latte: { liquid: '#e9cfa4', lid: '#fbf1e1', straw: '#7a4a28', label: '#f3e2c8' },
+  ade: { liquid: '#ffa93d', lid: '#fff3d6', straw: '#3fc98a', label: '#58d79a' },
+};
+
 function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // 2027-01-02 — 보유금 계층(broke/normal/rich)별 외형: variant 가 guest_{tier}_{look} 면 그 옷차림으로
   const variantName = p.variant ?? 'straw';
@@ -6687,8 +7509,9 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const facing = p.face ?? 1;
   const x = p.x;
   const y = p.y;
-  // 대기 중(서 있을 때) — 숨쉬기·흔들림·둘러보기·기지개·깜빡임. 쟁반 든 사람은 기지개를 쉰다
-  const m = walking ? IDLE_NEUTRAL : idleMotion(t, p.seed, !look.tray);
+  // 2027-01-02 — 관광객은 서 있을 때 가만히 서 있는 자세(다리·팔·몸통 정지). 일하는 직원(쟁반)만 대기 동작을 쓴다
+  const isGuestChar = variantName.startsWith('guest');
+  const m = walking ? IDLE_NEUTRAL : isGuestChar ? IDLE_NEUTRAL : idleMotion(t, p.seed, !look.tray);
   const bob = walking ? -Math.abs(Math.sin(t * 8.5)) * 2.2 : 0;
   const step = walking ? Math.sin(t * 8.5) * 1.8 : 0;
   // 이동 방향별 모습 — 위=뒷모습 · 아래=앞모습 · 좌우=옆모습
@@ -6782,6 +7605,15 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.fill();
     }
   }
+  // 2027-01-02 — 테이크아웃 음료를 한 손에 들고 가끔 홀짝 마신다 (걷기·정지 모두)
+  const drink = p.drink;
+  let drinkHand: { x: number; y: number } | null = null;
+  let sip = 0;
+  if (drink) {
+    const cycle = 3.6;
+    const ph = (((t + ((p.seed % 13) * 0.31)) % cycle) + cycle) % cycle / cycle;
+    sip = ph < 0.24 ? Math.sin((ph / 0.24) * Math.PI) : 0;
+  }
   // 팔 — 걸을 땐 앞뒤로 흔들고, 대기 중엔 살랑이다 기지개 때 머리 위로 올라간다
   for (const side of [-1, 1] as const) {
     let handX: number;
@@ -6789,6 +7621,12 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     if (look.tray && side === facing) {
       handX = 6.8 * facing;
       handY = -14.2;
+    } else if (drink && side === facing) {
+      // 음료를 든 앞손 — 걸으면 살짝 흔들고, 마실 때는 입 쪽으로 올린다
+      const restX = 6.3 * facing + (walking ? (side < 0 ? step : -step) * 0.7 : 0);
+      const restY = -8.4 + (walking ? -Math.abs(Math.sin(t * 8.5)) * 0.5 : 0);
+      handX = restX + (4.6 * facing - restX) * sip;
+      handY = restY + (-19.8 - restY) * sip;
     } else if (walking && dirVert) {
       // 앞·뒷모습 — 팔을 몸 옆에서 앞뒤로 흔든다
       handX = side * 6.2;
@@ -6813,6 +7651,54 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.beginPath();
     ctx.arc(handX, handY, 1.5, 0, TAU);
     ctx.fill();
+    if (drink && side === facing) drinkHand = { x: handX, y: handY };
+  }
+
+  // 2027-01-02 — 한 손에 든 미니 테이크아웃 컵 (뚜껑 + 빨대 + 메뉴 색 음료). 마실 땐 살짝 기울인다
+  if (drink && drinkHand) {
+    const dxc = drinkHand.x;
+    const dyc = drinkHand.y;
+    const tp = DRINK_CUP_LOOK[drink] ?? DRINK_CUP_LOOK.americano;
+    ctx.save();
+    ctx.translate(dxc, dyc);
+    ctx.rotate(-facing * sip * 0.55);
+    const topW = 2.1;
+    const botW = 1.55;
+    const cupH = 5.4;
+    // 컵 몸통
+    ctx.fillStyle = '#fffaf1';
+    ctx.beginPath();
+    ctx.moveTo(-topW, -cupH * 0.45);
+    ctx.lineTo(topW, -cupH * 0.45);
+    ctx.lineTo(botW, cupH * 0.55);
+    ctx.lineTo(-botW, cupH * 0.55);
+    ctx.closePath();
+    ctx.fill();
+    // 메뉴 색 음료 띠
+    ctx.fillStyle = tp.liquid;
+    ctx.beginPath();
+    ctx.moveTo(-topW * 0.86, -cupH * 0.18);
+    ctx.lineTo(topW * 0.86, -cupH * 0.18);
+    ctx.lineTo(botW * 0.9, cupH * 0.5);
+    ctx.lineTo(-botW * 0.9, cupH * 0.5);
+    ctx.closePath();
+    ctx.fill();
+    // 컵 슬리브/라벨
+    ctx.fillStyle = tp.label;
+    ctx.fillRect(-topW * 0.82, -cupH * 0.02, topW * 1.64, 1.3);
+    // 뚜껑
+    ctx.fillStyle = tp.lid;
+    rrPath(ctx, -topW - 0.55, -cupH * 0.45 - 1.7, (topW + 0.55) * 2, 1.9, 0.85);
+    ctx.fill();
+    // 빨대
+    ctx.strokeStyle = tp.straw;
+    ctx.lineWidth = 0.95;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(0.35, -cupH * 0.45 - 1.4);
+    ctx.lineTo(1.35, -cupH * 0.45 - 3.8);
+    ctx.stroke();
+    ctx.restore();
   }
 
   // 부자/VIP — 금빛 쇼핑백 (앞손에 들고 반짝임)
