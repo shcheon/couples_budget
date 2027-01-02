@@ -31,6 +31,7 @@ import {
   propWindowCenter,
   type SceneData,
   type PropDef,
+  type RimVertex,
 } from './scene';
 import { LIGHTING_BANDS } from './lighting';
 import {
@@ -44,7 +45,9 @@ import {
   summerGlintLevel,
 } from './ambientFx';
 import { shuttleBoatPos } from './archipelago';
+import { dockAnchors } from './layout';
 import { FOG_REVEAL_RADIUS, homeLand } from './fog';
+import { MAINLAND_REVEAL_RADIUS, TILE_STEP, hasMainland, mainlandBerth, mainlandReveal } from './mainland';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, WORKER_SPEED, workerDisplayPos } from './gather';
 import { DEMOLISH_GLYPH_PATHS } from './glyphs';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
@@ -283,15 +286,149 @@ function baseLayer(S: SceneData, v: IslandViewState, sceneSig: string): HTMLCanv
 
 /* ---------- 전장의 안개 (2027-01-02) ----------
  * 본섬과 땅으로 이어진 육지 + 둘레 FOG_REVEAL_RADIUS 칸만 밝고, 그 바깥은 블랙.
- * 경계 2칸은 점점 검어져 스타크래프트처럼 맵을 밝히는 느낌을 낸다.
  * 땅을 사서 이어 나갈수록 밝혀지는 영역이 함께 넓어진다.
- * 정적 레이어로 캐시 — 씬(타일)·카메라·줌·화면 크기가 바뀔 때만 다시 그린다.
+ *
+ * 2027-01-02 — 사용자 요청 "맵에서 어두운 부분이 너무 각져보이는데 둥글둥그랗게 보여지게":
+ *  타일 마름모를 그대로 잘라내지 않고, 밝은 자리의 **둥근 소프트 원(radial gradient)** 들을 겹쳐
+ *  안개 마스크를 만든다. 합집합의 테두리가 둥글고 몽글몽글하게 부드러워진다.
+ *  마스크는 월드 좌표 기준이라 카메라를 움직여도 다시 만들지 않고(캐시),
+ *  화면 쪽 안개 이미지만 카메라·줌이 바뀔 때 마스크를 옮겨 그린다.
+ *
+ *  지도 가장자리 본토도 늘 보이도록 본토 둘레를 같은 방식으로 비운다.
  */
 let FOG_CACHE: HTMLCanvasElement | OffscreenCanvas | null = null;
 let FOG_KEY = '';
 
+interface FogMask {
+  canvas: HTMLCanvasElement | OffscreenCanvas;
+  halfX: number;
+  halfY: number;
+}
+let FOG_MASK: FogMask | null = null;
+let FOG_MASK_TILES: IslandGrid['tiles'] | null = null;
+let FOG_MASK_BUILDINGS: Building[] | null = null;
+let FOG_MASK_DIMS = '';
+/** 마스크를 새로 만들 때마다 올린다 — 화면 안개 캐시 키에 들어간다 */
+let FOG_MASK_GEN = 0;
+
+/** 셀 해시 0..1 — 안개 테두리 반지름을 조금씩 흔들어 몽글몽글하게 */
+function fogHash01(i: number, j: number, salt = 0): number {
+  let h = (Math.imul(i + 31, 374761393) ^ Math.imul(j + 17, 668265263) ^ Math.imul(salt + 7, 2246822519)) >>> 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** 안개 마스크에 밝은 원 하나를 판다 — 가운데는 꽉 차고 가장자리는 투명으로 스며든다 */
+function fogDisc(
+  g: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+  x: number,
+  y: number,
+  radius: number,
+  soft: number,
+) {
+  if (radius <= 0.5) return;
+  const inner = Math.max(0, Math.min(1, 1 - soft / radius));
+  const grad = g.createRadialGradient(x, y, 0, x, y, radius);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(inner, 'rgba(255,255,255,1)');
+  grad.addColorStop(Math.min(1, inner + (1 - inner) * 0.45), 'rgba(255,255,255,0.72)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.beginPath();
+  g.arc(x, y, radius, 0, TAU);
+  g.fill();
+}
+
+/** 월드 좌표 기준 전장의 안개 마스크 (밝은 곳=투명, 흰 원이 파낸 부분) — 타일·건물이 바뀔 때만 다시 만든다 */
+function fogMaskLayer(v: IslandViewState): FogMask | null {
+  const W = v.island.width;
+  const H = v.island.height;
+  const dims = `${W}x${H}`;
+  if (
+    FOG_MASK &&
+    FOG_MASK_TILES === v.island.tiles &&
+    FOG_MASK_BUILDINGS === v.buildings &&
+    FOG_MASK_DIMS === dims
+  ) return FOG_MASK;
+
+  const halfX = ((W + H) / 2) * (TILE_W / 2) + 150 + CLIFF;
+  const halfY = ((W + H) / 2) * (TILE_H / 2) + 150 + CLIFF;
+  const MS = 0.5; // 월드 px → 마스크 px (½ 해상도면 충분하고 가볍다)
+  const c = makeOffscreen(halfX * 2 * MS, halfY * 2 * MS);
+  if (!c) return null;
+  const g = c.getContext('2d') as CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D | null;
+  if (!g) return null;
+  // 월드 좌표 그대로 그리도록 변환 — 점 (x,y) → 마스크 픽셀 ((x+halfX)·MS, (y+halfY)·MS)
+  g.setTransform(MS, 0, 0, MS, halfX * MS, halfY * MS);
+  g.clearRect(-halfX, -halfY, halfX * 2, halfY * 2);
+
+  // 1) 본섬과 땅으로 이어진 육지 둘레 — 거리(d)가 가까울수록 큰 원으로 파낸다
+  const home = homeLand({ island: v.island, buildings: v.buildings });
+  for (let j = 0; j < home.height; j += 1) {
+    for (let i = 0; i < home.width; i += 1) {
+      const d = home.dist[j * home.width + i];
+      if (d < 0 || d > FOG_REVEAL_RADIUS) continue;
+      const c2 = tileCenter(i, j);
+      const base = (FOG_REVEAL_RADIUS - d + 0.55) * TILE_STEP + 16;
+      // 가장 바깥 고리일수록 반지름을 크게 흔들어 둥글둥글한 물결 테두리
+      const jitter = 0.78 + 0.44 * fogHash01(i, j, 3);
+      fogDisc(g, c2.x, c2.y, base * jitter, 16);
+    }
+  }
+
+  // 2) 지도 가장자리 본토 — 늘 보이는 지형이라 둘레를 부드럽게 비워 준다
+  if (hasMainland(W, H)) {
+    const md = mainlandReveal(W, H);
+    const Rm = MAINLAND_REVEAL_RADIUS - 1; // 0=본토 · 1=해안 바로 바깥 바다까지
+    for (let j = 0; j < H; j += 1) {
+      for (let i = 0; i < W; i += 1) {
+        const dm = md[j * W + i];
+        if (dm < 0 || dm > Rm) continue;
+        const c2 = tileCenter(i, j);
+        const base = (Rm - dm + 0.55) * TILE_STEP + 16;
+        const jitter = 0.8 + 0.4 * fogHash01(i, j, 11);
+        fogDisc(g, c2.x, c2.y, base * jitter, 16);
+      }
+    }
+  }
+
+  // 3) 항구(부두)가 있을 때만 — 본토 선착장 ↔ 부두 앞 접안 자리 사이 여객선 항로 물길을 부드럽게 밝힌다.
+  //    (부두가 없으면 배도 항로도 없다 — 안개는 본토와 본섬 두 덩어리 뿐)
+  const dock = v.buildings.find((b) => b.kind === 'dock');
+  const berth = dock && hasMainland(W, H) ? mainlandBerth(W, H) : null;
+  if (dock && berth) {
+    const anchors = dockAnchors(v.island, v.buildings);
+    const from = berth;
+    const to = anchors.boatDock;
+    const dx = to.x - from.x;
+    const dy = to.y - from.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const N = Math.max(6, Math.ceil(d * 1.7)); // 0.6칸 간격으로 소프트 원을 이어 항로를 만든다
+    for (let k = 0; k <= N; k += 1) {
+      const kk = k / N;
+      // boatVisualPos 와 같은 살짝 휘는 항로 곡선
+      const bend = Math.sin(Math.PI * kk) * Math.min(1.6, d * 0.12);
+      const gx = from.x + dx * kk + (-dy / d) * bend;
+      const gy = from.y + dy * kk + (dx / d) * bend;
+      const c2 = iso(gx, gy);
+      const jitter = 0.84 + 0.3 * fogHash01(Math.round(gx * 4), Math.round(gy * 4), 17);
+      fogDisc(g, c2.x, c2.y, (2.05 * TILE_STEP + 12) * jitter, 20);
+    }
+  }
+
+  FOG_MASK = { canvas: c, halfX, halfY };
+  FOG_MASK_TILES = v.island.tiles;
+  FOG_MASK_BUILDINGS = v.buildings;
+  FOG_MASK_DIMS = dims;
+  FOG_MASK_GEN += 1;
+  return FOG_MASK;
+}
+
 function fogLayer(v: IslandViewState, sceneSig: string): HTMLCanvasElement | OffscreenCanvas | null {
-  const key = `${sceneSig}|${v.width}x${v.height}@${v.dpr}|${v.camX.toFixed(2)},${v.camY.toFixed(2)},${v.zoom.toFixed(3)}`;
+  void sceneSig;
+  const mask = fogMaskLayer(v);
+  if (!mask) return null;
+  const key = `${v.width}x${v.height}@${v.dpr}|${v.camX.toFixed(2)},${v.camY.toFixed(2)},${v.zoom.toFixed(3)}|${FOG_MASK_GEN}`;
   if (FOG_CACHE && FOG_KEY === key) return FOG_CACHE;
   const c = makeOffscreen(v.width * v.dpr, v.height * v.dpr);
   if (!c) return null;
@@ -301,30 +438,15 @@ function fogLayer(v: IslandViewState, sceneSig: string): HTMLCanvasElement | Off
   g2.clearRect(0, 0, v.width, v.height);
   g2.fillStyle = '#000000';
   g2.fillRect(0, 0, v.width, v.height);
-  // 밝혀진 영역을 구멍 뚫듯 지운다 (destination-out)
+  // 밝혀진 영역(마스크의 흰 원)을 구멍 뚫듯 지운다 (destination-out)
   g2.save();
   g2.translate(v.width / 2, v.height / 2 + v.height * 0.02);
   g2.scale(v.zoom, v.zoom);
   g2.translate(-v.camX, -v.camY);
   g2.globalCompositeOperation = 'destination-out';
-  const home = homeLand({ island: v.island, buildings: v.buildings });
-  const hw = TILE_W / 2 + 0.7;
-  const hh = TILE_H / 2 + 0.4;
-  for (let j = 0; j < home.height; j += 1) {
-    for (let i = 0; i < home.width; i += 1) {
-      const d = home.dist[j * home.width + i];
-      if (d < 0) continue;
-      g2.globalAlpha = d <= FOG_REVEAL_RADIUS ? 1 : d === FOG_REVEAL_RADIUS + 1 ? 0.55 : 0.18;
-      const c2 = tileCenter(i, j);
-      g2.beginPath();
-      g2.moveTo(c2.x, c2.y - hh);
-      g2.lineTo(c2.x + hw, c2.y);
-      g2.lineTo(c2.x, c2.y + hh);
-      g2.lineTo(c2.x - hw, c2.y);
-      g2.closePath();
-      g2.fill();
-    }
-  }
+  g2.imageSmoothingEnabled = true;
+  if ('imageSmoothingQuality' in g2) g2.imageSmoothingQuality = 'high';
+  g2.drawImage(mask.canvas as CanvasImageSource, -mask.halfX, -mask.halfY, mask.halfX * 2, mask.halfY * 2);
   g2.restore();
   FOG_CACHE = c;
   FOG_KEY = key;
@@ -537,34 +659,46 @@ function drawMoveMarker(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   ctx.scale(v.zoom, v.zoom);
   ctx.translate(-v.camX, -v.camY);
   const c = tileCenter(m.x, m.y);
+  // 2027-01-02 — 화면이 작게 보이는 기본 줌에서도 마커가 또렷하게 보이도록
+  // 링 굵기·최소 반지름을 화면 기준(px)으로 잡는다 (확대하면 예전 크기 그대로).
+  const inv = 1 / Math.max(0.22, v.zoom);
   // 퍼져 나가는 원형 링 (아이소 타원) 2겹 — 바깥 링은 늦게 따라온다
-  const rx = 5 + ease * (TILE_W / 2 - 2);
+  const rx = Math.max(5 + ease * (TILE_W / 2 - 2), (7.5 + ease * 7.5) * inv);
+  // 어두운 받침 링 — 잔디·모래 위에서도 초록 링이 뜨게
+  ctx.strokeStyle = `rgba(12, 60, 34, ${(alpha * 0.4).toFixed(3)})`;
+  ctx.lineWidth = Math.max(4.4, 4.2 * inv);
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, rx, rx * (TILE_H / TILE_W), 0, 0, TAU);
+  ctx.stroke();
   ctx.strokeStyle = `rgba(46, 204, 113, ${(alpha * 0.95).toFixed(3)})`;
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = Math.max(2.4, 2.2 * inv);
   ctx.beginPath();
   ctx.ellipse(c.x, c.y, rx, rx * (TILE_H / TILE_W), 0, 0, TAU);
   ctx.stroke();
   const k2 = Math.max(0, k - 0.16) / 0.84;
-  const rx2 = 4 + (1 - Math.pow(1 - k2, 2.2)) * (TILE_W / 3.4);
+  const e2 = 1 - Math.pow(1 - k2, 2.2);
+  const rx2 = Math.max(4 + e2 * (TILE_W / 3.4), (4.5 + e2 * 5.5) * inv);
   ctx.strokeStyle = `rgba(120, 235, 170, ${(alpha * 0.55).toFixed(3)})`;
-  ctx.lineWidth = 1.8;
+  ctx.lineWidth = Math.max(1.8, 1.5 * inv);
   ctx.beginPath();
   ctx.ellipse(c.x, c.y, rx2, rx2 * (TILE_H / TILE_W), 0, 0, TAU);
   ctx.stroke();
   // 가운데 점
+  const dotR = Math.max(4.2, 2.6 * inv);
   ctx.fillStyle = `rgba(46, 204, 113, ${(alpha * 0.95).toFixed(3)})`;
   ctx.beginPath();
-  ctx.ellipse(c.x, c.y, 4.2, 2.3, 0, 0, TAU);
+  ctx.ellipse(c.x, c.y, dotR, dotR * 0.55, 0, 0, TAU);
   ctx.fill();
   // 위에서 아래로 톡 내려오는 화살표 머리
-  const py = c.y - 18 - (1 - ease) * 9;
+  const py = c.y - Math.max(18, 15 * inv) - (1 - ease) * 9 * Math.max(1, 0.7 * inv);
+  const as = Math.max(1, 0.8 * inv);
   ctx.fillStyle = `rgba(46, 204, 113, ${alpha.toFixed(3)})`;
   ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.9).toFixed(3)})`;
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = Math.max(1.2, 1.1 * inv);
   ctx.beginPath();
-  ctx.moveTo(c.x, py + 6);
-  ctx.lineTo(c.x - 6.5, py - 4.5);
-  ctx.lineTo(c.x + 6.5, py - 4.5);
+  ctx.moveTo(c.x, py + 6 * as);
+  ctx.lineTo(c.x - 6.5 * as, py - 4.5 * as);
+  ctx.lineTo(c.x + 6.5 * as, py - 4.5 * as);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
@@ -1011,33 +1145,36 @@ function drawSea(ctx: CanvasRenderingContext2D, v: IslandViewState) {
 
 /* ---------- 물가 거품 · 물결 고리 ---------- */
 
-function offsetRim(S: SceneData, dist: number): { x: number; y: number }[] {
-  return S.rim.map((p) => ({ x: p.x + p.nx * dist, y: p.y + CLIFF * 0.8 + p.ny * dist * 0.65 }));
+function offsetRim(loop: RimVertex[], dist: number): { x: number; y: number }[] {
+  return loop.map((p) => ({ x: p.x + p.nx * dist, y: p.y + CLIFF * 0.8 + p.ny * dist * 0.65 }));
 }
 
 function drawShore(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
   const t = v.time;
-  const rim = S.rim;
-  if (rim.length > 3) {
-    const trace = (pts: { x: number; y: number }[]) => {
-      ctx.beginPath();
-      ctx.moveTo(pts[0].x, pts[0].y);
-      for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
-      ctx.closePath();
-    };
-    ctx.lineJoin = 'round';
-    ctx.lineCap = 'round';
+  // 2027-01-02 — 섬마다 루프를 따로 그린다. 예전에는 모든 섬의 림을 한 경로로 이어 그려
+  // 섬과 섬 사이가 실선으로 가로질러 연결됐다 ("섬이랑 섬 사이에 실선 안이어줘도되").
+  const loops = S.rimLoops && S.rimLoops.length > 0 ? S.rimLoops : [S.rim];
+  const trace = (pts: { x: number; y: number }[]) => {
+    ctx.beginPath();
+    ctx.moveTo(pts[0].x, pts[0].y);
+    for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
+    ctx.closePath();
+  };
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  for (const loop of loops) {
+    if (loop.length <= 3) continue;
 
     // 1) 넓고 흐린 흰 물살
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
     ctx.lineWidth = 7;
-    trace(offsetRim(S, 4));
+    trace(offsetRim(loop, 4));
     ctx.stroke();
 
     // 2) 또렷한 거품 띠
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.78)';
     ctx.lineWidth = 2.6;
-    trace(offsetRim(S, 9 + Math.sin(t * 0.8) * 1.2));
+    trace(offsetRim(loop, 9 + Math.sin(t * 0.8) * 1.2));
     ctx.stroke();
 
     // 3) 점선 물결 — 천천히 흐른다
@@ -1045,25 +1182,28 @@ function drawShore(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
     ctx.lineDashOffset = -t * 15;
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)';
     ctx.lineWidth = 2.1;
-    trace(offsetRim(S, 16 + Math.sin(t * 0.7 + 1.2) * 3));
+    trace(offsetRim(loop, 16 + Math.sin(t * 0.7 + 1.2) * 3));
     ctx.stroke();
     ctx.setLineDash([]);
   }
+  ctx.lineDashOffset = 0;
 
-  // 물가에서 퍼지는 잔물결 고리
-  for (let k = 2; k < rim.length; k += 5) {
-    const p = rim[k];
-    const ph = (k * 0.173) % 1;
-    const r = (t * 0.2 + ph) % 1;
-    const rx = 9 + r * 30;
-    const ry = rx * (TILE_H / TILE_W);
-    const a = (1 - r) * 0.5 * Math.min(1, r * 6);
-    if (a <= 0.01) continue;
-    ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    ctx.ellipse(p.x + p.nx * 12, p.y + CLIFF * 0.8 + p.ny * 8, rx, ry, 0, 0, TAU);
-    ctx.stroke();
+  // 물가에서 퍼지는 잔물결 고리 — 루프마다 따로 (섬 사이를 건너가지 않는다)
+  for (const loop of loops) {
+    for (let k = 2; k < loop.length; k += 5) {
+      const p = loop[k];
+      const ph = (k * 0.173) % 1;
+      const r = (t * 0.2 + ph) % 1;
+      const rx = 9 + r * 30;
+      const ry = rx * (TILE_H / TILE_W);
+      const a = (1 - r) * 0.5 * Math.min(1, r * 6);
+      if (a <= 0.01) continue;
+      ctx.strokeStyle = `rgba(255, 255, 255, ${a})`;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(p.x + p.nx * 12, p.y + CLIFF * 0.8 + p.ny * 8, rx, ry, 0, 0, TAU);
+      ctx.stroke();
+    }
   }
 }
 
@@ -1499,6 +1639,15 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         break;
       case 'fish':
         drawFish(ctx, p, t);
+        break;
+      case 'hill':
+        drawMainlandHill(ctx, p);
+        break;
+      case 'lighthouse':
+        drawLighthouse(ctx, p, t);
+        break;
+      case 'harbor':
+        drawHarbor(ctx, p, t);
         break;
       default:
         break;
@@ -2466,6 +2615,231 @@ function drawDock(ctx: CanvasRenderingContext2D, p: PropDef) {
   const rope = iso(gx0 + 0.55, gy0 + wid - 0.5);
   ellipseFill(ctx, rope.x, rope.y - deckTop - 0.5, 4.4, 2.2, '#e6cf9e');
   ellipseFill(ctx, rope.x, rope.y - deckTop - 1.4, 2.6, 1.3, '#cdb27c');
+}
+
+/* ---------- 지도 가장자리 본토 — 언덕 · 등대 · 본토 선착장(잔교) (2027-01-02) ---------- */
+
+/** 본토의 크고 둥근 언덕 — 겹친 두 돔과 잔디 결 */
+function drawMainlandHill(ctx: CanvasRenderingContext2D, p: PropDef) {
+  const s = p.scale ?? 1;
+  const x = p.x;
+  const y = p.y;
+  // 뒤쪽 산등성이 (진한 초록)
+  ctx.fillStyle = '#7cc47a';
+  ctx.beginPath();
+  ctx.moveTo(x - 46 * s, y + 2);
+  ctx.quadraticCurveTo(x - 36 * s, y - 30 * s, x - 14 * s, y - 46 * s);
+  ctx.quadraticCurveTo(x - 2 * s, y - 54 * s, x + 8 * s, y - 46 * s);
+  ctx.quadraticCurveTo(x + 34 * s, y - 32 * s, x + 46 * s, y + 2);
+  ctx.closePath();
+  ctx.fill();
+  // 앞쪽 돔 (밝은 초록)
+  ctx.fillStyle = '#96d787';
+  ctx.beginPath();
+  ctx.moveTo(x - 32 * s, y + 3);
+  ctx.quadraticCurveTo(x - 22 * s, y - 22 * s, x - 2 * s, y - 30 * s);
+  ctx.quadraticCurveTo(x + 16 * s, y - 24 * s, x + 28 * s, y + 3);
+  ctx.closePath();
+  ctx.fill();
+  // 윗면 햇살 · 아래 그늘
+  ctx.fillStyle = 'rgba(232, 250, 210, 0.55)';
+  ctx.beginPath();
+  ctx.ellipse(x - 6 * s, y - 36 * s, 12 * s, 5 * s, -0.2, 0, TAU);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(70, 140, 80, 0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x + 6 * s, y + 1, 34 * s, 7 * s, 0, 0, TAU);
+  ctx.fill();
+  // 잔디 결 점
+  ctx.fillStyle = 'rgba(86, 160, 92, 0.55)';
+  for (let i = 0; i < 5; i += 1) {
+    const hx = x + (-22 + i * 11) * s;
+    const hy = y - (12 + ((i * 7) % 12)) * s;
+    ctx.beginPath();
+    ctx.ellipse(hx, hy, 3.2 * s, 1.5 * s, 0.3, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/** 본토 등대 — 흰 탑에 빨간 띠, 꼭대기 불빛 */
+function drawLighthouse(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const s = p.scale ?? 1;
+  const x = p.x;
+  const y = p.y;
+  ellipseFill(ctx, x, y + 2, 16 * s, 5 * s, 'rgba(20, 70, 50, 0.22)');
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  // 탑 몸통 (아래는 넓고 위는 좁게)
+  ctx.beginPath();
+  ctx.moveTo(-10, 0);
+  ctx.lineTo(-7, -50);
+  ctx.lineTo(7, -50);
+  ctx.lineTo(10, 0);
+  ctx.closePath();
+  ctx.fillStyle = '#f7f4ec';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90, 96, 110, 0.45)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 빨간 띠 두 줄
+  ctx.fillStyle = '#e2574a';
+  ctx.beginPath();
+  ctx.moveTo(-8.6, -13); ctx.lineTo(-8.2, -22); ctx.lineTo(8.2, -22); ctx.lineTo(8.6, -13); ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(-7.6, -36); ctx.lineTo(-7.3, -44); ctx.lineTo(7.3, -44); ctx.lineTo(7.6, -36); ctx.closePath();
+  ctx.fill();
+  // 문 · 창
+  ctx.fillStyle = '#7a4f28';
+  rrPath(ctx, -3.4, -11, 6.8, 11, 2.4);
+  ctx.fill();
+  ctx.fillStyle = '#ffe7a1';
+  ctx.fillRect(-2.4, -31, 4.8, 5);
+  // 갤러리 난간
+  ctx.fillStyle = '#5c6470';
+  rrPath(ctx, -9.5, -54, 19, 4, 1.6);
+  ctx.fill();
+  // 등탑 유리실 + 불빛
+  ctx.fillStyle = '#fff3c4';
+  rrPath(ctx, -6, -65, 12, 11, 2);
+  ctx.fill();
+  ctx.fillStyle = `rgba(255, 224, 130, ${0.55 + 0.35 * Math.sin(t * 2.2 + p.seed)});`;
+  rrPath(ctx, -3.6, -63, 7.2, 7.4, 1.6);
+  ctx.fill();
+  // 빨간 지붕
+  ctx.fillStyle = '#d9503f';
+  ctx.beginPath();
+  ctx.moveTo(-8.6, -65);
+  ctx.lineTo(0, -77);
+  ctx.lineTo(8.6, -65);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#38424c';
+  ctx.beginPath();
+  ctx.arc(0, -78, 1.6, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * 본토 선착장 — 바다로 뻗은 나무 잔교와 매표소. 여객선은 잔교 끝(berth)에 접안한다.
+ * p.gx0 = 잔교 한가운데 열, p.gy0 = 해안선 행.
+ */
+function drawHarbor(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const cx = p.gx0 ?? p.x;
+  const gy0 = p.gy0 ?? p.y;
+  const gxL = cx - 0.5;
+  const gyT = gy0 - 2.3; // 잔교 끝 (물 쪽, -gy)
+  const deckLen = 1.0; // +gx 방향 폭
+  const deckWid = 2.55; // +gy 방향 길이 (끝 → 해안)
+  const deckTop = 4;
+  const top = iso(gxL, gyT);
+
+  const post = (gx: number, gy: number, tall = false) => {
+    const pt = iso(gx, gy);
+    const tp = pt.y - (tall ? 18 : 8);
+    const bottom = pt.y + 9;
+    ctx.fillStyle = '#8f5e33';
+    rrPath(ctx, pt.x - 2.2, tp, 4.4, bottom - tp, 2);
+    ctx.fill();
+    ctx.fillStyle = '#d6a069';
+    ctx.beginPath();
+    ctx.ellipse(pt.x, tp + 0.5, 2.2, 1.2, 0, 0, TAU);
+    ctx.fill();
+  };
+
+  // 1) 물속 기둥 (뒤쪽 끝)
+  post(gxL + 0.12, gyT + 0.1);
+  post(gxL + deckLen - 0.12, gyT + 0.1);
+  post(gxL + deckLen * 0.5, gyT + 0.1);
+
+  // 2) 잔교 상판 — 비스듬한 나무 판자
+  ctx.save();
+  ctx.transform(HW, HH, -HW, HH, top.x, top.y - deckTop);
+  ctx.fillStyle = '#c58c54';
+  ctx.fillRect(0, 0, deckLen, deckWid);
+  for (let v = 0; v < deckWid; v += 0.17) {
+    ctx.fillStyle = Math.round(v / 0.17) % 2 === 0 ? '#cf965b' : '#bd844c';
+    ctx.fillRect(0, v, deckLen, 0.16);
+    ctx.fillStyle = 'rgba(84, 50, 22, 0.4)';
+    ctx.fillRect(0, v + 0.16, deckLen, 0.013);
+  }
+  ctx.fillStyle = 'rgba(255, 220, 170, 0.3)';
+  ctx.fillRect(0, 0, deckLen, 0.05);
+  ctx.restore();
+
+  // 3) 상판 옆면 두께 (앞쪽 두 면) — +gy 쪽 면과 +gx 쪽 면
+  ctx.save();
+  ctx.transform(-HW, HH, 0, 1, iso(gxL + deckLen, gyT).x, iso(gxL + deckLen, gyT).y - deckTop);
+  ctx.fillStyle = '#8a5a31';
+  ctx.fillRect(0, 0, deckWid, 5.2);
+  ctx.restore();
+  ctx.save();
+  ctx.transform(HW, HH, 0, 1, iso(gxL, gyT + deckWid).x, iso(gxL, gyT + deckWid).y - deckTop);
+  ctx.fillStyle = '#764b29';
+  ctx.fillRect(0, 0, deckLen, 5.2);
+  ctx.restore();
+
+  // 4) 앞쪽 기둥 (물가 쪽)
+  post(gxL + 0.12, gy0 - 0.08);
+  post(gxL + deckLen - 0.12, gy0 - 0.08);
+  // 잔교 끝 기둥 두 개는 등불 기둥
+  const lamp = iso(gxL + deckLen - 0.12, gyT + 0.12);
+  ctx.fillStyle = '#ffe4a2';
+  rrPath(ctx, lamp.x - 2.6, lamp.y - 18, 5.2, 6, 1.4);
+  ctx.fill();
+
+  // 5) 매표소 — 해안 쪽 작은 오두막
+  const bx = cx + 0.5;
+  const by = gy0 + 0.2;
+  const bw = 0.95;
+  const bd = 0.62;
+  const wallH = 15;
+  const a = iso(bx, by); // 뒤(꼭대기) 모서리
+  const r = iso(bx + bw, by); // +gx 모서리
+  const l = iso(bx, by + bd); // +gy 모서리
+  const f = iso(bx + bw, by + bd); // 앞 모서리
+  ellipseFill(ctx, f.x, f.y + 2, 22, 7, 'rgba(20, 70, 50, 0.2)');
+  // +gx 면 (오른쪽 벽)
+  ctx.beginPath();
+  ctx.moveTo(r.x, r.y); ctx.lineTo(f.x, f.y); ctx.lineTo(f.x, f.y - wallH); ctx.lineTo(r.x, r.y - wallH); ctx.closePath();
+  ctx.fillStyle = '#e7d3b1'; ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 86, 48, 0.55)'; ctx.lineWidth = 1; ctx.stroke();
+  // +gy 면 (왼쪽 벽) — 창문
+  ctx.beginPath();
+  ctx.moveTo(l.x, l.y); ctx.lineTo(f.x, f.y); ctx.lineTo(f.x, f.y - wallH); ctx.lineTo(l.x, l.y - wallH); ctx.closePath();
+  ctx.fillStyle = '#d8c09b'; ctx.fill();
+  ctx.stroke();
+  // 창문
+  const mid = { x: (l.x + f.x) / 2, y: (l.y + f.y) / 2 };
+  ctx.fillStyle = '#ffe7a1';
+  ctx.beginPath();
+  ctx.moveTo(mid.x - 7, mid.y - 4); ctx.lineTo(mid.x + 2, mid.y + 1); ctx.lineTo(mid.x + 2, mid.y - 8); ctx.lineTo(mid.x - 7, mid.y - 13); ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 86, 48, 0.7)'; ctx.lineWidth = 0.9; ctx.stroke();
+  // 지붕 — 4각 기와(빨강)
+  const roofLift = wallH + 5;
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y - roofLift); ctx.lineTo(r.x, r.y - roofLift); ctx.lineTo(f.x, f.y - roofLift); ctx.lineTo(l.x, l.y - roofLift); ctx.closePath();
+  ctx.fillStyle = '#d9503f'; ctx.fill();
+  ctx.strokeStyle = 'rgba(110, 34, 26, 0.6)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(a.x, a.y - roofLift); ctx.lineTo(l.x, l.y - roofLift); ctx.lineTo(f.x, f.y - roofLift + 4); ctx.lineTo(r.x, r.y - roofLift + 4); ctx.closePath();
+  ctx.fillStyle = 'rgba(120, 30, 22, 0.28)'; ctx.fill();
+
+  // 6) 잔교 끝 물결에 떠 있는 작은 부표 두 개
+  const bob = Math.sin(t * 2.1 + p.seed) * 1.6;
+  const buoy = (gx: number, gy: number, col: string) => {
+    const q = iso(gx, gy);
+    ellipseFill(ctx, q.x, q.y + 1, 4.2, 1.8, 'rgba(255,255,255,0.5)');
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.arc(q.x, q.y - 2 + bob * 0.4, 3, 0, TAU);
+    ctx.fill();
+  };
+  buoy(gxL + deckLen + 0.55, gyT + 0.3, '#e2574a');
+  buoy(gxL - 0.5, gyT + 0.45, '#f2f2f2');
 }
 
 /* ---------- 배 (돛단배 · 여객선 · 수상비행기 · 열기구 · 크루즈 · 셔틀) ---------- */

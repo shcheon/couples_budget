@@ -26,6 +26,7 @@ import {
 } from './iso';
 import { dockAnchors, shopHeight, shopWindowWorld } from './layout';
 import { homeLand } from './fog';
+import { hasMainland, isMainlandTile, mainlandDecor, mainlandPier } from './mainland';
 import { ZONE_ORDER, zoneRects } from './zones';
 import { SHOPS } from './dummy';
 
@@ -62,7 +63,11 @@ export type PropKind =
   | 'marketingOffice'
   | 'veggie'
   | 'fish'
-  | 'worker';
+  | 'worker'
+  /** 2027-01-02 — 지도 가장자리 본토(언덕·등대·선착장) — 그리기 전용 */
+  | 'hill'
+  | 'lighthouse'
+  | 'harbor';
 
 export interface PropDef {
   kind: PropKind;
@@ -184,7 +189,9 @@ export interface SceneData {
   specks: Path2D;
   fringe: FringeBlob[];
   stones: StoneDef[];
+  /** 물가 거품 루프 — 섬마다 한 바퀴씩 (섬과 섬 사이를 잇는 실선을 막는다) */
   rim: RimVertex[];
+  rimLoops: RimVertex[][];
   flowers: FlowerDef[];
   /** Phase 14 — 구역(숲·광산·텃밭·낚시터) 바닥 힌트 경로 (육지 타일만) */
   zonePaths: ZonePathDef[];
@@ -270,16 +277,19 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   const H = island.height;
   setGridSize(W, H);
   const tiles = island.tiles;
+  // 2027-01-02 — 지도 가장자리 본토: 저장 데이터(타일)는 바다 그대로 두고 그리기에서만 육지로 취급한다
+  const mainlandOn = hasMainland(W, H);
+  const isMainland = (i: number, j: number): boolean => mainlandOn && isMainlandTile(i, j, W, H);
   // 잔디 텍스처 패턴 좌표 — 땅을 사서 격자가 밀려도 origin 이 반대로 밀려 무늬가 그대로다
   const originX = island.originX ?? 0;
   const originY = island.originY ?? 0;
   const tileRng = (i: number, j: number, salt: number) => mulberry32(hash2(i + originX, j + originY, salt));
 
   const isLand = (i: number, j: number): boolean =>
-    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water';
+    i >= 0 && j >= 0 && i < W && j < H && (tiles[j][i] !== 'water' || isMainland(i, j));
   // 잔디 판정 — 옛 세이브의 모래(sand) 타일도 잔디로 그려 모래 테두리를 없앤다
   const isGrass = (i: number, j: number): boolean =>
-    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water';
+    i >= 0 && j >= 0 && i < W && j < H && (tiles[j][i] !== 'water' || isMainland(i, j));
 
   const sandPath = new Path2D();
   const grassA = new Path2D();
@@ -355,8 +365,9 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       if (!isLand(i, j + 1)) addEdge([i + 1, j + 1], [i, j + 1]);
     }
   }
-  // 섬이 여럿(본섬 + 안개 속 자원 섬)이면 테두리 루프도 섬마다 따로 돈다
+  // 섬이 여럿(본섬 + 안개 속 자원 섬 + 본토)이면 테두리 루프도 섬마다 따로 돈다
   const rim: RimVertex[] = [];
+  const rimLoops: RimVertex[][] = [];
   {
     const visited = new Set<string>();
     for (const startKey of adj.keys()) {
@@ -376,6 +387,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       }
       if (loop.length <= 3) continue;
       const centroid = loop.reduce((acc, q) => ({ x: acc.x + q.x / loop.length, y: acc.y + q.y / loop.length }), { x: 0, y: 0 });
+      const oneLoop: RimVertex[] = [];
       for (let k = 0; k < loop.length; k += 1) {
         const p = loop[k];
         const a = loop[(k - 1 + loop.length) % loop.length];
@@ -387,8 +399,11 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         const nx = n1.x + n2.x;
         const ny = n1.y + n2.y;
         const len = Math.hypot(nx, ny) || 1;
-        rim.push({ x: p.x, y: p.y, nx: nx / len, ny: ny / len });
+        const v = { x: p.x, y: p.y, nx: nx / len, ny: ny / len };
+        oneLoop.push(v);
+        rim.push(v);
       }
+      rimLoops.push(oneLoop);
     }
   }
 
@@ -762,6 +777,24 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
+  // 8-2) 지도 가장자리 본토 — 언덕 · 등대 · 작은 선착장(잔교) · 나무 (그리기 전용, 항상 보임)
+  const mainlandP = mainlandOn ? mainlandPier(W, H) : null;
+  if (mainlandP) {
+    for (const d of mainlandDecor(W, H)) {
+      if (d.kind === 'harbor') {
+        props.push(propAt('harbor', d.gx, d.gy, { variant: 'harbor', seed: d.seed, gx0: d.gx, gy0: d.gy }));
+      } else if (d.kind === 'lighthouse') {
+        const p = propAt('lighthouse', d.gx, d.gy, { variant: 'lighthouse', scale: d.scale ?? 1, seed: d.seed });
+        props.push(p);
+        lights.push({ x: p.x, y: p.y - 62, r: 58, color: '255, 226, 150', alpha: 0.5, dayAlpha: 0.1 });
+      } else if (d.kind === 'hill') {
+        props.push(propAt('hill', d.gx, d.gy, { variant: d.variant ?? 'hillA', scale: d.scale ?? 1, seed: d.seed }));
+      } else {
+        props.push(propAt(d.kind, d.gx, d.gy, { variant: d.kind === 'pine' ? 'pine' : 'round', scale: d.scale ?? 1, seed: d.seed }));
+      }
+    }
+  }
+
   // 9) 배 · 주민 캐릭터 — 부두(항구)가 있을 때만 정박 배 소품이 보인다 (없으면 배 자체가 없음)
   if (anchors.dock) {
     props.push(
@@ -815,6 +848,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     fringe,
     stones,
     rim,
+    rimLoops,
     flowers,
     zonePaths,
     props,
