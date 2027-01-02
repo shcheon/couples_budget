@@ -159,7 +159,7 @@ export default function EntryForm({ initial, people, entries, submitLabel, onSav
 
       <div className="group">
         <span className="g-label">{t('카테고리')}</span>
-        <div className="chips">
+        <div className="chips cat-chips">
           {categories.map((name) => {
             const meta = categoryMeta(name);
             return (

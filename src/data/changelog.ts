@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v2.1.108',
+    date: '2027-01-02',
+    title: '가계부 입력 카테고리 한 줄에 세 개씩',
+    items: [
+      '[Change] 가계부 입력(추가·수정) 카테고리 칩을 한 줄에 세 개씩 3열 그리드로 표시',
+    ],
+  },
+  {
     version: 'v2.1.107',
     date: '2027-01-02',
     title: "지도 가장자리 본토·본토↔항구 여객선 항로 · 둥근 전장의 안개 · 일꾼→자원 즉시 채취 · 섬 사이 실선 제거",
