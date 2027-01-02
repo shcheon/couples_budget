@@ -126,7 +126,7 @@ export interface GatherWorker {
   id: string;
   /** 집중 채취 자원 6종 */
   focus: ResourceKind6;
-  phase: 'idle' | 'toCampfire' | 'warm' | 'toNode' | 'gather' | 'wait' | 'toWarehouse' | 'deposit' | 'toPoint';
+  phase: 'idle' | 'toCampfire' | 'warm' | 'toNode' | 'gather' | 'wait' | 'toWarehouse' | 'unload' | 'deposit' | 'toPoint';
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;
   gy: number;
@@ -413,6 +413,8 @@ export interface Building {
   h: number;
   /** 가게만 — 오늘 매출 (G) */
   todaySales?: number;
+  /** 가게만 — 누적 매출 (G) · 2027-01-02 사용자 요청 "오늘 매출 말고 누적 매출만" — 날이 바뀌어도 쌓인다 */
+  totalSales?: number;
   /** 가게만 — 지금 대기 중인 손님 수 */
   waiting?: number;
 }

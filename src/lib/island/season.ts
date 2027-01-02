@@ -102,9 +102,9 @@ export function seasonInflowMult(time: Pick<TimeState, 'day'>): number {
   return INFLOW_BAND_MULT[seasonBandForDay(time.day)];
 }
 
-/** 비수기(1~10일) 식자재 시세 0.6배 특가 배율 */
-export function offSeasonMarketMult(time: Pick<TimeState, 'day'>): number {
-  return seasonBandForDay(time.day) === 'off' ? OFF_SEASON_MARKET_MULT : 1;
+/** 비수기 식자재 시세 특가 배율 — 2027-01-02 사용자 요청 "식자재 시세도 안 바뀌어도 돼" 로 항상 1(정가) */
+export function offSeasonMarketMult(_time: Pick<TimeState, 'day'>): number {
+  return 1;
 }
 
 /** 하루 전 날짜 (계절 28일 순환) — 어제 시세의 비수기 여부를 따질 때 */

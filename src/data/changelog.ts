@@ -14,6 +14,22 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v2.1.110',
+    date: '2027-01-02',
+    title: "봉봉 아일랜드 저녁 프레임 최적화 · 저장고 납품 모션 · `+숫자` 팝업 · 본토 좌측 하단 · 모닥불 시계방향 링 · 건설/가게 UI 정리",
+    items: [
+      "[Fix] 저녁·심야 프레임 드랍 최적화 — render.ts 조명을 밴드별 오프스크린 텍스처 캐시(`lightTex`)로 바꿔 곱하기 틴트 · 스크린(하늘 글로우+은하수) · 어스름+비네트 3층을 `drawImage`+`globalAlpha` 로만 얹음 · 방사형 불빛은 색별 스프라이트(`glowSprite`), 달은 `moonSprite` 로 1회 구운 뒤 스케일·알파 · 390×844 실측 저녁 19.76→17.1ms(p95 33.4→16.8), 심야 21.5→17.1ms(46.5→58.7fps), 새벽 20.0→16.7ms (조명 색·등불·달빛·반딧불 분위기 유지)",
+      "[Fix] 자원 저장고 납품 모션 — gather.ts `UNLOAD_MINUTES`(4게임분=현실 0.4초) `unload` 단계 추가(저장고 사방 인접 칸 도착 → 잠깐 내려놓기 → 자원 증가·팝업 → 노드 복귀) · motion.ts `unloadPose`(고개 숙임·팔 뻗음·상자 축소·슬라이드·반짝임) · render.ts drawWorker unload 자세(상자가 툭 사라지지 않고 작아지며 저장고로 쏙) + 저장고 '톡' 바운스·링 피드백 · 다중 일꾼 대기·바통터치 규칙 유지",
+      "[Change] 금광석·채소·물고기 코인 반납 팝업을 `+숫자` 단독으로 — render.ts `drawRisingCoins`(흩날리는 코인 여러 개)와 `drawCoinPopup` 코인 아이콘 제거, gather.ts 팝업 문구 `+N` · 상단 HUD 코인 카운트업 유지",
+      "[Change] 본토를 지도 좌측 하단으로 — mainland.ts MAINLAND_X0 21·MAINLAND_X1 57·HEADLAND_CENTER 38·PIER_X 42(남서 숲섬·남동 황금섬과 물 4칸 이상 간격) · mainlandBerth(42.5, 61.7) 접안 자리·mainlandReveal·본토 선착장↔항구 항로 물길(fogLayer)·꾸밈(언덕·등대·선착장·나무) 모두 좌측 하단 대륙 기준으로 갱신",
+      "[Change] 모닥불 유휴 일꾼 배치 — 8명 제한 제거(hireWorker), campfireSeatCandidates 를 1링(8자리)→2링(16)→3링(24)… 동심원으로 넓히며 링마다 12시부터 시계방향 · campfireSeatsFor 는 일꾼 번호 순서대로 자리를 하나씩(겹침·튐 없음, 모닥불을 바라보며 불 쬠) · 모닥불 시트는 `👷 현재 유휴 인원` 숫자만 표시(`/ 8` 제거)",
+      "[Remove] 건설 탭 재료 구매 제거 — BuildSheet 부두 상인(강철 12G) 섹션·구매 버튼·onBuyMaterial 핸들러 삭제",
+      "[Remove] 자동화 도우미 UI 제거 — 가게 관리 시트 AutomationBlock(청소 로봇·자동 발주 카드·구매/토글)·자동 발주 칩·IslandView 핸들러 삭제(automation.ts 로직·저장 파싱은 옛 세이브 호환용으로 유지)",
+      "[Change] 식자재 일일 시세 변동 끔 — shopOps.ts marketRollForDay·marketPriceFor·prevMarketPriceFor 와 season.ts offSeasonMarketMult 를 항상 1.0배(정가)로 고정 · 가게 시트의 '오늘의 시세'·▲▼ 추이 배지 제거",
+      "[Change] 가게 시트 매출 표시를 누적 매출로 — Building.totalSales 추가(guests.ts 매출 누적, storage.ts 옛 저장은 todaySales 로 폴백) · 가게 시트 '오늘 매출' 제거 후 '누적 매출'만 표시 · 4개 언어 i18n 갱신",
+    ],
+  },
+  {
     version: 'v2.1.109',
     date: '2027-01-02',
     title: '요리일지 해먹은 날 팝업 달력',

@@ -1,12 +1,16 @@
 /**
- * 봉봉 아일랜드 — 지도 가장자리 본토(육지)와 본토 선착장 (2027-01-02 사용자 요청).
+ * 봉봉 아일랜드 — 지도 좌측 하단 모서리 본토(육지)와 본토 선착장 (2027-01-02 사용자 요청).
  *
  * "지도에서 제일 가장자리에 큰 육지를 보여주고 거기서 배가 출발해서 섬나라에 항구로 와서
  *  관광객으로 내려줘야해" · "단 항구가 지어졌을때만 배가 와야해"
+ * · 2027-01-02 추가 요청 "그리고 본토는 지도의 좌측 하단에 배치해"
  *
- * - 80×80 월드 지도의 **남쪽 가장자리**(gy=79, 화면 아래쪽)를 따라 큰 본토 대륙을 그린다.
- *   기본 섬 남쪽 해안(부두)이 바라보는 바다 건너편이라, 부두가 있으면 본토 선착장에서
- *   여객선이 출발해 본섬 항구로 들어오고 관광객을 내려 준 뒤 다시 본토로 돌아간다.
+ * - 80×80 월드 지도의 **좌측 하단(남서쪽 가장자리)** 에 큰 본토 대륙을 그린다.
+ *   80×80 격자에서 아래쪽(행 60~79)·왼쪽(열 20~58)에 자리 잡고, 가운데 큰 머리(반도)가
+ *   북쪽(위)으로 솟아 선착장이 바다를 향한다. 기본 섬 남쪽 해안(부두)이 바라보는 바다 건너편이라,
+ *   부두가 있으면 본토 선착장에서 여객선이 출발해 본섬 항구로 들어오고 관광객을 내려 준 뒤 다시 본토로 돌아간다.
+ * - 남서 숲섬(6..17, 64..73)과 남동 황금섬(62..73, 64..73)은 건드리지 않고
+ *   물 간격을 넉넉히 비워 둔다 (숲섬과 4칸, 황금섬과 4칸 이상).
  * - 본토는 **그리기 전용**이다 — `island.tiles`(게임 저장 데이터)는 건드리지 않는다.
  *   (땅 사기·건설·채취·전장의 안개 연결 판정은 종전 그대로 본섬·자원 섬에만 적용된다.)
  * - 전장의 안개에서도 본토는 늘 보이도록 안개 마스크가 본토 둘레를 부드럽게 비운다.
@@ -15,16 +19,18 @@ import { TILE_W, TILE_H } from './iso';
 
 /** 본토가 있는 월드 최소 크기 (80×80 월드 전용 — 옛 작은 격자에는 그리지 않는다) */
 export const MAINLAND_MIN_GRID = 64;
-/** 본토 왼쪽 끝 열 */
-export const MAINLAND_X0 = 6;
-/** 기본 해안선 — 남쪽 가장자리에서 6칸 위(74행)부터 끝(79행)까지 */
+/** 본토 왼쪽 끝 열 — 남서 숲섬(6..17)과 물 4칸을 비우고 21열부터 */
+export const MAINLAND_X0 = 21;
+/** 본토 오른쪽 끝 열 — 남동 황금섬(62..73)과 물 4칸을 비우고 57열까지 */
+export const MAINLAND_X1 = 57;
+/** 기본 해안선 — 지도 아래 가장자리에서 6칸 위(74행)부터 끝(79행)까지 */
 export const MAINLAND_DEPTH = 6;
-/** 남쪽으로 불쑥 솟은 큰 머리(반도) 중심 열 · 반폭(칸) · 높이(칸) */
-export const HEADLAND_CENTER = 44;
-export const HEADLAND_HALF = 16;
+/** 북쪽으로 불쑥 솟은 큰 머리(반도) 중심 열 · 반폭(칸) · 높이(칸) */
+export const HEADLAND_CENTER = 38;
+export const HEADLAND_HALF = 15;
 export const HEADLAND_RISE = 12;
 /** 선착장이 있는 열 */
-export const PIER_X = 50;
+export const PIER_X = 42;
 /** 안개가 본토 둘레를 밝혀 주는 반경 (칸) */
 export const MAINLAND_REVEAL_RADIUS = 2;
 /** 타일 한 칸 옆 중심까지의 월드 거리 (대각선 반지름) — 안개 소프트 원 반지름 기준 */
@@ -32,22 +38,24 @@ export const TILE_STEP = Math.hypot(TILE_W / 2, TILE_H / 2);
 
 /**
  * 본토 해안선 — 열 x 에서 가장 위(북쪽)에 있는 본토 행. 본토가 없는 열이면 height.
- * 남쪽 가장자리(y=79)까지가 육지이고, 가운데(HEADLAND_CENTER)에 큰 머리가 북쪽으로 솟는다.
- * 남동 자원 섬(62..73, 64..73)과는 물 한 줄 이상 떨어지게 x≥60 구간은 76행부터만 육지다.
+ * 지도 아래 가장자리(y=79)까지가 육지이고, 가운데(HEADLAND_CENTER)에 큰 머리가 북쪽으로 솟는다.
+ * 좌우 끝은 둥글게 잦아들며, 남서 숲섬(6..17, 64..73) · 남동 황금섬(62..73, 64..73)과는
+ * 물 간격을 넉넉히(4칸 이상) 비워 둔다.
  */
 export function mainlandTop(x: number, width: number, height: number): number {
   if (width < MAINLAND_MIN_GRID || height < MAINLAND_MIN_GRID) return height;
-  if (x < MAINLAND_X0 || x >= width) return height;
+  if (x < MAINLAND_X0 || x > MAINLAND_X1) return height;
   let top = height - MAINLAND_DEPTH; // 74
   // 큰 머리(반도) — 가운데가 가장 높고 양옆으로 완만하게 내려간다
   const u = (x - HEADLAND_CENTER) / HEADLAND_HALF;
   if (Math.abs(u) < 1) top -= HEADLAND_RISE * 0.5 * (1 + Math.cos(Math.PI * u));
-  // 왼쪽 끝은 둥글게 — x=6 쪽은 물만 남기고 서서히 두꺼워진다
-  if (x < MAINLAND_X0 + 4) top += (MAINLAND_X0 + 4 - x) * 1.4;
-  // 남서 숲섬(6..17, 64..73) 아래로는 물 한 줄을 비워 둔다
-  if (x < 20) top = Math.max(top, height - 5);
-  // 남동 자원 섬(62..73, 64..73) 아래로는 물 두 줄을 비워 둔다
-  if (x >= 60) top = Math.max(top, height - 4);
+  // 왼쪽 끝·오른쪽 끝은 둥글게 — 서서히 가늘어지며 물로 잦아든다
+  if (x < MAINLAND_X0 + 4) top += (MAINLAND_X0 + 4 - x) * 1.7;
+  if (x > MAINLAND_X1 - 4) top += (x - (MAINLAND_X1 - 4)) * 1.7;
+  // 남서 숲섬(6..17)과 물 간격 — 본토는 21열부터
+  if (x < 20) return height;
+  // 남동 황금섬(62..73)과 물 간격 — 본토는 57열까지
+  if (x >= 60) return height;
   const r = Math.round(top);
   return r >= height ? height : r;
 }
@@ -133,7 +141,7 @@ export function mainlandPier(width: number, height: number): MainlandPier | null
     shoreY,
     harbor: { x: PIER_X + 0.5, y: shoreY + 0.02 },
     berth: { x: PIER_X + 0.5, y: shoreY - 2.3 },
-    lighthouse: { x: 56.6, y: 74.4 },
+    lighthouse: { x: 48.4, y: 71.6 },
   };
 }
 
@@ -165,30 +173,29 @@ export function mainlandDecor(width: number, height: number): MainlandDecor[] {
     if (!land(gx, gy)) return;
     decor.push({ kind, gx, gy, seed, ...(scale !== undefined ? { scale } : {}), ...(variant ? { variant } : {}) });
   };
-  // 선착장(잔교 + 매표소) 과 등대
+  // 선착장(잔교 + 매표소) 과 등대 — 좌측 하단 대륙의 머리 둘레
   decor.push({ kind: 'harbor', gx: pier.harbor.x, gy: pier.harbor.y, seed: 501 });
   push('lighthouse', pier.lighthouse.x, pier.lighthouse.y, 505, 1);
   // 큰 머리 위 언덕들 — 가운데·왼쪽·오른쪽에 크기를 달리해 겹겹이
-  push('hill', 41.2, 68.0, 511, 1.25, 'hillA');
-  push('hill', 37.4, 71.6, 513, 0.95, 'hillB');
-  push('hill', 47.8, 69.6, 517, 0.85, 'hillB');
-  push('hill', 53.0, 73.4, 519, 1.0, 'hillA');
+  push('hill', 34.6, 66.8, 511, 1.25, 'hillA');
+  push('hill', 31.4, 70.4, 513, 0.95, 'hillB');
+  push('hill', 40.8, 68.2, 517, 0.85, 'hillB');
+  push('hill', 44.6, 72.0, 519, 1.0, 'hillA');
   // 나무 — 머리 둘레와 양옆 해안 가장자리에 드문드문
-  push('pine', 33.4, 76.2, 521, 0.95);
-  push('roundTree', 36.3, 72.3, 523, 0.95);
-  push('pine', 38.4, 70.4, 525, 0.9);
-  push('roundTree', 43.4, 72.6, 527, 1.0);
-  push('pine', 45.6, 70.2, 529, 0.9);
-  push('roundTree', 49.4, 70.9, 531, 0.95);
-  push('pine', 51.8, 73.4, 533, 0.9);
-  push('roundTree', 55.6, 77.3, 535, 0.95);
-  push('pine', 30.3, 77.4, 537, 0.9);
-  push('roundTree', 22.6, 77.6, 539, 0.95);
-  push('pine', 17.2, 77.4, 541, 0.9);
-  push('roundTree', 62.4, 78.1, 543, 0.95);
-  push('pine', 66.8, 78.0, 545, 0.9);
-  push('roundTree', 72.4, 77.8, 547, 0.95);
-  push('pine', 77.4, 78.0, 549, 0.9);
+  push('pine', 28.4, 74.6, 521, 0.95);
+  push('roundTree', 32.4, 71.2, 523, 0.95);
+  push('pine', 35.4, 69.6, 525, 0.9);
+  push('roundTree', 38.6, 70.4, 527, 1.0);
+  push('pine', 41.4, 66.6, 529, 0.9);
+  push('roundTree', 44.6, 70.8, 531, 0.95);
+  push('pine', 47.4, 73.6, 533, 0.9);
+  push('roundTree', 50.6, 76.8, 535, 0.95);
+  push('pine', 25.6, 77.2, 537, 0.9);
+  push('roundTree', 52.4, 78.2, 539, 0.95);
+  push('pine', 30.4, 78.0, 541, 0.9);
+  push('roundTree', 40.4, 77.8, 543, 0.95);
+  push('pine', 46.4, 78.2, 545, 0.9);
+  push('roundTree', 55.2, 77.8, 547, 0.95);
   return decor;
 }
 

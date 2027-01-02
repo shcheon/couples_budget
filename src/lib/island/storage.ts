@@ -276,6 +276,8 @@ function normalizeBuilding(value: unknown, index: number): Building | null {
   };
   if (SHOP_KINDS.has(value.kind)) {
     building.todaySales = num(value.todaySales, 0, { min: 0 });
+    // 옛 저장에는 누적 매출이 없다 — 오늘 매출을 씨앗으로 삼아 이어 쌓는다
+    building.totalSales = num(value.totalSales, building.todaySales ?? 0, { min: 0 });
     building.waiting = num(value.waiting, 0, { min: 0, int: true });
   }
   return building;
@@ -857,7 +859,7 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
   const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
   const phase =
-    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'wait' || value.phase === 'toWarehouse' || value.phase === 'deposit' || value.phase === 'toPoint'
+    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'wait' || value.phase === 'toWarehouse' || value.phase === 'unload' || value.phase === 'deposit' || value.phase === 'toPoint'
       ? value.phase
       : 'toNode';
   const route = Array.isArray(value.route)

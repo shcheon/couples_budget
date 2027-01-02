@@ -40,8 +40,6 @@ import { applyResourceDelta, REPUTATION_MAX, REPUTATION_MIN } from './resources'
 import {
   FESTIVAL_SALES_MULT,
   isFestivalDay,
-  offSeasonMarketMult,
-  prevSeasonDate,
   rollWeatherForDay,
 } from './season';
 import type {
@@ -372,13 +370,14 @@ export function pickStockLotFromInventory(inventory: InventoryState, shopId: str
 export const MARKET_MIN = 0.8;
 export const MARKET_MAX = 1.3;
 
-/** 절대 일차 하나에 대해 결정적으로 정해지는 등급별 시세 배율 (0.8~1.3, 소수 둘째 자리) */
-export function marketRollForDay(dayIndex: number): Record<IngredientGrade, number> {
-  const seed = ((Math.imul(dayIndex + 373, 2654435761) >>> 0) ^ 0x9e3779b9) >>> 0;
-  const rng = mulberry32(seed);
+/**
+ * 등급별 시세 배율 — 2027-01-02 사용자 요청 "식자재 시세도 안 바뀌어도 돼":
+ * 날짜가 바뀌어도 항상 1.0(정가 고정). (시그니처·저장 구조는 그대로 두어 옛 저장과 호환)
+ */
+export function marketRollForDay(_dayIndex: number): Record<IngredientGrade, number> {
   const out = {} as Record<IngredientGrade, number>;
   for (const grade of GRADE_ORDER) {
-    out[grade] = Math.round((MARKET_MIN + rng() * (MARKET_MAX - MARKET_MIN)) * 100) / 100;
+    out[grade] = 1;
   }
   return out;
 }
@@ -397,15 +396,16 @@ export function marketPrice(base: number, mult: number): number {
  * 오늘 그 등급의 구매 단가 (G) — 매일 시세 × 비수기(1~10일) 0.6배 특가 (GDD §10-G ④)
  */
 export function marketPriceFor(state: IslandState, grade: IngredientGrade): number {
-  const mult = (state.market.prices[grade] ?? 1) * offSeasonMarketMult(state.time);
-  return marketPrice(GRADE_BASE_PRICE[grade], mult);
+  // 2027-01-02 — 시세 변동(0.8~1.3배)·비수기 특가(0.6배) 모두 끔: 항상 정가(1.0배) 고정
+  void state;
+  return GRADE_BASE_PRICE[grade];
 }
 
 /** 어제 그 등급의 구매 단가 (G) — 시세 화살표 기준 (어제가 비수기였으면 어제도 0.6배) */
 export function prevMarketPriceFor(state: IslandState, grade: IngredientGrade): number {
-  const prevDate = prevSeasonDate(state.time.season, state.time.day);
-  const mult = (state.market.prev[grade] ?? state.market.prices[grade] ?? 1) * offSeasonMarketMult(prevDate);
-  return marketPrice(GRADE_BASE_PRICE[grade], mult);
+  // 시세 고정 — 어제도 오늘과 같은 정가
+  void state;
+  return GRADE_BASE_PRICE[grade];
 }
 
 export type MarketTrend = 'up' | 'down' | 'same';

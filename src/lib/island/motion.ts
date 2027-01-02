@@ -354,6 +354,50 @@ export function campfireLookTarget(x: number, y: number, buildings: Building[]):
   return { x: best.x + best.w / 2, y: best.y + best.h / 2 };
 }
 
+/* ---------- 저장고 납품 동작 (unload — 2027-01-02 사용자 요청 "자원을 저장고에 넣을때 자연스럽진 않네") ---------- */
+
+export interface UnloadPose {
+  /** 상자를 앞으로 내미는 정도 0..1 */
+  reach: number;
+  /** 고개 숙이며 몸을 앞으로 굽히는 정도 0..1 */
+  bend: number;
+  /** 상자가 저장고 쪽으로 들어가는 진행 0..1 */
+  slide: number;
+  /** 손에 남아 있는 상자 크기 배율 1 → 0.38 */
+  crateScale: number;
+  /** 상자 투명도 1 → 0 */
+  crateAlpha: number;
+  /** 저장고가 '톡' 받는 바운스 0..1 */
+  thump: number;
+  /** 상자가 들어간 자리의 반짝임 0..1 */
+  pop: number;
+}
+
+const smooth01 = (x: number) => {
+  const c = Math.min(1, Math.max(0, x));
+  return c * c * (3 - 2 * c);
+};
+
+/**
+ * 저장고 납품 동작 — 진행도 u(0=도착 직후, 1=완료)에 대한 자세.
+ *  ① 0~0.25  상자를 앞으로 내밀며 고개를 숙인다
+ *  ② 0.22~0.72 상자가 저장고 쪽으로 쏙 들어가며 작아지고 옅어진다 (툭 사라지지 않는다)
+ *  ③ 0.62~1   저장고가 '톡' 받고 반짝이며, 일꾼은 몸을 다시 편다
+ */
+export function unloadPose(u: number): UnloadPose {
+  const k = Math.min(1, Math.max(0, u));
+  const reach = k < 0.25 ? smooth01(k / 0.25) : k < 0.8 ? 1 : 1 - smooth01((k - 0.8) / 0.2);
+  const bendIn = smooth01(k / 0.3);
+  const bendOut = k < 0.68 ? 0 : smooth01((k - 0.68) / 0.32);
+  const bend = Math.max(0, bendIn * (1 - bendOut));
+  const slide = k <= 0.22 ? 0 : smooth01((k - 0.22) / 0.5);
+  const crateScale = 1 - 0.62 * slide;
+  const crateAlpha = 1 - smooth01((slide - 0.5) / 0.5);
+  const thump = k < 0.62 ? 0 : Math.sin(Math.min(1, (k - 0.62) / 0.38) * Math.PI);
+  const pop = k < 0.62 ? 0 : Math.sin(Math.min(1, (k - 0.62) / 0.38) * Math.PI);
+  return { reach, bend, slide, crateScale, crateAlpha, thump, pop };
+}
+
 /* ---------- 몸통 바운스 (렌더 · 말풍선 공용) ---------- */
 
 /** 일꾼의 몸통이 위(+)/아래(-)로 움직이는 양(px). 말풍선·연출이 그림과 같은 값을 쓴다 */
@@ -414,7 +458,8 @@ export function deliveryLookTarget(
   worker: { phase: string; route?: { x: number; y: number }[]; tx?: number; ty?: number; gx: number; gy: number },
   buildings: Building[],
 ): { x: number; y: number } | null {
-  if (worker.phase !== 'toWarehouse') return null;
+  // 2027-01-02 — 납품 동작(unload) 중에도 저장고를 바라본다
+  if (worker.phase !== 'toWarehouse' && worker.phase !== 'unload') return null;
   const route = worker.route ?? [];
   const dest = route.length > 0 ? route[route.length - 1] : { x: worker.tx ?? worker.gx, y: worker.ty ?? worker.gy };
   if (Math.hypot(dest.x - worker.gx, dest.y - worker.gy) > 1.25) return null;
@@ -449,7 +494,7 @@ export function desiredWorkerFace(
     if (!lookAt) return 0;
     return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
   }
-  if (worker.phase === 'gather' || worker.phase === 'deposit' || worker.phase === 'warm') {
+  if (worker.phase === 'gather' || worker.phase === 'deposit' || worker.phase === 'unload' || worker.phase === 'warm') {
     if (!lookAt) return 0;
     return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
   }
