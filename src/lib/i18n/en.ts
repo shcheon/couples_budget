@@ -1487,6 +1487,8 @@ export const en: Record<string, string> = {
   "맵 전체 밝히기": "Reveal whole map",
   "켜면 전장의 안개를 걷고 섬 전체를 밝게 보여요": "Turn on to lift the fog of war and light up the whole island.",
   "인력 현황": "Worker status",
+  "일꾼 관리": "Worker management",
+  "모닥불 일꾼 {n}/{max}명": "Campfire workers {n}/{max}",
   "모닥불로 가는 중": "Heading to campfire",
   "모닥불이 없어요": "No campfire",
   "그곳으로는 갈 수 없어요": "Cannot go there",

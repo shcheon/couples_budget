@@ -243,6 +243,8 @@ interface IslandCanvasProps {
   promotedIds: string[];
   promotedLabel: string;
   fxLabel: (key: string) => string;
+  /** 2027-01-02 — 일꾼 이동 명령 클릭 마커 (탭한 좌표에 0.7초 퍼졌다 사라짐) */
+  moveMarker?: { x: number; y: number; born: number } | null;
 }
 
 const TAP_SLOP = 8;
@@ -610,6 +612,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         promotedIds: L.promotedIds,
         promotedLabel: L.promotedLabel,
         fxLabel: L.fxLabel,
+        moveMarker: L.moveMarker ?? null,
       });
       // 선택한 일꾼 위 말풍선 — 자원 아이콘을 눌러 작업 지시.
       // 일꾼 그림과 같은 표시 위치(보간 포함)를 써서 머리 위에 붙어 실시간으로 따라간다.
@@ -813,6 +816,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         }
       }
       S.frames += 1;
+      // 일꾼 이동 클릭 마커 활성 여부 (검증용 데이터셋)
+      if (L.moveMarker && performance.now() - L.moveMarker.born < 720) {
+        canvas.dataset.moveMarker = `${L.moveMarker.x},${L.moveMarker.y}`;
+      } else if (canvas.dataset.moveMarker) {
+        delete canvas.dataset.moveMarker;
+      }
 
       // 지금 가장 크게 섞여 있는 시간대
       let dominant: Lighting = S.lighting;

@@ -236,3 +236,30 @@ export function isHomeConnected(
 ): boolean {
   return homeLand(state).isHome(x, y);
 }
+
+/**
+ * 전장의 안개 — 건물이 본섬과 이어져 있는가.
+ * 2027-01-02 낚시터 해안 바다 건설 개편: 낚시터는 물 위에 지어질 수 있고, 그 물 타일이
+ * 본섬과 땅으로 이어진 육지 타일에 4방향으로 맞닿아 있으면 이어진 대상으로 본다.
+ * (육지에 지은 기존 낚시터·텃밭 등도 종전처럼 발자국 안에 본섬 육지가 있으면 연결)
+ */
+export function isBuildingHomeConnected(
+  state: { island: IslandGrid; buildings: Building[] },
+  b: Building,
+  home: HomeLand = homeLand(state),
+): boolean {
+  const { width: W, height: H, tiles } = state.island;
+  for (let j = 0; j < b.h; j += 1) {
+    for (let i = 0; i < b.w; i += 1) {
+      const x = b.x + i;
+      const y = b.y + j;
+      if (home.isHome(x, y)) return true;
+      if (x < 0 || y < 0 || x >= W || y >= H || tiles[y][x] !== 'water') continue;
+      if (
+        home.isHome(x - 1, y) || home.isHome(x + 1, y) ||
+        home.isHome(x, y - 1) || home.isHome(x, y + 1)
+      ) return true;
+    }
+  }
+  return false;
+}

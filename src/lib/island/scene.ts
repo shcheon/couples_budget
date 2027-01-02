@@ -25,6 +25,7 @@ import {
   type Pt,
 } from './iso';
 import { dockAnchors, shopHeight, shopWindowWorld } from './layout';
+import { homeLand } from './fog';
 import { ZONE_ORDER, zoneRects } from './zones';
 import { SHOPS } from './dummy';
 
@@ -658,9 +659,41 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       }
       case 'fishing-spot': {
         // 낚시터 건물 — 일꾼이 낚시해 물고기를 보관함에 넣는다
-        props.push(propAt('fish', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
-          buildingId: b.id, variant: 'fish', scale: 1.9, seed: hash2(b.x, b.y, 59) % 1000,
-        }));
+        // 2027-01-02 해안 바다 낚시터: 발자국이 물이면 수상 데크·잔교(짐을 싣는 쪽 = 육지 해안 방향)로 그리고,
+        // 육지에 지은 기존 낚시터는 종전 그대로 낚시 말뚝·그물 그림을 그린다.
+        let onWater = false;
+        for (let j = 0; j < b.h && !onWater; j += 1) {
+          for (let i = 0; i < b.w && !onWater; i += 1) {
+            if (tiles[b.y + j]?.[b.x + i] === 'water') onWater = true;
+          }
+        }
+        if (onWater) {
+          // 육지 해안이 맞닿은 방향 (남 → 서 → 동 → 북 우선) — 잔교를 그쪽으로 냈다가 그대로 연결
+          const home = homeLand({ island, buildings });
+          const sideHasLand = (side: 's' | 'w' | 'e' | 'n'): boolean => {
+            if (side === 's') {
+              for (let i = 0; i < b.w; i += 1) if (home.isHome(b.x + i, b.y + b.h)) return true;
+            } else if (side === 'n') {
+              for (let i = 0; i < b.w; i += 1) if (home.isHome(b.x + i, b.y - 1)) return true;
+            } else if (side === 'w') {
+              for (let j = 0; j < b.h; j += 1) if (home.isHome(b.x - 1, b.y + j)) return true;
+            } else {
+              for (let j = 0; j < b.h; j += 1) if (home.isHome(b.x + b.w, b.y + j)) return true;
+            }
+            return false;
+          };
+          let dir = '';
+          for (const side of ['s', 'w', 'e', 'n'] as const) {
+            if (sideHasLand(side)) { dir = side; break; }
+          }
+          props.push(boxProp('fish', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h }, {
+            buildingId: b.id, variant: `fishWater:${dir}`, seed: hash2(b.x, b.y, 59) % 1000,
+          }));
+        } else {
+          props.push(propAt('fish', b.x + b.w / 2, b.y + b.h / 2 + 0.12, {
+            buildingId: b.id, variant: 'fish', scale: 1.9, seed: hash2(b.x, b.y, 59) % 1000,
+          }));
+        }
         break;
       }
       case 'warehouse': {

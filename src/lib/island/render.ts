@@ -201,6 +201,8 @@ export interface IslandViewState {
   promotedLabel?: string;
   /** Phase 13 — i18n 번역기 (한줄평 말풍선 텍스트) */
   fxLabel?: (key: string) => string;
+  /** 2027-01-02 — 일꾼 이동 명령(땅 탭) 클릭 마커 — 누른 자리에 잠깐 퍼졌다 사라진다 (~0.7초) */
+  moveMarker?: { x: number; y: number; born: number } | null;
 }
 
 let SCENE: SceneData | null = null;
@@ -513,6 +515,60 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 
   // Phase 7 — 건설 망치질·먼지 파편
   if (v.buildFx) drawBuildFx(ctx, v);
+
+  // 2027-01-02 — 일꾼 이동 명령 클릭 마커 (0.7초 퍼졌다 사라짐)
+  if (v.moveMarker) drawMoveMarker(ctx, v);
+}
+
+/** 일꾼 이동 명령 — 탭한 좌표에 잠깐 나타나는 클릭 마커 (퍼지는 원형 링 + 아래 화살표) */
+function drawMoveMarker(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  const m = v.moveMarker;
+  if (!m) return;
+  const dur = 720;
+  const age = v.reduceMotion ? dur * 0.35 : performance.now() - m.born;
+  if (age < 0 || age >= dur) return;
+  const k = Math.max(0, Math.min(1, age / dur));
+  const ease = 1 - Math.pow(1 - k, 2.2);
+  const alpha = k < 0.14 ? k / 0.14 : Math.max(0, 1 - (k - 0.14) / 0.86);
+  const { width: w, height: h, dpr } = v;
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.translate(w / 2, h / 2 + h * 0.02);
+  ctx.scale(v.zoom, v.zoom);
+  ctx.translate(-v.camX, -v.camY);
+  const c = tileCenter(m.x, m.y);
+  // 퍼져 나가는 원형 링 (아이소 타원) 2겹 — 바깥 링은 늦게 따라온다
+  const rx = 5 + ease * (TILE_W / 2 - 2);
+  ctx.strokeStyle = `rgba(46, 204, 113, ${(alpha * 0.95).toFixed(3)})`;
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, rx, rx * (TILE_H / TILE_W), 0, 0, TAU);
+  ctx.stroke();
+  const k2 = Math.max(0, k - 0.16) / 0.84;
+  const rx2 = 4 + (1 - Math.pow(1 - k2, 2.2)) * (TILE_W / 3.4);
+  ctx.strokeStyle = `rgba(120, 235, 170, ${(alpha * 0.55).toFixed(3)})`;
+  ctx.lineWidth = 1.8;
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, rx2, rx2 * (TILE_H / TILE_W), 0, 0, TAU);
+  ctx.stroke();
+  // 가운데 점
+  ctx.fillStyle = `rgba(46, 204, 113, ${(alpha * 0.95).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.ellipse(c.x, c.y, 4.2, 2.3, 0, 0, TAU);
+  ctx.fill();
+  // 위에서 아래로 톡 내려오는 화살표 머리
+  const py = c.y - 18 - (1 - ease) * 9;
+  ctx.fillStyle = `rgba(46, 204, 113, ${alpha.toFixed(3)})`;
+  ctx.strokeStyle = `rgba(255, 255, 255, ${(alpha * 0.9).toFixed(3)})`;
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  ctx.moveTo(c.x, py + 6);
+  ctx.lineTo(c.x - 6.5, py - 4.5);
+  ctx.lineTo(c.x + 6.5, py - 4.5);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
 }
 
 /* ---------- Phase 7 — 선택 강조 · 고스트 미리보기 · 건설 연출 ---------- */
@@ -3738,6 +3794,10 @@ function drawVeggie(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
 
 /** Phase 13 — 해안 물고기 노드: 모래 해변의 낚시 자리 (통나무 말뚝 · 그물 · 파란 물고기) */
 function drawFish(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  if ((p.variant ?? '').startsWith('fishWater')) {
+    drawFishWater(ctx, p, t);
+    return;
+  }
   const x = p.x;
   const y = p.y;
   const hitPose = nodeHitPose(p, t);
@@ -3797,6 +3857,196 @@ function drawFish(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.beginPath();
   ctx.ellipse(x + 4, y - 2, 10 + bounce, 3.4, 0, 0, TAU);
   ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * 2027-01-02 해안 바다 낚시터 — 2×2 물 타일 위에 둥둥 뜬 나무 데크 · 육지 쪽 잔교 · 낚싯대/찌/물결.
+ * 일꾼은 옆 육지 해안 타일에 서서 이 데크 쪽으로 낚시한다.
+ */
+function drawFishWater(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const fw = p.fw ?? 2;
+  const fd = p.fd ?? 2;
+  const c = boxCorners(p.x, p.y, fw, fd);
+  const center = { x: (c.top.x + c.bt.x) / 2, y: (c.top.y + c.bt.y) / 2 };
+  const hitPose = nodeHitPose(p, t);
+  const hit = hitPose ? hitPose.hit : 0;
+  const bob = Math.sin(t * 1.7 + p.seed * 0.01) * 1.1 + hit * 1.2;
+  const dir = (p.variant ?? '').split(':')[1] ?? '';
+  const plotPoint = (u: number, v: number) => ({
+    x: c.top.x + (c.right.x - c.top.x) * (u / fw) + (c.left.x - c.top.x) * (v / fd),
+    y: c.top.y + (c.right.y - c.top.y) * (u / fw) + (c.left.y - c.top.y) * (v / fd),
+  });
+  const quad = (u0: number, v0: number, u1: number, v1: number, dy = 0) => {
+    const a = plotPoint(u0, v0);
+    const b = plotPoint(u1, v0);
+    const cc = plotPoint(u1, v1);
+    const d = plotPoint(u0, v1);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y + dy); ctx.lineTo(b.x, b.y + dy); ctx.lineTo(cc.x, cc.y + dy); ctx.lineTo(d.x, d.y + dy);
+    ctx.closePath();
+  };
+
+  ctx.save();
+  // 1) 수면 물결 고리 — 데크 둘레로 천천히 퍼졌다 사라진다
+  for (let i = 0; i < 3; i += 1) {
+    const ph = (t * 0.32 + i / 3 + (p.seed % 11) / 11) % 1;
+    ctx.strokeStyle = `rgba(255,255,255,${(0.34 * (1 - ph)).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(center.x, center.y + 3, 42 + ph * 12, 21 + ph * 6, 0, 0, TAU);
+    ctx.stroke();
+  }
+  if (hit > 0.01) {
+    ctx.strokeStyle = `rgba(255,255,255,${(0.6 * hit).toFixed(3)})`;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.ellipse(center.x, center.y + 3, 34 + (1 - hit) * 14, 17 + (1 - hit) * 7, 0, 0, TAU);
+    ctx.stroke();
+  }
+  // 물 아래 어두운 그림자
+  quad(0.16, 0.16, 1.84, 1.84, 7);
+  ctx.fillStyle = 'rgba(8, 46, 70, 0.26)';
+  ctx.fill();
+
+  // 2) 육지 쪽 잔교 — 해안 방향으로 데크 밖까지 이어진 나무 판자
+  if (dir) {
+    const strip = dir === 's' ? [0.72, 1.28, 1.72, 2.52]
+      : dir === 'n' ? [0.72, 1.28, -0.52, 0.28]
+        : dir === 'e' ? [1.72, 2.52, 0.72, 1.28]
+          : [-0.52, 0.28, 0.72, 1.28];
+    ctx.save();
+    ctx.translate(0, bob);
+    quad(strip[0], strip[2], strip[1], strip[3], 5);
+    ctx.fillStyle = '#6e4526';
+    ctx.fill();
+    quad(strip[0], strip[2], strip[1], strip[3], 0);
+    ctx.fillStyle = '#c9945c';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(90, 56, 26, 0.7)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    for (let k = 1; k < 4; k += 1) {
+      const kk = k / 4;
+      ctx.beginPath();
+      if (dir === 's' || dir === 'n') {
+        const v = strip[2] + (strip[3] - strip[2]) * kk;
+        const a = plotPoint(strip[0], v);
+        const b = plotPoint(strip[1], v);
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      } else {
+        const u = strip[0] + (strip[1] - strip[0]) * kk;
+        const a = plotPoint(u, strip[2]);
+        const b = plotPoint(u, strip[3]);
+        ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // 3) 수상 데크 — 2×2 부지 안쪽을 나무 판자로 덮은 둥둥 뜬 발판
+  ctx.save();
+  ctx.translate(0, bob);
+  quad(0.18, 0.18, 1.82, 1.82, 5);
+  ctx.fillStyle = '#6e4526';
+  ctx.fill();
+  const rows = 8;
+  for (let k = 0; k < rows; k += 1) {
+    const v0 = 0.18 + ((1.82 - 0.18) * k) / rows;
+    const v1 = 0.18 + ((1.82 - 0.18) * (k + 1)) / rows;
+    quad(0.18, v0, 1.82, v1, 0);
+    ctx.fillStyle = k % 2 === 0 ? '#c9945c' : '#bd8750';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(88, 54, 24, 0.42)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+  }
+  // 테두리 기둥 4모서리
+  const post = (u: number, v: number) => {
+    const pt = plotPoint(u, v);
+    ctx.fillStyle = '#8f5e33';
+    rrPath(ctx, pt.x - 2.6, pt.y - 12, 5.2, 15, 2.2);
+    ctx.fill();
+    ctx.fillStyle = '#d6a069';
+    ctx.beginPath(); ctx.ellipse(pt.x, pt.y - 12, 2.6, 1.5, 0, 0, TAU); ctx.fill();
+  };
+  post(0.22, 0.22);
+  post(1.78, 0.22);
+  post(1.78, 1.78);
+  post(0.22, 1.78);
+  // 앞쪽 난간 밧줄
+  const railA = plotPoint(0.22, 1.78);
+  const railB = plotPoint(1.78, 1.78);
+  ctx.strokeStyle = 'rgba(226, 190, 140, 0.9)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath(); ctx.moveTo(railA.x, railA.y - 8); ctx.lineTo(railB.x, railB.y - 8); ctx.stroke();
+
+  // 물고기 바구니 — 데크 왼쪽
+  const crate = plotPoint(0.52, 0.55);
+  ctx.fillStyle = '#a9713f';
+  rrPath(ctx, crate.x - 5, crate.y - 8, 10, 8, 1.5);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(70, 42, 18, 0.6)';
+  ctx.lineWidth = 0.9;
+  ctx.stroke();
+  ctx.fillStyle = '#4a9fd8';
+  ctx.beginPath(); ctx.ellipse(crate.x, crate.y - 9.5, 4, 1.8, -0.2, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#e8f5ff';
+  ctx.beginPath(); ctx.ellipse(crate.x - 0.6, crate.y - 9.8, 2.2, 0.8, -0.2, 0, TAU); ctx.fill();
+  ctx.restore();
+
+  // 4) 낚싯대 · 실 · 찌 · 가끔 튀는 물고기 (데크와 함께 둥실)
+  ctx.save();
+  ctx.translate(0, bob);
+  const rodBase = plotPoint(1.02, 0.72);
+  const rodTip = { x: rodBase.x + 16, y: rodBase.y - 34 };
+  const bobPoint = dir === 'e' ? plotPoint(-0.14, 1.0) : plotPoint(2.14, 1.0);
+  const sway = Math.sin(t * 2.2 + p.seed * 0.03);
+  const bobY = bobPoint.y - 1 + sway * 1.6;
+  // 찌 주변 잔물결
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.ellipse(bobPoint.x, bobPoint.y + 1, 8 + (sway + 1) * 2, 3.2 + (sway + 1) * 0.8, 0, 0, TAU);
+  ctx.stroke();
+  // 낚싯대
+  ctx.strokeStyle = '#6b4226';
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(rodBase.x, rodBase.y - 2);
+  ctx.quadraticCurveTo(rodBase.x + 4, rodBase.y - 24, rodTip.x, rodTip.y);
+  ctx.stroke();
+  // 낚싯줄
+  ctx.strokeStyle = 'rgba(240,248,255,0.85)';
+  ctx.lineWidth = 0.8;
+  ctx.beginPath();
+  ctx.moveTo(rodTip.x, rodTip.y);
+  ctx.quadraticCurveTo((rodTip.x + bobPoint.x) / 2, rodTip.y + 12, bobPoint.x, bobY - 3);
+  ctx.stroke();
+  // 찌 — 위 빨강 아래 흰색
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(bobPoint.x, bobY, 3.2, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#e64a3b';
+  ctx.beginPath(); ctx.arc(bobPoint.x, bobY, 3.2, Math.PI, 0); ctx.fill();
+  // 가끔 물고기가 찌 옆으로 튀어 오른다
+  const cyc = (t * 0.42 + (p.seed % 7) / 7) % 1;
+  if (cyc < 0.26) {
+    const k = cyc / 0.26;
+    const fx = bobPoint.x - 2 + Math.sin(k * Math.PI) * 6;
+    const fy = bobPoint.y - 4 - Math.sin(k * Math.PI) * 15;
+    ctx.fillStyle = '#4a9fd8';
+    ctx.beginPath();
+    ctx.ellipse(fx, fy, 6.4, 3.1, -0.5 + k * 0.9, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(fx + 5, fy); ctx.lineTo(fx + 9.6, fy - 3.4); ctx.lineTo(fx + 9.6, fy + 3);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(fx - 3.2, fy - 0.6, 1, 0, TAU); ctx.fill();
+  }
+  ctx.restore();
   ctx.restore();
 }
 
@@ -5661,6 +5911,7 @@ function drawCoinPopup(
   k: number,
   alpha: number,
   color = '#f08a12',
+  coinGlyph = false,
 ) {
   const rise = k * 18;
   const scale = k < 0.18 ? 0.7 + 0.5 * (k / 0.18) : 1.05 - 0.05 * Math.min(1, (k - 0.18) / 0.2);
@@ -5672,11 +5923,17 @@ function drawCoinPopup(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
+  const display = coinGlyph ? text.replace(/^🪙\s*/, '') : text;
+  const tw = ctx.measureText(display).width;
+  if (coinGlyph) {
+    // 2027-01-02 — 물고기·채소·금광석 납품도 같은 코인 아이콘(상단 HUD 와 같은 drawResourceGlyph)으로 표시
+    drawResourceGlyph(ctx, 'coin', -(tw / 2) - 9, 0, 15);
+  }
   ctx.lineWidth = 3.6;
   ctx.strokeStyle = 'rgba(255, 252, 235, 0.95)';
-  ctx.strokeText(text, 0, 0);
+  ctx.strokeText(display, 0, 0);
   ctx.fillStyle = color;
-  ctx.fillText(text, 0, 0);
+  ctx.fillText(display, 0, 0);
   ctx.restore();
 }
 
@@ -5711,10 +5968,12 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
       drawCommentBubble(ctx, p.x, p.y - 38 - k * 9, text, fx.sat ?? 0, fx.appealDir ?? 'same', scale, alpha);
     } else {
       const alpha = k > 0.62 ? Math.max(0, (1 - k) / 0.38) : 1;
-      const popColor = fx.res === 'veggie' ? '#f08a12' : fx.res ? RESOURCE_INFO[fx.res].color : undefined;
-      if (fx.res === 'gold' || fx.res === 'veggie') drawRisingCoins(ctx, p.x, p.y - 24, k, alpha);
+      // 2027-01-02 — 금광석 · 채소 · 물고기 납품은 모두 코인으로 통일: 떠오르는 코인 + 코인 아이콘 + +NG
+      const coinPop = fx.res === 'gold' || fx.res === 'veggie' || fx.res === 'fish';
+      const popColor = coinPop ? '#e08a12' : fx.res ? RESOURCE_INFO[fx.res].color : undefined;
+      if (coinPop) drawRisingCoins(ctx, p.x, p.y - 24, k, alpha);
       if (fx.res === 'iron') drawIronOreIcon(ctx, p.x + 12, p.y - 28 - k * 18, 15);
-      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor);
+      drawCoinPopup(ctx, p.x, p.y - 28, fx.text, k, alpha, popColor, coinPop);
     }
   }
   ctx.restore();

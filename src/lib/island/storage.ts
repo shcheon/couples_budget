@@ -12,7 +12,7 @@
 import { DAY_END_MINUTE, DAY_START_MINUTE } from './clock';
 import { createInitialAutomation } from './automation';
 import { ensureArchipelago } from './archipelago';
-import { WORLD_SIZE, homeLand, outerIslandNodes, stampOuterIslands } from './fog';
+import { WORLD_SIZE, homeLand, isBuildingHomeConnected, outerIslandNodes, stampOuterIslands } from './fog';
 import { APPEAL_MAX, APPEAL_MIN, APPEAL_START } from './appeal';
 import { createInitialMeta, PERK_MAX_LEVEL, PERK_ORDER } from './catalog';
 import {
@@ -1003,9 +1003,17 @@ function repairBuildingOverlaps(buildings: Building[], nodes: ResourceNode[], is
     const others = buildings.filter((_, j) => j !== i);
     let bad = false;
     if (b.x < 0 || b.y < 0 || b.x + b.w > island.width || b.y + b.h > island.height) bad = true;
+    // 2027-01-02 해안 바다 낚시터 — 발자국이 전부 바다인 낚시터는 물 위 배치가 정상이다(옮기지 않는다)
+    let allWater = true;
+    for (let j = 0; j < b.h; j += 1) {
+      for (let k = 0; k < b.w; k += 1) {
+        if (island.tiles[b.y + j]?.[b.x + k] !== 'water') allWater = false;
+      }
+    }
+    const waterSpot = b.kind === 'fishing-spot' && allWater;
     for (let j = 0; j < b.h && !bad; j += 1) {
       for (let k = 0; k < b.w && !bad; k += 1) {
-        if (island.tiles[b.y + j]?.[b.x + k] === 'water') bad = true;
+        if (island.tiles[b.y + j]?.[b.x + k] === 'water' && !waterSpot) bad = true;
       }
     }
     if (!bad && buildingRectHits(others, b.x, b.y, b.w, b.h)) bad = true;
@@ -1117,10 +1125,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     ...buildings.filter((b) => b.kind === 'vegetable-garden' || b.kind === 'fishing-spot').map((b) => b.id),
   ]);
   const homeForTargets = homeLand({ island, buildings });
-  const buildingInHome = (b: Building): boolean => {
-    for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) if (homeForTargets.isHome(b.x + i, b.y + j)) return true;
-    return false;
-  };
+  const buildingInHome = (b: Building): boolean => isBuildingHomeConnected({ island, buildings }, b, homeForTargets);
   const nearestLiveTargetId = (focus: ResourceKind6, gx: number, gy: number): string | null => {
     if (focus === 'veggie' || focus === 'fish') {
       const want = focus === 'veggie' ? 'vegetable-garden' : 'fishing-spot';

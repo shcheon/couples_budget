@@ -20,7 +20,7 @@
  * 여기 있는 함수는 모두 순수 함수다 (원래 상태를 건드리지 않고 새 상태를 돌려준다).
  */
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
-import { homeLand, isHomeConnected } from './fog';
+import { homeLand, isBuildingHomeConnected, isHomeConnected } from './fog';
 import { findEntranceTile, findRoute, isWalkableTile, type Pt, type TileXY } from './layout';
 import { desiredWorkerFace, type Face } from './motion';
 import { applyResourceDelta } from './resources';
@@ -779,10 +779,8 @@ export function isTargetConnected(state: IslandState, targetId: string): boolean
   const target = targetOf(state, targetId);
   if (!target) return false;
   if (target.node) return isHomeConnected(state, target.node.x, target.node.y);
-  const b = target.building!;
-  const home = homeLand(state);
-  for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) if (home.isHome(b.x + i, b.y + j)) return true;
-  return false;
+  // 2027-01-02 해안 바다 낚시터 — 발자국(물 타일)이 본섬 육지에 맞닿아 있으면 연결된 대상
+  return isBuildingHomeConnected(state, target.building!);
 }
 
 function targetStandTile(state: IslandState, target: GatherTarget): TileXY {
@@ -1065,6 +1063,36 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
    * 일꾼 번호로 자리를 정해 여럿이 한 점에만 겹치지 않고 노드 둘레에서 기다린다 (자리가 모자라면 겹침 허용).
    */
   const waitSeatTile = (target: GatherTarget, workerId: string): TileXY | null => {
+    if (target.building) {
+      // 2027-01-02 — 텃밭·낚시터(물 위 포함) 대기 자리: 건물 둘레의 걸을 수 있는 본섬 육지 타일
+      const b = target.building;
+      const stand = findEntranceTile(state, b);
+      const active = list().find((w) => w.nodeId === target.id && w.phase === 'gather');
+      const activeTile = active ? { x: Math.floor(active.gx), y: Math.floor(active.gy) } : null;
+      const home = homeLand(state);
+      const ring: TileXY[] = [];
+      for (let i = 0; i < b.w; i += 1) ring.push({ x: b.x + i, y: b.y - 1 });
+      for (let j = 0; j < b.h; j += 1) {
+        ring.push({ x: b.x - 1, y: b.y + j });
+        ring.push({ x: b.x + b.w, y: b.y + j });
+      }
+      for (let i = 0; i < b.w; i += 1) ring.push({ x: b.x + i, y: b.y + b.h });
+      const cands = ring.filter((t) => {
+        if (!isWalkableTile(state, t.x, t.y)) return false;
+        if (!home.isHome(t.x, t.y)) return false;
+        if (t.x === stand.x && t.y === stand.y) return false;
+        return true;
+      });
+      if (cands.length === 0) return null;
+      const num = Number(String(workerId).replace(/\D/g, '')) || 1;
+      const start = ((num - 2) % cands.length + cands.length) % cands.length;
+      for (let k = 0; k < cands.length; k += 1) {
+        const t = cands[(start + k) % cands.length];
+        if (activeTile && t.x === activeTile.x && t.y === activeTile.y) continue;
+        return t;
+      }
+      return cands[start];
+    }
     if (!target.node) return null;
     const node = target.node;
     const stand = nodeStandTile(state, node);
@@ -1558,21 +1586,26 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
   // 납품 `+N` 팝업 — 기존 손님 연출과 같은 fx 목록에 넣는다 (부른 시각 = 지금 게임 분)
   if (popups.length > 0 && next.sim && Array.isArray(next.sim.fx)) {
     let nextId = next.sim.nextId ?? 1;
-    const added = popups.map((p) => ({
-      id: nextId++,
-      kind: 'coin' as const,
-      gx: p.gx,
-      gy: p.gy,
-      text: p.kind === 'gold' || p.kind === 'veggie' ? `🪙 +${p.qty * RESOURCE_INFO[p.kind].price}G` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
-      born: minute,
-      ttl: 16,
-      res: p.kind,
-    }));
+    const add = popups.map((p) => {
+      // 2027-01-02 사용자 요청 "낚시랑 채소를 저장고에 넣으면 코인이 증가되도록 하고 애니메이션도 코인이 증가하는걸로"
+      // — 금광석 · 채소 · 물고기 모두 저장고에 납품하면 즉시 코인으로 바뀌고 팝업도 코인으로 통일한다
+      const coinKind = p.kind === 'gold' || p.kind === 'veggie' || p.kind === 'fish';
+      return {
+        id: nextId++,
+        kind: 'coin' as const,
+        gx: p.gx,
+        gy: p.gy,
+        text: coinKind ? `🪙 +${p.qty * RESOURCE_INFO[p.kind].price}G` : p.kind === 'iron' ? `+${p.qty}` : `${RESOURCE_INFO[p.kind].emoji} +${p.qty}`,
+        born: minute,
+        ttl: 16,
+        res: coinKind ? ('gold' as const) : p.kind,
+      };
+    });
     next = {
       ...next,
       sim: {
         ...next.sim,
-        fx: [...next.sim.fx, ...added].slice(-32),
+        fx: [...next.sim.fx, ...add].slice(-32),
         nextId,
       },
     };
