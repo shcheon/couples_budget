@@ -196,7 +196,7 @@ export const CHANNELS: DummyChannel[] = [
   },
   {
     id: 'sns', emoji: '📱', name: '섬 SNS · 사진 맛집 홍보', cost: 1500,
-    effect: '유입 +70% (포토존·온기 높으면 최대 +100%)', term: '2일 지속 · 쿨다운 3일', tone: 'pink',
+    effect: '유입 +70% (최대 +100%)', term: '2일 지속 · 쿨다운 3일', tone: 'pink',
   },
   {
     id: 'influencer', emoji: '📷', name: '인플루언서 초청', cost: 5000,
@@ -235,7 +235,7 @@ export const PERKS: DummyPerk[] = [
 export const FESTIVAL = {
   emoji: '🌸',
   name: '벚꽃야시장',
-  when: '21~22일 개최 · 재고 준비!',
+  when: '21~22일 개최',
   dday: 'D-9',
 } as const;
 

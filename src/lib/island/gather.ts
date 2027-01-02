@@ -130,7 +130,14 @@ export const CARRY_CAPS = [5, 8, 11, 14, 17] as const;
  *  - 기본(Lv.1 = 강화 없음) = 현실 정확히 10초 — 자원 6종 모두 같은 10초
  *  - 강화할 때마다 10 → 8 → 6 → 4 → 2.5초로 점점 짧아진다 (최소 하한 2.5초)
  */
+/**
+ * 2027-01-02 사용자 요청 "채취 강화 인력 강화 레벨을 99까지 제한을 둬" — Lv.1~99.
+ * Lv.1~5 는 기존 확정값(10 → 8 → 6 → 4 → 2.5초), Lv.6~99 는 완만하게 감소해 최소 0.5초에서 멈춘다.
+ */
 export const GATHER_SECONDS = [10, 8, 6, 4, 2.5] as const;
+/** 채취 시간 최소 하한 (현실 초) — 99 레벨에서도 0초로 폭발하지 않게 */
+export const GATHER_SECONDS_MIN = 0.5;
+export const GATHER_SECONDS_DECAY = 0.94;
 /**
  * 같은 값을 게임 분으로 — 현실 1초 = 게임 10분(10배속)이라 10초 = 100게임분.
  * 시뮬레이션(일꾼 timer)은 게임 분으로 흐르고, 화면 표시는 GATHER_SECONDS(현실 초)를 쓴다.
@@ -138,8 +145,8 @@ export const GATHER_SECONDS = [10, 8, 6, 4, 2.5] as const;
 export const GATHER_MINUTES: readonly number[] = GATHER_SECONDS.map(
   (sec) => Math.round(sec * GAME_MINUTES_PER_REAL_SECOND),
 );
-/** 최대 업그레이드 레벨 */
-export const MAX_GATHER_LEVEL = 5;
+/** 최대 업그레이드 레벨 (2027-01-02 최종 확정 — Lv.5 → Lv.100 MAX 통일) */
+export const MAX_GATHER_LEVEL = 100;
 /**
  * 자원별 채취 강화 비용 — Lv.n → n+1 (인덱스 n-1). 자원 6종 모두 같은 값.
  * 2027-01-01 사용자 요청 "채취강화는 자원별로 할 수 있게 해줘": 통합 도구 강화 대신
@@ -174,7 +181,9 @@ export function workerMoveSpeed(worker: Pick<GatherWorker, 'carry' | 'carryKind'
   return worker.carry > 0 && worker.carryKind ? baseSpeed * CARRY_SPEED_MULT : baseSpeed;
 }
 export function workerSpeed(g: Pick<GatherState, 'workerSpeedLv'>): number {
-  return WORKER_SPEEDS[Math.min(5, Math.max(1, Math.round(g.workerSpeedLv ?? 1))) - 1];
+  const lv = Math.min(MAX_GATHER_LEVEL, Math.max(1, Math.round(g.workerSpeedLv ?? 1)));
+  if (lv <= WORKER_SPEEDS.length) return WORKER_SPEEDS[lv - 1];
+  return Math.min(1.5, WORKER_SPEEDS[WORKER_SPEEDS.length - 1] + 0.01 * (lv - WORKER_SPEEDS.length));
 }
 /** 일꾼 이동 속도 (칸 / 현실 초) — 1초 = 게임 10분이므로 게임 분 속도 × 10 */
 export function workerTilesPerSec(g: Pick<GatherState, 'workerSpeedLv'>): number {
@@ -381,31 +390,38 @@ export function resourceLevel(g: Pick<GatherState, 'resourceLv'>, kind: Resource
   return clampLv(g.resourceLv?.[kind] ?? 1);
 }
 
-/** 한 번 왕복에 나르는 양 */
+/** 한 번 왕복에 나르는 양 — Lv.1~5 5·8·11·14·17개, Lv.6~99 는 레벨마다 +1개 (최대 111개) */
 export function carryCap(g: Pick<GatherState, 'carryLv'>): number {
-  return CARRY_CAPS[clampLv(g.carryLv) - 1];
+  const lv = clampLv(g.carryLv);
+  if (lv <= CARRY_CAPS.length) return CARRY_CAPS[lv - 1];
+  return CARRY_CAPS[CARRY_CAPS.length - 1] + (lv - CARRY_CAPS.length);
 }
 
-/** 그 자원을 캐는 시간 (게임 분) — 일꾼 timer 가 쓰는 시뮬레이션 단위 (Lv.1 100게임분 = 현실 10초) */
+/** 그 자원을 캐는 시간 (현실 초) — Lv.1 10초 → Lv.5 2.5초 → Lv.99 0.5초 */
+export function gatherSecondsAt(level: number): number {
+  const lv = clampLv(level);
+  if (lv <= GATHER_SECONDS.length) return GATHER_SECONDS[lv - 1];
+  if (lv >= MAX_GATHER_LEVEL) return GATHER_SECONDS_MIN;
+  const curve = GATHER_SECONDS_MIN + (GATHER_SECONDS[GATHER_SECONDS.length - 1] - GATHER_SECONDS_MIN) * Math.pow(GATHER_SECONDS_DECAY, lv - GATHER_SECONDS.length);
+  const clamped = Math.min(10, Math.max(GATHER_SECONDS_MIN, curve));
+  return Math.round(clamped * 100) / 100;
+}
+
+/** 그 자원을 캐는 시간 (게임 분) — 일꾼 timer 가 쓰는 시뮬레이션 단위 */
 export function gatherMinutesFor(g: Pick<GatherState, 'resourceLv'>, kind: ResourceKind6): number {
-  return GATHER_MINUTES[resourceLevel(g, kind) - 1];
+  return Math.max(1, Math.round(gatherSecondsAt(resourceLevel(g, kind)) * GAME_MINUTES_PER_REAL_SECOND));
 }
 
-/** 그 자원을 캐는 시간 (현실 초) — 화면 표시용 (Lv.1 10초 → Lv.5 2.5초) */
+/** 그 자원을 캐는 시간 (현실 초) — 화면 표시용 (Lv.1 10초 → Lv.5 2.5초 → Lv.99 0.5초) */
 export function gatherSecondsFor(g: Pick<GatherState, 'resourceLv'>, kind: ResourceKind6): number {
-  return GATHER_SECONDS[resourceLevel(g, kind) - 1];
+  return gatherSecondsAt(resourceLevel(g, kind));
 }
 
-/** 그 자원의 다음 강화 단계 비용 — 만렙이면 null */
+/** 그 자원의 다음 강화 단계 비용 — 만렙(Lv.99)이면 null */
 export function resourceUpgradeCostFor(g: GatherState, kind: ResourceKind6): number | null {
   const lv = resourceLevel(g, kind);
   if (lv >= MAX_GATHER_LEVEL) return null;
-  return GATHER_SPEED_COSTS[clampLv(lv) - 1];
-}
-
-/** 레벨별 채취 시간 (현실 초) — 다음 레벨 미리보기용 (1~5 밖은 1~5 로 맞춤) */
-export function gatherSecondsAt(level: number): number {
-  return GATHER_SECONDS[clampLv(level) - 1];
+  return GATHER_SPEED_COSTS[lv - 1] ?? 0;
 }
 
 /** 초 표시 — 10 → "10", 2.5 → "2.5" */
@@ -458,7 +474,7 @@ export function workerHireCost(workerCount: number): number | null {
 export function upgradeCostFor(g: GatherState, which: UpgradeKey): number | null {
   const lv = upgradeLevel(g, which);
   if (lv >= MAX_GATHER_LEVEL) return null;
-  return GATHER_UPGRADE_COSTS[which][clampLv(lv) - 1];
+  return GATHER_UPGRADE_COSTS[which][lv - 1] ?? 0;
 }
 
 /* ---------- 경로 · 이동 ---------- */

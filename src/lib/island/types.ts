@@ -821,6 +821,11 @@ export interface IslandState {
   appeal: number;
   /** 2027-01-02 — 테이크아웃 카페 운영 상태 (가게 id 별) */
   cafe?: CafeState;
+  /**
+   * 2027-01-02 — 나무 부두 업그레이드 레벨 Lv.1~6 (기본 Lv.1 + 최대 5회 업그레이드 = Lv.6 MAX).
+   * 없으면 1 (옛 저장 호환). 레벨마다 여객선 1회 최대 탑승 인원 +1명 (Lv.1 4명 → Lv.6 9명).
+   */
+  dockUpgradeLv?: number;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

@@ -1205,6 +1205,8 @@ export function normalizeState(raw: unknown): IslandState | null {
   const appeal = normalizeAppeal(raw.appeal);
   // 2027-01-02 — 테이크아웃 카페 운영 상태
   const cafe = normalizeCafeState(raw.cafe, buildings);
+  // 2027-01-02 — 나무 부두 업그레이드 Lv.1~100 (없으면 Lv.1 — 옛 세이브 호환)
+  const dockUpgradeLv = num(raw.dockUpgradeLv, 1, { min: 1, max: 100, int: true });
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, null);
@@ -1235,6 +1237,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     gather,
     appeal,
     cafe,
+    dockUpgradeLv,
   };
   // 큰 섬인데 군도 정보가 없는 옛 저장이면 군도를 만들어 준다
   return ensureArchipelago(state);

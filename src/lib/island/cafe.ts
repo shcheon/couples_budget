@@ -45,15 +45,29 @@ export function cafeMenu(id: CafeMenuId | string | undefined | null): CafeMenuDe
   return CAFE_MENUS.find((m) => m.id === id);
 }
 
-/** 요리 숙련도 강화 Lv.1~5 — 음료 제작 시간 단축 비율 (Lv.1 0% · Lv.2 15% · Lv.3 28% · Lv.4 40% · Lv.5 50%) */
+/**
+ * 요리 숙련도 강화 Lv.1~100 — 음료 제작 시간 단축 비율.
+ * Lv.1~5 는 기존 확정값(0% · 15% · 28% · 40% · 50%), Lv.6~100 은 완만하게 최대 90% 로 수렴한다
+ * (100 레벨에서도 제작시간이 0초가 되지 않도록 cafeSeconds 에서 최소 0.15초로 클램프).
+ */
 export const CAFE_COOK_PCT = [0, 0.15, 0.28, 0.4, 0.5] as const;
-/** 고객 응대 강화 Lv.1~5 — 동시에 주문을 받을 수 있는 개수 */
+export const CAFE_COOK_PCT_MAX = 0.9;
+export const CAFE_COOK_PCT_DECAY = 0.94;
+/** 고객 응대 강화 Lv.1~5 — 동시에 주문을 받을 수 있는 개수 (Lv.6~99 는 cafeResponseSlots 공식) */
 export const CAFE_RESPONSE_SLOTS = [1, 2, 3, 4, 5] as const;
-export const CAFE_LEVEL_MAX = 5;
+/** 2027-01-02 최종 확정 — 부두·채취·인력 전부 Lv.100 MAX 로 통일 (Lv.1~100) */
+export const CAFE_LEVEL_MAX = 100;
 export const CAFE_LEVEL_MIN = 1;
-/** 직원 강화(요리 숙련도 · 고객 응대) 레벨업 비용 — Lv.1→2 … Lv.4→5 (GDD 에 수치가 없어 개편 기본값, 문서화) */
+/** 기존 표 (Lv.1→2 … Lv.4→5) — 코드 호환용으로 남긴다. 실제 비용은 cafeCookUpgradeCost/cafeResponseUpgradeCost */
 export const CAFE_COOK_UPGRADE_COSTS = [10000, 30000, 70000, 150000] as const;
 export const CAFE_RESPONSE_UPGRADE_COSTS = [15000, 45000, 100000, 200000] as const;
+/** 강화 비용 곡선 — Lv.n → n+1: round(기본 × n^지수), 코인 전용 (Lv.99 에서 null) */
+export const CAFE_COOK_UPGRADE_BASE = 10000;
+export const CAFE_COOK_UPGRADE_EXP = 1.8;
+export const CAFE_RESPONSE_UPGRADE_BASE = 15000;
+export const CAFE_RESPONSE_UPGRADE_EXP = 1.7;
+/** 음료 제작 시간 최소 하한 (초) — 99 레벨에서도 0초로 폭발하지 않게 */
+export const CAFE_MIN_SECONDS = 0.15;
 
 /** 커피머신 — 기본 1대 · 최대 5대 · 추가 비용 40,000G (개편 기본값, 문서화) */
 export const CAFE_MACHINE_BASE = 1;
@@ -103,16 +117,34 @@ export function withCafeShopState(state: IslandState, shopId: string, next: Cafe
 
 /* ---------- 제작 시간 공식 (현실 초) ---------- */
 
-/** 요리 숙련도 강화 레벨 → 단축 비율 (0 ~ 0.5) */
+/** 요리 숙련도 강화 레벨 → 단축 비율 (0 ~ 0.9) */
 export function cafeCookingPct(cookLv: number): number {
   const lv = clampLevel(cookLv);
-  return CAFE_COOK_PCT[lv - 1];
+  if (lv <= CAFE_COOK_PCT.length) return CAFE_COOK_PCT[lv - 1];
+  if (lv >= CAFE_LEVEL_MAX) return CAFE_COOK_PCT_MAX;
+  const curve = CAFE_COOK_PCT_MAX - (CAFE_COOK_PCT_MAX - CAFE_COOK_PCT[CAFE_COOK_PCT.length - 1]) * Math.pow(CAFE_COOK_PCT_DECAY, lv - 5);
+  return Math.round(Math.min(CAFE_COOK_PCT_MAX, Math.max(0, curve)) * 10000) / 10000;
 }
 
-/** 고객 응대 강화 레벨 → 동시 주문 수 (1 ~ 5) */
+/** 고객 응대 강화 레벨 → 동시 주문 수 (Lv.1~5 1~5건, Lv.6~99 는 4레벨마다 +1건 — 기계 대수와 함께 동시 제조 슬롯을 정한다) */
 export function cafeResponseSlots(responseLv: number): number {
   const lv = clampLevel(responseLv);
-  return CAFE_RESPONSE_SLOTS[lv - 1];
+  if (lv <= CAFE_RESPONSE_SLOTS.length) return CAFE_RESPONSE_SLOTS[lv - 1];
+  return 5 + Math.floor((lv - 5) / 4);
+}
+
+/** 요리 숙련도 강화 다음 레벨 비용 — Lv.99 면 null (코인 전용) */
+export function cafeCookUpgradeCost(cookLv: number): number | null {
+  const lv = clampLevel(cookLv);
+  if (lv >= CAFE_LEVEL_MAX) return null;
+  return Math.round(CAFE_COOK_UPGRADE_BASE * Math.pow(lv, CAFE_COOK_UPGRADE_EXP));
+}
+
+/** 고객 응대 강화 다음 레벨 비용 — Lv.99 면 null (코인 전용) */
+export function cafeResponseUpgradeCost(responseLv: number): number | null {
+  const lv = clampLevel(responseLv);
+  if (lv >= CAFE_LEVEL_MAX) return null;
+  return Math.round(CAFE_RESPONSE_UPGRADE_BASE * Math.pow(lv, CAFE_RESPONSE_UPGRADE_EXP));
 }
 
 /**
@@ -134,7 +166,7 @@ export function cafeSeconds(menuId: CafeMenuId | string, staffCount: number, coo
   const def = cafeMenu(menuId);
   const base = def?.baseSeconds ?? CAFE_MENUS[0].baseSeconds;
   const pct = cafeCookingPct(cookLv);
-  const raw = base * cafeStaffFactor(staffCount) * (1 - pct);
+  const raw = Math.max(CAFE_MIN_SECONDS, base * cafeStaffFactor(staffCount) * (1 - pct));
   return Math.round(raw * 1e6) / 1e6;
 }
 
@@ -221,7 +253,8 @@ export function upgradeCafeCook(state: IslandState, shopId: string): CafeOpResul
   if (cafeStaffCount(state, shopId) <= 0) return { ok: false, state, reason: 'no-staff' };
   const cs = cafeShopState(state, shopId);
   if (cs.cookLv >= CAFE_LEVEL_MAX) return { ok: false, state, reason: 'max' };
-  const cost = CAFE_COOK_UPGRADE_COSTS[cs.cookLv - 1];
+  const cost = cafeCookUpgradeCost(cs.cookLv);
+  if (cost === null) return { ok: false, state, reason: 'max' };
   if (state.resources.coin < cost) return { ok: false, state, reason: 'coin', cost };
   const next: CafeShopState = { ...cs, cookLv: cs.cookLv + 1 };
   return { ok: true, state: withCafeShopState(spend(state, cost), shopId, next), cost, level: next.cookLv };
@@ -234,7 +267,8 @@ export function upgradeCafeResponse(state: IslandState, shopId: string): CafeOpR
   if (cafeStaffCount(state, shopId) <= 0) return { ok: false, state, reason: 'no-staff' };
   const cs = cafeShopState(state, shopId);
   if (cs.responseLv >= CAFE_LEVEL_MAX) return { ok: false, state, reason: 'max' };
-  const cost = CAFE_RESPONSE_UPGRADE_COSTS[cs.responseLv - 1];
+  const cost = cafeResponseUpgradeCost(cs.responseLv);
+  if (cost === null) return { ok: false, state, reason: 'max' };
   if (state.resources.coin < cost) return { ok: false, state, reason: 'coin', cost };
   const next: CafeShopState = { ...cs, responseLv: cs.responseLv + 1 };
   return { ok: true, state: withCafeShopState(spend(state, cost), shopId, next), cost, level: next.responseLv };

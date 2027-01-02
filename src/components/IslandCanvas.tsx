@@ -216,6 +216,8 @@ interface IslandCanvasProps {
   trash: TrashItem[];
   soldOutIds: string[];
   soldOutLabel: string;
+  /** 2027-01-02 — 나무 부두 업그레이드 레벨 Lv.1~6 (부두 외형 단계 — renderIsland) */
+  dockUpgradeLv?: number;
   onTrashTap: (id: string) => void;
   // Phase 9 — 날씨 · 계절 · 30초 터치 이벤트
   weather: WeatherKind;
@@ -599,6 +601,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         trash: L.trash,
         soldOutIds: L.soldOutIds,
         soldOutLabel: L.soldOutLabel,
+        dockUpgradeLv: L.dockUpgradeLv ?? 1,
         weather: L.weather,
         season: L.season,
         festival: L.festival,
@@ -890,6 +893,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.tourists = String((L.simTourists ?? []).length);
       canvas.dataset.ferryPhase = L.simFerry?.phase ?? '';
       canvas.dataset.ferryPassengers = String(L.simFerry?.passengers ?? 0);
+      canvas.dataset.ferryBadge = (L.simFerry?.passengers ?? 0) > 0 ? String(L.simFerry?.passengers ?? 0) : '';
       canvas.dataset.ferryTrips = String(L.simFerry?.trips ?? 0);
       // 검증용 — 여객선 표시 격자 좌표 (항해 중에는 항로 호길이 기준 등속 위치, render.ts 와 같은 값)
       if (L.simFerry && L.buildings.some((b) => b.kind === 'dock')) {

@@ -38,10 +38,35 @@ export function staffForShop(state: IslandState, shopId: string): StaffMember[] 
   return state.staff.filter((member) => member.shopId === shopId);
 }
 
-/** 가게 평판 — 없으면 섬 전체 평판 */
+/**
+ * 2027-01-02 사용자 요청 "건물의 초기 리뷰는 0이야 사람들이 리뷰 주는 만큼 계속 갱신되는거야":
+ * 건물 평점·리뷰 건수는 실제 방문 리뷰(`state.reviews`)만으로 계산한다. 새 건물·새 게임은
+ * 리뷰 0건 → 평점 0 (`—`) 으로 시작하고, 손님이 다녀가 리뷰를 남길 때마다 건수·평균이 갱신된다.
+ * (옛 저장의 `reputation.shops` 초기 3.0 값은 더 이상 건물 평점에 쓰지 않는다)
+ */
+export const SHOP_REVIEW_WINDOW = 25;
+
+export interface ShopReviewStats {
+  /** 이 가게에 남겨진 실제 리뷰 건수 (0 이면 아직 리뷰 없음) */
+  count: number;
+  /** 실제 리뷰만의 평균 평점 (0 이면 리뷰 없음 → — 표시) */
+  rating: number;
+}
+
+export function shopReviewStats(state: Pick<IslandState, 'reviews'>, shopId: string): ShopReviewStats {
+  const list = state.reviews.filter((review) => review.shopId === shopId);
+  if (list.length === 0) return { count: 0, rating: 0 };
+  const window = list.slice(0, SHOP_REVIEW_WINDOW);
+  const sum = window.reduce((acc, review) => acc + review.rating, 0);
+  return {
+    count: list.length,
+    rating: Math.round((sum / window.length) * 100) / 100,
+  };
+}
+
+/** 가게 평점 — 실제 리뷰 평균만 (리뷰 0건이면 0 → 화면은 `—`) */
 export function shopRating(state: IslandState, shopId: string): number {
-  const rating = state.reputation.shops[shopId];
-  return typeof rating === 'number' ? rating : state.resources.reputation;
+  return shopReviewStats(state, shopId).rating;
 }
 
 /** 식자재 재고 용량 — 가게당 30칸 고정 */
@@ -93,8 +118,9 @@ export function formatClock(minute: number): string {
   return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
-/** 평판 표시 — 소수 한 자리 (`4.8`) */
+/** 평판 표시 — 소수 한 자리 (`4.8`), 리뷰가 없으면(0) `—` */
 export function formatRating(rating: number): string {
+  if (!Number.isFinite(rating) || rating <= 0) return '—';
   return rating.toFixed(1);
 }
 

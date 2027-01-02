@@ -6,7 +6,6 @@ import { useI18n } from '../lib/i18n';
 import { DEMOLISH_GLYPH_PATHS } from '../lib/island/glyphs';
 import {
   CHANNELS,
-  GRADES,
   SHOPS,
   SKILLS,
   skillUpCost,
@@ -24,11 +23,9 @@ import {
 } from '../lib/island/build';
 import {
   isShopOpen,
-  shopNeedsStock,
   shopSeason,
 } from '../lib/island/catalog';
 import { pensionMorningCondition } from '../lib/island/guests';
-import { shopStockProfile, shopStockSection } from '../lib/island/shopStockNames';
 import { processingSlots } from '../lib/island/guests';
 import {
   CAMPAIGN_ORDER,
@@ -58,51 +55,44 @@ import {
 } from '../lib/island/gather';
 import { absoluteDay } from '../lib/island/layout';
 import {
-  CAFE_COOK_PCT,
-  CAFE_COOK_UPGRADE_COSTS,
-  CAFE_LEVEL_MAX,
-  CAFE_MACHINE_COST,
-  CAFE_MACHINE_MAX,
-  CAFE_MENUS,
   CAFE_NEED_STAFF_KEY,
-  CAFE_RESPONSE_SLOTS,
-  CAFE_RESPONSE_UPGRADE_COSTS,
-  CAFE_STAFF_MAX,
-  cafeCheapestUnlockedPrice,
-  cafeMenuUnlocked,
-  cafeParallelSlots,
-  cafeSeconds,
-  cafeShopState,
-  cafeStaffCount,
 } from '../lib/island/cafe';
-import { festivalStatusFor, offSeasonMarketMult, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
+import { ShopSheetTemplate, type ShopSheetTemplateRow } from './island/ShopSheetTemplate';
+import { buildCafeShopSheetModel, shopSheetReviews } from '../lib/island/shopSheetModel';
+import { compactNumber } from '../lib/island/format';
+import {
+  DOCK_UPGRADE_MAX_COUNT,
+  dockPassengerRange,
+  dockUpgradeCostFor,
+  dockUpgradesDone,
+  dockUpgradeLevel,
+  ferryCapacity,
+  FERRY_CAPACITY_MAX,
+  islandAppealScore,
+} from '../lib/island/dock';
+import { festivalStatusFor, seasonBandForDay, SEASON_BAND_LABEL } from '../lib/island/season';
 import {
   formatNumber as fmt,
   formatRating,
   shopRating,
   staffForShop,
-  stockSummary,
   totalTodaySales,
 } from '../lib/island/selectors';
 import {
-  freshLotsSummary,
   hireCostFor,
   isShopKind,
-  marketPriceFor,
   RECOVERY_SPEC,
   recoveryStatus,
   rootCauseSummary,
   shopEmoji,
   shopMainSkills,
   STAFF_MAX,
-  stockByGrade,
 } from '../lib/island/shopOps';
 import type {
   Building,
   BuildingKind,
   CafeMenuId,
   CampaignId,
-  IngredientGrade,
   IslandState,
   RecoveryKey,
   ResourceKind6,
@@ -232,7 +222,7 @@ export function DemolishButton({ canDemolish, confirm, onDemolish }: DemolishPro
 }
 
 /** 건물(가게·사무실·보관함 아닌 배치 항목) 패널 — 이름과 우측 상단 철거 버튼 */
-export function BuildingSheet({ building, state, onClose, demolish, onMove, onHireWorker }: { building: Building; state?: IslandState; onClose: () => void; demolish: DemolishProps; onMove?: () => void; onHireWorker?: (campfireId: string) => void }) {
+export function BuildingSheet({ building, state, onClose, demolish, onMove, onHireWorker, onUpgradeDock }: { building: Building; state?: IslandState; onClose: () => void; demolish: DemolishProps; onMove?: () => void; onHireWorker?: (campfireId: string) => void; onUpgradeDock?: (dockId: string) => void }) {
   const { t } = useI18n();
   const g = state?.gather;
   const nextHire = g ? workerHireCost(g.workers.length) : null;
@@ -250,8 +240,70 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
       {building.kind === 'fishing-spot' ? (
         <p className="isl-note">{t('일꾼에게 🐟를 지정하면 여기서 낚시해 저장고에 반납하고 코인을 받아요')}</p>
       ) : null}
-      {building.kind === 'dock' ? (
-        <p className="isl-note">{t('관광객 배가 이 부두로 들어와요')}</p>
+      {building.kind === 'dock' && state ? (
+        <>
+          <p className="isl-note">{t('관광객 배가 이 부두로 들어와요')}</p>
+          {(() => {
+            const lv = dockUpgradeLevel(state);
+            const done = dockUpgradesDone(state);
+            const cost = dockUpgradeCostFor(state);
+            const cap = ferryCapacity(state);
+            const nextCap = Math.min(FERRY_CAPACITY_MAX, cap + 1);
+            const canBuy = cost !== null && state.resources.coin >= cost;
+            const isMax = cost === null;
+            const appeal = islandAppealScore(state);
+            const range = dockPassengerRange(state);
+            return (
+              <div
+                className="isl-dock-up"
+                data-dock-upgrade-lv={lv}
+                data-dock-upgrade-done={done}
+                data-island-appeal={appeal}
+                data-dock-pax-min={range.min}
+                data-dock-pax-max={range.max}
+              >
+                <div className="isl-dock-up-head">
+                  <b className="isl-dock-up-title">{t('부두 업그레이드')}</b>
+                  <span className="isl-dock-up-lv" data-dock-upgrade-level="1">Lv.{lv}</span>
+                </div>
+                <p className="isl-dock-up-progress" data-dock-upgrade-progress={done}>
+                  {isMax
+                    ? `${t('업그레이드 {n}/{max}', { n: done, max: DOCK_UPGRADE_MAX_COUNT })} · MAX`
+                    : t('업그레이드 {n}/{max}', { n: done, max: DOCK_UPGRADE_MAX_COUNT })}
+                </p>
+                <p className="isl-dock-up-effect" data-dock-ferry-cap={cap}>
+                  ⛴ {t('여객선 정원 {n}명', { n: cap })}
+                  {!isMax ? ` → ${t('{n}명', { n: nextCap })}` : ' · MAX'}
+                </p>
+                <p className="isl-dock-up-appeal" data-dock-appeal-line={appeal}>
+                  ✨ {t('섬 매력도 {n}점', { n: appeal })}
+                </p>
+                <p className="isl-dock-up-range" data-dock-passenger-range={`${range.min}-${range.max}`}>
+                  👥 {t('예상 탑승 인원 {min}~{max}명', { min: range.min, max: range.max })}
+                </p>
+                {isMax ? (
+                  <span className="isl-mini-btn is-toggle is-on isl-dock-up-max" data-dock-upgrade-max="1">
+                    MAX · {t('업그레이드 {n}/{max}', { n: done, max: DOCK_UPGRADE_MAX_COUNT })}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    className={canBuy ? 'isl-btn is-primary isl-dock-up-btn' : 'isl-btn isl-dock-up-btn is-soft'}
+                    data-dock-upgrade-btn={building.id}
+                    data-cost={cost}
+                    disabled={!canBuy}
+                    aria-disabled={!canBuy}
+                    onClick={() => {
+                      if (canBuy) onUpgradeDock?.(building.id);
+                    }}
+                  >
+                    {t('부두 업그레이드')} · 🪙 {compactNumber(cost ?? 0)}
+                  </button>
+                )}
+              </div>
+            );
+          })()}
+        </>
       ) : null}
       {building.kind === 'campfire' ? (
         <>
@@ -391,9 +443,9 @@ export function BuildSheet({
     { id: 'stay', emoji: '🛏️', name: '숙박 · 휴식', ids: ['bathhouse','pension','onsen'] },
     { id: 'resource', emoji: '⛏️', name: '자원채취', ids: [] as string[] },
     { id: 'props', emoji: '🌳', name: '소품 · 시설', ids: [] as string[] },
-    { id: 'land', emoji: '🏝️', name: '땅 사기', ids: [] as string[] },
   ];
-  const resourceKinds = ['warehouse', 'vegetable-garden', 'fishing-spot'];
+  // 2027-01-02 사용자 요청 "자원채취 카테고리에 모닥불을 넣어" · "땅 확장하기를 자원채취 카테고리로 이동시켜줘"
+  const resourceKinds = ['warehouse', 'vegetable-garden', 'fishing-spot', 'campfire'];
   // 2027-01-02 사용자 요청 "나무부두 마케팅 오피스는 관광카테고리로 옮겨줘" — 소품·시설이 아닌 관광으로
   const tourLandscapeKinds = ['dock', 'marketing-office'];
   const landscapeSpecs = LANDSCAPE_SPECS.filter((spec) => {
@@ -425,7 +477,7 @@ export function BuildSheet({
           ))}
         </div>
       ) : (<>
-      {category !== 'props' && category !== 'resource' && category !== 'land' ? <ul className="isl-build-list">
+      {category !== 'props' && category !== 'resource' && category !== 'tour' ? <ul className="isl-build-list">
         {shops.map((shop) => {
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
@@ -458,10 +510,6 @@ export function BuildSheet({
         })}
       </ul> : null}
 
-      {category === 'land' ? (
-        <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
-      ) : null}
-
       {category === 'props' || category === 'resource' || category === 'tour' ? (<>
       {category === 'props' ? <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
         <DemolishGlyph /> {t('제거')}
@@ -493,6 +541,12 @@ export function BuildSheet({
           );
         })}
       </ul>
+      {category === 'resource' ? (
+        <>
+          <h4 className="isl-sec-title isl-build-sub">🏝️ {t('땅 확장하기')}</h4>
+          <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
+        </>
+      ) : null}
       </>) : null}
       </>)}
 
@@ -617,7 +671,6 @@ export function MarketingOfficeSheet({
   const ready = readinessFor(state);
   const band = seasonBandForDay(state.time.day);
   const festival = festivalStatusFor(state.time);
-  const offMult = offSeasonMarketMult(state.time);
   const today = absoluteDay(state.time);
   const shops = state.buildings.filter((b) => isShopKind(b.kind));
   const sellBonusPct = Math.round((SHOP_AD_SALES_MULT - 1) * 100);
@@ -656,9 +709,6 @@ export function MarketingOfficeSheet({
       <p className="isl-note">
         <span aria-hidden="true">💰</span>
         {t('보유 코인')} {fmt(state.resources.coin)}G
-        {' · '}
-        <span aria-hidden="true">✨</span>
-        {t('온기')} {fmt(state.resources.warmth)}
       </p>
 
       {tab === 'shop' ? (
@@ -716,25 +766,21 @@ export function MarketingOfficeSheet({
         <>
           <p className="isl-mkt-season" data-band={band}>
             <span className="isl-mkt-band">{t(SEASON_BAND_LABEL[band])}</span>
-            {offMult < 1
-              ? t('식자재 시세 60% 특가 · 유입 ×0.7')
-              : festival.active
-                ? t('축제일 · 유입 ×2.2 · 매출 ×1.3')
-                : band === 'peak'
-                  ? t('성수기 · 유입 ×1.4')
-                  : t('평수기 · 유입 ×1.0')}
+            {festival.active
+              ? t('축제일 · 유입 ×2.2 · 매출 ×1.3')
+              : band === 'peak'
+                ? t('성수기 · 유입 ×1.4')
+                : t('평수기 · 유입 ×1.0')}
           </p>
           <p className={ready.risky ? 'isl-mkt-ready is-risk' : 'isl-mkt-ready'} data-risky={ready.risky ? '1' : '0'}>
             <span aria-hidden="true">{ready.risky ? '⚠️' : '✅'}</span>
             {ready.risky
-              ? t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 품절·대기 폭발 위험', {
+              ? t('예상 손님 {n}명 · 직원 {k}명 → 인력 부족 위험', {
                   n: ready.expectedGuests,
-                  s: ready.stock,
                   k: ready.staff,
                 })
-              : t('예상 손님 {n}명 · 재고 {s}칸 · 직원 {k}명 → 준비 OK', {
+              : t('예상 손님 {n}명 · 직원 {k}명 → 준비 OK', {
                   n: ready.expectedGuests,
-                  s: ready.stock,
                   k: ready.staff,
                 })}
           </p>
@@ -1020,13 +1066,11 @@ export function ShopSheet({
   shopId,
   onHire,
   onSkillUp,
-  onBuyIngredient,
   onRecovery,
   demolish,
 }: SheetProps &
   StaffActions & {
     shopId: string;
-    onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
     onRecovery: (key: RecoveryKey) => void;
     demolish?: DemolishProps;
   }) {
@@ -1037,17 +1081,8 @@ export function ShopSheet({
   if (!building || !isShopKind(building.kind)) return null;
 
   const rating = shopRating(state, building.id);
-  const stock = stockSummary(state, building);
-  const restStock = Math.max(0, stock.capacity - stock.total);
-  const needsStock = shopNeedsStock(building.kind);
-  const soldOut = needsStock && stock.total === 0;
   const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 5);
-  const byGrade = stockByGrade(state, building.id);
-  const stockProfile = shopStockProfile(building.kind);
-  const stockSection = shopStockSection(building.kind);
-  const freshLots = freshLotsSummary(state, building.id);
   const causes = rootCauseSummary(state, building.id);
-  const discards = state.opsLog.filter((entry) => entry.kind === 'freshDiscard' && entry.shopId === building.id).slice(0, 2);
   // Phase 10 — 시즌 한정 시설 · 펜션 숙박
   const seasonDef = shopSeason(building.kind);
   const openNow = isShopOpen(building, state.time.season);
@@ -1071,7 +1106,7 @@ export function ShopSheet({
         </>
       }
     >
-      {/* 대기 · 오늘 매출 */}
+      {/* 대기 · 누적 매출 */}
       <div className="isl-shop-stats">
         <div className="isl-stat">
           <span>{t('대기')}</span>
@@ -1099,20 +1134,12 @@ export function ShopSheet({
       {pensionCond ? (
         <p className="isl-pension-note" data-pension-chance={pensionCond.chance.toFixed(2)}>
           <span aria-hidden="true">🛏️</span>
-          {t('1박 체류 · 다음 날 아침 리뷰 (조명 {l}% · 청결 {c}% · 온기 {w}% · 서비스 {s}%) → 만족 {p}%', {
+          {t('1박 체류 · 다음 날 아침 리뷰 (조명 {l}% · 청결 {c}% · 서비스 {s}%) → 만족 {p}%', {
             l: Math.round(pensionCond.lighting * 100),
             c: Math.round(pensionCond.clean * 100),
-            w: Math.round(pensionCond.warmth * 100),
             s: Math.round(pensionCond.service * 100),
             p: Math.round(pensionCond.chance * 100),
           })}
-        </p>
-      ) : null}
-
-      {soldOut ? (
-        <p className="isl-soldout-note" role="status" data-soldout="1">
-          <span aria-hidden="true">🚫</span>
-          {t('품절 · {item} 채워 주세요', { item: t(stockProfile.grades.basic.name) })}
         </p>
       ) : null}
 
@@ -1122,111 +1149,7 @@ export function ShopSheet({
         <StaffBlock state={state} building={building} onHire={onHire} onSkillUp={onSkillUp} />
       </section>
 
-      {/* 재고 게이지 — 등급별 색 + 신선도 (식자재 없이 운영되는 시설은 안내만) */}
-      {!needsStock ? (
-        <section className="isl-shop-block">
-          <h4 className="isl-sec-title">{t('재고')}</h4>
-          <p className="isl-note" data-nostock="1">
-            <span aria-hidden="true">✨</span>
-            {t('이 시설은 재고 품목 없이 운영돼요 · 품절·헛걸음 없음')}
-          </p>
-        </section>
-      ) : (
-      <section className="isl-shop-block">
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title" data-stock-section={building.kind}>
-            <span aria-hidden="true">{stockSection.emoji}</span> {t(stockSection.name)}
-          </h4>
-          <b className="isl-stock-count">{t('{n}/{max}칸', { n: stock.total, max: stock.capacity })}</b>
-        </div>
-        <div
-          className="isl-stock-bar"
-          role="img"
-          aria-label={t('재고 {n}/{max}칸', { n: stock.total, max: stock.capacity })}
-        >
-          {GRADES.filter((grade) => stock.byGrade[grade.id] > 0).map((grade) => (
-            <span
-              key={grade.id}
-              className={`isl-stock-seg is-${grade.id}`}
-              style={{ flexGrow: stock.byGrade[grade.id], background: grade.color }}
-            />
-          ))}
-          {restStock > 0 ? <span className="isl-stock-seg is-rest" style={{ flexGrow: restStock }} /> : null}
-        </div>
-        <ul className="isl-stock-legend">
-          {GRADES.map((grade) => {
-            const item = stockProfile.grades[grade.id];
-            return (
-              <li key={grade.id} data-grade={grade.id} title={t(grade.name)}>
-                <i style={{ background: grade.color }} aria-hidden="true" />
-                {item.emoji} {t(item.name)} <b>{stock.byGrade[grade.id]}</b>
-              </li>
-            );
-          })}
-        </ul>
-
-        {/* Phase 8 — 신선도: 프리미엄·특산만 (5일 최상 → 6일 하락 → 7일 폐기) */}
-        <div className="isl-fresh-list" data-fresh-count={freshLots.length}>
-          {freshLots.length === 0 ? (
-            <span className="isl-fresh-label">
-              {t('신선도')} <b>{t('없음')}</b>
-            </span>
-          ) : (
-            freshLots.map((lot) => (
-              <span key={lot.grade} className={`isl-fresh-row is-${lot.state}`} data-fresh-grade={lot.grade} data-fresh-days={lot.freshDaysLeft}>
-                <em>{stockProfile.grades[lot.grade].emoji} {t(stockProfile.grades[lot.grade].name)}</em>
-                <b>{`D-${lot.freshDaysLeft}`}</b>
-                <span>{lot.state === 'degraded' ? `⚠ ${t('신선도 하락 · 보정 절반')}` : t('신선도 최상')}</span>
-                <small>{t('{n}칸', { n: lot.qty })}</small>
-              </span>
-            ))
-          )}
-        </div>
-        {discards.map((entry) => (
-          <p key={entry.id} className="isl-discard-note">
-            <span aria-hidden="true">♻️</span>
-            {t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', { grade: t(stockProfile.grades[entry.grade].name), qty: entry.qty })}
-          </p>
-        ))}
-      </section>
-      )}
-
-      {/* 식자재 등급별 구매 — 오늘의 시세(0.8~1.3배) + 어제 대분 화살표 */}
-      {needsStock ? (
-      <section className="isl-shop-block">
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title" data-buy-section={building.kind}>
-            <span aria-hidden="true">{stockSection.emoji}</span> {t('{section} 구매', { section: t(stockSection.name) })}
-          </h4>
-        </div>
-        <div className="isl-grade-grid">
-          {GRADES.map((grade) => {
-            // 2027-01-02 사용자 요청 "식자재 시세도 안 바껴도 돼" — 시세 변동 없이 정가 고정
-            const price = marketPriceFor(state, grade.id);
-            const item = stockProfile.grades[grade.id];
-            return (
-              <button
-                key={grade.id}
-                type="button"
-                className={`isl-grade is-${grade.id}`}
-                data-grade={grade.id}
-                data-price={price}
-                data-trend="same"
-                data-item={item.name}
-                onClick={() => onBuyIngredient(building.id, grade.id)}
-                aria-label={`${t(item.name)} ${t('1칸 구매')} ${price}G`}
-                title={`${t(grade.name)} · ${price}G`}
-              >
-                <span className="isl-grade-emoji" aria-hidden="true">{item.emoji}</span>
-                <span className="isl-grade-name">{t(item.name)}</span>
-                <b className="isl-grade-price">{price}G</b>
-                <small className="isl-grade-have">{t('{n}칸', { n: byGrade[grade.id] })}</small>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-      ) : null}
+      {/* 2027-01-02 — 재고 기능 전면 제거: 재고 게이지 · 신선도 · 등급별 구매 · 품절 안내 없음 */}
 
       {/* Phase 8 — 최근 악평 원인 분석 (GDD §6-3) */}
       <section className="isl-shop-block isl-rootcause">
@@ -1316,10 +1239,14 @@ export function ShopSheet({
 }
 
 /* ==========================================================================
-   ⑤-2 테이크아웃 카페 전용 시트 (2027-01-02 개편)
-   — 직원 카드: [고용] + 요리 숙련도 강화 · 고객 응대 강화 2종만 (직원 0명이면 잠금)
-   — 커피머신 카드: 현재 N대 · [커피머신 추가] · 동시 제조 슬롯 = min(응대 수, 머신 수)
-   — 메뉴 4종: 판매가 · 해금 비용 · 현재 제작 시간(직원 수 · 요리 숙련도 반영)
+   ⑤-2 테이크아웃 카페 전용 시트 (2027-01-02 개편 → 공통 템플릿 ShopSheetTemplate 적용)
+   — 헤더: 아이콘 · 이름 · 철거 / ✕
+   — 상단 핵심 지표: 누적 매출 (K/M)
+   — 생산 능력: 직원 N명 + 해금된 메뉴만 활성 카드 (실제 제작 시간(초))
+   — 직원 · 강화: 직원 고용 · 요리 숙련도 강화(Lv.1~99) · 고객 응대 강화(Lv.1~99) · 커피머신 추가
+   — 미해금 메뉴: 해금 안 된 메뉴만 (해금 비용 K/M) — 모두 해금되면 구역 숨김
+   — 리뷰 보기: 기본 접힘 토글 바
+   — 재고(원두·음료·재료) · 온기 · 대기 인원 · 동시 제조 없음
    ========================================================================== */
 
 export function CafeShopSheet({
@@ -1332,7 +1259,6 @@ export function CafeShopSheet({
   onCafeResponse,
   onBuyMachine,
   onUnlockMenu,
-  onBuyIngredient,
   demolish,
 }: SheetProps & {
   shopId: string;
@@ -1341,272 +1267,135 @@ export function CafeShopSheet({
   onCafeResponse: (shopId: string) => void;
   onBuyMachine: (shopId: string) => void;
   onUnlockMenu: (shopId: string, menu: CafeMenuId) => void;
-  onBuyIngredient: (shopId: string, grade: IngredientGrade) => void;
   demolish?: DemolishProps;
 }) {
   const { t } = useI18n();
-  const [reviewsOpen, setReviewsOpen] = useState(false);
   void onToast;
   const building = state.buildings.find((b) => b.id === shopId);
   if (!building || building.kind !== 'takeout-cafe') return null;
 
-  const cs = cafeShopState(state, shopId);
-  const staffCount = cafeStaffCount(state, shopId);
-  const locked = staffCount === 0;
-  const rating = shopRating(state, building.id);
-  const hireCost = hireCostFor(staffCount);
-  const slots = cafeParallelSlots(cs.responseLv, cs.machines);
-  const reviews = state.reviews.filter((review) => review.shopId === building.id).slice(0, 5);
-  const cookPct = CAFE_COOK_PCT[cs.cookLv - 1];
-  const nextCookPct = cs.cookLv < CAFE_LEVEL_MAX ? CAFE_COOK_PCT[cs.cookLv] : null;
-  const cookCost = cs.cookLv < CAFE_LEVEL_MAX ? CAFE_COOK_UPGRADE_COSTS[cs.cookLv - 1] : null;
-  const responseSlots = CAFE_RESPONSE_SLOTS[cs.responseLv - 1];
-  const nextResponseSlots = cs.responseLv < CAFE_LEVEL_MAX ? CAFE_RESPONSE_SLOTS[cs.responseLv] : null;
-  const responseCost = cs.responseLv < CAFE_LEVEL_MAX ? CAFE_RESPONSE_UPGRADE_COSTS[cs.responseLv - 1] : null;
-  const stock = stockSummary(state, building);
-  const needsStock = shopNeedsStock(building.kind);
-  const soldOut = needsStock && stock.total === 0;
-  const byGrade = stockByGrade(state, building.id);
-  const stockProfile = shopStockProfile(building.kind);
-  const stockSection = shopStockSection(building.kind);
-  const canBuyCook = !locked && cookCost !== null && state.resources.coin >= cookCost;
-  const canBuyResponse = !locked && responseCost !== null && state.resources.coin >= responseCost;
-  const canBuyMachine = cs.machines < CAFE_MACHINE_MAX && state.resources.coin >= CAFE_MACHINE_COST;
+  const model = buildCafeShopSheetModel(state, shopId);
+  const reviews = shopSheetReviews(state, shopId, 10);
+  const cook = model.upgrades.find((u) => u.id === 'cook')!;
+  const response = model.upgrades.find((u) => u.id === 'response')!;
+  const timeLabel = (secondsText: string) => t('{n}초', { n: secondsText });
+
+  const rows: ShopSheetTemplateRow[] = [
+    {
+      key: 'hire',
+      emoji: '🧑‍🍳',
+      title: t('직원 고용'),
+      levelLabel: `${model.staffCount}/${model.staffMax}`,
+      isMax: model.hire.full,
+      locked: false,
+      canBuy: model.hire.canHire,
+      costLabel: model.hire.costText,
+      onAct: () => onHire(building.id),
+      dataAttrs: { 'data-cafe-hire': building.id, 'data-cost': model.hire.cost ?? '' },
+      ariaLabel: model.hire.costText
+        ? t('직원 고용 · {cost}G', { cost: model.hire.costText })
+        : t('직원 가득 참'),
+    },
+    {
+      key: 'cook',
+      emoji: '🍳',
+      title: t('요리 숙련도 강화'),
+      levelLabel: `Lv.${cook.level}`,
+      effectLabel: (() => {
+        const cur = cook.value === 0 ? '0' : `-${cook.value}`;
+        return cook.isMax
+          ? t('제작 시간 {p}%', { p: cur })
+          : `${t('제작 시간 {p}%', { p: cur })} → -${cook.nextValue}%`;
+      })(),
+      isMax: cook.isMax,
+      locked: cook.locked,
+      canBuy: cook.canBuy,
+      costLabel: cook.costText,
+      onAct: () => onCafeCook(building.id),
+      dataAttrs: { 'data-cafe-upgrade': 'cook', 'data-level': cook.level, 'data-cost': cook.cost ?? '' },
+    },
+    {
+      key: 'response',
+      emoji: '💬',
+      title: t('고객 응대 강화'),
+      levelLabel: `Lv.${response.level}`,
+      effectLabel: response.isMax
+        ? t('동시 주문 {n}건', { n: response.value })
+        : `${t('동시 주문 {n}건', { n: response.value })} → ${t('{n}건', { n: response.nextValue ?? response.value })}`,
+      isMax: response.isMax,
+      locked: response.locked,
+      canBuy: response.canBuy,
+      costLabel: response.costText,
+      onAct: () => onCafeResponse(building.id),
+      dataAttrs: { 'data-cafe-upgrade': 'response', 'data-level': response.level, 'data-cost': response.cost ?? '' },
+    },
+    {
+      key: 'machine',
+      emoji: '☕',
+      title: t('커피머신'),
+      levelLabel: t('{n}대', { n: model.machine.count }),
+      isMax: model.machine.full,
+      locked: false,
+      canBuy: model.machine.canBuy,
+      costLabel: model.machine.costText,
+      actionLabel: model.machine.full ? undefined : t('추가'),
+      onAct: () => onBuyMachine(building.id),
+      dataAttrs: {
+        'data-cafe-machine': building.id,
+        'data-cost': model.machine.cost,
+        'data-cafe-machines': model.machine.count,
+      },
+    },
+  ];
 
   return (
-    <IslandSheet
+    <ShopSheetTemplate
       id="islShopTitle"
+      className="isl-cafe-shop"
+      icon={model.icon}
       title={t(building.name)}
-      className="isl-shop isl-cafe-shop"
       onClose={onClose}
-      headRight={
-        <>
-          <span className="isl-rating" aria-label={`${t('가게 평판')} ${formatRating(rating)}`}>
-            ★ {formatRating(rating)}
-          </span>
-          {demolish ? <DemolishButton {...demolish} /> : null}
-        </>
-      }
-    >
-      <div className="isl-shop-stats">
-        <div className="isl-stat">
-          <span>{t('대기')}</span>
-          <b>{t('{n}명', { n: building.waiting ?? 0 })}</b>
-        </div>
-        <div className="isl-stat" data-stat="totalSales">
-          <span>{t('누적 매출')}</span>
-          <b>{fmt(building.totalSales ?? building.todaySales ?? 0)}G</b>
-        </div>
-        <div className="isl-stat" data-cafe-slots={slots}>
-          <span>{t('동시 제조')}</span>
-          <b>{t('{n}잔', { n: slots })}</b>
-        </div>
-      </div>
-
-      {soldOut ? (
-        <p className="isl-soldout-note" role="status" data-soldout="1">
-          <span aria-hidden="true">🚫</span>
-          {t('품절 · {item} 채워 주세요', { item: t(stockProfile.grades.basic.name) })}
-        </p>
-      ) : null}
-
-      {/* ① 직원 카드 — 고용 + 강화 2종만 */}
-      <section className="isl-shop-block isl-cafe-staff" data-cafe-staff={staffCount} data-cafe-locked={locked ? '1' : '0'}>
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title">🧑‍🍳 {t('직원')} <small>{staffCount}/{CAFE_STAFF_MAX}</small></h4>
-          {hireCost !== null ? (
-            <button
-              type="button"
-              className={state.resources.coin >= hireCost ? 'isl-mini-btn isl-cafe-hire-btn' : 'isl-mini-btn isl-cafe-hire-btn is-off'}
-              data-cafe-hire={building.id}
-              data-cost={hireCost}
-              onClick={() => onHire(building.id)}
-            >
-              {t('고용')} · {fmt(hireCost)}G
-            </button>
-          ) : (
-            <span className="isl-mini-btn is-toggle is-on">{t('직원 가득 참')}</span>
-          )}
-        </div>
-        {locked ? (
-          <p className="isl-note isl-cafe-lock-note" role="status" data-cafe-lock-note="1">
-            <span aria-hidden="true">🔒</span>
-            {t(CAFE_NEED_STAFF_KEY)}
-          </p>
-        ) : null}
-
-        <div className="isl-cafe-upgrades">
-          <button
-            type="button"
-            className={locked ? 'isl-cafe-upgrade is-locked' : canBuyCook ? 'isl-cafe-upgrade' : 'isl-cafe-upgrade is-off'}
-            data-cafe-upgrade="cook"
-            data-level={cs.cookLv}
-            data-cost={cookCost ?? ''}
-            aria-disabled={locked || !canBuyCook}
-            disabled={locked}
-            onClick={() => {
-              if (!locked) onCafeCook(building.id);
-            }}
-          >
-            <span className="isl-cafe-up-emoji" aria-hidden="true">🍳</span>
-            <span className="isl-cafe-up-mid">
-              <b>{t('요리 숙련도 강화')} <small>Lv.{cs.cookLv}</small></b>
-              <small>
-                {t('제작 시간 -{pct}%', { pct: Math.round(cookPct * 100) })}
-                {nextCookPct !== null ? ` → -${Math.round(nextCookPct * 100)}%` : ` · ${t('최고')}`}
-              </small>
-            </span>
-            <span className="isl-tap-cost">{cookCost !== null ? `🪙${fmt(cookCost)}` : t('최고')}</span>
-          </button>
-          <button
-            type="button"
-            className={locked ? 'isl-cafe-upgrade is-locked' : canBuyResponse ? 'isl-cafe-upgrade' : 'isl-cafe-upgrade is-off'}
-            data-cafe-upgrade="response"
-            data-level={cs.responseLv}
-            data-cost={responseCost ?? ''}
-            aria-disabled={locked || !canBuyResponse}
-            disabled={locked}
-            onClick={() => {
-              if (!locked) onCafeResponse(building.id);
-            }}
-          >
-            <span className="isl-cafe-up-emoji" aria-hidden="true">💬</span>
-            <span className="isl-cafe-up-mid">
-              <b>{t('고객 응대 강화')} <small>Lv.{cs.responseLv}</small></b>
-              <small>
-                {t('동시 주문 {n}건', { n: responseSlots })}
-                {nextResponseSlots !== null ? ` → ${t('{n}건', { n: nextResponseSlots })}` : ` · ${t('최고')}`}
-              </small>
-            </span>
-            <span className="isl-tap-cost">{responseCost !== null ? `🪙${fmt(responseCost)}` : t('최고')}</span>
-          </button>
-        </div>
-      </section>
-
-      {/* ② 커피머신 카드 */}
-      <section className="isl-shop-block isl-cafe-machine" data-cafe-machines={cs.machines}>
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title">☕ {t('커피머신')} <small data-cafe-machine-count={cs.machines}>{t('{n}대', { n: cs.machines })}</small></h4>
-          {cs.machines < CAFE_MACHINE_MAX ? (
-            <button
-              type="button"
-              className={canBuyMachine ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-              data-cafe-machine={building.id}
-              data-cost={CAFE_MACHINE_COST}
-              onClick={() => onBuyMachine(building.id)}
-            >
-              {t('커피머신 추가')} · {fmt(CAFE_MACHINE_COST)}G
-            </button>
-          ) : (
-            <span className="isl-mini-btn is-toggle is-on">{t('최고')} {CAFE_MACHINE_MAX}{t('대')}</span>
-          )}
-        </div>
-        <p className="isl-note">
-          {t('동시 제조 슬롯 = min(고객 응대 {r}건, 커피머신 {m}대) = {n}잔', { r: responseSlots, m: cs.machines, n: slots })}
-        </p>
-      </section>
-
-      {/* ③ 메뉴 4종 & 해금 */}
-      <section className="isl-shop-block isl-cafe-menu">
-        <h4 className="isl-sec-title">📋 {t('메뉴')}</h4>
-        <ul className="isl-cafe-menu-list">
-          {CAFE_MENUS.map((menu) => {
-            const unlocked = cafeMenuUnlocked(state, shopId, menu.id);
-            const seconds = Math.round(cafeSeconds(menu.id, staffCount, cs.cookLv) * 100) / 100;
-            const canUnlock = state.resources.coin >= menu.unlockCost;
-            return (
-              <li
-                key={menu.id}
-                className={unlocked ? 'isl-cafe-menu-row is-unlocked' : 'isl-cafe-menu-row'}
-                data-cafe-menu={menu.id}
-                data-price={menu.price}
-                data-unlocked={unlocked ? '1' : '0'}
-                data-unlock-cost={menu.unlockCost}
-                data-seconds={seconds}
-              >
-                <span className="isl-cafe-menu-emoji" aria-hidden="true">{menu.emoji}</span>
-                <span className="isl-cafe-up-mid">
-                  <b>{t(menu.name)}</b>
-                  <small>{fmt(menu.price)}G · {String(seconds)}s</small>
-                </span>
-                {unlocked ? (
-                  <span className="isl-mini-btn is-toggle is-on" data-menu-unlocked="1">{t('해금됨')}</span>
-                ) : (
-                  <button
-                    type="button"
-                    className={canUnlock ? 'isl-mini-btn' : 'isl-mini-btn is-off'}
-                    data-unlock-menu={menu.id}
-                    data-cost={menu.unlockCost}
-                    onClick={() => onUnlockMenu(building.id, menu.id)}
-                  >
-                    {t('해금')} · {fmt(menu.unlockCost)}G
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      {/* 재고 · 식자재 구매 (기존 유지) */}
-      {needsStock ? (
-        <section className="isl-shop-block">
-          <div className="isl-block-head">
-            <h4 className="isl-sec-title" data-stock-section={building.kind}>
-              <span aria-hidden="true">{stockSection.emoji}</span> {t(stockSection.name)}
-            </h4>
-            <b className="isl-stock-count">{t('{n}/{max}칸', { n: stock.total, max: stock.capacity })}</b>
-          </div>
-          <div className="isl-grade-grid">
-            {GRADES.map((grade) => {
-              const price = marketPriceFor(state, grade.id);
-              const item = stockProfile.grades[grade.id];
-              return (
-                <button
-                  key={grade.id}
-                  type="button"
-                  className={`isl-grade is-${grade.id}`}
-                  data-grade={grade.id}
-                  data-price={price}
-                  onClick={() => onBuyIngredient(building.id, grade.id)}
-                  aria-label={`${t(item.name)} ${t('1칸 구매')} ${price}G`}
-                >
-                  <span className="isl-grade-emoji" aria-hidden="true">{item.emoji}</span>
-                  <span className="isl-grade-name">{t(item.name)}</span>
-                  <b className="isl-grade-price">{price}G</b>
-                  <small className="isl-grade-have">{t('{n}칸', { n: byGrade[grade.id] })}</small>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      ) : null}
-
-      <div className="isl-shop-acts">
-        <button
-          type="button"
-          className="isl-btn is-ghost"
-          aria-expanded={reviewsOpen}
-          onClick={() => setReviewsOpen((open) => !open)}
-        >
-          {reviewsOpen ? t('리뷰 접기') : t('리뷰 보기')}
-        </button>
-      </div>
-      {reviewsOpen ? (
-        <section className="isl-shop-reviews">
-          <h4 className="isl-sec-title">{t('최근 리뷰')}</h4>
-          {reviews.length > 0 ? (
-            <ReviewList items={reviews} />
-          ) : (
-            <p className="isl-note">
-              <span aria-hidden="true">💬</span>
-              {t('아직 리뷰가 없어요')}
-            </p>
-          )}
-        </section>
-      ) : null}
-      <span hidden data-cafe-cheapest={cafeCheapestUnlockedPrice(state, shopId)} />
-    </IslandSheet>
+      demolish={demolish}
+      metric={{ label: t('누적 매출'), icon: '🪙', value: model.totalSalesText, stat: 'totalSales' }}
+      production={{
+        title: t('생산 능력'),
+        staffLabel: t('직원 {n}명', { n: model.staffCount }),
+        items: model.production.map((item) => ({
+          id: item.id,
+          emoji: item.emoji,
+          name: t(item.name),
+          timeLabel: timeLabel(item.secondsText),
+          subLabel: `🪙 ${item.priceText}`,
+          dataAttrs: { 'data-seconds': item.seconds },
+        })),
+        emptyLabel: t('아직 해금된 메뉴가 없어요'),
+      }}
+      upgrades={{ title: t('직원 · 강화'), rows }}
+      locked={{
+        title: t('미해금 메뉴'),
+        items: model.lockedMenus.map((menu) => ({
+          id: menu.id,
+          emoji: menu.emoji,
+          name: t(menu.name),
+          costLabel: menu.unlockCostText,
+          buttonLabel: t('해금'),
+          canBuy: menu.canAfford,
+          onBuy: () => onUnlockMenu(building.id, menu.id),
+          dataAttrs: { 'data-cost': menu.unlockCost },
+        })),
+      }}
+      lockNote={model.hire.locked ? t(CAFE_NEED_STAFF_KEY) : undefined}
+      reviews={{
+        count: model.reviews.count,
+        countLabel: t('{n}건', { n: model.reviews.count }),
+        ratingLabel: model.reviews.ratingText,
+        toggleLabel: t('리뷰 보기'),
+        collapseLabel: t('리뷰 접기'),
+        title: t('최근 리뷰'),
+        emptyLabel: t('아직 리뷰가 없어요'),
+        items: reviews,
+      }}
+    />
   );
 }
 

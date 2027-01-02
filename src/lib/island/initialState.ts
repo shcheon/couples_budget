@@ -259,7 +259,8 @@ export function createInitialState(meta?: GameMeta): IslandState {
     nodes,
     staff: buildStartStaff(),
     inventory: buildStartInventory(),
-    reputation: { shops: { [CAFE_BUILDING_ID]: START_RESOURCES.reputation }, log: [] },
+    // 2027-01-02 — 건물 평점은 실제 방문 리뷰만 (초기 별점·시드 없음 → 리뷰 0건이면 `—`)
+    reputation: { shops: {}, log: [] },
     reviews: [],
     settings: { ...START_SETTINGS, sound: { ...START_SETTINGS.sound } },
     sim: createInitialSim(START_TIME.minute, 0, false),
@@ -278,6 +279,7 @@ export function createInitialState(meta?: GameMeta): IslandState {
     gather: createInitialGather({ x: HOME_OFFSET + 9.5, y: HOME_OFFSET + 13.5 }, nodes),
     appeal: APPEAL_START,
     cafe: createInitialCafeState(),
+    dockUpgradeLv: 1,
   };
 }
 

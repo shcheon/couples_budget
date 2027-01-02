@@ -60,6 +60,7 @@ import {
   cafeSlotsFor,
   DEFAULT_CAFE_MENU,
 } from './cafe';
+import { ferryCapacity, ferrySpawnCount } from './dock';
 import {
   createInitialFerry,
   FERRY_ISLAND_DEPARTURE,
@@ -80,9 +81,9 @@ import { mainlandPier } from './mainland';
 import {
   addTrashItem,
   classifyBadCause,
-  consumeStockFromLots,
   freshStateOf,
   recentAverageRating,
+  recentShopReviewRating,
   saleBreakdown,
   satisfactionBreakdown,
   serviceMinutesFor,
@@ -119,7 +120,6 @@ import type {
   ReviewEntry,
   ReviewMood,
   Season,
-  StockLot,
 } from './types';
 
 const CAFE_SHOP = SHOPS.find((shop) => shop.id === 'takeout-cafe')!;
@@ -430,7 +430,7 @@ export function resetGuestDay(state: IslandState): IslandState {
   // 2027-01-02 — 새 날: 본토 관광객·여객선 시간표를 다시 연다 (항구(부두) 유무와 상관없이 본토 관광객은 늘 배회한다)
   const dayOffset = Math.floor(Math.abs(dayIndex * 7919 + 13));
   const touristSeed = Math.floor(Math.max(0, Math.min(0xffffffff, sim.seed + dayOffset)));
-  const spawned = spawnMainlandTouristsForDay(state.island.width, state.island.height, 6 * 60, touristSeed, sim.nextId);
+  const spawned = spawnMainlandTouristsForDay(state.island.width, state.island.height, 6 * 60, touristSeed, sim.nextId, ferrySpawnCount(state, touristSeed));
   return {
     ...state,
     sim: {
@@ -595,7 +595,6 @@ export function chooseGuestShop(
     if (queueLen >= rt.queueMax) continue; // 자동 분산 — 대기줄이 찬 가게는 건너뛴다
     let w = 1;
     w *= branchDemandFactor(state, b);
-    if (rt.stockUse > 0 && isSoldOutLots(state.inventory.shops[b.id]?.lots ?? [])) w *= 0.3;
     if (weather === 'rain' || weather === 'snow') {
       if (isIndoorShop(b.kind)) w *= 1.5;
       if (weather === 'rain' && b.kind === 'chinese') w *= 2;
@@ -615,11 +614,6 @@ export function chooseGuestShop(
     if (roll <= 0) return c.b;
   }
   return candidates[candidates.length - 1].b;
-}
-
-function isSoldOutLots(lots: StockLot[]): boolean {
-  const pick = lots.find((lot) => lot.qty > 0 && freshStateOf(lot.grade, lot.freshDaysLeft) !== 'expired');
-  return !pick;
 }
 
 /** 방문 1회당(최초 1곳 + 추가) 총 2~4곳 — 추가 방문 횟수 1~3 */
@@ -748,7 +742,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   } else {
     // ②-1 본토 관광객 — 항구(부두) 유무와 상관없이 본토 육지를 배회한다 (승선·출항은 부두가 있을 때만)
     if (mainlandTourists.length === 0) {
-      const seeded = spawnMainlandTouristsForDay(FW, FH, minute, (sim.seed + today * 7919 + minute) >>> 0, nextId);
+      const seedA = (sim.seed + today * 7919 + minute) >>> 0;
+      const seeded = spawnMainlandTouristsForDay(FW, FH, minute, seedA, nextId, ferrySpawnCount(state, seedA));
       if (seeded.tourists.length > 0) {
         mainlandTourists = seeded.tourists;
         nextId = seeded.nextId;
@@ -806,27 +801,52 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           ferry.nextMainlandDepart = FERRY_MAINLAND_DEPARTURE;
           ferryChanged = true;
         }
-        if (minute >= ferry.nextMainlandDepart && minute - ferry.nextMainlandDepart <= 1) {
-          let boarded = 0;
+        // 2027-01-02 사용자 요청 "본토에서 페리에 사람들이 타는 거는 아무 때나 탈 수 있어. 단 출발 시간만 맞추면 돼"
+        //  — 본토에 정박 중이고 자리가 있으면 선착장에 도착하는 즉시 승선한다 (출항은 08:00 그대로)
+        const instantCap = ferryCapacity(state);
+        if (ferry.passengers < instantCap) {
+          let added = 0;
           mainlandTourists = mainlandTourists.filter((t) => {
-            if (t.phase === 'atPier') {
+            if (t.phase === 'atPier' && ferry.passengers + added < instantCap) {
+              added += 1;
+              return false;
+            }
+            return true;
+          });
+          if (added > 0) {
+            ferry = {
+              ...ferry,
+              passengers: ferry.passengers + added,
+              carriedToIsland: ferry.carriedToIsland + added,
+            };
+            ferryChanged = true;
+          }
+        }
+        if (minute >= ferry.nextMainlandDepart && minute - ferry.nextMainlandDepart <= 1) {
+          const cap = ferryCapacity(state);
+          // 08:00 정시 — 미리 타고 있던 인원 + 그때까지 선착장에 남은 인원(정원 한도)을 태우고 출항
+          let boarded = ferry.passengers;
+          mainlandTourists = mainlandTourists.filter((t) => {
+            if (t.phase === 'atPier' && boarded < cap) {
               boarded += 1;
               return false;
             }
             return true;
           });
+          const extra = boarded - ferry.passengers;
           ferry = {
             ...ferry,
             phase: 'to-island',
             passengers: boarded,
             timer: travelMinutes,
             duration: travelMinutes,
-            carriedToIsland: ferry.carriedToIsland + boarded,
+            carriedToIsland: ferry.carriedToIsland + extra,
           };
           ferryChanged = true;
           // 배가 떠난 뒤에도 본토에는 다음 날 08:00에 탈 다음 손님들이 배회한다
           if (mainlandTourists.length === 0) {
-            const next = spawnMainlandTouristsForDay(FW, FH, minute, (sim.seed + today * 7919 + minute + 1) >>> 0, nextId);
+            const seedB = (sim.seed + today * 7919 + minute + 1) >>> 0;
+            const next = spawnMainlandTouristsForDay(FW, FH, minute, seedB, nextId, ferrySpawnCount(state, seedB));
             if (next.tourists.length > 0) {
               mainlandTourists = next.tourists;
               nextId = next.nextId;
@@ -1010,8 +1030,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       ...(sat !== undefined ? { sat } : {}),
     };
     reviews = [review, ...reviews].slice(0, MAX_REVIEWS);
-    const prevShop = shopRatings[shopId] ?? state.resources.reputation;
-    let newShop = recentAverageRating(reviews, shopId, prevShop);
+    const prevShop = shopRatings[shopId] ?? 0;
+    // 2027-01-02 — 건물 평점은 실제 방문 리뷰만의 평균 (초기 별점·시드 없음, 리뷰 0건이면 0 → `—`)
+    let newShop = recentShopReviewRating(reviews, shopId);
     let newIsland = recentAverageRating(reviews, null, islandRep);
     if (remodelingActive) {
       if (remodeling.shopId === shopId && remodeling.floorShop !== null) newShop = Math.max(newShop, remodeling.floorShop);
@@ -1102,7 +1123,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     if (special === 'critic' && mood === 'love' && (grade === 'premium' || grade === 'rare')) {
       shopRatings = {
         ...shopRatings,
-        [b.id]: Math.min(5, Math.round(((shopRatings[b.id] ?? islandRep) + 0.1) * 100) / 100),
+        [b.id]: Math.min(5, Math.round((recentShopReviewRating(reviews, b.id) + 0.1) * 100) / 100),
       };
       islandRep = Math.min(5, Math.round((islandRep + 0.1) * 100) / 100);
     }
@@ -1191,8 +1212,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           guest.ty = guest.gy;
         } else {
           const waiting = queueOf(rt.b.id);
-          const soldOut =
-            rt.stockUse > 0 && isSoldOutLots(inventory.shops[rt.b.id]?.lots ?? []);
+          // 2027-01-02 — 재고 기능 제거: 재고 0이어도 품절 없이 정상 주문·판매한다.
           // 2027-01-02 — 테이크아웃 카페: 예산으로 살 수 있는 해금 메뉴가 없으면 주문 없이 항구로 돌아간다
           if (rt.b.kind === 'takeout-cafe' && cafeAffordableMenus(state, rt.b.id, guest.budget ?? GUEST_BUDGET_MAX).length === 0) {
             guest.phase = 'leave';
@@ -1203,9 +1223,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             clearRoute(guest);
             continue;
           }
-          if (!shopAcceptingOrders(rt.b.kind, minute) || soldOut) {
-            // 주문 거절 — 영업 종료/재고 없음. 무조건 받아주지 않는다 (악평 남기고 다른 곳/퇴장)
-            // Phase 13 — 10점 만족도: 품절 헛걸음은 품질 1점 → 낮은 점수 · 매력도 하락 · 한줄평
+          if (!shopAcceptingOrders(rt.b.kind, minute)) {
+            // 주문 거절 — 영업 종료 (재고와 무관 — 재고 기능 제거)
             const soSat = visitSatisfaction(state, rt.b, {
               waitedMinutes: Math.max(0, guest.waited ?? 0),
               grade: 'basic',
@@ -1216,13 +1235,12 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               rt.b.id,
               'bad',
               ratingForSatisfaction(soSat),
-              soldOut ? SOLD_OUT_REVIEW_TEXT : '영업이 끝나서 주문을 못 받았어요…',
-              soldOut ? 'soldout' : 'other',
+              '영업이 끝나서 주문을 못 받았어요…',
+              'other',
               soSat,
             );
             guest.satSum = (guest.satSum ?? 0) + soSat;
             guest.satCount = (guest.satCount ?? 0) + 1;
-            if (soldOut) guest.soldOutHit = true;
             guest.phase = 'react';
             guest.timer = REACT_MINUTES;
             guest.mood = 'bad';
@@ -1234,7 +1252,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               rt.windowSpot.y,
               pickGuestComment(
                 soSat,
-                { soldOut, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 },
+                { soldOut: false, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 },
                 rand,
               ),
               soSat,
@@ -1526,37 +1544,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (!front || stayCount(b.id) >= rt.stayCap) continue;
       const spot = rt.slots[0];
       if (Math.hypot(front.gx - spot.x, front.gy - spot.y) >= 0.08) continue;
-      // 체크인 — 식자재(어메니티) 1칸 소모
-      let grade: IngredientGrade = 'basic';
-      let fresh: FreshState = 'none';
-      if (rt.stockUse > 0) {
-        const lots = inventory.shops[b.id]?.lots ?? [];
-        const taken = consumeStockFromLots(lots, rt.stockUse);
-        if (!taken.ok) {
-          const waited = Math.max(0, minute - (front.queuedAt ?? minute));
-          const soSat = visitSatisfaction(state, b, { waitedMinutes: waited, grade: 'basic', fresh: 'none', soldOut: true }).score;
-          recordReview(b.id, 'bad', ratingForSatisfaction(soSat), SOLD_OUT_REVIEW_TEXT, 'soldout', soSat);
-          front.satSum = (front.satSum ?? 0) + soSat;
-          front.satCount = (front.satCount ?? 0) + 1;
-          front.soldOutHit = true;
-          front.phase = 'react';
-          front.timer = REACT_MINUTES;
-          front.mood = 'bad';
-          front.slot = undefined;
-          front.gx = rt.windowSpot.x;
-          front.gy = rt.windowSpot.y;
-          front.tx = rt.windowSpot.x;
-          front.ty = rt.windowSpot.y;
-    clearRoute(front);
-          front.queuedAt = undefined;
-          pushCommentFx(rt.windowSpot.x, rt.windowSpot.y, pickGuestComment(soSat, { soldOut: true, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 }, rand), soSat, appealDirection(soSat));
-          continue;
-        }
-        inventory = { shops: { ...inventory.shops, [b.id]: { lots: taken.lots } } };
-        inventoryChanged = true;
-        grade = taken.grade;
-        fresh = taken.fresh;
-      }
+      // 체크인 — 2027-01-02 재고 기능 제거: 식자재 소모 없이 기본 등급으로 입실
+      const grade: IngredientGrade = 'basic';
+      const fresh: FreshState = 'none';
       front.phase = 'stay';
       front.slot = undefined;
       front.tx = front.gx;
@@ -1574,36 +1564,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       } else if (insideCount(b.id) + reactCount(b.id) >= processingSlots(state, b)) return false;
       const spot = rt.slots[0];
       if (Math.hypot(front.gx - spot.x, front.gy - spot.y) >= 0.08) return false;
-      let grade: IngredientGrade = 'basic';
-      let fresh: FreshState = 'none';
-      if (rt.stockUse > 0) {
-        const lots = inventory.shops[b.id]?.lots ?? [];
-        const taken = consumeStockFromLots(lots, rt.stockUse);
-        if (!taken.ok) {
-          const waited = Math.max(0, minute - (front.queuedAt ?? minute));
-          const soSat = visitSatisfaction(state, b, { waitedMinutes: waited, grade: 'basic', fresh: 'none', soldOut: true }).score;
-          recordReview(b.id, 'bad', ratingForSatisfaction(soSat), SOLD_OUT_REVIEW_TEXT, 'soldout', soSat);
-          front.satSum = (front.satSum ?? 0) + soSat;
-          front.satCount = (front.satCount ?? 0) + 1;
-          front.soldOutHit = true;
-          front.phase = 'react';
-          front.timer = REACT_MINUTES;
-          front.mood = 'bad';
-          front.slot = undefined;
-          front.gx = rt.windowSpot.x;
-          front.gy = rt.windowSpot.y;
-          front.tx = rt.windowSpot.x;
-          front.ty = rt.windowSpot.y;
-          clearRoute(front);
-          front.queuedAt = undefined;
-          pushCommentFx(rt.windowSpot.x, rt.windowSpot.y, pickGuestComment(soSat, { soldOut: true, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 }, rand), soSat, appealDirection(soSat));
-          return false;
-        }
-        inventory = { shops: { ...inventory.shops, [b.id]: { lots: taken.lots } } };
-        inventoryChanged = true;
-        grade = taken.grade;
-        fresh = taken.fresh;
-      }
+      // 2027-01-02 재고 기능 제거: 재고 소모·품절 없음 — 누가 와도 정상 주문한다 (기본 등급)
+      const grade: IngredientGrade = 'basic';
+      const fresh: FreshState = 'none';
       // 주문 접수(1분) → 조리(나머지) — 손님은 창구 앞에서 기다리고, 완료되면 수령한다
       front.phase = 'inside';
       if (b.kind === 'takeout-cafe') {
