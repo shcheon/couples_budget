@@ -44,6 +44,8 @@ import {
   appealDeltaFor,
   appealDirection,
   clampAppeal,
+  decorViewScore,
+  DECOR_VIEW_RADIUS,
   guestFinalSatisfaction,
   moodForSatisfaction,
   ratingForSatisfaction,
@@ -104,6 +106,7 @@ import {
   PATH_TILES_PER_MINUTE,
   queueSlotsFor,
   speedAtTile,
+  isWalkableTile,
   absoluteDay,
   type Pt,
   type TileXY,
@@ -191,6 +194,8 @@ export { GRASS_TILES_PER_MINUTE, PATH_TILES_PER_MINUTE };
 export { GUEST_BUDGET_MIN, GUEST_BUDGET_MAX };
 /** 반응 말풍선을 띄우고 서 있는 시간 (게임 분) */
 export const REACT_MINUTES = 2;
+/** 2027-01-02 — 테이크아웃 음료를 들고 다니며 홀짝 마시는 시간 (게임 분) — 사면 이만큼 유지, 다시 사면 새것으로 */
+export const DRINK_HOLD_MINUTES = 150;
 /** 연출이 떠 있는 시간 (게임 분) */
 export const FX_BUBBLE_TTL = 20;
 export const FX_COIN_TTL = 16;
@@ -679,6 +684,14 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let disembarked = 0;
   let appeal = state.appeal;
   let appealDelta = 0;
+  // 2027-01-02 — 조경 감상: 걷던 관광객이 조경 반경 2.6칸 안을 지나가면 감상 점수가 오른다
+  let decorViewed = state.decorViewed ?? 0;
+  let decorViewedChanged = false;
+  const decorSpots: { id: string; x: number; y: number; score: number }[] = [];
+  for (const b of state.buildings) {
+    const sc = decorViewScore(b.kind);
+    if (sc > 0) decorSpots.push({ id: b.id, x: b.x + b.w / 2, y: b.y + b.h / 2, score: sc });
+  }
 
   /* ⓪ Lv.7 군도 셔틀 보트 — 30게임분마다 출발(정원 12명 · 무료) */
   let archipelago = state.archipelago;
@@ -1199,6 +1212,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       grade,
       fresh,
       ...(menuId ? { menu: menuId } : {}),
+      ...(guest.decorSeen ? { decorBonus: Math.min(2, guest.decorSeen * 0.25) } : {}),
     });
     const sat = satResult.score;
     const mood: ReviewMood = moodForSatisfaction(sat);
@@ -1214,6 +1228,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     const prevBudget = guest.budget ?? GUEST_BUDGET_MAX;
     guest.budget = Math.max(0, prevBudget - sale.total);
     if (menuId) guest.ordered = [...(guest.ordered ?? []), menuId];
+    // 2027-01-02 — 테이크아웃 카페에서 산 음료는 한 손에 들고 다니며 가끔 홀짝 마신다 (메뉴 색 컵)
+    if (isCafe && menuId) {
+      guest.holdingDrink = menuId;
+      guest.drinkUntil = minute + DRINK_HOLD_MINUTES;
+    }
     coinEarned += sale.total;
     salesByShop[b.id] = (salesByShop[b.id] ?? 0) + sale.total;
     if (guest.boosted) {
@@ -1300,25 +1319,97 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     return null;
   };
 
-  /** 2027-01-02 — 산책 목적지: 지금 선 육지(같은 섬) 안의 가까운 무작위 땅 한 칸 (군도에서는 다른 섬으로 건너가지 않는다) */
-  const pickStrollTile = (guest: IslandGuest): TileXY | null => {
+  /**
+   * 2027-01-02 — 섬을 돌아다니는 관광객: 산책(stroll) 목적지는 지금 선 육지(같은 섬)에서 **걸어 다닐 수 있는
+   * 아무 땅 한 칸**. 처음 불릴 때 한 번만 모아 두고(걷는 칸이 바뀌지 않는다) 무작위로 고른다 —
+   * 예전처럼 제자리 주변 ±9칸만 맴돌지 않고 섬 여기저기를 활발하게 돌아다닌다. (군도에서는 다른 섬으로 건너가지 않는다)
+   */
+  let strollTilePool: TileXY[] | null = null;
+  const strollWalkableTiles = (): TileXY[] => {
+    if (strollTilePool) return strollTilePool;
     const W = state.island.width;
     const H = state.island.height;
-    const homeComp = comps ? compAt(comps, guest.gx, guest.gy) : -1;
-    for (let attempt = 0; attempt < 18; attempt += 1) {
-      const x = Math.max(0, Math.min(W - 1, Math.floor(guest.gx + (rand() * 2 - 1) * 9)));
-      const y = Math.max(0, Math.min(H - 1, Math.floor(guest.gy + (rand() * 2 - 1) * 6)));
-      const tile = state.island.tiles[y]?.[x];
-      if (tile === undefined || tile === 'water') continue;
-      if (Math.abs(x + 0.5 - guest.gx) < 2 && Math.abs(y + 0.5 - guest.gy) < 2) continue;
-      if (comps && homeComp >= 0 && compAt(comps, x + 0.5, y + 0.5) !== homeComp) continue;
-      return { x, y };
+    const out: TileXY[] = [];
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        if (state.island.tiles[y]?.[x] === 'water') continue;
+        if (!isWalkableTile(state, x, y)) continue;
+        out.push({ x, y });
+      }
     }
-    return null;
+    strollTilePool = out;
+    return out;
+  };
+  const pickStrollTile = (guest: IslandGuest): TileXY | null => {
+    const tiles = strollWalkableTiles();
+    if (tiles.length === 0) return null;
+    const homeComp = comps ? compAt(comps, guest.gx, guest.gy) : -1;
+    let best: TileXY | null = null;
+    let bestScore = -1;
+    for (let attempt = 0; attempt < 28; attempt += 1) {
+      const t = tiles[Math.floor(rand() * tiles.length)];
+      const cx = t.x + 0.5;
+      const cy = t.y + 0.5;
+      if (comps && homeComp >= 0 && compAt(comps, cx, cy) !== homeComp) continue;
+      const d = Math.hypot(cx - guest.gx, cy - guest.gy);
+      if (d < 2.5) continue;
+      // 8~18칸 정도의 적당한 산책 거리를 좋아한다 — 너무 먼 곳 말고는 조금 더 먼 쪽을 고른다
+      const score = d <= 18 ? d : Math.max(0, 34 - d);
+      if (score > bestScore) {
+        bestScore = score;
+        best = t;
+        if (score >= 9) break;
+      }
+    }
+    return best;
+  };
+  /** 가게를 이용하지 않는 관광객을 산책으로 보낸다 (20:00 승선 창구면 그대로 귀가 시작) */
+  const sendToStroll = (guest: IslandGuest) => {
+    if (isIslandBoardingWindow(minute, ferry)) {
+      guest.phase = 'leave';
+      guest.atDock = false;
+      guest.wp = 0;
+      guest.timer = 0;
+      guest.shopId = undefined;
+      guest.visitsLeft = 0;
+      clearRoute(guest);
+      return;
+    }
+    guest.phase = 'stroll';
+    guest.atDock = false;
+    guest.wp = 0;
+    guest.timer = 0;
+    guest.shopId = undefined;
+    guest.visitsLeft = 0;
+    guest.tx = guest.gx;
+    guest.ty = guest.gy;
+    clearRoute(guest);
   };
 
   for (const guest of guests) {
     if (ferryBoardedIds.has(guest.id)) continue;
+    // 들고 있던 테이크아웃 음료는 시간이 지나면(다 마시면) 사라진다
+    if (guest.holdingDrink && minute >= (guest.drinkUntil ?? 0)) {
+      guest.holdingDrink = undefined;
+      guest.drinkUntil = undefined;
+    }
+    // 2027-01-02 — 조경 감상: 지나가는 길(걷기·산책·대기줄)에 반경 2.6칸 안의 조경을 감상한다 (같은 관광객·같은 조경은 한 번만)
+    if (decorSpots.length > 0 && guest.phase !== 'inside' && guest.phase !== 'stay' && guest.phase !== 'shuttle') {
+      for (const spot of decorSpots) {
+        let seen = guest.decorSeenIds;
+        if (seen && seen.includes(spot.id)) continue;
+        if (Math.hypot(spot.x - guest.gx, spot.y - guest.gy) > DECOR_VIEW_RADIUS) continue;
+        if (!seen) {
+          seen = [];
+          guest.decorSeenIds = seen;
+        }
+        seen.push(spot.id);
+        if (seen.length > 80) seen.shift();
+        guest.decorSeen = Math.min(200, (guest.decorSeen ?? 0) + spot.score);
+        decorViewed += spot.score;
+        decorViewedChanged = true;
+      }
+    }
     if (guest.phase === 'walk') {
       let rt = guest.shopId ? runtimes.get(guest.shopId) : undefined;
       if (!rt) {
@@ -1326,9 +1417,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         if (guest.shopId !== undefined && !shopById.has(guest.shopId)) guest.shopId = undefined;
         const alt = chooseGuestShop(state, runtimes, rand, { queueLenOf, budget: guest.budget ?? GUEST_BUDGET_MAX });
         if (!alt) {
-          guest.phase = 'leave';
-          guest.wp = 0;
-          guest.shopId = undefined;
+          // 상가를 이용할 곳이 없다 — 제자리에 멈추거나 사라지지 않고 섬을 산책한다 (20:00~22:00 이면 부두로)
+          sendToStroll(guest);
           continue;
         }
         guest.shopId = alt.id;
@@ -1357,12 +1447,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               ? cafeAffordableMenus(state, rt.b.id, arriveBudget).length === 0
               : arriveBudget < shopBasePrice(rt.b.kind);
           if (cannotAfford) {
-            guest.phase = 'leave';
-            guest.atDock = false;
-            guest.visitsLeft = 0;
-            guest.shopId = undefined;
-            guest.wp = 0;
-            clearRoute(guest);
+            // 살 수 있는 게 없다 — 바로 떠나지 않고 섬을 돌아다닌다
+            sendToStroll(guest);
             continue;
           }
           if (!shopAcceptingOrders(rt.b.kind, minute)) {
@@ -1563,12 +1649,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         const budget = guest.budget ?? GUEST_BUDGET_MAX;
         const canSpend = satisfied && guestCanAffordMore(state, budget);
         const leaveNow = () => {
-          guest.phase = 'leave';
-          guest.atDock = false;
-          guest.wp = 0;
-          guest.visitsLeft = 0;
-          guest.shopId = undefined;
-          clearRoute(guest);
+          // 2027-01-02 — 예산을 다 쓴 관광객도 20:00 전에는 부두로 가지 않고 섬을 돌아다닌다 (stroll)
+          sendToStroll(guest);
         };
         if (!canSpend) {
           leaveNow();
@@ -1660,6 +1742,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.tx = guest.gx;
         guest.ty = guest.gy;
         guest.wp = 0;
+        // 부두에 도착해 배를 기다리는 동안에는 들고 있던 음료를 다 마셨다
+        guest.holdingDrink = undefined;
+        guest.drinkUntil = undefined;
         clearRoute(guest);
       }
     } else {
@@ -1694,15 +1779,15 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.wp = 0;
         if (guest.route.length === 0) {
           clearRoute(guest);
-          guest.timer = 3 + Math.floor(rand() * 5);
+          guest.timer = 2 + Math.floor(rand() * 3);
           continue;
         }
       }
       const { done } = advanceAlongRoute(state, guest, 1);
       if (done) {
-        // 목적지에 닿으면 잠시 구경·쉼 → 다시 다음 산책지로
+        // 목적지에 닿으면 잠깐 구경 → 다시 다음 산책지로 (짧게 멈췄다가 금방 또 걷는다)
         clearRoute(guest);
-        guest.timer = 4 + Math.floor(rand() * 8);
+        guest.timer = 2 + Math.floor(rand() * 4);
         guest.tx = guest.gx;
         guest.ty = guest.gy;
       }
@@ -1772,13 +1857,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         // 2027-01-02 — 해금 메뉴 중 예산으로 살 수 있는 것을 주문, 제작 시간 = 기본 × 직원 배율 × (1 - 요리 숙련도 %)
         const affordable = cafeAffordableMenus(state, b.id, front.budget ?? GUEST_BUDGET_MAX);
         if (affordable.length === 0) {
-          // 살 수 있는 메뉴가 없다 — 주문 없이 조용히 돌아간다 (돈 못 썼다고 불만 리뷰 없음)
-          front.phase = 'leave';
-          front.atDock = false;
-          front.visitsLeft = 0;
-          front.shopId = undefined;
-          front.wp = 0;
-          clearRoute(front);
+          // 살 수 있는 메뉴가 없다 — 주문 없이 조용히 산책으로 (돈 못 썼다고 불만 리뷰 없음)
+          sendToStroll(front);
           return true;
         }
         const pick = affordable[Math.floor(rand() * affordable.length)] ?? cafeMenu(DEFAULT_CAFE_MENU)!;
@@ -1788,13 +1868,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         front.serviceTotal = orderMinutes;
       } else {
         if ((front.budget ?? GUEST_BUDGET_MAX) < shopBasePrice(b.kind)) {
-          // 보유금이 기본가보다 적다 — 주문 없이 조용히 돌아간다
-          front.phase = 'leave';
-          front.atDock = false;
-          front.visitsLeft = 0;
-          front.shopId = undefined;
-          front.wp = 0;
-          clearRoute(front);
+          // 보유금이 기본가보다 적다 — 주문 없이 조용히 산책으로
+          sendToStroll(front);
           return true;
         }
         front.timer = rt.serviceMinutes;
@@ -1856,6 +1931,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     specialSpawned.influencer !== sim.specialSpawned.influencer ||
     viralBoats !== sim.viralBoats;
   const quiet =
+    !decorViewedChanged &&
     guests.length === 0 &&
     sim.guests.length === 0 &&
     boats.length === 0 &&
@@ -1909,6 +1985,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     reputation: { shops: shopRatings, log: repLog },
     archipelago,
     appeal,
+    ...(decorViewedChanged ? { decorViewed } : {}),
     sim: {
       guests,
       boats,

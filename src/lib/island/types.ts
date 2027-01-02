@@ -66,6 +66,17 @@ export type BuildingKind =
   | 'bench'
   | 'tree'
   | 'flowers'
+  // 2027-01-02 — 조경·휴식 개별 아이템 (야자수·히비스커스·장미·플루메리아 · 분수대·비치 파라솔·썬베드·꽃 아치·석등·정자)
+  | 'palm'
+  | 'hibiscus'
+  | 'rose'
+  | 'plumeria'
+  | 'fountain'
+  | 'parasol'
+  | 'sunbed'
+  | 'flower-arch'
+  | 'stone-lantern'
+  | 'gazebo'
   | 'bridge'
   | 'shuttle-stop'
   | 'warehouse'
@@ -658,6 +669,14 @@ export interface IslandGuest {
   ordered?: CafeMenuId[];
   /** 2027-01-02 — 항구에 도착해 여객선 출항을 기다리는 중 (phase 'leave' + atDock) */
   atDock?: boolean;
+  /** 2027-01-02 — 테이크아웃 카페에서 산 음료를 들고 다니는 중 (메뉴 id) — 사면 한 손에 컵을 들고 가끔 홀짝 마신다 */
+  holdingDrink?: CafeMenuId;
+  /** 들고 있는 음료의 남은 시간(게임 분) — 이 시각(minute)이 지나면 다 마신 것 */
+  drinkUntil?: number;
+  /** 2027-01-02 — 지금까지 감상한 조경 점수 합 (관광 만족도 가점) */
+  decorSeen?: number;
+  /** 2027-01-02 — 이미 감상한 조경 건물 id 목록 (같은 조경 중복 감상 방지) */
+  decorSeenIds?: string[];
 }
 
 /** 2027-01-02 — 본토에서 배회하다 여객선 시간표에 맞춰 섬으로 건너오는 관광객 */
@@ -832,6 +851,8 @@ export interface IslandState {
    * 없으면 1 (옛 저장 호환). 레벨마다 여객선 1회 최대 탑승 인원 +1명 (Lv.1 4명 → Lv.6 9명).
    */
   dockUpgradeLv?: number;
+  /** 2027-01-02 — 관광객들이 조경을 지나가며 감상한 누적 점수 (섬 관광 점수에 비례 가산) */
+  decorViewed?: number;
 }
 
 /** 저장 레코드 — GDD 부록 B `bongbong_saves` 행의 로컬 판 */

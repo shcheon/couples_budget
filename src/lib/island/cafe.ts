@@ -59,8 +59,9 @@ export const CAFE_COOK_PCT_DECAY = 0.94;
  * 고객 응대 강화 — 리뷰 만족도(품질 점수) 보너스.
  *  Lv.1 +0.0 · 1레벨마다 +0.25 · 최대 +4.0 (Lv.17 에서 도달) — `appeal.visitSatisfaction` 의 품질 점수에 더해진다.
  */
-export const CAFE_RESPONSE_QUALITY_PER_LEVEL = 0.25;
-export const CAFE_RESPONSE_QUALITY_MAX = 4.0;
+export const CAFE_RESPONSE_QUALITY_PER_LEVEL = 0.05;
+/** Lv.100 최대 보너스 = (100 - 1) × 0.05 = +4.95 (2027-01-02: Lv.17 에서 멈추던 상한을 Lv.100 까지 열었다) */
+export const CAFE_RESPONSE_QUALITY_MAX = 4.95;
 /** 2027-01-02 최종 확정 — 부두·채취·인력 전부 Lv.100 MAX 로 통일 (Lv.1~100) */
 export const CAFE_LEVEL_MAX = 100;
 export const CAFE_LEVEL_MIN = 1;
@@ -136,7 +137,7 @@ export function cafeCookingPct(cookLv: number): number {
 }
 
 /**
- * 고객 응대 강화 레벨 → 리뷰 만족도(품질 점수) 보너스 (0 ~ 4.0).
+ * 고객 응대 강화 레벨 → 리뷰 만족도(품질 점수) 보너스 (Lv.1 = 0 → Lv.100 = +4.95, 레벨마다 +0.05 씩 끝까지 오른다).
  *  관광객이 남기는 리뷰 별점(`ratingForSatisfaction`)과 섬 매력도의 `식사` 점수가 함께 오른다.
  */
 export function cafeResponseBonus(responseLv: number): number {

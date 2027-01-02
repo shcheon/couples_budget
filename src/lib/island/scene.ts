@@ -26,7 +26,7 @@ import {
 } from './iso';
 import { dockAnchors, shopHeight, shopWindowWorld } from './layout';
 import { homeLand } from './fog';
-import { hasMainland, isMainlandTile, mainlandDecor, mainlandPaveKind, mainlandPier } from './mainland';
+import { hasMainland, isMainlandTile, mainlandDecor, mainlandPaveKind, mainlandPier, mainlandRoadLines } from './mainland';
 import { ZONE_ORDER, zoneRects } from './zones';
 import { SHOPS } from './dummy';
 
@@ -74,7 +74,9 @@ export type PropKind =
   | 'shelter'
   | 'queuePad'
   | 'gate'
-  | 'bollard';
+  | 'bollard'
+  /** 2027-01-02 — 조경·휴식 개별 아이템 (히비스커스·장미·플루메리아·분수대·파라솔·썬베드·꽃 아치·석등·정자) */
+  | 'decor';
 
 export interface PropDef {
   kind: PropKind;
@@ -130,6 +132,8 @@ export interface PropDef {
   passengers?: number;
   /** 배가 이동 중인지 (물살 자국 표시) */
   boatMoving?: boolean;
+  /** 2027-01-02 — 테이크아웃 카페에서 산 음료를 들고 다니는 관광객 (메뉴 id: americano/cappuccino/latte/ade) */
+  drink?: string;
 }
 
 /** 저녁에 따뜻하게 빛나는 자리 (world) */
@@ -548,16 +552,14 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
-  // 4-1) 본토 도로 중앙선 — 하버 애비뉴(행 75.5)와 센트럴 스트리트(열 39.5)를 따라 노란 점선
+  // 4-1) 본토 도로 중앙선 — 하버 애비뉴와 센트럴 스트리트를 따라 노란 점선 (mainland.ts 배치 기준)
   if (mainlandOn) {
-    const a0 = gridPoint(34.4, 75.5);
-    const a1 = gridPoint(45.6, 75.5);
-    cityRoadLine.moveTo(a0.x, a0.y);
-    cityRoadLine.lineTo(a1.x, a1.y);
-    const b0 = gridPoint(39.5, 75.5);
-    const b1 = gridPoint(39.5, 71.7);
-    cityRoadLine.moveTo(b0.x, b0.y);
-    cityRoadLine.lineTo(b1.x, b1.y);
+    for (const seg of mainlandRoadLines(W, H)) {
+      const a = gridPoint(seg.x0, seg.y0);
+      const b = gridPoint(seg.x1, seg.y1);
+      cityRoadLine.moveTo(a.x, a.y);
+      cityRoadLine.lineTo(b.x, b.y);
+    }
   }
 
   // 4-2) Phase 14 — 구역(숲·광산·낚시터) 바닥 힌트: 구역 안 육지 타일을 은은한 색으로 덧칠
@@ -706,6 +708,42 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
           seed: hash2(b.x, b.y, 17) % 1000000,
           count: 6,
         });
+        break;
+      }
+      // 2027-01-02 — 조경·휴식 개별 아이템: 야자수(palm) · 꽃 3종 · 분수대·파라솔·썬베드·꽃 아치·석등·정자
+      case 'palm': {
+        props.push(
+          propAt('palm', b.x + 0.5, b.y + 0.55, {
+            scale: 0.92 + ((hash2(b.x, b.y, 1) % 20) / 100),
+            buildingId: b.id,
+            seed: hash2(b.x, b.y, 9) % 1000,
+          }),
+        );
+        break;
+      }
+      case 'hibiscus':
+      case 'rose':
+      case 'plumeria':
+      case 'fountain':
+      case 'parasol':
+      case 'sunbed':
+      case 'flower-arch':
+      case 'stone-lantern':
+      case 'gazebo': {
+        // 큰 랜드마크(분수대·정자·꽃 아치)일수록 조금 크게 그려 존재감을 살린다
+        const decorScale =
+          b.kind === 'gazebo' ? 1.4 : b.kind === 'fountain' ? 1.32 : b.kind === 'flower-arch' ? 1.22 :
+          b.kind === 'stone-lantern' ? 1.16 : b.kind === 'parasol' ? 1.14 : b.kind === 'sunbed' ? 1.12 : 1;
+        const p = propAt('decor', b.x + 0.5, b.y + 0.58, {
+          variant: b.kind,
+          scale: decorScale,
+          buildingId: b.id,
+          seed: hash2(b.x, b.y, 71 + b.x) % 1000,
+        });
+        props.push(p);
+        if (b.kind === 'stone-lantern') {
+          lights.push({ x: p.x, y: p.y - 15, r: 46, color: '255, 198, 112', alpha: 0.55, dayAlpha: 0.05 });
+        }
         break;
       }
       case 'shuttle-stop': {
@@ -943,6 +981,12 @@ export function boxCorners(x: number, y: number, fw: number, fd: number) {
   return { bt, right, left, top };
 }
 
+/** 2027-01-02 — 가게 건물 시각 높이 배율: 충돌 발자국(격자)은 그대로 두고 그리는 키·지붕 볼륨만 1.24배(+2px) 키워 존재감을 살린다 */
+export const SHOP_VISUAL_SCALE = 1.24;
+export function shopVisualHeight(h: number): number {
+  return Math.round(h * SHOP_VISUAL_SCALE) + 2;
+}
+
 /** 상자형 앞벽 한가운데의 월드 좌표 (창문·김 위치) */
 export function propWindowCenter(p: PropDef): Pt {
   const fw = p.fw ?? 1;
@@ -951,7 +995,7 @@ export function propWindowCenter(p: PropDef): Pt {
   const gx0 = p.gx0 ?? 0;
   const gy0 = p.gy0 ?? 0;
   const base = iso(gx0 + fw * 0.45, gy0 + fd);
-  return { x: base.x, y: base.y - h * 0.42 };
+  return { x: base.x, y: base.y - shopVisualHeight(h) * 0.46 };
 }
 
 /** 모서리 평면의 바깥쪽 수직 법선 (e 의 오른쪽) */

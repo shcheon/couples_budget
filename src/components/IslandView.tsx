@@ -1331,6 +1331,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   /** 2027-01-01 — 자원 노드를 탭했을 때 뜨는 잔여량 미니 팝업 (잔여 숫자만) */
   const popupNode = dock === 'node' && nodeId ? state.nodes.find((n) => n.id === nodeId) : undefined;
   const popupResource = popupNode ? NODE_KIND_RESOURCE[popupNode.kind] : null;
+  /** 2027-01-02 — 하단 탭 바 위에 팝업(트레이)이 열려 있는가 → 탭 바와 팝업을 한 장의 카드로 합친다 */
+  const dockPanelOpen =
+    !!ending ||
+    !!dock ||
+    (!dock && !tool && !!selectedBuilding && !isShopKind(selectedBuilding.kind) && selectedBuilding.kind !== 'marketing-office');
 
   return (
     <section
@@ -1626,7 +1631,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       {toast ? <IslandToast key={toast.id} text={toast.text} /> : null}
 
       {/* 하단 도킹 메뉴 — 상시 고정, 아이콘 탭하면 도크 안에서 패널 전환 */}
-      <div className="isl-dock">
+      {/* 2027-01-02 — 팝업(트레이)이 열려 있을 때는 탭 바와 하나로 이어진 일체형 하단 카드(isl-dock is-merged) */}
+      <div className={dockPanelOpen ? 'isl-dock is-merged' : 'isl-dock'}>
         {ending ? (
           <EndingScreen
             state={state}

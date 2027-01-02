@@ -15,7 +15,7 @@ import { CARRY_SPEED_MULT, GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from
 import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
 import { homeLand } from '../lib/island/fog';
-import { MAINLAND_MIN_GRID, MAINLAND_X0, MAINLAND_X1, mainlandTop } from '../lib/island/mainland';
+import { MAINLAND_MIN_GRID, MAINLAND_X0, MAINLAND_X1, hasMainland, mainlandTop } from '../lib/island/mainland';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
 import type {
@@ -281,9 +281,19 @@ function defaultZoom(cw: number, ch: number, gw: number, gh: number) {
 
 /** 최소 줌 — 2027-01-02 사용자 요청 "맵을 축소하면 본토가 너무 잘려 보여서 이상해 · 축소했을 때 맵의 제일 끝에 배치" /
  *  "맵 사이즈가 너무 커지면 이상하니까":
- *  80×80 월드 전체(쓸모없는 빈 바다)가 아니라 **실제로 보이는 내용(본섬+해협+본토 항구도시)** 을 감싸는 경계에 맞춘다.
- *  최대로 축소하면 본섬·해협·본토 도시가 가로를 꽉 채우고 화면 안에 온전히 들어온다. */
+ *  80×80 월드(전장의 안개)에서는 **홈 뷰** — 남쪽 가장자리에 맞닿은 본토(좌하단)와 본섬(위)이 한 화면에
+ *  시원하게 들어오는 프레임을 최대로 축소한 상태로 쓴다. (작은 월드는 종전처럼 내용 맞춤 줌) */
 interface WorldBox { minX: number; maxX: number; minY: number; maxY: number }
+
+/** 80×80 월드 최대 줌아웃 배율 — 화면 가로에 월드 1500px 이 들어온다 (390 → 0.26) */
+export function homeViewZoom(cw: number): number {
+  return clamp(cw / 1500, 0.15, 0.62);
+}
+
+/** 80×80 월드 최대 줌아웃 때 카메라 — 본섬(월드 0,0)은 가운데 오른쪽·위에, 남쪽 가장자리 본토는 화면 좌하단에 깔린다 */
+function homeViewCam(cw: number, ch: number, z: number): { x: number; y: number } {
+  return { x: -(0.153 * cw) / z, y: -(0.038 * ch) / z };
+}
 
 /** 실제로 보이는 내용(본섬과 이어진 땅 + 본토 항구도시)의 월드 좌표 경계 (건물 지붕·절벽·물결 여유 포함) */
 function contentWorldBounds(L: { island: IslandGrid; buildings: Building[] }): WorldBox {
@@ -346,8 +356,9 @@ function contentFitZoom(cw: number, ch: number, box: WorldBox) {
   return Math.min(fitW, fitH);
 }
 
-/** 최소 줌 — 내용이 화면에 딱 들어오는 줌 (기본 30×30 맞춤보다 깊게는 못 줄인다) */
+/** 최소 줌 — 80×80 월드는 홈 뷰(남쪽 가장자리 본토 좌하단 + 본섬), 작은 월드는 내용 맞춤 줌 */
 function zoomMin(cw: number, ch: number, L: { island: IslandGrid; buildings: Building[] }) {
+  if (hasMainland(L.island.width, L.island.height)) return homeViewZoom(cw);
   return Math.min(0.55, Math.max(0.1, contentFitZoom(cw, ch, contentWorldBounds(L))));
 }
 
@@ -497,6 +508,13 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // 2027-01-02 — 최대로 축소하면(내용 맞춤 줌) 본섬+해협+본토 항구도시를 화면 가운데에 놓는다.
       //  본토 도시가 화면 밖으로 잘려 보이지 않고 맵 가장자리(왼쪽 아래 끝)까지 온전히 보인다
       if (z <= zoomMinNow() + 0.0005) {
+        // 80×80 월드 — 홈 뷰: 남쪽 가장자리 본토가 화면 좌하단에 붙고 본섬이 위에 온다
+        if (hasMainland(L.island.width, L.island.height)) {
+          const hc = homeViewCam(S.w, S.h, z);
+          S.cam.x = hc.x;
+          S.cam.y = hc.y;
+          return;
+        }
         const box = contentWorldBounds(L);
         S.cam.x = (box.minX + box.maxX) / 2;
         S.cam.y = (box.minY + box.maxY) / 2;

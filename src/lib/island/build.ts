@@ -44,6 +44,8 @@ export interface BuildSpec {
   h: number;
   cost: BuildCost;
   category: 'shop' | 'landscape';
+  /** 2027-01-02 — 옛 저장 호환용 항목 (건설 목록에는 새 개별 아이템만 보여 준다) */
+  legacy?: true;
 }
 
 /** GDD 에 없는 조경·길 6종 건설 비용 (Phase 7 기본값 · Phase 14 자원 보관소 추가) */
@@ -60,8 +62,21 @@ export const LANDSCAPE_SPECS: BuildSpec[] = [
   { kind: 'stone-path', name: '돌길', emoji: '🪨', w: 1, h: 1, cost: buildCost(5, 1), category: 'landscape' },
   { kind: 'lamp', name: '가로등', emoji: '💡', w: 1, h: 1, cost: buildCost(40, 0, 0, 2), category: 'landscape' },
   { kind: 'bench', name: '벤치', emoji: '🪑', w: 1, h: 1, cost: buildCost(30, 0, 0, 3), category: 'landscape' },
-  { kind: 'tree', name: '나무', emoji: '🌳', w: 1, h: 1, cost: buildCost(20, 0, 0, 1), category: 'landscape' },
-  { kind: 'flowers', name: '꽃', emoji: '🌸', w: 1, h: 1, cost: buildCost(15), category: 'landscape' },
+  // 2027-01-02 — 조경 개별 아이템: "꽃 하나만 하지말고, 야자수면 야자수, 히비스커스면 히비스커스, 장미면 장미 따로 분리해"
+  //  + 휴양지 조경 추가 (분수대·비치 파라솔·썬베드·꽃 아치·석등·정자) — 비용은 테스트 무료화 규칙(0) 그대로
+  { kind: 'palm', name: '야자수', emoji: '🌴', w: 1, h: 1, cost: buildCost(18, 0, 0, 1), category: 'landscape' },
+  { kind: 'hibiscus', name: '히비스커스', emoji: '🌺', w: 1, h: 1, cost: buildCost(14), category: 'landscape' },
+  { kind: 'rose', name: '장미', emoji: '🌹', w: 1, h: 1, cost: buildCost(14), category: 'landscape' },
+  { kind: 'plumeria', name: '플루메리아', emoji: '🌼', w: 1, h: 1, cost: buildCost(14), category: 'landscape' },
+  { kind: 'parasol', name: '비치 파라솔', emoji: '🏖', w: 1, h: 1, cost: buildCost(60), category: 'landscape' },
+  { kind: 'sunbed', name: '썬베드', emoji: '🛏', w: 1, h: 1, cost: buildCost(70), category: 'landscape' },
+  { kind: 'stone-lantern', name: '석등', emoji: '🏮', w: 1, h: 1, cost: buildCost(90), category: 'landscape' },
+  { kind: 'flower-arch', name: '꽃 아치', emoji: '🌸', w: 1, h: 1, cost: buildCost(220), category: 'landscape' },
+  { kind: 'fountain', name: '분수대', emoji: '⛲', w: 1, h: 1, cost: buildCost(420), category: 'landscape' },
+  { kind: 'gazebo', name: '정자', emoji: '🛕', w: 1, h: 1, cost: buildCost(480), category: 'landscape' },
+  // 옛 저장 호환(목록에는 새 개별 아이템으로 대체)
+  { kind: 'tree', name: '나무', emoji: '🌳', w: 1, h: 1, cost: buildCost(20, 0, 0, 1), category: 'landscape', legacy: true },
+  { kind: 'flowers', name: '꽃', emoji: '🌸', w: 1, h: 1, cost: buildCost(15), category: 'landscape', legacy: true },
 ];
 
 function parseSize(size: string | undefined): { w: number; h: number } {

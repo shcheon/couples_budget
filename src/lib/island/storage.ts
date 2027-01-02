@@ -182,6 +182,16 @@ const BUILDING_KINDS: Building['kind'][] = [
   'bench',
   'tree',
   'flowers',
+  'palm',
+  'hibiscus',
+  'rose',
+  'plumeria',
+  'fountain',
+  'parasol',
+  'sunbed',
+  'flower-arch',
+  'stone-lantern',
+  'gazebo',
   'bridge',
   'shuttle-stop',
   'warehouse',
@@ -498,6 +508,21 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     if (ordered.length > 0) guest.ordered = ordered.slice(0, 20);
   }
   if (value.atDock === true) guest.atDock = true;
+  // 2027-01-02 — 테이크아웃 컵을 들고 다니며 홀짝 마시는 연출
+  if (typeof value.holdingDrink === 'string' && (CAFE_MENU_IDS as string[]).includes(value.holdingDrink)) {
+    guest.holdingDrink = value.holdingDrink as CafeMenuId;
+  }
+  if (typeof value.drinkUntil === 'number' && Number.isFinite(value.drinkUntil)) {
+    guest.drinkUntil = num(value.drinkUntil, 0, { min: 0, max: 2000, int: true });
+  }
+  // 2027-01-02 — 조경 감상 기록 (관광 만족도 가점 · 같은 조경 중복 감상 방지)
+  if (typeof value.decorSeen === 'number' && Number.isFinite(value.decorSeen)) {
+    guest.decorSeen = num(value.decorSeen, 0, { min: 0, max: 200, int: true });
+  }
+  if (Array.isArray(value.decorSeenIds)) {
+    const ids = value.decorSeenIds.filter((v): v is string => typeof v === 'string' && v.length > 0);
+    if (ids.length > 0) guest.decorSeenIds = ids.slice(0, 80);
+  }
   return guest;
 }
 
@@ -1216,6 +1241,9 @@ export function normalizeState(raw: unknown): IslandState | null {
   const cafe = normalizeCafeState(raw.cafe, buildings);
   // 2027-01-02 — 나무 부두 업그레이드 Lv.1~100 (없으면 Lv.1 — 옛 세이브 호환)
   const dockUpgradeLv = num(raw.dockUpgradeLv, 1, { min: 1, max: 100, int: true });
+  // 2027-01-02 — 조경 감상 누적 점수 (옛 저장에는 없다)
+  const decorViewedRaw = num(raw.decorViewed, 0, { min: 0, max: 9999999 });
+  const decorViewed = decorViewedRaw > 0 ? decorViewedRaw : undefined;
 
   // 조명은 언제나 지금 시각의 시간대(또는 미리보기 오버라이드)에서 다시 계산한다 (Phase 5)
   time.lighting = effectiveLighting(time.minute, null);
@@ -1247,6 +1275,7 @@ export function normalizeState(raw: unknown): IslandState | null {
     appeal,
     cafe,
     dockUpgradeLv,
+    ...(decorViewed !== undefined ? { decorViewed } : {}),
   };
   // 큰 섬인데 군도 정보가 없는 옛 저장이면 군도를 만들어 준다
   return ensureArchipelago(state);

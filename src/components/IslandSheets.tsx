@@ -462,13 +462,14 @@ export function BuildSheet({
     { id: 'tour', emoji: '🔭', name: '관광', ids: ['souvenir','observatory','museum','pool','garden','ski'] },
     { id: 'stay', emoji: '🛏️', name: '숙박 · 휴식', ids: ['bathhouse','pension','onsen'] },
     { id: 'resource', emoji: '⛏️', name: '자원채취', ids: [] as string[] },
-    { id: 'props', emoji: '🌳', name: '소품 · 시설', ids: [] as string[] },
+    { id: 'props', emoji: '🌳', name: '조경 · 휴식', ids: [] as string[] },
   ];
   // 2027-01-02 사용자 요청 "자원채취 카테고리에 모닥불을 넣어" · "땅 확장하기를 자원채취 카테고리로 이동시켜줘"
   const resourceKinds = ['warehouse', 'vegetable-garden', 'fishing-spot', 'campfire'];
   // 2027-01-02 사용자 요청 "나무부두 마케팅 오피스는 관광카테고리로 옮겨줘" — 소품·시설이 아닌 관광으로
   const tourLandscapeKinds = ['dock', 'marketing-office'];
   const landscapeSpecs = LANDSCAPE_SPECS.filter((spec) => {
+    if (spec.legacy) return false; // 2027-01-02 — 옛 통합 항목(나무·꽃)은 개별 아이템으로 대체
     if (spec.kind === 'dock' && state.buildings.some((b) => b.kind === 'dock')) return false;
     if (category === 'resource') return resourceKinds.includes(spec.kind);
     if (category === 'tour') return tourLandscapeKinds.includes(spec.kind);
@@ -1302,8 +1303,12 @@ export function CafeShopSheet({
   const cook = model.upgrades.find((u) => u.id === 'cook')!;
   const response = model.upgrades.find((u) => u.id === 'response')!;
   const timeLabel = (secondsText: string) => t('{n}초', { n: secondsText });
-  /** 0.25 → '+0.3' 처럼 소수 한 자리 보너스 표기 */
-  const bonusLabel = (value: number) => `+${(Math.round(value * 10) / 10).toFixed(1)}`;
+  /** 0.05 → '+0.05', 0.2 → '+0.2' 처럼 소수 두 자리까지 보너스 표기 (2027-01-02 레벨마다 +0.05 씩 오르는 게 보이게) */
+  const bonusLabel = (value: number) => {
+    const v = Math.round(value * 100) / 100;
+    const txt = Math.abs(v * 10 - Math.round(v * 10)) < 1e-6 ? v.toFixed(1) : v.toFixed(2);
+    return `+${txt}`;
+  };
   const responseShown = response.isMax ? response.value : response.nextValue ?? response.value;
   const responseNow = bonusLabel(response.value);
 

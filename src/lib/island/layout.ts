@@ -164,7 +164,7 @@ export function shopHeight(kind: Building['kind']): number {
 /** 가게 창구(앞벽 창문) 월드 좌표 — setGridSize 가 지금 섬 크기로 맞춰져 있어야 한다 */
 export function shopWindowWorld(b: Building): Pt {
   const q = iso(b.x + b.w * 0.45, b.y + b.h);
-  return { x: q.x, y: q.y - shopHeight(b.kind) * 0.42 };
+  return { x: q.x, y: q.y - (shopHeight(b.kind) * 1.24 + 2) * 0.48 };
 }
 
 /** 건물 발자국에 물 타일이 하나라도 있는가 (해안 바다 낚시터 판정) */
@@ -497,7 +497,7 @@ export function speedAtTile(island: IslandGrid, gx: number, gy: number): number 
 }
 
 /** 평소 탭이 걸리지 않는 소품 — 돌길이 자꾸 클릭돼 불편하다는 피드백. 제거 모드에서만 선택된다 */
-const PROP_KINDS = new Set(['stone-path', 'lamp', 'bench', 'tree', 'flowers', 'tent', 'campfire']);
+const PROP_KINDS = new Set(['stone-path', 'lamp', 'bench', 'tree', 'flowers', 'tent', 'campfire', 'palm', 'hibiscus', 'rose', 'plumeria', 'fountain', 'parasol', 'sunbed', 'flower-arch', 'stone-lantern', 'gazebo']);
 export function isPropKind(kind: string): boolean { return PROP_KINDS.has(kind); }
 
 export interface HitResult {
