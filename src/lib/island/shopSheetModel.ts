@@ -6,9 +6,9 @@
  *
  * 카페 시트 구성 (위→아래):
  *  - 헤더: 아이콘 · 이름 · 철거 / 닫기
- *  - 핵심 지표: 누적 매출 (K/M)
- *  - 생산 능력: 직원 N명 + 해금된 메뉴만 활성 카드 (실제 제작 시간(초) — 직원 수·요리 숙련도 반영)
- *  - 직원 · 강화: 직원 고용 · 요리 숙련도 강화(Lv.1~100) · 고객 응대 강화(Lv.1~100, 리뷰 만족도 ★ 보너스)
+ *  - 생산 능력 헤더: 카페 누적 매출 (K/M · 2027-01-02 v2.1.118 에서 🧑‍🍳 N 자리로 이동)
+ *  - 생산 능력: 해금된 메뉴만 활성 카드 (제작 시간(초) — 직원 수·숙련도 반영 + 메뉴별 누적 매출 K/M)
+ *  - 직원 · 강화: 직원 고용(최대 5명 · 얼굴 아이콘) · 숙련도 강화(Lv.1~100 · Lv.100 -70%) · 고객 응대 강화(Lv.1~100, 리뷰 만족도 ★ 보너스) · 웨이팅 강화(Lv.1~20 · 최대 20명)
  *    — 2027-01-02 지시 "커피머신은 빼자" 로 커피머신 행은 없다 (동시 제조 슬롯 = 직원 수)
  *  - 미해금 메뉴: 해금 안 된 메뉴만 잠금 카드 + 해금 비용(K/M) + 해금 버튼 (모두 해금되면 빈 목록)
  *  - 리뷰: 실제 방문 리뷰만 (0건이면 평점 `—`)
@@ -18,6 +18,7 @@ import {
   CAFE_LEVEL_MAX,
   CAFE_MENUS,
   CAFE_STAFF_MAX,
+  CAFE_WAITING_MAX,
   cafeCookUpgradeCost,
   cafeCookingPct,
   cafeMenuUnlocked,
@@ -26,6 +27,7 @@ import {
   cafeSeconds,
   cafeShopState,
   cafeStaffCount,
+  cafeWaitingUpgradeCost,
   type CafeMenuDef,
 } from './cafe';
 import { compactNumber } from './format';
@@ -44,24 +46,25 @@ export interface ShopSheetProductionItem {
   /** 판매가 (G) */
   price: number;
   priceText: string;
+  /** 2027-01-02 (v2.1.118) — 이 메뉴의 누적 매출액 (G) + K/M 표기 */
+  sales: number;
+  salesText: string;
 }
 
 export interface ShopSheetLockedMenu {
   id: CafeMenuId;
   emoji: string;
   name: string;
-  price: number;
-  priceText: string;
   unlockCost: number;
-  /** K/M 축약 (100K · 200K · 300K) */
+  /** K/M 축약 (0 · 100K · 200K · 300K) */
   unlockCostText: string;
   canAfford: boolean;
 }
 
 export interface ShopSheetUpgradeModel {
-  id: 'cook' | 'response';
+  id: 'cook' | 'response' | 'waiting';
   emoji: string;
-  /** i18n 키: '요리 숙련도 강화' | '고객 응대 강화' */
+  /** i18n 키: '숙련도 강화' | '고객 응대 강화' | '웨이팅 강화' */
   nameKey: string;
   level: number;
   maxLevel: number;
@@ -83,6 +86,10 @@ export interface ShopSheetCafeModel {
   name: string;
   staffCount: number;
   staffMax: number;
+  /** 웨이팅 강화 Lv.1~20 · 대기 정원 (명) */
+  waitingLv: number;
+  waitingCap: number;
+  waitingMax: number;
   totalSales: number;
   totalSalesText: string;
   production: ShopSheetProductionItem[];
@@ -111,8 +118,9 @@ export function formatMoney(value: number): string {
   return compactNumber(value);
 }
 
-function productionItem(menu: CafeMenuDef, staffCount: number, cookLv: number): ShopSheetProductionItem {
+function productionItem(menu: CafeMenuDef, staffCount: number, cookLv: number, menuSales: Partial<Record<CafeMenuId, number>>): ShopSheetProductionItem {
   const seconds = cafeSeconds(menu.id, staffCount, cookLv);
+  const sales = Math.max(0, Math.round(menuSales[menu.id] ?? 0));
   return {
     id: menu.id,
     emoji: menu.emoji,
@@ -121,6 +129,8 @@ function productionItem(menu: CafeMenuDef, staffCount: number, cookLv: number): 
     secondsText: formatSecondsText(seconds),
     price: menu.price,
     priceText: formatMoney(menu.price),
+    sales,
+    salesText: formatMoney(sales),
   };
 }
 
@@ -141,14 +151,18 @@ export function buildCafeShopSheetModel(state: IslandState, shopId: string): Sho
   const locked = staffCount <= 0;
   const totalSales = building.totalSales ?? building.todaySales ?? 0;
   const stats = shopReviewStats(state, shopId);
-  const hireCost = hireCostFor(staffCount);
+  const hireCost = hireCostFor(staffCount, CAFE_STAFF_MAX);
   const cookCost = cafeCookUpgradeCost(cs.cookLv);
   const responseCost = cafeResponseUpgradeCost(cs.responseLv);
-  const cookPct = Math.round(cafeCookingPct(cs.cookLv) * 100);
-  const nextCookPct = cs.cookLv < CAFE_LEVEL_MAX ? Math.round(cafeCookingPct(cs.cookLv + 1) * 100) : null;
-  // 2027-01-02 — 고객 응대 강화는 리뷰 만족도(★ 별점) 보너스 (0 ~ 4.0)
+  const waitingCost = cafeWaitingUpgradeCost(cs.waitingLv);
+  const waitingCap = cs.waitingLv;
+  // 숙련도 단축률 (%) — 소수 첫째 자리까지 (레벨당 약 +0.7%) · Lv.1 0 → Lv.100 70
+  const cookPct = Math.round(cafeCookingPct(cs.cookLv) * 1000) / 10;
+  const nextCookPct = cs.cookLv < CAFE_LEVEL_MAX ? Math.round(cafeCookingPct(cs.cookLv + 1) * 1000) / 10 : null;
+  // 2027-01-02 — 고객 응대 강화는 리뷰 만족도(★ 별점) 보너스 (0 ~ 4.95)
   const responseBonus = cafeResponseBonus(cs.responseLv);
   const nextResponseBonus = cs.responseLv < CAFE_LEVEL_MAX ? cafeResponseBonus(cs.responseLv + 1) : null;
+  const menuSales = cs.menuSales ?? {};
 
   const unlockedMenus = CAFE_MENUS.filter((menu) => cafeMenuUnlocked(state, shopId, menu.id));
   const lockedMenus = CAFE_MENUS.filter((menu) => !cafeMenuUnlocked(state, shopId, menu.id));
@@ -159,15 +173,16 @@ export function buildCafeShopSheetModel(state: IslandState, shopId: string): Sho
     name: building.name,
     staffCount,
     staffMax: CAFE_STAFF_MAX,
+    waitingLv: cs.waitingLv,
+    waitingCap,
+    waitingMax: CAFE_WAITING_MAX,
     totalSales,
     totalSalesText: formatMoney(totalSales),
-    production: unlockedMenus.map((menu) => productionItem(menu, staffCount, cs.cookLv)),
+    production: unlockedMenus.map((menu) => productionItem(menu, staffCount, cs.cookLv, menuSales)),
     lockedMenus: lockedMenus.map((menu) => ({
       id: menu.id,
       emoji: menu.emoji,
       name: menu.name,
-      price: menu.price,
-      priceText: formatMoney(menu.price),
       unlockCost: menu.unlockCost,
       unlockCostText: formatMoney(menu.unlockCost),
       canAfford: state.resources.coin >= menu.unlockCost,
@@ -183,7 +198,7 @@ export function buildCafeShopSheetModel(state: IslandState, shopId: string): Sho
       {
         id: 'cook',
         emoji: '🍳',
-        nameKey: '요리 숙련도 강화',
+        nameKey: '숙련도 강화',
         level: cs.cookLv,
         maxLevel: CAFE_LEVEL_MAX,
         isMax: cs.cookLv >= CAFE_LEVEL_MAX,
@@ -207,6 +222,20 @@ export function buildCafeShopSheetModel(state: IslandState, shopId: string): Sho
         costText: responseCost === null ? null : formatMoney(responseCost),
         locked,
         canBuy: !locked && responseCost !== null && state.resources.coin >= responseCost,
+      },
+      {
+        id: 'waiting',
+        emoji: '⏳',
+        nameKey: '웨이팅 강화',
+        level: cs.waitingLv,
+        maxLevel: CAFE_WAITING_MAX,
+        isMax: cs.waitingLv >= CAFE_WAITING_MAX,
+        value: waitingCap,
+        nextValue: cs.waitingLv < CAFE_WAITING_MAX ? cs.waitingLv + 1 : null,
+        cost: waitingCost,
+        costText: waitingCost === null ? null : formatMoney(waitingCost),
+        locked,
+        canBuy: !locked && waitingCost !== null && state.resources.coin >= waitingCost,
       },
     ],
     reviews: {

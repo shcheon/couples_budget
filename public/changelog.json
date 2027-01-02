@@ -1,7 +1,24 @@
 {
   "app": "리치봉봉",
-  "updated": "2027-01-02",
+  "updated": "2027-01-03",
   "versions": [
+    {
+      "version": "v2.1.118",
+      "date": "2027-01-03",
+      "title": "봉봉 아일랜드 카페 웨이팅 강화(최대 20명) · 숙련도 Lv.100 -70% 균등 배분 · 직원 최대 5명(1명당 -5%) · 생산 능력 누적 매출·메뉴별 누적 매출 · 하단 탭 닫힘/열림 통일 · 본토 아파트 출발 & 22시 이후 귀가",
+      "items": [
+        "[Feat] 테이크아웃 카페 웨이팅 강화 — `types.ts` `CafeShopState.waitingLv`(기본 2명 · Lv.1~20) · `cafe.ts` `cafeWaitingCap`(레벨 = 대기 정원, 최대 20명)·`cafeWaitingUpgradeCost`(0G)·`upgradeCafeWaiting`(직원 0명이면 잠금) · `guests.ts` 테이크아웃 카페 대기줄 상한 = `waitingCap`(수용 인원×2 → 웨이팅 정원) · 정원 안 손님 `queueGrace` — 오래 기다려도 대기 감점(waitedMinutes 0)·불만·이탈 없이 얌전히 대기 · 정원이 꽉 찬 뒤 도착한 손님만 기존 이탈·불만 처리 · `shopSheetModel.ts`/`IslandSheets.tsx` 카페 시트 `⏳ 웨이팅 Lv.N · N명` 행",
+        "[Change] 명칭 변경 — `요리` → `숙련도`, `직원` → `직원 고용` (카페 시트 행 제목 · en/ja/zh i18n `숙련도`·`숙련도 강화`·`웨이팅`·`웨이팅 강화` 추가)",
+        "[Balance] 숙련도 제작 시간 단축 Lv.1 0% → Lv.100 70% 균등 배분 — `cafe.ts` `cafeCookingPct = ((lv-1)/99) × 0.70` (레벨당 약 +0.707%p · 단조 증가) · 시트 표기는 소수 첫째 자리(`-8.5%`) · 최소 제작 시간 하한 유지",
+        "[Balance] 직원 최대 5명 · 직원 1명당 제작 시간 -5% — `CAFE_STAFF_MAX=5` · `cafeStaffFactor`: 0명 1.00 · 1명 0.95 · 2명 0.90 · 3명 0.85 · 4명 0.80 · 5명 0.75(최대 -25%) · `shopOps.ts` `staffMaxFor(kind)`(카페 5명 · 다른 가게는 기존 3명) · `HIRE_COSTS` 5칸(0G)",
+        "[UI] 직원 고용 행 — 숫자 `1/5` 대신 아랫줄(effectLabel)에 🧑‍🍳 사람 얼굴 아이콘 5칸(현재 인원 진하게 · 빈 자리 흐리게)",
+        "[UI] 생산 능력 개편 — 헤더의 `🧑‍🍳 N` 제거, 그 자리에 카페 누적 매출(`누적 매출` + gold 코인 아이콘 + K/M) · 헤더 우측의 중복 누적 매출 슬림 칩 제거 · 해금된 메뉴 카드에 제작 시간 + **메뉴별 누적 매출**(`CafeShopState.menuSales` · `guests.ts` 카페 판매 시 메뉴별 누적 · `storage.ts`/`cafeShopState` 정규화 호환)",
+        "[UI] 미해금 메뉴 카드 — 메뉴 이름 아래 코인 판매가(비용) 줄 제거, 해금 버튼의 비용 표시만 깔끔하게 유지",
+        "[UI] 하단 탭 바 닫힘/열림 색상·크기 통일 — `index.css` `.isl-dock:not(.is-merged)` 도 `.is-merged` 와 같은 종이 배경 · 46px 탭 버튼 · 30px 아이콘 타일(18px SVG) · 같은 글자색·둥근 모서리 · 활성 탭은 잎(leaf) 초록 강조",
+        "[Feat] 본토 관광객 아파트 출발 — `mainland.ts` `mainlandApartmentDoors`(townhouse·hotel 문 앞) · `ferry.ts` `spawnMainlandTouristsForDay` 가 아파트 문 앞에서 스폰해 거리로 걸어 나옴 · `mainlandHomeTarget` 도 아파트 문 앞으로 귀가 · 06:00~08:00 선착장 이동·페리 탑승 유지",
+        "[Feat] 본토 22:00~06:00 밤 귀가 — `guests.ts` `isMainlandNight(22:00~06:00)` · 밤에는 본토의 모든 관광객이 `goHome`(아파트 문 앞 도착 시 제거) · 밤에는 새 관광객이 스폰되지 않아 거리가 조용 · 아침 06:00 다시 아파트 문 앞에서 스폰"
+      ]
+    },
     {
       "version": "v2.1.117",
       "date": "2027-01-02",

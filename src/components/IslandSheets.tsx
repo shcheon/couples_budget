@@ -1279,6 +1279,7 @@ export function CafeShopSheet({
   onHire,
   onCafeCook,
   onCafeResponse,
+  onCafeWaiting,
   onBuyMachine,
   onUnlockMenu,
   demolish,
@@ -1287,6 +1288,7 @@ export function CafeShopSheet({
   onHire: (shopId: string) => void;
   onCafeCook: (shopId: string) => void;
   onCafeResponse: (shopId: string) => void;
+  onCafeWaiting: (shopId: string) => void;
   onBuyMachine: (shopId: string) => void;
   onUnlockMenu: (shopId: string, menu: CafeMenuId) => void;
   demolish?: DemolishProps;
@@ -1302,6 +1304,7 @@ export function CafeShopSheet({
   const reviews = shopSheetReviews(state, shopId, 10);
   const cook = model.upgrades.find((u) => u.id === 'cook')!;
   const response = model.upgrades.find((u) => u.id === 'response')!;
+  const waiting = model.upgrades.find((u) => u.id === 'waiting')!;
   const timeLabel = (secondsText: string) => t('{n}초', { n: secondsText });
   /** 0.05 → '+0.05', 0.2 → '+0.2' 처럼 소수 두 자리까지 보너스 표기 (2027-01-02 레벨마다 +0.05 씩 오르는 게 보이게) */
   const bonusLabel = (value: number) => {
@@ -1311,13 +1314,22 @@ export function CafeShopSheet({
   };
   const responseShown = response.isMax ? response.value : response.nextValue ?? response.value;
   const responseNow = bonusLabel(response.value);
+  /** 2027-01-02 (v2.1.118) — 직원 고용 행: 숫자 1/5 대신 사람 얼굴 아이콘(현재 인원 진하게 + 빈 자리 흐리게) */
+  const staffFaces = (
+    <span className="isl-tpl-faces" data-cafe-staff-faces={model.staffCount} aria-hidden="true">
+      {Array.from({ length: model.staffMax }, (_, i) => (
+        <span key={i} className={i < model.staffCount ? 'isl-tpl-face is-on' : 'isl-tpl-face is-off'}>{'🧑‍🍳'}</span>
+      ))}
+    </span>
+  );
 
   const rows: ShopSheetTemplateRow[] = [
     {
       key: 'hire',
       emoji: '🧑‍🍳',
-      title: t('직원'),
-      levelLabel: `${model.staffCount}/${model.staffMax}`,
+      title: t('직원 고용'),
+      // 2027-01-02 (v2.1.118) — 숫자(1/5) 대신 아랫줄에 사람 얼굴 아이콘 개수로 표시
+      effectLabel: staffFaces,
       isMax: model.hire.full,
       locked: false,
       canBuy: model.hire.canHire,
@@ -1331,9 +1343,9 @@ export function CafeShopSheet({
     {
       key: 'cook',
       emoji: '🍳',
-      title: t('요리'),
+      title: t('숙련도'),
       levelLabel: `Lv.${cook.level}`,
-      // 2027-01-02 텍스트 최소화 — 긴 설명 대신 짧은 수치 하나 (제작 시간 -15%)
+      // 2027-01-02 (v2.1.118) — 숙련도 Lv.1 0% → Lv.100 70% 균등 배분 · 짧은 수치 하나 (제작 시간 -N%)
       effectLabel: `-${cook.isMax ? cook.value : cook.nextValue ?? cook.value}%`,
       isMax: cook.isMax,
       locked: cook.locked,
@@ -1341,7 +1353,7 @@ export function CafeShopSheet({
       costLabel: cook.costText,
       onAct: () => onCafeCook(building.id),
       dataAttrs: { 'data-cafe-upgrade': 'cook', 'data-level': cook.level, 'data-cost': cook.cost ?? '' },
-      ariaLabel: `${t('요리 숙련도 강화')} Lv.${cook.level}`,
+      ariaLabel: `${t('숙련도 강화')} Lv.${cook.level}`,
     },
     {
       key: 'response',
@@ -1363,6 +1375,26 @@ export function CafeShopSheet({
       },
       ariaLabel: `${t('고객 응대 강화')} Lv.${response.level} · ★ ${responseNow}`,
     },
+    {
+      key: 'waiting',
+      emoji: '⏳',
+      title: t('웨이팅'),
+      levelLabel: `Lv.${waiting.level}`,
+      // 2027-01-02 (v2.1.118) — 대기 정원 (기본 2명 → 최대 20명). 이 정원 안의 손님은 대기 감점·불만·이탈 없음
+      effectLabel: t('{n}명', { n: waiting.isMax ? waiting.value : waiting.nextValue ?? waiting.value }),
+      isMax: waiting.isMax,
+      locked: waiting.locked,
+      canBuy: waiting.canBuy,
+      costLabel: waiting.costText,
+      onAct: () => onCafeWaiting(building.id),
+      dataAttrs: {
+        'data-cafe-upgrade': 'waiting',
+        'data-level': waiting.level,
+        'data-cost': waiting.cost ?? '',
+        'data-waiting-cap': waiting.value,
+      },
+      ariaLabel: `${t('웨이팅 강화')} Lv.${waiting.level} · ${t('{n}명', { n: waiting.value })}`,
+    },
   ];
 
   return (
@@ -1373,18 +1405,28 @@ export function CafeShopSheet({
       title={t(building.name)}
       onClose={onClose}
       demolish={demolish}
-      metric={{ label: t('누적 매출'), icon: <ResourceIcon kind="gold" size={16} />, value: model.totalSalesText, stat: 'totalSales' }}
       production={{
         title: t('생산 능력'),
-        staffLabel: t('직원 {n}명', { n: model.staffCount }),
-        staffIcon: '🧑‍🍳',
-        staffCount: model.staffCount,
+        // 2027-01-02 (v2.1.118) — 🧑‍🍳 N 대신 카페 누적 매출을 그 자리에 깔끔하게 (헤더 중복 칩은 제거됨)
+        headRight: (
+          <span className="isl-tpl-sales" data-cafe-total-sales={model.totalSalesText} data-stat="totalSales" aria-label={`${t('누적 매출')} ${model.totalSalesText}`} title={t('누적 매출')}>
+            <span className="isl-tpl-sales-label">{t('누적 매출')}</span>
+            <ResourceIcon kind="gold" size={14} />
+            <b data-tpl-metric-value="1">{model.totalSalesText}</b>
+          </span>
+        ),
         items: model.production.map((item) => ({
           id: item.id,
           emoji: item.emoji,
           name: t(item.name),
           timeLabel: timeLabel(item.secondsText),
-          subLabel: (<><ResourceIcon kind="gold" size={12} /><span>{item.priceText}</span></>),
+          // 2027-01-02 (v2.1.118) — 판매가 대신 메뉴별 누적 매출액 (K/M)
+          subLabel: (
+            <span className="isl-tpl-menu-sales" data-cafe-menu-sales={item.salesText} aria-label={`${t('누적 매출')} ${item.salesText}`} title={t('누적 매출')}>
+              <ResourceIcon kind="gold" size={12} />
+              <span>{item.salesText}</span>
+            </span>
+          ),
           dataAttrs: { 'data-seconds': item.seconds },
         })),
         emptyLabel: t('아직 해금된 메뉴가 없어요'),

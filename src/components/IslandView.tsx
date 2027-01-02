@@ -28,6 +28,7 @@ import {
   unlockCafeMenu,
   upgradeCafeCook,
   upgradeCafeResponse,
+  upgradeCafeWaiting,
 } from '../lib/island/cafe';
 import type { CafeMenuId } from '../lib/island/types';
 import { getIslandAudio } from '../lib/island/audio';
@@ -747,6 +748,25 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         update(() => res.state);
         audio.playSfx('levelup');
         showToast(t('고객 응대 강화 · Lv.{lv}', { lv: res.level ?? 1 }));
+      } else if (res.reason === 'no-staff') {
+        showToast(t('직원을 먼저 고용해 주세요'));
+      } else if (res.reason === 'max') {
+        showToast(t('최고'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
+
+  /** 2027-01-02 (v2.1.118) — 웨이팅 강화: 대기 정원 Lv.1~20 (최대 20명) */
+  const handleCafeWaiting = useCallback(
+    (targetShopId: string) => {
+      const res = upgradeCafeWaiting(state, targetShopId);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('levelup');
+        showToast(t('웨이팅 강화 · Lv.{lv} ({n}명)', { lv: res.level ?? 1, n: res.level ?? 1 }));
       } else if (res.reason === 'no-staff') {
         showToast(t('직원을 먼저 고용해 주세요'));
       } else if (res.reason === 'max') {
@@ -1724,6 +1744,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               onHire={handleHire}
               onCafeCook={handleCafeCook}
               onCafeResponse={handleCafeResponse}
+              onCafeWaiting={handleCafeWaiting}
               onBuyMachine={handleCafeMachine}
               onUnlockMenu={handleUnlockMenu}
               demolish={demolishProps}

@@ -21,6 +21,7 @@
  * Phase 9+ (마케팅 · 날씨 · 계절 비수기 0.6배 특가 · 특별 손님 · 미식가 팁) 은 여기에 없다.
  */
 import { GRADES, SHOPS, skillUpCost, type DummyShop } from './dummy';
+import { CAFE_STAFF_MAX } from './cafe';
 import { homeLand } from './fog';
 import {
   addReputationBonus,
@@ -128,10 +129,10 @@ export function gradeEmoji(grade: IngredientGrade): string {
 
 /* ---------- 스킬 · 직원 ---------- */
 
-/** 가게당 최대 직원 3명 (GDD §10-G ④) */
+/** 가게당 최대 직원 3명 (GDD §10-G ④) — 테이크아웃 카페는 5명 (`CAFE_STAFF_MAX` · `staffMaxFor`) */
 export const STAFF_MAX = 3;
-/** n번째 고용비 — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용): 전부 0 */
-export const HIRE_COSTS = [0, 0, 0] as const;
+/** n번째 고용비 — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용): 전부 0 (카페 5명까지) */
+export const HIRE_COSTS = [0, 0, 0, 0, 0] as const;
 /** 스킬 축별 1레벨당 보정 (GDD §10-G ④) */
 export const SKILL_COOK_PER_LEVEL = 0.012;
 export const SKILL_SPEED_PER_LEVEL = 0.03;
@@ -142,8 +143,13 @@ export const MAIN_SKILL_MULT = 1.5;
 /** 대만족 서비스 팁 기본 비율 — 20% (Phase 6 기본값) */
 export const BASE_TIP_RATE = 0.2;
 
-export function hireCostFor(staffCount: number): number | null {
-  return staffCount >= 0 && staffCount < HIRE_COSTS.length ? HIRE_COSTS[staffCount] : null;
+/** 가게 종류별 최대 직원 수 — 2027-01-02 (v2.1.118): 테이크아웃 카페는 5명, 나머지는 3명 */
+export function staffMaxFor(kind: Building['kind']): number {
+  return kind === 'takeout-cafe' ? CAFE_STAFF_MAX : STAFF_MAX;
+}
+
+export function hireCostFor(staffCount: number, max: number = STAFF_MAX): number | null {
+  return staffCount >= 0 && staffCount < Math.min(max, HIRE_COSTS.length) ? HIRE_COSTS[staffCount] : null;
 }
 
 /**
@@ -800,7 +806,7 @@ export function hireStaff(state: IslandState, shopId: string): OpResult {
   const building = state.buildings.find((b) => b.id === shopId);
   if (!building || !isShopKind(building.kind)) return { ok: false, state, reason: 'missing' };
   const count = state.staff.filter((member) => member.shopId === shopId).length;
-  const cost = hireCostFor(count);
+  const cost = hireCostFor(count, staffMaxFor(building.kind));
   if (cost === null) return { ok: false, state, reason: 'max' };
   if (state.resources.coin < cost) return { ok: false, state, reason: 'coin', cost };
   const funded = applyResourceDelta(state, { coin: -cost });

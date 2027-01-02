@@ -200,12 +200,17 @@ export type BoatSize = 'small' | 'medium' | 'large';
 /** 2027-01-02 — 테이크아웃 카페 메뉴 4종 */
 export type CafeMenuId = 'americano' | 'cappuccino' | 'latte' | 'ade';
 
-/** 2027-01-02 — 테이크아웃 카페 운영 상태 (가게 id 별): 요리 숙련도·고객 응대 Lv.1~5 · 커피머신 대수 · 해금 메뉴 */
+/** 2027-01-02 — 테이크아웃 카페 운영 상태 (가게 id 별): 숙련도·고객 응대·웨이팅 · 커피머신 대수 · 해금 메뉴 · 메뉴별 누적 매출 */
 export interface CafeShopState {
+  /** 숙련도 Lv.1~100 — 제작 시간 단축 (Lv.1 0% → Lv.100 70% 를 균등 배분) */
   cookLv: number;
   responseLv: number;
+  /** 웨이팅(대기줄) 강화 Lv.1~20 — 대기 정원 `waitingCap = waitingLv` (최대 20명) */
+  waitingLv: number;
   machines: number;
   unlocked: CafeMenuId[];
+  /** 2027-01-02 — 메뉴별 누적 매출액 (G) */
+  menuSales?: Partial<Record<CafeMenuId, number>>;
 }
 
 export interface CafeState {
@@ -677,6 +682,8 @@ export interface IslandGuest {
   decorSeen?: number;
   /** 2027-01-02 — 이미 감상한 조경 건물 id 목록 (같은 조경 중복 감상 방지) */
   decorSeenIds?: string[];
+  /** 2027-01-02 — 테이크아웃 카페 웨이팅 정원(`waitingCap`) 안에 선 손님: 오래 기다려도 대기 감점·불만·이탈 없음 */
+  queueGrace?: boolean;
 }
 
 /** 2027-01-02 — 본토에서 배회하다 여객선 시간표에 맞춰 섬으로 건너오는 관광객 */

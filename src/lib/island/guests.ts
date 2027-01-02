@@ -59,7 +59,9 @@ import {
   cafeCheapestUnlockedPrice,
   cafeMenu,
   cafeOrderMinutesFor,
+  cafeShopState,
   cafeSlotsFor,
+  cafeWaitingCapFor,
   DEFAULT_CAFE_MENU,
 } from './cafe';
 import { ferryCapacity, ferrySpawnCount } from './dock';
@@ -112,6 +114,7 @@ import {
   type TileXY,
 } from './layout';
 import type {
+  CafeMenuId,
   FreshState,
   GuestSimState,
   IngredientGrade,
@@ -161,6 +164,15 @@ export const ISLAND_BOARDING_START = 20 * 60;
 /** 지금이 섬 항구 승선 창구인가 — 20:00~22:00 이고 여객선이 섬에 정박 중 */
 export function isIslandBoardingWindow(minute: number, ferry: { phase: string }): boolean {
   return minute >= ISLAND_BOARDING_START && minute < FERRY_ISLAND_DEPARTURE && ferry.phase === 'island';
+}
+/**
+ * 2027-01-02 (v2.1.118) — 본토의 밤 (22:00 ~ 다음 날 06:00).
+ *  이 시간에는 본토 거리의 모든 관광객이 아파트(집)로 걸어 들어가 귀가한다 (`goHome` → 도착 시 제거).
+ *  `minute` 은 06:00(=360)~다음날 02:00(=1560) 범위라 1440 시간제로 접어 판정한다.
+ */
+export function isMainlandNight(minute: number): boolean {
+  const m = ((Math.floor(minute) % 1440) + 1440) % 1440;
+  return m >= 22 * 60 || m < 6 * 60;
 }
 /* ---------- 2027-01-02 — 교통은 본토 ↔ 섬 항구 여객선 1척(하루 1회 왕복 08:00 · 22:00)뿐이다 ----------
  * 옛 랜덤 손님 배(정기 돛단배 · 수시 배 · 여객선 12명 · 수상비행기 · 열기구 · 크루즈)는 없앴다.
@@ -559,7 +571,8 @@ function buildShopRuntimes(state: IslandState): Map<string, ShopRuntime> {
   for (const b of state.buildings) {
     if (!isShopOpen(b, state.time.season)) continue;
     const capacity = shopCapacity(b);
-    const queueMax = Math.max(1, capacity * QUEUE_MAX_MULTIPLIER);
+    // 2027-01-02 (v2.1.118) — 테이크아웃 카페 대기줄 상한 = 웨이팅 정원(`waitingCap` · Lv.1~20, 최대 20명)
+    const queueMax = b.kind === 'takeout-cafe' ? cafeWaitingCapFor(state, b.id) : Math.max(1, capacity * QUEUE_MAX_MULTIPLIER);
     const layout = queueSlotsFor(state, b, Math.min(24, queueMax));
     map.set(b.id, {
       b,
@@ -779,7 +792,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     // ②-1 본토 관광객 — 항구(부두) 유무와 상관없이 본토 육지를 배회한다 (승선·출항은 부두가 있을 때만)
     //  2027-01-02 — 귀가(goHome) 중인 사람은 "배를 기다리는 관광객" 이 아니다 (도시로 걸어 들어가면 사라진다)
     const activeTouristCount = () => mainlandTourists.filter((t) => t.phase !== 'goHome').length;
-    if (activeTouristCount() === 0) {
+    // 2027-01-02 (v2.1.118) — 본토의 밤(22:00~06:00)에는 새 관광객이 나오지 않는다 (거리가 조용하다)
+    if (activeTouristCount() === 0 && !isMainlandNight(minute)) {
       const seedA = (sim.seed + today * 7919 + minute) >>> 0;
       const seeded = spawnMainlandTouristsForDay(FW, FH, minute, seedA, nextId, ferrySpawnCount(state, seedA));
       if (seeded.tourists.length > 0) {
@@ -802,6 +816,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (t.phase === 'goHome') {
         // 2027-01-02 사용자 요청 "페리가 섬에서 본토로 도착했을 때 사람은 다 내려서 집으로 가야지"
         //  — 고정 속도(2.4칸/초)로 본토 도시 건물 앞까지 걸어간 뒤 도착하면 사라진다
+        if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) homeArrived.add(t.id);
+        return;
+      }
+      // 2027-01-02 (v2.1.118) — 본토도 22:00~06:00 밤 시간에는 모든 관광객이 아파트(집)로 걸어 들어가 귀가한다
+      //  (선착장 대기·배회 중인 사람 모두 `goHome` → 문 앞에 닿으면 목록에서 제거 — 밤 거리는 조용하다)
+      if (isMainlandNight(minute)) {
+        sendTouristHome(t);
         if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) homeArrived.add(t.id);
         return;
       }
@@ -1078,6 +1099,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let islandRep = state.resources.reputation;
   let coinEarned = 0;
   const salesByShop: Record<string, number> = {};
+  /** 2027-01-02 (v2.1.118) — 카페 메뉴별 누적 매출액 (가게 id → 메뉴 id → G) */
+  const menuSalesByShop: Record<string, Partial<Record<CafeMenuId, number>>> = {};
   const goneGuestIds = new Set<number>();
   let inventory: InventoryState = state.inventory;
   let inventoryChanged = false;
@@ -1203,7 +1226,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       vip: guest.vip,
     });
     // Phase 13 — 10점 만점 만족도: 웨이팅·속도 / 음식·서비스 품질 / 유흥·즐길 거리
-    const waitedMinutes = Math.max(0, guest.waited ?? 0);
+    // 2027-01-02 (v2.1.118) — 테이크아웃 카페 웨이팅 정원 안의 손님(queueGrace)은 오래 기다려도 대기 감점 0
+    const waitedMinutes = guest.queueGrace ? 0 : Math.max(0, guest.waited ?? 0);
     // 2027-01-02 — 테이크아웃 카페: 주문한 메뉴 가격으로 결제 · 제작 속도는 메뉴 기본 시간 기준
     const isCafe = b.kind === 'takeout-cafe';
     const menuId = isCafe ? guest.menu ?? DEFAULT_CAFE_MENU : undefined;
@@ -1235,6 +1259,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     }
     coinEarned += sale.total;
     salesByShop[b.id] = (salesByShop[b.id] ?? 0) + sale.total;
+    // 2027-01-02 (v2.1.118) — 메뉴별 누적 매출액 (카페 시트 '생산 능력' 메뉴 카드에 표시)
+    if (isCafe && menuId) {
+      const byMenu = (menuSalesByShop[b.id] ??= {});
+      byMenu[menuId] = (byMenu[menuId] ?? 0) + sale.total;
+    }
     if (guest.boosted) {
       marketing = { ...marketing, todayExtraSales: marketing.todayExtraSales + sale.total };
       marketingChanged = true;
@@ -1286,6 +1315,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     guest.boosted = undefined;
     guest.vip = undefined;
     guest.waited = undefined;
+    guest.queueGrace = undefined;
     guest.queuedAt = undefined;
     guest.menu = undefined;
     guest.gx = rt.windowSpot.x;
@@ -1493,6 +1523,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             guest.slot = waiting.length;
             guest.waited = 0;
             guest.queuedAt = minute;
+            // 2027-01-02 (v2.1.118) — 테이크아웃 카페 대기 정원(`waitingCap`) 안의 손님은 오래 기다려도
+            //   대기 감점·불만·이탈 없이 얌전히 기다린다 (정원을 넘는 손님만 기존 인내·이탈 처리)
+            guest.queueGrace = rt.b.kind === 'takeout-cafe' && guest.slot < rt.queueMax;
             const spot = rt.slots[Math.min(guest.slot, rt.slots.length - 1)];
             guest.tx = spot.x;
             guest.ty = spot.y;
@@ -1599,11 +1632,15 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (!rt) {
         guest.phase = 'walk';
         guest.slot = undefined;
+        guest.queueGrace = undefined;
         continue;
       }
       // 줄이 너무 오래 걸리면 이탈한다 (맨 앞 손님은 주문 직전이라 제외)
+      // 2027-01-02 (v2.1.118) — 테이크아웃 카페 대기 정원(`waitingCap`) 안의 손님(`queueGrace`)은
+      //   아무리 기다려도 이탈·불만 없이 얌전히 기다린다. 정원을 넘는 손님만 기존 인내 한계 처리
       guest.waited = (guest.waited ?? 0) + 1;
-      if ((guest.slot ?? 0) > 0 && guest.waited > queuePatience(guest.id)) {
+      const cafeGrace = rt.b.kind === 'takeout-cafe' && (guest.queueGrace === true || (guest.slot ?? 0) < rt.queueMax);
+      if ((guest.slot ?? 0) > 0 && !cafeGrace && guest.waited > queuePatience(guest.id)) {
         const qSat = visitSatisfaction(state, rt.b, { waitedMinutes: Math.max(0, guest.waited ?? 0), grade: 'basic', fresh: 'none' }).score;
         recordReview(rt.b.id, 'bad', ratingForSatisfaction(qSat), '줄이 너무 길어서 그냥 나왔어요…', 'queue', qSat);
         guest.satSum = (guest.satSum ?? 0) + qSat;
@@ -1613,6 +1650,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.mood = 'bad';
         guest.slot = undefined;
         guest.waited = undefined;
+        guest.queueGrace = undefined;
         guest.tx = guest.gx;
         guest.ty = guest.gy;
         clearRoute(guest);
@@ -2007,6 +2045,21 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   if (coinEarned > 0 || islandRep !== state.resources.reputation) {
     const delta = Math.round((islandRep - state.resources.reputation) * 100) / 100;
     next = applyResourceDelta(next, { coin: coinEarned, reputation: delta });
+  }
+  // 2027-01-02 (v2.1.118) — 테이크아웃 카페 메뉴별 누적 매출액을 `state.cafe.shops[id].menuSales` 에 쌓는다
+  if (Object.keys(menuSalesByShop).length > 0) {
+    const shops = { ...(state.cafe?.shops ?? {}) };
+    for (const [shopId, byMenu] of Object.entries(menuSalesByShop)) {
+      const cs = cafeShopState(state, shopId);
+      const merged: Partial<Record<CafeMenuId, number>> = { ...(cs.menuSales ?? {}) };
+      for (const [menuId, amount] of Object.entries(byMenu)) {
+        if (!amount) continue;
+        const key = menuId as CafeMenuId;
+        merged[key] = (merged[key] ?? 0) + amount;
+      }
+      shops[shopId] = { ...cs, menuSales: merged };
+    }
+    next = { ...next, cafe: { shops } };
   }
   return next;
 }
