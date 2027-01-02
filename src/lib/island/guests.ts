@@ -149,6 +149,16 @@ export function shopAcceptingOrders(kind: string, minute: number): boolean {
 export function queuePatience(guestId: number): number {
   return 14 + (guestId % 7);
 }
+/**
+ * 2027-01-02 사용자 지시 "돈 다 쓰고 나면 그냥 섬을 돌아다니다가 20시부터 페리에 탑승을 하게 해. 본토로 돌아갈 사람만
+ * 페리에 타고 집에 가고, 돈이 더 있는 관광객은 놀다가 가고 싶을 때 가는 거야"
+ *  — 섬 항구 승선 창구: 20:00(1200) ~ 22:00(1320) · 여객선이 섬 항구에 정박해 있을 때만
+ */
+export const ISLAND_BOARDING_START = 20 * 60;
+/** 지금이 섬 항구 승선 창구인가 — 20:00~22:00 이고 여객선이 섬에 정박 중 */
+export function isIslandBoardingWindow(minute: number, ferry: { phase: string }): boolean {
+  return minute >= ISLAND_BOARDING_START && minute < FERRY_ISLAND_DEPARTURE && ferry.phase === 'island';
+}
 /* ---------- 2027-01-02 — 교통은 본토 ↔ 섬 항구 여객선 1척(하루 1회 왕복 08:00 · 22:00)뿐이다 ----------
  * 옛 랜덤 손님 배(정기 돛단배 · 수시 배 · 여객선 12명 · 수상비행기 · 열기구 · 크루즈)는 없앴다.
  * (ferry.ts FERRY_MAINLAND_DEPARTURE · FERRY_ISLAND_DEPARTURE · guests.ts stepMinute 여객선 블록) */
@@ -738,6 +748,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         timer: 0,
         duration: 0,
         passengers: 0,
+        toUnload: 0,
         nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
         nextIslandDepart: FERRY_ISLAND_DEPARTURE,
       };
@@ -892,6 +903,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             ...ferry,
             phase: 'to-island',
             passengers: boarded,
+            // 섬에 내릴 사람 — 섬 정박 중 20:00~22:00 에 타는 귀가 관광객과 나누어 센다
+            toUnload: boarded,
             timer: travelMinutes,
             duration: travelMinutes,
             carriedToIsland: ferry.carriedToIsland + extra,
@@ -919,7 +932,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         }
         ferryChanged = true;
       } else if (ferry.phase === 'island') {
-        if (ferry.passengers > 0) {
+        const unloadLeft = ferry.toUnload ?? 0;
+        if (unloadLeft > 0) {
           // 도착하면 한 명씩 하선 — 예산을 들고 섬에서 하루 종일 자유 관광(카페 등 소비)
           // 2027-01-02 — 관광객마다 보유금이 다르다(거지형·일반·부자형): 예산에 맞는 가게만 고른다
           const guestBudget = rollGuestBudget(rand);
@@ -938,14 +952,36 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             budget: guestBudget,
             ...(target ? { shopId: target.id, visitsLeft: rollExtraVisits(rand) } : {}),
           });
-          ferry.passengers -= 1;
+          ferry = {
+            ...ferry,
+            passengers: Math.max(0, ferry.passengers - 1),
+            toUnload: unloadLeft - 1,
+          };
           todayGuests += 1;
           totalGuests += 1;
           disembarked += 1;
         }
+        // 2027-01-02 — 20:00~22:00 승선 창구: 부두에서 귀가를 기다리는(leave + atDock) 관광객만 바로 탑승.
+        //   탑승 즉시 섬 목록에서 제거(ferryBoardedIds) + ferry.passengers += 1. 예산이 남아 만족한 관광객은 계속 섬에서 논다
+        if (minute >= ISLAND_BOARDING_START && minute < FERRY_ISLAND_DEPARTURE) {
+          let boardedNow = 0;
+          for (const g of guests) {
+            if (g.phase === 'leave' && g.atDock && !ferryBoardedIds.has(g.id)) {
+              ferryBoardedIds.add(g.id);
+              boardedNow += 1;
+            }
+          }
+          if (boardedNow > 0) {
+            ferry = {
+              ...ferry,
+              passengers: ferry.passengers + boardedNow,
+              carriedHome: ferry.carriedHome + boardedNow,
+            };
+          }
+        }
         ferryChanged = true;
-        if (minute >= ferry.nextIslandDepart && ferry.passengers === 0) {
-          // 22:00 회항 — 항구에서 귀가를 기다리던 관광객 승선 → 본토로 출항
+        if (minute >= ferry.nextIslandDepart) {
+          // 22:00 정시 회항 — 항구에서 남은 귀가 관광객을 마저 태우고 출항 (0명이어도 배는 떠난다)
           let boarding = 0;
           for (const g of guests) {
             if (g.phase === 'leave' && g.atDock && !ferryBoardedIds.has(g.id)) {
@@ -956,7 +992,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           ferry = {
             ...ferry,
             phase: 'to-mainland',
-            passengers: boarding,
+            passengers: ferry.passengers + boarding,
+            toUnload: 0,
             timer: travelMinutes,
             duration: travelMinutes,
             carriedHome: ferry.carriedHome + boarding,
@@ -992,6 +1029,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             ...ferry,
             phase: 'mainland',
             passengers: 0,
+            toUnload: 0,
             timer: 0,
             duration: 0,
             trips: homeTrips,
@@ -1258,6 +1296,23 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (queueLenOf(rt.b.id) >= rt.queueMax) continue;
       if (cafeAffordableMenus(state, rt.b.id, budget).length === 0) continue;
       return rt.b;
+    }
+    return null;
+  };
+
+  /** 2027-01-02 — 산책 목적지: 지금 선 육지(같은 섬) 안의 가까운 무작위 땅 한 칸 (군도에서는 다른 섬으로 건너가지 않는다) */
+  const pickStrollTile = (guest: IslandGuest): TileXY | null => {
+    const W = state.island.width;
+    const H = state.island.height;
+    const homeComp = comps ? compAt(comps, guest.gx, guest.gy) : -1;
+    for (let attempt = 0; attempt < 18; attempt += 1) {
+      const x = Math.max(0, Math.min(W - 1, Math.floor(guest.gx + (rand() * 2 - 1) * 9)));
+      const y = Math.max(0, Math.min(H - 1, Math.floor(guest.gy + (rand() * 2 - 1) * 6)));
+      const tile = state.island.tiles[y]?.[x];
+      if (tile === undefined || tile === 'water') continue;
+      if (Math.abs(x + 0.5 - guest.gx) < 2 && Math.abs(y + 0.5 - guest.gy) < 2) continue;
+      if (comps && homeComp >= 0 && compAt(comps, x + 0.5, y + 0.5) !== homeComp) continue;
+      return { x, y };
     }
     return null;
   };
@@ -1569,10 +1624,23 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           }
         }
       }
-    } else {
-      // leave — 부두로 돌아가 여객선 시간표에 맞춰 승선한다 (다른 섬이면 셔틀로 본섬까지)
+    } else if (guest.phase === 'leave') {
+      // 2027-01-02 — 부두로 가서 여객선을 타는 것은 20:00~22:00 (배가 섬 항구에 정박 중) 뿐이다.
+      //   그 전(08:00~20:00)에는 부두로 가지 않고 섬을 산책하며 기다린다 (stroll)
+      //   — "돈 다 쓰고 나면 그냥 섬을 돌아다니다가 20시부터 페리에 탑승을 하게 해"
+      if (!isIslandBoardingWindow(minute, ferry)) {
+        guest.phase = 'stroll';
+        guest.atDock = false;
+        guest.timer = 0;
+        guest.shopId = undefined;
+        guest.tx = guest.gx;
+        guest.ty = guest.gy;
+        clearRoute(guest);
+        continue;
+      }
+      // leave — 부두로 돌아가 20:00~22:00 승선 창구에 배를 타고 떠난다 (다른 섬이면 셔틀로 본섬까지)
       if (guest.atDock) {
-        // 항구에 도착 — 정해진 여객선 출항 시각에 승선한다 (ferry 블록에서 처리)
+        // 항구에 도착 — 승선 창구(20:00~22:00) 안이면 ferry 블록이 바로 태운다
         guest.tx = guest.gx;
         guest.ty = guest.gy;
         continue;
@@ -1593,6 +1661,50 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.ty = guest.gy;
         guest.wp = 0;
         clearRoute(guest);
+      }
+    } else {
+      // stroll — 2027-01-02: 20:00 전에는 섬 안을 천천히 돌아다니며 산책·구경한다.
+      //   20:00 승선 창구가 열리면 부두로 출발한다 (leave)
+      if (isIslandBoardingWindow(minute, ferry)) {
+        guest.phase = 'leave';
+        guest.atDock = false;
+        guest.wp = 0;
+        guest.timer = 0;
+        clearRoute(guest);
+        continue;
+      }
+      if (guest.timer > 0) {
+        guest.timer -= 1;
+        guest.tx = guest.gx;
+        guest.ty = guest.gy;
+        continue;
+      }
+      if (!guest.route || guest.wp >= guest.route.length) {
+        // 새 산책 목적지 — 지금 있는 육지 안의 무작위 땅 (군도 셔틀은 타지 않는다)
+        const target = pickStrollTile(guest);
+        clearRoute(guest);
+        if (!target) {
+          guest.timer = 3;
+          guest.tx = guest.gx;
+          guest.ty = guest.gy;
+          continue;
+        }
+        guest.route = routeToward(guest, target).route;
+        guest.routeGoal = 'stroll|';
+        guest.wp = 0;
+        if (guest.route.length === 0) {
+          clearRoute(guest);
+          guest.timer = 3 + Math.floor(rand() * 5);
+          continue;
+        }
+      }
+      const { done } = advanceAlongRoute(state, guest, 1);
+      if (done) {
+        // 목적지에 닿으면 잠시 구경·쉼 → 다시 다음 산책지로
+        clearRoute(guest);
+        guest.timer = 4 + Math.floor(rand() * 8);
+        guest.tx = guest.gx;
+        guest.ty = guest.gy;
       }
     }
   }

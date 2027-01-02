@@ -280,7 +280,8 @@ export function buildingProp(b: Building): PropDef | null {
     case 'dock': return propAt('dock', b.x + b.w, b.y + b.h, { depth: b.x + b.y + b.h, variant: 'dock', fw: b.w, fd: b.h, gx0: b.x, gy0: b.y, buildingId: b.id, seed: 1 });
     case 'lamp': return propAt('lantern', b.x + 0.5, b.y + 0.5, { scale: 1.05, buildingId: b.id, variant: 'lamp', seed: hash2(b.x, b.y, 3) % 1000 });
     case 'bench': return propAt('bench', b.x + 0.5, b.y + 0.62, { scale: 1.05, buildingId: b.id, seed: hash2(b.x, b.y, 5) % 1000 });
-    case 'tree': return propAt('roundTree', b.x + 0.5, b.y + 0.55, { scale: 0.9 + ((hash2(b.x, b.y, 1) % 20) / 100), buildingId: b.id, seed: hash2(b.x, b.y, 9) % 1000 });
+    // 2027-01-02 지시 "나무 장식은 야자수 같은걸로 바꿔" — 조경용 나무는 열대 야자수 (채취용 wood 노드는 그대로)
+    case 'tree': return propAt('palm', b.x + 0.5, b.y + 0.55, { scale: 0.86 + ((hash2(b.x, b.y, 1) % 20) / 100), buildingId: b.id, seed: hash2(b.x, b.y, 9) % 1000 });
     case 'shuttle-stop': return propAt('shuttleStop', b.x + 0.5, b.y + 0.55, { buildingId: b.id, seed: hash2(b.x, b.y, 43) % 1000 });
     case 'warehouse': return boxProp('warehouse', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: 26 },
       { variant: 'warehouse', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 47) % 1000 });
@@ -686,9 +687,10 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         break;
       }
       case 'tree': {
+        // 2027-01-02 지시 "나무 장식은 야자수 같은걸로 바꿔" — 조경용 나무는 열대 야자수 (채취용 wood 노드는 그대로 유지)
         props.push(
-          propAt('roundTree', b.x + 0.5, b.y + 0.55, {
-            scale: 0.9 + ((hash2(b.x, b.y, 1) % 20) / 100),
+          propAt('palm', b.x + 0.5, b.y + 0.55, {
+            scale: 0.86 + ((hash2(b.x, b.y, 1) % 20) / 100),
             buildingId: b.id,
             seed: hash2(b.x, b.y, 9) % 1000,
           }),

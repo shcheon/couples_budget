@@ -10,10 +10,10 @@
  *
  * 모든 함수는 순수 함수다.
  */
-import { isShopOpen } from './catalog';
+import { isShopOpen, shopDefAny } from './catalog';
 import { absoluteDay } from './layout';
 import { festivalStatusFor } from './season';
-import { cafeMenu, cafeSecondsFor } from './cafe';
+import { cafeMenu, cafeResponseBonus, cafeSecondsFor, cafeShopState } from './cafe';
 import {
   shopBaseServiceMinutes,
   shopMainSkills,
@@ -205,12 +205,15 @@ export function visitSatisfaction(
     let recovery = 0;
     if (state.recovery.apology.activeOnDay === today) recovery += QUALITY_APOLOGY_BONUS;
     if (state.recovery.remodeling.activeOnDay === today) recovery += QUALITY_REMODELING_BONUS;
+    // 2027-01-02 — 테이크아웃 카페 "고객 응대 강화"(responseLv)는 리뷰 만족도(품질) 보너스다
+    const cafeResponse = building.kind === 'takeout-cafe' ? cafeResponseBonus(cafeShopState(state, building.id).responseLv) : 0;
     qualityScore = clamp10(
       gradeScore -
         degraded +
         (cookLv - 1) * QUALITY_COOK_PER_LEVEL * mainCook +
         (serviceLv - 1) * QUALITY_SERVICE_PER_LEVEL * mainService +
-        recovery,
+        recovery +
+        cafeResponse,
     );
   }
   const raw = SAT_W_WAITSPEED * waitSpeedScore + SAT_W_QUALITY * qualityScore + SAT_W_FUN * funScore;
@@ -243,6 +246,124 @@ export function ratingForSatisfaction(sat: number): number {
 /** 10점 만족도 → 매력도 변화 방향 표시 */
 export function appealDirection(sat: number): 'up' | 'down' {
   return sat >= APPEAL_THRESHOLD ? 'up' : 'down';
+}
+
+/* ==========================================================================
+   2027-01-02 — 섬 만족도 3축(휴식 · 식사 · 관광) → 섬 매력도(0~100 %)
+
+   사용자 지시: "관광객들이 섬에 대한 만족도는 휴식, 식사, 관광과 같은 점수로 섬에 대한 만족도가
+   반영되어야 해"
+     - 식사(dining)      : 식음료 가게 방문 만족도 — 실제 식음료 리뷰의 만족도(sat 1~10) 평균 ×10.
+                            리뷰가 없으면(미이용) 0. 요리 숙련도(제작 속도)·고객 응대(품질 보너스)·
+                            대기 시간이 `visitSatisfaction` 을 거쳐 이 점수에 그대로 반영된다.
+     - 휴식(rest)        : 펜션·온천·목욕탕·벤치·모닥불 등 휴식 시설 보유/이용 만족도 (0~100)
+     - 관광(sightseeing) : 박물관·체험 시설·축제·조경 등 볼거리·즐길 거리 점수 (0~100)
+     - 섬 매력도 = 세 축의 평균(반올림, 0~100) — 부두 레벨별 탑승 인원 [min, max] 연동 그대로
+   ========================================================================== */
+
+/** 식사 축(식음료 가게) 종류 */
+export const DINING_KINDS: readonly string[] = [
+  'takeout-cafe',
+  'drip-coffee',
+  'bakery',
+  'sandwich',
+  'korean',
+  'pork',
+  'chinese',
+  'sushi',
+  'western',
+  'beef',
+];
+
+/** 휴식 시설 가중치 (0~100) — 펜션·온천·목욕탕 + 쉼터(벤치·모닥불) */
+export const REST_FACILITY_WEIGHTS: { kind: Building['kind']; weight: number; cap: number }[] = [
+  { kind: 'pension', weight: 30, cap: 30 },
+  { kind: 'onsen', weight: 25, cap: 25 },
+  { kind: 'bathhouse', weight: 18, cap: 18 },
+  { kind: 'bench', weight: 6, cap: 18 },
+  { kind: 'campfire', weight: 5, cap: 10 },
+];
+
+/** 관광(볼거리·즐길 거리) 시설 가중치 (0~100) — 체험 시설 · 조경 · 축제 */
+export const SIGHTSEEING_FACILITY_WEIGHTS: { kind: Building['kind']; weight: number; cap: number }[] = [
+  { kind: 'museum', weight: 25, cap: 25 },
+  { kind: 'observatory', weight: 20, cap: 20 },
+  { kind: 'pool', weight: 22, cap: 22 },
+  { kind: 'garden', weight: 22, cap: 22 },
+  { kind: 'ski', weight: 22, cap: 22 },
+  { kind: 'souvenir', weight: 8, cap: 16 },
+  { kind: 'flowers', weight: 4, cap: 8 },
+  { kind: 'tree', weight: 3, cap: 6 },
+  { kind: 'lamp', weight: 2, cap: 4 },
+];
+/** 축제일 관광 가산점 */
+export const SIGHTSEEING_FESTIVAL_BONUS = 10;
+
+export interface AppealAxes {
+  /** 식사 (0~100) — 식음료 방문 만족도 (미이용/리뷰 0 이면 0) */
+  dining: number;
+  /** 휴식 (0~100) — 숙박·쉼터 등 휴식 시설 */
+  rest: number;
+  /** 관광 (0~100) — 볼거리·즐길 거리 시설 · 축제 */
+  sightseeing: number;
+  /** 섬 매력도 (0~100) = 세 축 평균 (반올림) */
+  total: number;
+}
+
+const clamp100 = (v: number) => Math.min(APPEAL_MAX, Math.max(APPEAL_MIN, Math.round(Number.isFinite(v) ? v : 0)));
+
+/** 건물 하나가 지금 영업 중인가 — 조경·소품은 계절과 무관하게 늘 있고, 가게는 시즌 한정을 따른다 */
+function facilityOpen(state: IslandState, b: Building): boolean {
+  return shopDefAny(b.kind) === undefined ? true : isShopOpen(b, state.time.season);
+}
+
+/** 식사 축 — 식음료 가게의 실제 방문 리뷰 만족도 평균 (0~100, 리뷰 없으면 0) */
+export function diningScore(state: IslandState): number {
+  const kindOf = new Map<string, string>();
+  for (const b of state.buildings) kindOf.set(b.id, b.kind);
+  let sum = 0;
+  let count = 0;
+  for (const r of state.reviews ?? []) {
+    const kind = kindOf.get(r.shopId);
+    if (!kind || !DINING_KINDS.includes(kind)) continue;
+    // sat(1~10) 이 있으면 그대로, 없는 옛 리뷰는 별점(1~5)을 10점 만점으로 환산
+    const sat = r.sat !== undefined ? r.sat : r.rating * 2;
+    sum += Math.min(10, Math.max(1, sat));
+    count += 1;
+    if (count >= 25) break;
+  }
+  if (count === 0) return 0;
+  return clamp100(Math.round((sum / count) * 10));
+}
+
+/** 휴식 축 — 휴식 시설 보유/이용 만족도 (0~100) */
+export function restScore(state: IslandState): number {
+  let sum = 0;
+  for (const item of REST_FACILITY_WEIGHTS) {
+    const n = state.buildings.filter((b) => b.kind === item.kind).length;
+    sum += Math.min(item.cap, n * item.weight);
+  }
+  return clamp100(sum);
+}
+
+/** 관광 축 — 볼거리·즐길 거리 시설과 축제 (0~100) */
+export function sightseeingScore(state: IslandState): number {
+  let sum = 0;
+  for (const item of SIGHTSEEING_FACILITY_WEIGHTS) {
+    const n = state.buildings.filter((b) => b.kind === item.kind && facilityOpen(state, b)).length;
+    sum += Math.min(item.cap, n * item.weight);
+  }
+  if (festivalStatusFor(state.time).active) sum += SIGHTSEEING_FESTIVAL_BONUS;
+  return clamp100(sum);
+}
+
+/** 섬 만족도 3축 + 섬 매력도(평균) */
+export function appealAxes(state: IslandState): AppealAxes {
+  const dining = diningScore(state);
+  const rest = restScore(state);
+  const sightseeing = sightseeingScore(state);
+  const total = clamp100((dining + rest + sightseeing) / 3);
+  return { dining, rest, sightseeing, total };
 }
 
 /* ---------- 소비되지 않는 참조 경고 방지용 (등급별 단가 배율 등은 shopOps 가 담당) ---------- */

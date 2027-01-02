@@ -590,7 +590,7 @@ export interface GameSettings {
  *  react(반응 말풍선) → leave(부두로 돌아가 사라짐)
  * 대기줄이 상한(수용의 2배)을 넘어선 손님은 리뷰 없이 leave 로 빠진다.
  */
-export type GuestPhase = 'walk' | 'queue' | 'inside' | 'react' | 'leave' | 'stay' | 'shuttle';
+export type GuestPhase = 'walk' | 'queue' | 'inside' | 'react' | 'leave' | 'stay' | 'shuttle' | 'stroll';
 
 /** 손님 한 명 — 위치는 격자 좌표(연속값), 이동은 게임 분 단위 */
 export interface IslandGuest {
@@ -689,8 +689,14 @@ export interface FerryState {
   timer: number;
   /** 지금 항해 전체 게임 분 (고정 속도 = 거리 / 속도) */
   duration: number;
-  /** 배에 타고 있는 관광객 수 */
+  /** 배에 타고 있는 관광객 수 (섬으로 실려 온 사람 + 섬에서 귀가하려고 탄 사람) */
   passengers: number;
+  /**
+   * 2027-01-02 — 섬에 아직 내리지 않은(하선 대기) 승객 수.
+   * 섬 항구 정박 중에는 20:00~22:00에 귀가 관광객이 `passengers` 를 늘리므로
+   * 하선 대기(toUnload)와 나누어 센다. 옛 세이브에는 없을 수 있다.
+   */
+  toUnload?: number;
   /** 다음 본토 출발 시각 (게임 분) */
   nextMainlandDepart: number;
   /** 다음 섬 출발 시각 (게임 분) */

@@ -8,21 +8,20 @@
  *  - 헤더: 아이콘 · 이름 · 철거 / 닫기
  *  - 핵심 지표: 누적 매출 (K/M)
  *  - 생산 능력: 직원 N명 + 해금된 메뉴만 활성 카드 (실제 제작 시간(초) — 직원 수·요리 숙련도 반영)
- *  - 직원 · 강화: 직원 고용 · 요리 숙련도 강화(Lv.1~99) · 고객 응대 강화(Lv.1~99) · 커피머신 추가
+ *  - 직원 · 강화: 직원 고용 · 요리 숙련도 강화(Lv.1~100) · 고객 응대 강화(Lv.1~100, 리뷰 만족도 ★ 보너스)
+ *    — 2027-01-02 지시 "커피머신은 빼자" 로 커피머신 행은 없다 (동시 제조 슬롯 = 직원 수)
  *  - 미해금 메뉴: 해금 안 된 메뉴만 잠금 카드 + 해금 비용(K/M) + 해금 버튼 (모두 해금되면 빈 목록)
  *  - 리뷰: 실제 방문 리뷰만 (0건이면 평점 `—`)
  * 재고(원두·음료·재료)·온기·대기 인원·동시 제조 표시는 없다.
  */
 import {
   CAFE_LEVEL_MAX,
-  CAFE_MACHINE_COST,
-  CAFE_MACHINE_MAX,
   CAFE_MENUS,
   CAFE_STAFF_MAX,
   cafeCookUpgradeCost,
   cafeCookingPct,
   cafeMenuUnlocked,
-  cafeResponseSlots,
+  cafeResponseBonus,
   cafeResponseUpgradeCost,
   cafeSeconds,
   cafeShopState,
@@ -67,7 +66,7 @@ export interface ShopSheetUpgradeModel {
   level: number;
   maxLevel: number;
   isMax: boolean;
-  /** 지금 효과 값 (단축 % 또는 동시 주문 건수) */
+  /** 지금 효과 값 (단축 % 또는 리뷰 만족도 보너스) */
   value: number;
   /** 다음 레벨 효과 값 — 최고 레벨이면 null */
   nextValue: number | null;
@@ -96,15 +95,6 @@ export interface ShopSheetCafeModel {
     locked: boolean;
   };
   upgrades: ShopSheetUpgradeModel[];
-  machine: {
-    count: number;
-    max: number;
-    countText: string;
-    cost: number;
-    costText: string;
-    canBuy: boolean;
-    full: boolean;
-  };
   reviews: {
     count: number;
     rating: number;
@@ -156,8 +146,9 @@ export function buildCafeShopSheetModel(state: IslandState, shopId: string): Sho
   const responseCost = cafeResponseUpgradeCost(cs.responseLv);
   const cookPct = Math.round(cafeCookingPct(cs.cookLv) * 100);
   const nextCookPct = cs.cookLv < CAFE_LEVEL_MAX ? Math.round(cafeCookingPct(cs.cookLv + 1) * 100) : null;
-  const responseSlots = cafeResponseSlots(cs.responseLv);
-  const nextResponseSlots = cs.responseLv < CAFE_LEVEL_MAX ? cafeResponseSlots(cs.responseLv + 1) : null;
+  // 2027-01-02 — 고객 응대 강화는 리뷰 만족도(★ 별점) 보너스 (0 ~ 4.0)
+  const responseBonus = cafeResponseBonus(cs.responseLv);
+  const nextResponseBonus = cs.responseLv < CAFE_LEVEL_MAX ? cafeResponseBonus(cs.responseLv + 1) : null;
 
   const unlockedMenus = CAFE_MENUS.filter((menu) => cafeMenuUnlocked(state, shopId, menu.id));
   const lockedMenus = CAFE_MENUS.filter((menu) => !cafeMenuUnlocked(state, shopId, menu.id));
@@ -210,23 +201,14 @@ export function buildCafeShopSheetModel(state: IslandState, shopId: string): Sho
         level: cs.responseLv,
         maxLevel: CAFE_LEVEL_MAX,
         isMax: cs.responseLv >= CAFE_LEVEL_MAX,
-        value: responseSlots,
-        nextValue: nextResponseSlots,
+        value: responseBonus,
+        nextValue: nextResponseBonus,
         cost: responseCost,
         costText: responseCost === null ? null : formatMoney(responseCost),
         locked,
         canBuy: !locked && responseCost !== null && state.resources.coin >= responseCost,
       },
     ],
-    machine: {
-      count: cs.machines,
-      max: CAFE_MACHINE_MAX,
-      countText: `${cs.machines}/${CAFE_MACHINE_MAX}`,
-      cost: CAFE_MACHINE_COST,
-      costText: formatMoney(CAFE_MACHINE_COST),
-      canBuy: cs.machines < CAFE_MACHINE_MAX && state.resources.coin >= CAFE_MACHINE_COST,
-      full: cs.machines >= CAFE_MACHINE_MAX,
-    },
     reviews: {
       count: stats.count,
       rating: stats.rating,

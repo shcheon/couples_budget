@@ -14,6 +14,23 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "v2.1.116",
+    date: "2027-01-02",
+    title: "봉봉 아일랜드 카페 응대→리뷰 만족도 · 커피머신 제거 · 버튼 무반응 수정 · 팝업 40dvh · 손님 20시 승선 · 섬 만족도 3축(휴식·식사·관광) · 간판 픽토그램 · 야자수 · 열대 꽃 · 자연 그림자",
+    items: [
+      "[Fix] 카페 버튼 무반응 — `ShopSheetTemplate.tsx`: 잠금(직원 0명)·MAX·코인 부족 행을 네이티브 `disabled` 대신 소프트 비활성(`aria-disabled`·`data-tpl-soft-blocked`)으로 두고 탭하면 `CafeShopSheet` 핸들러가 이유 토스트(“직원을 먼저 고용해 주세요”·“최고”·“코인이 부족해요”·“직원 가득 참”)를 띄운다",
+      "[Feat] 고객 응대 강화 = 리뷰 만족도 — `cafe.ts` `cafeResponseBonus`(Lv.1~100 · 레벨당 +0.25 · 상한 +4.0 · Lv.17 도달) · `appeal.ts` `visitSatisfaction` 품질 점수에 테이크아웃 카페 `responseLv` 보너스 · 카페 시트 응대 행 `💬 응대 Lv.N ★ +0.X` 표기(×N 동시 주문 표기 제거) · `shopSheetModel.ts` response `value`/`nextValue`",
+      "[Change] 커피머신 제거 — `CafeShopSheet` 머신 행 삭제(직원·요리·응대 3행) · `cafe.ts` `cafeParallelSlots(staffCount)` = `Math.max(1, staffCount)` · `cafeSlotsFor` 직원 수 기준 · 옛 저장 `machines` 필드는 보존·정규화(`cafeShopState`) · `shopSheetModel.ts` machine 모델 제거",
+      "[UI] 팝업 40dvh · 컴팩트 — `.isl-tray` 계열 전체 `max-height: 40dvh`(390×844 실측 337.6px) · 카페 시트 헤더 8px·섹션 5px·행 26px·line-height 1.18 · 누적 매출을 헤더 우측 슬림 칩(22px)으로 옮겨 직원·요리·응대 3행이 스크롤 없이 한눈에",
+      "[Feat] 손님 20:00 승선 — `types.ts` GuestPhase `stroll` · `guests.ts` `ISLAND_BOARDING_START=1200`·`isIslandBoardingWindow`: 예산 소진·불만·일정 종료 손님은 08:00~20:00 섬을 산책(`stroll`), 20:00~22:00 창구에 부두로 가 즉시 승선(섬 목록 제거 + `ferry.passengers += 1`), 예산이 남은 만족 손님은 계속 관광 · 22:00 정시 회항(남은 귀가 손님 마저 태움) · `FerryState.toUnload` 로 하선 대기와 귀가 승객 분리 · `storage.ts` normalizeFerry·isGuestPhase · `render.ts` 산책 걷기 모션",
+      "[Feat] 섬 만족도 3축(휴식·식사·관광) — `appeal.ts` `diningScore`(식음료 리뷰 만족도 · 미이용 0)·`restScore`(펜션·온천·목욕탕·벤치·모닥불)·`sightseeingScore`(박물관·전망대·빠지·식물원·스키장·기념품점·조경·축제) → `appealAxes` 총점 = 세 축 평균(반올림) · `dock.ts` `islandAppealScore`·`islandAppealStats(state).axes`·`dockPassengerRange`(부두 정원 [min,max] 연동 유지) · 상단 HUD 매력도 게이지 탭 → 3축 팝오버(`.isl-appeal-pop`·`data-appeal-popover`)",
+      "[UI] 건물 간판 픽토그램 — `render.ts` `drawSignPictogram`: 간판의 점 3개 장식 제거 → 건물 종류별 미니 그림(카페=컵·빨대 · 드립커피=원두 · 베이커리=빵 · 샌드위치=세모 샌드위치 · 한식=밥그릇 · 삼겹살=꼬치 · 소고기=스테이크 · 중국집=탑 지붕 · 일식=초밥 · 양식=접시·포크 · 기념품=선물상자 · 목욕탕=욕조 · 온천=연못·김 · 펜션=침대·별 · 전망대=돔·별 · 박물관=기둥 · 빠지=파라솔 · 식물원=꽃 · 스키장=산 · 마케팅 오피스=확성기 · 저장고=나무상자) + 간판 내곽선·리벳 · 창문 유리 하이라이트·차양 밑선·지붕 능선 하이라이트",
+      "[UI] 야자수 조경 — `scene.ts` 조경용 `tree` → `palm`(채취용 wood 노드는 그대로) · `render.ts` `drawPalm` 재작성(살짝 휜 베지어 마디 기둥 5링 · 잎 9장 · 코코넛 3개 · 잎사귀 그림자)",
+      "[UI] 열대 꽃 — `render.ts` `drawFlowerCluster`·`PETAL`: 코랄·핫핑크 히비스커스 / 노란 중심 크림 플루메리아 5장 꽃잎·수술대 + 짙은 열대 잎 3~4장(잡초 같은 줄기·점 제거)",
+      "[Fix] 벤치 그림자 — `render.ts` `isoBoxShadow`: `drawBench`·부두 대기 벤치의 동그란 타원 그림자 → 등각 발자국(`boxCorners`)을 따라가는 얇고 부드러운 두 겹 그림자"
+    ],
+  },
+  {
     version: 'v2.1.115',
     date: '2027-01-02',
     title: "봉봉 아일랜드 코인 아이콘 통일 · 투명 HUD(우상단 자원 세로 열) · 아이콘 도크 탭 · 카페·모닥불 시트 텍스트 최소화 · 테스트 무료화 · 배속(1/2/4/10×) · 팝업 50% · 여객선 하선/06:00 승선 · 본토 카메라 · 자원별 일꾼 복장 · 관광객 3계층(보유금·외형) · 건물 이름 라벨 제거",

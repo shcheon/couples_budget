@@ -1557,4 +1557,11 @@ export const en: Record<string, string> = {
   "예상 탑승 인원 {min}~{max}명": "Expected passengers {min}–{max}",
   "관광객이 남긴 리뷰가 좋을수록 올라가요": "Better guest reviews raise it",
   "제작 시간 {p}%": "Brew time {p}%",
+  "휴식": "Rest",
+  "식사": "Dining",
+  "섬 만족도": "Island satisfaction",
+  "눌러서 휴식·식사·관광 점수 보기": "Tap to see rest · dining · sightseeing scores",
+  "음료·식사 만족도": "Food & drink satisfaction",
+  "숙박·쉼터 만족도": "Stay & rest satisfaction",
+  "볼거리·체험 만족도": "Sights & activities",
 };
