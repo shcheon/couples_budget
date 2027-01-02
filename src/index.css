@@ -16695,12 +16695,12 @@ html[data-theme='dark'] .isl-hud-appeal .isl-hud-gauge-fill {
   position: absolute; left: 0; top: calc(100% + 6px); z-index: 20;
   display: inline-flex; flex-direction: column; gap: 4px;
   min-width: 108px; padding: 6px 9px 7px;
-  border-radius: 14px;
+  border-radius: 14px !important;
   background: rgba(255, 252, 244, .97); color: #4a2e05;
   border: 1.5px solid rgba(217, 155, 43, .45);
   box-shadow: 0 10px 22px -10px rgba(15, 23, 42, .55);
   pointer-events: auto;
-  font-size: 12px; font-weight: 800;
+  font-family: inherit; font-size: 12px; font-weight: 800;
   animation: islTrayIn .14s ease-out;
 }
 html[data-theme='dark'] .isl-appeal-pop {
