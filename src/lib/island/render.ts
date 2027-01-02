@@ -120,6 +120,8 @@ export interface IslandViewState {
   ambientTime?: number;
   /** Phase 11 — 움직임 줄이기 (정지 프레임) */
   reduceMotion?: boolean;
+  /** 2027-01-02 — 맵 전체 밝히기 (전장의 안개 레이어를 그리지 않는다) */
+  revealMap?: boolean;
   /** 시간대별 조명 가중치 (아침·낮·저녁·심야·새벽 — 합이 1) */
   lightingWeights: Record<Lighting, number>;
   camX: number;
@@ -476,7 +478,8 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   ctx.restore();
 
   // 전장의 안개 — 이어지지 않은 영역은 블랙으로 가린다 (하이라이트·고스트는 안개 위에)
-  const fogImg = fogLayer(v, SCENE_KEY);
+  // 2027-01-02 설정 '맵 전체 밝히기' ON 이면 안개 레이어를 건너뛰고 전체 맵을 보여 준다
+  const fogImg = v.revealMap ? null : fogLayer(v, SCENE_KEY);
   if (fogImg) ctx.drawImage(fogImg as CanvasImageSource, 0, 0, w, h);
 
   ctx.save();
@@ -1212,9 +1215,10 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   const gathererSeeds = new Map<string, number>();
   if (v.workers && v.workers.length > 0) {
     for (const worker of v.workers) {
-      const moving = isWorkerMovingPhase(worker.phase);
+      // 대기열 자리로 걸어가는 중인 wait 도 걷기 모션 (자리에 서면 idle 준비 자세)
+      const moving = isWorkerMovingPhase(worker.phase) || (worker.phase === 'wait' && worker.route.length > worker.wp);
       // 채취·들고 대기 중에는 담당 노드를, 불 쬐는 중에는 모닥불을 바라본다 — 표시 위치·방향을 한 번에 받는다
-      const look = worker.phase === 'gather' || worker.phase === 'deposit'
+      const look = worker.phase === 'gather' || worker.phase === 'wait' || worker.phase === 'deposit'
         ? lookTargetFor(worker, v.nodes, v.buildings)
         : worker.phase === 'warm'
           ? campfireLookTarget(worker.gx, worker.gy, v.buildings)
@@ -1461,6 +1465,58 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 }
 
 
+/** 금광석·코인 아이콘 — 상단 HUD 코인(CoinIcon)과 같은 동전 그림 (2027-01-02 사용자 요청 "금광석 이미지는 코인으로") */
+function drawCoinGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const s = size / 20;
+  ctx.save();
+  ctx.translate(x - 10 * s, y - 10 * s);
+  ctx.scale(s, s);
+  ctx.beginPath(); ctx.arc(10, 10, 8.4, 0, TAU);
+  ctx.fillStyle = '#f59e0b'; ctx.fill();
+  ctx.strokeStyle = '#b45309'; ctx.lineWidth = 1.3; ctx.stroke();
+  ctx.beginPath(); ctx.arc(10, 10, 5.5, 0, TAU);
+  ctx.strokeStyle = '#fcd34d'; ctx.lineWidth = 1.1; ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(10, 6.9); ctx.lineTo(10, 13.1);
+  ctx.moveTo(8.1, 8.4); ctx.lineTo(11.4, 8.4);
+  ctx.arc(11.4, 9.75, 1.35, -Math.PI / 2, Math.PI / 2);
+  ctx.lineTo(8.1, 11.1);
+  ctx.strokeStyle = '#fff7dd'; ctx.lineWidth = 1.35; ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.restore();
+}
+
+/** 목재(통나무) 아이콘 — 상단 HUD WoodIcon 과 같은 그림 */
+function drawWoodGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const s = size / 20;
+  ctx.save();
+  ctx.translate(x - 10 * s, y - 10 * s);
+  ctx.scale(s, s);
+  rrPath(ctx, 2.8, 6.6, 11.6, 6.8, 3.2);
+  ctx.fillStyle = '#b45309'; ctx.fill();
+  ctx.strokeStyle = '#7c3a0a'; ctx.lineWidth = 1.1; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(6, 8.4); ctx.lineTo(10.6, 8.4); ctx.moveTo(6, 11.6); ctx.lineTo(9.2, 11.6);
+  ctx.strokeStyle = '#f3c68f'; ctx.lineWidth = 0.9; ctx.lineCap = 'round'; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(14.6, 10, 2.5, 3.4, 0, 0, TAU);
+  ctx.fillStyle = '#f3c68f'; ctx.fill(); ctx.strokeStyle = '#7c3a0a'; ctx.lineWidth = 1.1; ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(14.6, 10, 1.1, 1.6, 0, 0, TAU);
+  ctx.strokeStyle = '#b45309'; ctx.lineWidth = 0.9; ctx.stroke();
+  ctx.restore();
+}
+
+/** 돌 아이콘 — 상단 HUD StoneIcon 과 같은 그림 */
+function drawStoneGlyph(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
+  const s = size / 20;
+  ctx.save();
+  ctx.translate(x - 10 * s, y - 10 * s);
+  ctx.scale(s, s);
+  ctx.beginPath();
+  ctx.moveTo(3, 14.5); ctx.lineTo(5.5, 7); ctx.lineTo(11, 4); ctx.lineTo(16.5, 7.5); ctx.lineTo(17, 14.5); ctx.lineTo(12, 16.5); ctx.lineTo(6.5, 16.5); ctx.closePath();
+  ctx.fillStyle = '#64748b'; ctx.fill(); ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.1; ctx.lineJoin = 'round'; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(5.5, 7); ctx.lineTo(10, 10); ctx.lineTo(16.5, 7.5); ctx.moveTo(10, 10); ctx.lineTo(10, 16.5);
+  ctx.strokeStyle = '#cbd5e1'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.restore();
+}
+
 /** 철광석 아이콘 — 곡괭이 이모지 대신 진한 잿빛 광석(금속 결 박힌 돌)을 직접 그린다 */
 function drawIronOreIcon(ctx: CanvasRenderingContext2D, x: number, y: number, size: number) {
   const s = size / 24;
@@ -1507,38 +1563,45 @@ function drawRisingCoins(ctx: CanvasRenderingContext2D, x: number, y: number, k:
   ctx.restore();
 }
 
-const RESOURCE_BADGE: Record<string, string> = {
-  tree: '🪵', rock: '🪨', iron: 'iron-ore', gold: '🪙', veggie: '🥬', fish: '🐟',
-};
+/**
+ * 자원 하나를 캔버스 위에 그린다 — 상단 HUD(ResourceIcon)와 맵 배지가 같은 공통 그림을 쓴다.
+ * 2027-01-02 사용자 요청 "상단의 상태바의 자원 이미지랑 실제 자원 이미지랑 맞춰야 해" · "금광석 이미지는 코인으로".
+ */
+export function drawResourceGlyph(ctx: CanvasRenderingContext2D, kind: string, x: number, y: number, size: number) {
+  if (kind === 'iron') { drawIronOreIcon(ctx, x, y, size); return; }
+  if (kind === 'gold' || kind === 'coin') { drawCoinGlyph(ctx, x, y, size); return; }
+  if (kind === 'wood' || kind === 'tree') { drawWoodGlyph(ctx, x, y, size); return; }
+  if (kind === 'stone' || kind === 'rock') { drawStoneGlyph(ctx, x, y, size); return; }
+  const emoji = kind === 'veggie' ? '🥬' : kind === 'fish' ? '🐟' : kind;
+  ctx.font = `${size}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(emoji, x, y);
+}
+
+const RESOURCE_BADGE_KINDS = new Set(['tree', 'rock', 'iron', 'gold', 'veggie', 'fish']);
 
 /**
- * 자원 노드 머리 위 배지 — 흰 원 + 자원 이모지, 살짝 둥실.
+ * 자원 노드 머리 위 배지 — 흰 원 + 자원 그림, 살짝 둥실.
  * 2027-01-01 사용자 요청("자원은 클릭하기전에 자원 개수 안보여줘도되") — 맵 위 상시 숫자(잔량) 표시를
  * 없앴다. 잔여 개수는 노드를 탭했을 때 뜨는 미니 팝업(IslandView `isl-node-pop`)에서만 보인다.
  */
 function drawResourceBadge(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const emoji = RESOURCE_BADGE[p.resourceKind ?? ''];
-  if (!emoji) return;
+  const kind = p.resourceKind ?? '';
+  if (!RESOURCE_BADGE_KINDS.has(kind)) return;
   const bob = Math.sin(t * 2 + p.seed) * 1.5;
   const x = p.x;
-  const mineral = p.resourceKind === 'rock' || p.resourceKind === 'iron' || p.resourceKind === 'gold';
+  const mineral = kind === 'rock' || kind === 'iron' || kind === 'gold';
   const y = p.y - (p.kind === 'pine' || p.kind === 'palm' || p.kind === 'roundTree' ? 52 : mineral ? 42 : 34) + bob;
   ctx.save();
   ctx.beginPath();
   ctx.arc(x, y, mineral ? 12.5 : 10, 0, Math.PI * 2);
-  ctx.fillStyle = p.resourceKind === 'gold' ? 'rgba(255,244,196,0.98)' : p.resourceKind === 'iron' ? 'rgba(232,232,234,0.98)' : 'rgba(255,252,240,0.95)';
+  ctx.fillStyle = kind === 'gold' ? 'rgba(255,244,196,0.98)' : kind === 'iron' ? 'rgba(232,232,234,0.98)' : 'rgba(255,252,240,0.95)';
   ctx.fill();
-  ctx.strokeStyle = p.resourceKind === 'gold' ? '#d99a16' : p.resourceKind === 'iron' ? '#4a4d52' : mineral ? '#767676' : 'rgba(120,90,40,0.55)';
+  ctx.strokeStyle = kind === 'gold' ? '#d99a16' : kind === 'iron' ? '#4a4d52' : mineral ? '#767676' : 'rgba(120,90,40,0.55)';
   ctx.lineWidth = mineral ? 2.2 : 1.4;
   ctx.stroke();
-  if (emoji === 'iron-ore') {
-    drawIronOreIcon(ctx, x, y + 0.5, 17);
-  } else {
-    ctx.font = mineral ? '15px sans-serif' : '12px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(emoji, x, y + 0.5);
-  }
+  drawResourceGlyph(ctx, kind, x, y + 0.5, mineral ? 17 : 14);
   ctx.restore();
 }
 
@@ -3016,6 +3079,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const phase = p.workerPhase ?? 'toNode';
   const gathering = phase === 'gather';
   const warming = phase === 'warm';
+  const waiting = phase === 'wait';
   const walking = !!p.walk && !gathering;
   const carrying = !!p.carryKind;
   const idle = !gathering && !walking && !warming;
@@ -3031,7 +3095,8 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   // ---------- 모션 값 (실시간 위상) ----------
   const walkSpeed = p.walkSpeed;
   const bob = workerBodyBob(phase, toolKind, t, seed, walkSpeed); // 위(+)/아래(-)
-  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit') : IDLE_NEUTRAL;
+  // 대기열(wait)은 기지개 없이 숨쉬기·두리번거리기만 하는 준비 자세 — 채취 스윙은 없다
+  const idleM = idle ? idleMotion(t, seed, !carrying && phase !== 'deposit' && !waiting) : IDLE_NEUTRAL;
   const stride = walkStride(t, seed, walkSpeed);
   const swing: SwingPose | null = gathering && toolKind !== 'fish' && toolKind !== 'veggie' ? gatherSwing(t, seed) : null;
   const veg = gathering && toolKind === 'veggie' ? veggiePose(t, seed) : null;
@@ -3044,7 +3109,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
   else if (warm) lean = 0.09 + 0.035 * warm.breathe;
-  else if (idle) lean = idleM.sway * 0.02;
+  else if (idle) lean = (waiting ? 0.035 : 0) + idleM.sway * 0.02;
 
   // ---------- 그림자 · 발걸음 먼지 (땅에 고정) ----------
   groundShadow(ctx, x, y + 1.5, 7.5 + (carrying ? 1.8 : 0), 3.2, 0.2);
@@ -3525,56 +3590,149 @@ function drawNodeHitSpecks(ctx: CanvasRenderingContext2D, cx: number, cy: number
 
 /** Phase 13 — 텃밭 채소 노드: 흙상자에 줄줄이 자란 채소 */
 function drawVeggie(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  // 2027-01-02 사용자 요청 "텃밭 크기는 4칸이면 실제 지으면 한 칸 텃밭만 나오는데 맞춰줘"
+  // — fp(2×2) 부지 전체를 꽉 채우는 텃밭: 울타리 · 4구역 이랑 · 작물 · 표지판
   const x = p.x;
   const y = p.y;
-  const sway = Math.sin(t * 1.4 + p.seed) * 0.5;
+  const fw = p.fw ?? 2;
+  const fd = p.fd ?? 2;
+  const c = boxCorners(x, y, fw, fd);
+  const center = { x: (c.bt.x + c.top.x) / 2, y: (c.bt.y + c.top.y) / 2 };
+  const lerpPt = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({
+    x: a.x + (b.x - a.x) * k,
+    y: a.y + (b.y - a.y) * k,
+  });
+  const inset = (pt: { x: number; y: number }, k: number) => lerpPt(pt, center, k);
+  // 부지 안의 (u, v) 격자 좌표 → 월드 좌표 (u: +gx 방향 0..fw, v: +gy 방향 0..fd)
+  const plotPoint = (u: number, v: number) => ({
+    x: c.top.x + (c.right.x - c.top.x) * (u / fw) + (c.left.x - c.top.x) * (v / fd),
+    y: c.top.y + (c.right.y - c.top.y) * (u / fw) + (c.left.y - c.top.y) * (v / fd),
+  });
   const hitPose = nodeHitPose(p, t);
   const shaking = hitPose !== null && hitPose.hit > 0.01;
   ctx.save();
   if (shaking) {
-    ctx.translate(x, y);
-    ctx.rotate(0.03 * hitPose!.hit * Math.sin(hitPose!.after * 40));
-    ctx.translate(-x, -y);
+    ctx.translate(center.x, center.y);
+    ctx.rotate(0.025 * hitPose!.hit * Math.sin(hitPose!.after * 40));
+    ctx.translate(-center.x, -center.y);
   }
-  groundShadow(ctx, x, y + 1, 16, 6, 0.18);
-  // 흙상자 (아이소 사각형)
+  // 땅 그림자 — 2×2 다이아몬드 전체
   ctx.beginPath();
-  ctx.moveTo(x, y - 11);
-  ctx.lineTo(x + 15, y - 4);
-  ctx.lineTo(x, y + 3);
-  ctx.lineTo(x - 15, y - 4);
-  ctx.closePath();
-  ctx.fillStyle = '#8a5c38';
+  ctx.ellipse(center.x, center.y + 12, 44, 19, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(20, 70, 55, 0.24)';
   ctx.fill();
-  ctx.strokeStyle = '#6b4426';
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(x, y - 13);
-  ctx.lineTo(x + 12, y - 7);
-  ctx.lineTo(x, y - 1);
-  ctx.lineTo(x - 12, y - 7);
-  ctx.closePath();
+
+  const diamond = (a: { x: number; y: number }, b: { x: number; y: number }, cc: { x: number; y: number }, d: { x: number; y: number }) => {
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(cc.x, cc.y); ctx.lineTo(d.x, d.y);
+    ctx.closePath();
+  };
+
+  // 흙 받침 — 부지 전체(2×2) 다이아몬드
+  diamond(c.top, c.right, c.bt, c.left);
   ctx.fillStyle = '#6e4a2c';
   ctx.fill();
-  // 채소 줄 3개
-  for (let i = -1; i <= 1; i += 1) {
-    const cx = x + i * 7 + sway;
-    const cy = y - 7 - (i === 0 ? 0 : 1.5);
-    ctx.fillStyle = '#4fa64f';
-    ctx.beginPath();
-    ctx.arc(cx, cy - 3, 3.6, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#7fd07f';
-    ctx.beginPath();
-    ctx.arc(cx - 1, cy - 4.2, 2.4, 0, TAU);
-    ctx.fill();
-    ctx.fillStyle = '#f2a33a';
-    ctx.beginPath();
-    ctx.arc(cx + 1.6, cy - 1.6, 1.5, 0, TAU);
-    ctx.fill();
+  ctx.strokeStyle = '#4f331c';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+
+  // 안쪽 밭흙 (가장자리 울타리 두께만큼 살짝 안으로)
+  const it = inset(c.top, 0.09), ir = inset(c.right, 0.09), ib = inset(c.bt, 0.09), il = inset(c.left, 0.09);
+  diamond(it, ir, ib, il);
+  ctx.fillStyle = '#8a5c38';
+  ctx.fill();
+
+  // 4구역(2×2) 이랑 — 구역마다 살짝 다른 흙결
+  for (let qu = 0; qu < fw; qu += 1) {
+    for (let qv = 0; qv < fd; qv += 1) {
+      const qa = plotPoint(qu + 0.12, qv + 0.12);
+      const qb = plotPoint(qu + 0.88, qv + 0.12);
+      const qc = plotPoint(qu + 0.88, qv + 0.88);
+      const qd = plotPoint(qu + 0.12, qv + 0.88);
+      diamond(qa, qb, qc, qd);
+      ctx.fillStyle = (qu + qv) % 2 === 0 ? '#9a6a42' : '#91613b';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(78, 50, 26, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // 이랑 고랑 2줄
+      ctx.strokeStyle = 'rgba(78, 50, 26, 0.35)';
+      ctx.lineWidth = 1;
+      for (const k of [0.36, 0.64]) {
+        const a = plotPoint(qu + k, qv + 0.2);
+        const b = plotPoint(qu + k, qv + 0.8);
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+      // 작물 4그루 — 구역마다 다른 채소(초록 잎 + 주황·빨강 열매)
+      for (const du of [0.3, 0.7]) {
+        for (const dv of [0.28, 0.72]) {
+          const pos = plotPoint(qu + du, qv + dv);
+          const sway = Math.sin(t * 1.5 + p.seed + qu * 1.7 + qv * 2.3 + du * 5 + dv * 7) * 0.7;
+          const r = 3.6;
+          ctx.fillStyle = '#4fa64f';
+          ctx.beginPath(); ctx.arc(pos.x + sway, pos.y - 4.2, r, 0, TAU); ctx.fill();
+          ctx.fillStyle = '#7fd07f';
+          ctx.beginPath(); ctx.arc(pos.x + sway - 1.1, pos.y - 5.4, r * 0.66, 0, TAU); ctx.fill();
+          // 열매 — 구역별 색 (주황 당근 · 빨강 토마토 · 노랑 옥수수 · 연두 배추)
+          const berry = (qu + qv) % 4 === 0 ? '#f2a33a' : (qu + qv) % 4 === 1 ? '#e8563f' : (qu + qv) % 4 === 2 ? '#f5cf49' : '#a8d86b';
+          ctx.fillStyle = berry;
+          ctx.beginPath(); ctx.arc(pos.x + sway + 1.7, pos.y - 2.5, 1.5, 0, TAU); ctx.fill();
+        }
+      }
+    }
   }
-  if (shaking && hitPose!.after < 1) drawNodeHitSpecks(ctx, x, y - 8, hitPose!.after, ['#5cb85c', '#8a5c38', '#7fd07f']);
+
+  // 울타리 — 부지 네 변을 따라 밝은 나무 말뚝 + 가로대
+  const fence = (a: { x: number; y: number }, b: { x: number; y: number }) => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    const posts = Math.max(2, Math.round(len / 22));
+    // 가로대 2줄
+    for (const lift of [4, 8]) {
+      ctx.strokeStyle = lift === 4 ? '#d9b27a' : '#c79a5e';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y - lift); ctx.lineTo(b.x, b.y - lift);
+      ctx.stroke();
+    }
+    // 말뚝
+    for (let i = 0; i <= posts; i += 1) {
+      const k = i / posts;
+      const px = a.x + dx * k;
+      const py = a.y + dy * k;
+      ctx.fillStyle = '#e6c48f';
+      rrPath(ctx, px - 1.8, py - 11, 3.6, 12, 1.4);
+      ctx.fill();
+      ctx.strokeStyle = '#8a5f34';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+  };
+  fence(c.top, c.right);
+  fence(c.right, c.bt);
+  fence(c.bt, c.left);
+  fence(c.left, c.top);
+
+  // 앞 모서리 표지판 — 작은 나무 팻말 (텃밭 표시)
+  const signX = c.bt.x - (c.bt.x - c.left.x) * 0.28;
+  const signY = c.bt.y - (c.bt.y - c.left.y) * 0.28;
+  ctx.fillStyle = '#7a5230';
+  ctx.fillRect(signX - 1.2, signY - 15, 2.4, 14);
+  rrPath(ctx, signX - 8, signY - 23, 16, 10, 2.5);
+  ctx.fillStyle = '#f3e2b8';
+  ctx.fill();
+  ctx.strokeStyle = '#7a5230';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.fillStyle = '#4fa64f';
+  ctx.beginPath(); ctx.arc(signX - 3.4, signY - 18.4, 2, 0, TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(signX + 0.2, signY - 17.4, 1.7, 0, TAU); ctx.fill();
+  ctx.fillStyle = '#e8563f';
+  ctx.beginPath(); ctx.arc(signX + 3.8, signY - 18.6, 1.6, 0, TAU); ctx.fill();
+
+  if (shaking && hitPose!.after < 1) drawNodeHitSpecks(ctx, center.x, center.y - 6, hitPose!.after, ['#5cb85c', '#8a5c38', '#7fd07f']);
   ctx.restore();
 }
 

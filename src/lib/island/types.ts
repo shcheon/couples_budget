@@ -562,6 +562,8 @@ export interface GameSettings {
   /** 수동 미리보기 조명 — null 이면 시간대 자동 조명 (Phase 5) */
   lightingOverride: LightingOverride | null;
   reducedMotion: boolean;
+  /** 2027-01-02 — 맵 전체 밝히기 (전장의 안개 표시만 끔 · 탐색 데이터는 그대로) */
+  revealMap: boolean;
   sound: SoundSettings;
 }
 

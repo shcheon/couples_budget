@@ -75,7 +75,6 @@ import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   fireWorker,
   hireWorker,
-  isTargetOccupied,
   moveWorkerToNode,
   moveWorkerToPoint,
   sendWorkerToCampfire,
@@ -230,6 +229,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   /** 자원 지시 직후 일꾼 머리 위 자원 이미지 말풍선 */
   const [orderFx, setOrderFx] = useState<CanvasOrderFxProp | null>(null);
+  /** 2027-01-02 — 자원 탭 일꾼 목록에서 위치로 화면 포커스 요청 */
+  const [focusRequest, setFocusRequest] = useState<{ x: number; y: number; seq: number } | null>(null);
+  const focusSeqRef = useRef(1);
   const fxIdRef = useRef(1);
 
   const showToast = useCallback((text: string) => {
@@ -844,7 +846,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       const res = upgradeResourceGather(state, kind);
       if (res.ok) {
         update(() => res.state);
-        setUpgradeFx({ id: fxIdRef.current++, icon: kind === 'iron' ? 'iron-ore' : RESOURCE_INFO[kind].emoji });
+        setUpgradeFx({ id: fxIdRef.current++, icon: kind });
         audio.playSfx('levelup');
         showToast(t('{name} 채취 강화 · Lv.{lv}', { name: t(RESOURCE_INFO[kind].name), lv: res.level ?? 2 }));
       } else if (res.reason === 'max') {
@@ -856,18 +858,30 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  const handleHireWorker = useCallback(() => {
-    const res = hireWorker(state);
+  /** 모닥불 시트의 [👷 인력 고용 · 10G] — 선택한 모닥불 옆에서 새 일꾼이 나온다 */
+  const handleHireWorker = useCallback((campfireId?: string) => {
+    const res = hireWorker(state, null, campfireId ?? null);
     if (res.ok) {
       update(() => res.state);
       audio.playSfx('coin');
       showToast(t('인력 고용 완료 · {cost}G', { cost: formatNumber(res.cost ?? 0) }));
+    } else if (res.reason === 'campfire-full') {
+      showToast(t('모닥불에 있는 일꾼이 많아요. 일꾼을 일 시킨 뒤 고용해 주세요'));
     } else if (res.reason === 'max') {
       showToast(t('일꾼 가득 찼어요'));
     } else {
       showToast(t('코인이 부족해요'));
     }
   }, [state, update, showToast, t]);
+
+  /** 자원 탭 일꾼 목록 — 누른 일꾼 위치로 화면을 옮기고 그 일꾼을 선택한다 */
+  const handleFocusWorker = useCallback((workerId: string) => {
+    const w = state.gather.workers.find((it) => it.id === workerId);
+    if (!w) return;
+    setFocusRequest({ x: w.gx, y: w.gy, seq: focusSeqRef.current++ });
+    setDock(null);
+    setSelectedWorkerId(workerId);
+  }, [state]);
 
   const handleFireWorker = useCallback(
     (workerId: string) => {
@@ -902,25 +916,20 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         else showToast(t('캘 대상이 없어요'));
         return;
       }
-      // 노드 1개 = 일꾼 1명 독점 — 다른 일꾼이 점유하지 않은 빈 노드를 먼저 고른다
-      const freeTargets = targets.filter((tg) => !isTargetOccupied(state, tg.id, workerId));
-      if (freeTargets.length === 0) {
-        showToast(t('빈 {name} 노드가 없어요', { name: t(RESOURCE_INFO[resource].name) }));
-        return;
-      }
-      const nearest = freeTargets.reduce((best, cur) =>
+      // 스타크래프트식 — 이미 다른 일꾼이 채취 중인 노드에도 배정할 수 있다.
+      // 도착하면 빈 같은 종류 노드로 자동 분산되고, 없으면 노드 옆에서 순서를 기다린다
+      const nearest = targets.reduce((best, cur) =>
         (cur.x - worker.gx) ** 2 + (cur.y - worker.gy) ** 2 < (best.x - worker.gx) ** 2 + (best.y - worker.gy) ** 2 ? cur : best,
       );
       const res = moveWorkerToNode(state, workerId, nearest.id);
       if (!res.ok) {
-        if (res.reason === 'occupied') showToast(t('이미 다른 일꾼이 채취 중이에요'));
-        else if (res.reason === 'unreachable') showToast(t('섬이 이어져야 채취할 수 있어요'));
+        if (res.reason === 'unreachable') showToast(t('섬이 이어져야 채취할 수 있어요'));
         return;
       }
       update(() => res.state);
       audio.playSfx('gather');
       setSelectedWorkerId(null);
-      setOrderFx({ id: fxIdRef.current++, workerId, icon: resource === 'iron' ? 'iron-ore' : RESOURCE_INFO[resource].emoji });
+      setOrderFx({ id: fxIdRef.current++, workerId, icon: resource });
     },
     [state, update, showToast, t],
   );
@@ -1080,6 +1089,17 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   /* ---------- Phase 11 — 소리 설정 · Supabase 수동 백업 버튼 ---------- */
 
   const sound = state.settings.sound;
+
+  /** 2027-01-02 — 설정 '맵 전체 밝히기' 토글 (표시만 바뀌고 탐색·연결 데이터는 그대로) */
+  const changeRevealMap = useCallback(
+    (on: boolean) => {
+      update((current) => ({
+        ...current,
+        settings: { ...current.settings, revealMap: on },
+      }));
+    },
+    [update],
+  );
 
   const changeSound = useCallback(
     (patch: Partial<SoundSettings>) => {
@@ -1337,6 +1357,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           touchEvents={state.touch.events}
           onTouchTap={handleTouchTap}
           reducedMotion={state.settings.reducedMotion}
+          revealMap={state.settings.revealMap}
           busyShopIds={busyShopIds}
           stayCounts={stayCounts}
           offSeasonIds={offSeasonIds}
@@ -1346,7 +1367,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           transportStage={transportStage}
           highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
           highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
-          canDemolish={canDemolishSelected && selectedBuilding?.kind !== 'warehouse' && dock === null && !tool}
+          focusRequest={focusRequest}
+          canDemolish={false}
           demolishConfirm={confirmDemolish}
           demolishLabel={t('정말 철거할까요?')}
           onDemolishTap={handleDemolishIcon}
@@ -1425,7 +1447,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               aria-label={`${t('코인')} ${formatNumber(resources.coin)}G`}
               title={t('코인')}
             >
-              <span className="isl-hud-badge" aria-hidden="true"><CoinIcon /></span>
+              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="gold" size={15} /></span>
               <b>{compactNumber(coinDisplay, lang)}</b>
             </span>
             <span
@@ -1434,7 +1456,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               aria-label={`${t('목재')} ${formatNumber(resources.wood)}`}
               title={t('목재')}
             >
-              <span className="isl-hud-badge" aria-hidden="true"><WoodIcon /></span>
+              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="wood" size={15} /></span>
               <b>{compactNumber(woodDisplay, lang)}</b>
             </span>
             <span
@@ -1443,7 +1465,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               aria-label={`${t('돌')} ${formatNumber(resources.stone)}`}
               title={t('돌')}
             >
-              <span className="isl-hud-badge" aria-hidden="true"><StoneIcon /></span>
+              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="stone" size={15} /></span>
               <b>{compactNumber(stoneDisplay, lang)}</b>
             </span>
             <span
@@ -1452,7 +1474,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               aria-label={`${t('강철')} ${formatNumber(resources.steel)}`}
               title={t('강철')}
             >
-              <span className="isl-hud-badge" aria-hidden="true"><SteelIcon /></span>
+              <span className="isl-hud-badge" aria-hidden="true"><ResourceIcon kind="iron" size={15} /></span>
               <b>{compactNumber(steelDisplay, lang)}</b>
             </span>
           </div>
@@ -1536,9 +1558,11 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         {!dock && !tool && selectedBuilding && !isShopKind(selectedBuilding.kind) && selectedBuilding.kind !== 'marketing-office' ? (
           <BuildingSheet
             building={selectedBuilding}
+            state={state}
             onClose={() => { setSelectedId(null); setConfirmDemolish(false); }}
             demolish={demolishProps}
             onMove={selectedBuilding.kind === 'campfire' ? () => startMoveBuilding(selectedBuilding.id) : undefined}
+            onHireWorker={handleHireWorker}
           />
         ) : null}
         {dock === 'build' ? (
@@ -1560,8 +1584,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onToast={showToast}
             onUpgrade={handleUpgradeGather}
             onUpgradeResource={handleUpgradeResource}
-            onHireWorker={handleHireWorker}
             onFireWorker={handleFireWorker}
+            onFocusWorker={handleFocusWorker}
           />
         ) : null}
         {dock === 'marketing-office' ? (
@@ -1609,6 +1633,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onReset={handleReset}
             sound={sound}
             onChangeSound={changeSound}
+            revealMap={state.settings.revealMap}
+            onChangeRevealMap={changeRevealMap}
             backup={backup.ui}
             onBackupNow={handleBackupNow}
             onRestoreRemote={handleRestoreRemote}
@@ -1646,57 +1672,6 @@ function SettingsIcon() {
     </svg>
   );
 }
-
-/* ---------- 자원 아이콘 (20×20, 색은 각자 고정) ---------- */
-
-function CoinIcon() {
-  return (
-    <svg className="isl-ico is-coin" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <circle cx="10" cy="10" r="8.4" fill="#f59e0b" stroke="#b45309" strokeWidth="1.3" />
-      <circle cx="10" cy="10" r="5.5" fill="none" stroke="#fcd34d" strokeWidth="1.1" />
-      <path
-        d="M10 6.9v6.2M8.1 8.4h3.3a1.35 1.35 0 0 1 0 2.7H8.1"
-        fill="none"
-        stroke="#fff7dd"
-        strokeWidth="1.35"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
-
-function WoodIcon() {
-  return (
-    <svg className="isl-ico is-wood" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <rect x="2.8" y="6.6" width="11.6" height="6.8" rx="3.2" fill="#b45309" stroke="#7c3a0a" strokeWidth="1.1" />
-      <path d="M6 8.4h4.6M6 11.6h3.2" stroke="#f3c68f" strokeWidth="0.9" strokeLinecap="round" />
-      <ellipse cx="14.6" cy="10" rx="2.5" ry="3.4" fill="#f3c68f" stroke="#7c3a0a" strokeWidth="1.1" />
-      <ellipse cx="14.6" cy="10" rx="1.1" ry="1.6" fill="none" stroke="#b45309" strokeWidth="0.9" />
-    </svg>
-  );
-}
-
-function StoneIcon() {
-  return (
-    <svg className="isl-ico is-stone" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M3 14.5 5.5 7 11 4l5.5 3.5L17 14.5 12 16.5H6.5Z" fill="#64748b" stroke="#334155" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M5.5 7 10 10l6.5-2.5M10 10v6.5" fill="none" stroke="#cbd5e1" strokeWidth="1" strokeLinejoin="round" />
-    </svg>
-  );
-}
-
-function SteelIcon() {
-  return (
-    <svg className="isl-ico is-steel" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M4 13.5 7 8h6l3 5.5Z" fill="#475569" stroke="#1e293b" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M4 13.5h12l-1.6 3H5.6Z" fill="#60a5fa" stroke="#1e293b" strokeWidth="1.1" strokeLinejoin="round" />
-      <path d="M7 8l1.6 5.5M13 8l-1.6 5.5" stroke="#dbeafe" strokeWidth="1" />
-    </svg>
-  );
-}
-
-
 
 /* ---------- 하단 액션 아이콘 (24×24, 선은 currentColor) ---------- */
 

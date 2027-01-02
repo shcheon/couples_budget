@@ -104,6 +104,8 @@ export const NODE_KIND_EMOJI: Record<ResourceNodeKind, string> = {
 export const START_WORKERS = 1;
 /** 최대 일꾼 수 */
 export const MAX_WORKERS = 50;
+/** 모닥불 한 곳에 붙어 있을 수 있는 유휴 일꾼 최대 수 (2027-01-02 사용자 요청) */
+export const CAMPFIRE_MAX_IDLE = 8;
 /** 자원 노드마다 캘 수 있는 수량 한정 — 2027-01-01 사용자 요청 "자원 개수가 10만인데 일단 100으로 변경" */
 export const NODE_CAPACITY = 100;
 /** 노드 잔량 — 옛 저장에 없으면 가득 찬 것으로 본다. 100 초과(옛 100,000)는 100으로 클램프 */
@@ -147,8 +149,8 @@ export const GATHER_UPGRADE_COSTS: Record<UpgradeKey, readonly number[]> = {
   marketing: [0, 0, 0, 0],
   boat: [0, 0, 0, 0],
 };
-/** 일꾼 생산 비용 — 2번째부터 [250, 500, 1000, 2000, 3500, 5000] */
-export const WORKER_HIRE_COSTS = [0, 0, 0, 0, 0, 0] as const; // 2027-01-02 인력 고용 공짜
+/** 일꾼 생산 비용 — 2027-01-01 사용자 요청 "인력고용은 10g으로 바꿔줘" · 2027-01-02 "인력 고용 10G 유지" */
+export const WORKER_HIRE_COSTS = [10, 10, 10, 10, 10, 10] as const;
 /**
  * 일꾼 이동 속도 (칸 / 게임 분).
  * 2027-01-01 1차: "이동속도도 너무 빨라 줄여" — 0.8 → 0.2칸/게임분(현실 초당 2.0칸).
@@ -284,7 +286,7 @@ export function workerDisplayPos(
   if (want !== 0) {
     if (want === cur.face) {
       cur.faceCand = 0;
-    } else if (worker.phase === 'gather' || worker.phase === 'deposit') {
+    } else if (worker.phase === 'gather' || worker.phase === 'wait' || worker.phase === 'deposit') {
       // 채취 중 — 담당 노드를 향해 즉시 돌아선다
       cur.face = want;
       cur.faceCand = 0;
@@ -652,6 +654,38 @@ export function hasCampfire(state: Pick<IslandState, 'buildings'>): boolean {
   return state.buildings.some((b) => b.kind === 'campfire');
 }
 
+/** 일꾼 위치에서 가장 가까운 모닥불 id — 모닥불이 없으면 null */
+export function nearestCampfireId(state: Pick<IslandState, 'buildings'>, gx: number, gy: number): string | null {
+  let best: Building | null = null;
+  let bestD = Infinity;
+  for (const c of state.buildings) {
+    if (c.kind !== 'campfire') continue;
+    const d = Math.hypot(c.x + c.w / 2 - gx, c.y + c.h / 2 - gy);
+    if (d < bestD - 1e-9 || (Math.abs(d - bestD) <= 1e-9 && best && c.id < best.id)) {
+      bestD = d;
+      best = c;
+    }
+  }
+  return best ? best.id : null;
+}
+
+/**
+ * 모닥불에 붙어 있는(유휴) 일꾼 수 — 작업·이동 명령(nodeId·hold)도 없고 짐도 없이
+ * `idle` · `toCampfire` · `warm` 상태인 일꾼.
+ * `campfireId` 를 주면 그 모닥불에 가장 가까이 붙은 유휴 일꾼만 센다 (모닥불별 8명 cap).
+ */
+export function campfireIdleCount(state: Pick<IslandState, 'gather' | 'buildings'>, campfireId?: string | null): number {
+  let n = 0;
+  for (const w of state.gather?.workers ?? []) {
+    if (w.nodeId || w.hold) continue;
+    if (w.phase !== 'idle' && w.phase !== 'toCampfire' && w.phase !== 'warm') continue;
+    if (w.carry > 0 && w.carryKind) continue;
+    if (campfireId && nearestCampfireId(state, w.gx, w.gy) !== campfireId) continue;
+    n += 1;
+  }
+  return n;
+}
+
 /**
  * 새 일꾼이 나타날 타일 — **모닥불 옆(가장 가까운 걸을 수 있는 인접 타일)**.
  *  1. 모닥불이 있으면: 담당 노드가 있으면 그곳에서 가장 가까운 모닥불, 없으면 시작 모닥불의 둘레 빈 자리
@@ -659,11 +693,13 @@ export function hasCampfire(state: Pick<IslandState, 'buildings'>): boolean {
  *  2. 모닥불이 철거되어 없으면: 옛 동작대로 가장 가까운 보관소 입구
  *  3. 보관소도 0곳이면: 섬 중앙의 안전한 빈 타일 (크래시·NaN 없음)
  */
-export function workerSpawnTile(state: IslandState, target: GatherTarget | null): TileXY {
+export function workerSpawnTile(state: IslandState, target: GatherTarget | null, campfireId?: string | null): TileXY {
   const camps = state.buildings.filter((b) => b.kind === 'campfire');
   if (camps.length > 0) {
     let cf = camps[0];
-    if (target) {
+    if (campfireId) {
+      cf = camps.find((c) => c.id === campfireId) ?? camps[0];
+    } else if (target) {
       const from = target.building
         ? { x: target.building.x + target.building.w / 2, y: target.building.y + target.building.h / 2 }
         : { x: target.node!.x + 0.5, y: target.node!.y + 0.5 };
@@ -903,7 +939,6 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
   let storeChanged = false;
   let total = g.totalGathered;
   let totalChanged = false;
-  let workers: GatherWorker[] | null = null;
   // 노드 잔량 — 같은 분에 여러 일꾼이 캐도 순서대로 차감한다
   const remainingById = new Map<string, number>();
   const remainingOf = (node: ResourceNode) => remainingById.get(node.id) ?? nodeRemaining(node);
@@ -930,18 +965,192 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
     }
   }
 
-  for (let i = 0; i < g.workers.length; i += 1) {
-    const orig = g.workers[i];
+  // 일꾼 목록은 바뀐 게 있을 때만 복제한다 (변화가 없으면 같은 상태 참조를 돌려준다)
+  const count = g.workers.length;
+  let workers: GatherWorker[] | null = null;
+  const W = (i: number): GatherWorker => {
+    if (!workers) workers = g.workers.map(cloneWorker);
+    return workers[i];
+  };
+  const peek = (i: number): GatherWorker => (workers ? workers[i] : g.workers[i]);
+  const list = (): GatherWorker[] => workers ?? g.workers;
+
+  const targetAlive = (t: GatherTarget | undefined): boolean =>
+    !!t && isTargetConnected(state, t.id) && (!t.node || remainingOf(t.node) > 0);
+
+  /** 그 대상에서 지금 게이지를 채우고 있는 활성 채취자가 있는지 — 한 노드의 활성 채취자는 항상 1명뿐 */
+  const hasActive = (targetId: string, exceptId?: string): boolean => {
+    for (const w of list()) {
+      if (w.nodeId === targetId && w.phase === 'gather' && w.id !== exceptId) return true;
+    }
+    return false;
+  };
+
+  /** 같은 자원 종류 중 지금 활성 채취자가 없는(비어 있는) 가장 가까운 대상 — 자동 분산용 */
+  const findOpenTarget = (resource: ResourceKind6, from: Pt): GatherTarget | null => {
+    let best: GatherTarget | null = null;
+    let bestD = Infinity;
+    if (resource === 'veggie' || resource === 'fish') {
+      for (const b of state.buildings) {
+        if (BUILDING_RESOURCE[b.kind] !== resource) continue;
+        if (!isTargetConnected(state, b.id)) continue;
+        if (hasActive(b.id)) continue;
+        const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
+        if (d < bestD) { bestD = d; best = { id: b.id, resource, building: b }; }
+      }
+      return best;
+    }
+    const nodeKind = RESOURCE_NODE_KIND[resource];
+    for (const n of state.nodes) {
+      if (n.kind !== nodeKind || remainingOf(n) <= 0) continue;
+      if (!isTargetConnected(state, n.id)) continue;
+      if (hasActive(n.id)) continue;
+      const d = distTiles(n.x + 0.5, n.y + 0.5, from.x, from.y);
+      if (d < bestD) { bestD = d; best = { id: n.id, resource, node: n }; }
+    }
+    return best;
+  };
+
+  /** 같은 자원 종류 중 남아 있는 가장 가까운 대상 (활성 여부 무관) — 대기 재배치용 */
+  const findAnyTarget = (resource: ResourceKind6, from: Pt, exceptId?: string): GatherTarget | null => {
+    let best: GatherTarget | null = null;
+    let bestD = Infinity;
+    if (resource === 'veggie' || resource === 'fish') {
+      for (const b of state.buildings) {
+        if (BUILDING_RESOURCE[b.kind] !== resource || b.id === exceptId) continue;
+        if (!isTargetConnected(state, b.id)) continue;
+        const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
+        if (d < bestD) { bestD = d; best = { id: b.id, resource, building: b }; }
+      }
+      return best;
+    }
+    const nodeKind = RESOURCE_NODE_KIND[resource];
+    for (const n of state.nodes) {
+      if (n.kind !== nodeKind || remainingOf(n) <= 0 || n.id === exceptId) continue;
+      if (!isTargetConnected(state, n.id)) continue;
+      const d = distTiles(n.x + 0.5, n.y + 0.5, from.x, from.y);
+      if (d < bestD) { bestD = d; best = { id: n.id, resource, node: n }; }
+    }
+    return best;
+  };
+
+  /** 일꾼을 대상으로 출발시킨다 — 도착하면 활성 채취자 유무에 따라 채취·분산·대기 */
+  const sendTo = (w: GatherWorker, target: GatherTarget) => {
+    w.nodeId = target.id;
+    w.focus = target.resource;
+    w.hold = null;
+    w.phase = 'toNode';
+    w.timer = 0;
+    w.waitSince = undefined;
+    w.route = [];
+    w.wp = 0;
+    w.tx = w.gx;
+    w.ty = w.gy;
+  };
+
+  /** 노드 옆에서 대기열에 선다 — 먼저 기다린 순서(waitSince)를 지키는 FIFO */
+  const beginWait = (w: GatherWorker) => {
+    w.phase = 'wait';
+    w.hold = null;
+    w.timer = 0;
+    if (w.waitSince === undefined) w.waitSince = minute;
+    w.route = [];
+    w.wp = 0;
+    w.tx = w.gx;
+    w.ty = w.gy;
+  };
+
+  /**
+   * 대기 일꾼이 설 자리 — 노드 바로 옆(사방·대각선)의 걸을 수 있는 타일 중 활성 일꾼 자리(기본 stand)를 뺀 곳.
+   * 일꾼 번호로 자리를 정해 여럿이 한 점에만 겹치지 않고 노드 둘레에서 기다린다 (자리가 모자라면 겹침 허용).
+   */
+  const waitSeatTile = (target: GatherTarget, workerId: string): TileXY | null => {
+    if (!target.node) return null;
+    const node = target.node;
+    const stand = nodeStandTile(state, node);
+    const active = list().find((w) => w.nodeId === target.id && w.phase === 'gather');
+    const activeTile = active ? { x: Math.floor(active.gx), y: Math.floor(active.gy) } : null;
+    const cands: TileXY[] = [
+      { x: node.x - 1, y: node.y },
+      { x: node.x + 1, y: node.y },
+      { x: node.x, y: node.y - 1 },
+      { x: node.x - 1, y: node.y + 1 },
+      { x: node.x + 1, y: node.y + 1 },
+      { x: node.x - 1, y: node.y - 1 },
+      { x: node.x + 1, y: node.y - 1 },
+    ].filter((t) => {
+      if (t.x < 0 || t.y < 0 || t.x >= state.island.width || t.y >= state.island.height) return false;
+      if (state.island.tiles[t.y][t.x] === 'water') return false;
+      if (state.buildings.some((b) => t.x >= b.x && t.x < b.x + b.w && t.y >= b.y && t.y < b.y + b.h && !(b.kind === 'stone-path' || b.kind === 'dock' || b.kind === 'bridge' || b.kind === 'shuttle-stop'))) return false;
+      if (state.nodes.some((n) => n.x === t.x && n.y === t.y)) return false;
+      if (t.x === stand.x && t.y === stand.y) return false;
+      return true;
+    });
+    if (cands.length === 0) return null;
+    const num = Number(String(workerId).replace(/\D/g, '')) || 1;
+    const start = ((num - 2) % cands.length + cands.length) % cands.length;
+    for (let k = 0; k < cands.length; k += 1) {
+      const t = cands[(start + k) % cands.length];
+      if (activeTile && t.x === activeTile.x && t.y === activeTile.y) continue;
+      return t;
+    }
+    return cands[start];
+  };
+
+  /** 활성 슬롯을 물려받아 게이지를 채우기 시작한다 */
+  const beginGather = (w: GatherWorker, resource: ResourceKind6) => {
+    w.phase = 'gather';
+    w.hold = null;
+    w.timer = gatherMinutesFor(g, resource);
+    w.waitSince = undefined;
+    w.route = [];
+    w.wp = 0;
+    w.tx = w.gx;
+    w.ty = w.gy;
+  };
+
+  /**
+   * 담당 대상이 소진·소실됐을 때 같은 종류의 남은 대상으로 재할당한다.
+   * 빈 곳(활성 채취자 없음) 우선 → 다 차 있으면 가장 가까운 곳에서 대기 → 같은 종류가 하나도 없으면 유휴(→ 모닥불).
+   */
+  const reassign = (w: GatherWorker, resource: ResourceKind6) => {
+    w.focus = resource;
+    const from = { x: w.gx, y: w.gy };
+    const open = findOpenTarget(resource, from);
+    const next = open ?? findAnyTarget(resource, from);
+    if (next) { sendTo(w, next); return true; }
+    w.nodeId = null;
+    w.hold = null;
+    w.phase = 'idle';
+    w.timer = 0;
+    w.waitSince = undefined;
+    w.route = [];
+    w.wp = 0;
+    w.tx = w.gx;
+    w.ty = w.gy;
+    return false;
+  };
+
+  // 옛 저장 등에 같은 노드를 동시에 채취하는 활성 일꾼이 2명 이상 있으면 뒤쪽은 대기열로 내린다
+  {
+    const seenActive = new Set<string>();
+    for (let i = 0; i < count; i += 1) {
+      const w0 = g.workers[i];
+      if (w0.phase !== 'gather' || !w0.nodeId) continue;
+      if (seenActive.has(w0.nodeId)) beginWait(W(i));
+      else seenActive.add(w0.nodeId);
+    }
+  }
+
+  for (let i = 0; i < count; i += 1) {
+    const orig = peek(i);
     let ww: GatherWorker | null = null;
     const touch = (): GatherWorker => {
-      if (!ww) {
-        if (!workers) workers = g.workers.map(cloneWorker);
-        ww = workers[i];
-      }
+      if (!ww) ww = W(i);
       return ww;
     };
 
-    /** 들고 있는 자원을 보관소에 납품한다 — 자원 증가 + `+N` 팝업 + 담당 노드로 복귀(또는 유휴) */
+    /** 들고 있는 자원을 보관소에 납품한다 — 자원 증가 + `+N` 팝업 + 담당 노드로 복귀(또는 같은 종류 재할당·유휴) */
     const depositNow = () => {
       const w = touch();
       if (w.carry > 0 && w.carryKind) {
@@ -953,22 +1162,20 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       w.route = [];
       w.wp = 0;
       w.timer = 0;
-      if (w.nodeId && targetOf(state, w.nodeId)) {
-        // 담당 노드 잔량이 다 떨어졌으면 복귀하지 않고 유휴가 된다
+      w.waitSince = undefined;
+      if (w.nodeId) {
         const t = targetOf(state, w.nodeId);
-        const depleted = (!!t?.node && remainingOf(t.node) <= 0) || !isTargetConnected(state, w.nodeId);
-        if (depleted) {
-          w.nodeId = null;
-          w.phase = 'idle';
-        } else {
+        if (targetAlive(t)) {
           w.phase = 'toNode';
+        } else {
+          // 담당 노드가 소진·철거됐다 — 같은 종류 남은 노드로 재할당, 없으면 유휴(→ 모닥불)
+          reassign(w, t?.resource ?? w.focus);
         }
       } else if (w.hold) {
         // 땅 이동 명령 중 납품했으면 지정한 자리로 마저 간다
         w.nodeId = null;
         w.phase = 'toPoint';
       } else {
-        w.nodeId = null;
         w.phase = 'idle';
       }
     };
@@ -978,6 +1185,8 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       const w = touch();
       w.route = [];
       w.wp = 0;
+      w.timer = 0;
+      w.waitSince = undefined;
       w.tx = w.gx;
       w.ty = w.gy;
       const entrance = nearestWarehouseEntrance(state, { x: w.gx, y: w.gy });
@@ -1146,6 +1355,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
         w.route = [];
         w.wp = 0;
         w.timer = 0;
+        w.waitSince = undefined;
         continue;
       }
       w.phase = 'toCampfire';
@@ -1171,12 +1381,10 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
 
     if (orig.phase === 'toNode') {
       const target = targetOf(state, orig.nodeId);
-      if (!target || !isTargetConnected(state, orig.nodeId ?? '')) {
+      if (!target || !targetAlive(target)) {
+        // 노드가 소진·철거·미연결됐다 — 같은 종류 남은 노드로 재할당, 없으면 유휴
         const w = touch();
-        w.nodeId = null;
-        w.phase = 'idle';
-        w.route = [];
-        w.wp = 0;
+        reassign(w, target?.resource ?? orig.focus);
         continue;
       }
       const w = touch();
@@ -1186,32 +1394,75 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       }
       const done = w.route.length === 0 || moveAlongRoute(w, w.route, speed);
       if (done) {
-        w.phase = 'gather';
-        // 채취 시간은 그 자원의 강화 레벨을 따른다 (자원별 독립)
-        w.timer = gatherMinutesFor(g, target.resource);
         w.tx = w.gx;
         w.ty = w.gy;
         w.route = [];
         w.wp = 0;
+        if (hasActive(target.id, w.id)) {
+          // 이미 다른 일꾼이 활성 채취 중 — ① 빈 같은 종류 노드로 자동 분산, ② 없으면 옆에서 대기
+          const open = findOpenTarget(target.resource, { x: w.gx, y: w.gy });
+          if (open && open.id !== target.id) {
+            sendTo(w, open);
+          } else {
+            beginWait(w);
+          }
+        } else {
+          beginGather(w, target.resource);
+        }
       }
-    } else if (orig.phase === 'gather') {
+      continue;
+    }
+
+    if (orig.phase === 'wait') {
       const target = targetOf(state, orig.nodeId);
-      if (!target || !isTargetConnected(state, orig.nodeId ?? '')) {
+      if (!target || !targetAlive(target)) {
+        // 노드가 소진·철거·미연결됐다 — 대기하던 일꾼도 같은 종류 남은 노드로 자동 재할당
         const w = touch();
-        w.nodeId = null;
-        w.phase = 'idle';
-        w.route = [];
-        w.wp = 0;
+        reassign(w, target?.resource ?? orig.focus);
         continue;
       }
-      // 노드 잔량이 다 떨어졌으면 캐지 않고 유휴가 된다
-      if (target.node && remainingOf(target.node) <= 0) {
+      // 노드 옆 대기 자리로 걸어가 서서 기다린다 (이미 자리에 있으면 그대로)
+      const seat = waitSeatTile(target, orig.id);
+      if (seat) {
+        const sc = { x: seat.x + 0.5, y: seat.y + 0.5 };
+        const atSeat = Math.hypot(orig.gx - sc.x, orig.gy - sc.y) < 0.04;
+        if (!atSeat) {
+          const w = touch();
+          const dest = w.route[w.route.length - 1];
+          if (w.route.length === 0 || w.wp >= w.route.length || !dest || Math.abs(dest.x - sc.x) > 0.01 || Math.abs(dest.y - sc.y) > 0.01) {
+            w.route = routeTo(state, { x: w.gx, y: w.gy }, seat);
+            w.wp = 0;
+            w.tx = sc.x;
+            w.ty = sc.y;
+          }
+          const arrived = w.route.length === 0 || moveAlongRoute(w, w.route, speed);
+          if (arrived) {
+            w.gx = sc.x;
+            w.gy = sc.y;
+            w.tx = sc.x;
+            w.ty = sc.y;
+            w.route = [];
+            w.wp = 0;
+          }
+        }
+      }
+      // 활성 슬롯이 빈 상태면 아래 후처리에서 FIFO 1순위가 즉시 승계한다
+      continue;
+    }
+
+    if (orig.phase === 'gather') {
+      const target = targetOf(state, orig.nodeId);
+      if (!target || !targetAlive(target)) {
         const w = touch();
-        w.nodeId = null;
-        w.phase = 'idle';
-        w.route = [];
-        w.wp = 0;
-        w.timer = 0;
+        reassign(w, target?.resource ?? orig.focus);
+        continue;
+      }
+      // 방어 — 같은 대상에 다른 활성 채취자가 있으면 게이지를 채우지 않고 분산/대기로 물러난다
+      if (hasActive(target.id, orig.id)) {
+        const w = touch();
+        const open = findOpenTarget(target.resource, { x: w.gx, y: w.gy });
+        if (open && open.id !== target.id) sendTo(w, open);
+        else beginWait(w);
         continue;
       }
       // 게이지(채취 시간)가 한 번 다 차면 정량을 한 번에 들고 나른다
@@ -1222,12 +1473,65 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       }
       const w = touch();
       w.timer = 0;
+      w.waitSince = undefined;
       w.carryKind = target.resource;
       w.focus = target.resource;
       // 게이지 1회 = 1회 채취량(기본+강화 = carryCap)만큼 한 번에 캔다 — 노드 잔량만큼만 (텃밭·낚시터 건물은 한정 없음)
       w.carry = target.node ? Math.min(carryMax, remainingOf(target.node)) : carryMax;
       if (target.node) remainingById.set(target.node.id, remainingOf(target.node) - w.carry);
       haulToWarehouse();
+      continue;
+    }
+  }
+
+  // ── 후처리 1: 이번 틱에 소진된 노드에 있던 활성·대기·복귀 일꾼 전원을 같은 종류 남은 노드로 재할당 ──
+  {
+    for (let i = 0; i < count; i += 1) {
+      const w0 = peek(i);
+      if (!w0.nodeId) continue;
+      const t = targetOf(state, w0.nodeId);
+      if (targetAlive(t)) continue;
+      const res = t?.resource ?? w0.focus;
+      if (w0.carry > 0 && w0.carryKind) {
+        // 들고 있는 짐은 보존 — 먼저 저장고에 납품하고, 다음 담당지만 같은 종류로 찾아 둔다 (없으면 null)
+        const from = { x: w0.gx, y: w0.gy };
+        const next = findOpenTarget(res, from) ?? findAnyTarget(res, from, w0.nodeId);
+        const w = W(i);
+        w.focus = res;
+        w.nodeId = next ? next.id : null;
+      } else {
+        const w = W(i);
+        reassign(w, res);
+      }
+    }
+  }
+
+  // ── 후처리 2: 활성 채취자가 비어 버린 대상은 FIFO 대기 1순위가 같은 틱에 즉시 승계 (바통 터치) ──
+  {
+    const waitTargets: string[] = [];
+    const seen = new Set<string>();
+    for (let i = 0; i < count; i += 1) {
+      const w = peek(i);
+      if (w.phase === 'wait' && w.nodeId && !seen.has(w.nodeId)) {
+        seen.add(w.nodeId);
+        waitTargets.push(w.nodeId);
+      }
+    }
+    for (const id of waitTargets) {
+      if (hasActive(id)) continue;
+      const t = targetOf(state, id);
+      if (!targetAlive(t)) continue;
+      let best = -1;
+      let bestSince = Infinity;
+      for (let i = 0; i < count; i += 1) {
+        const w = peek(i);
+        if (w.nodeId !== id || w.phase !== 'wait') continue;
+        const since = w.waitSince ?? 0;
+        if (since < bestSince) { bestSince = since; best = i; }
+      }
+      if (best < 0) continue;
+      const w = W(best);
+      beginGather(w, t!.resource);
     }
   }
 
@@ -1341,42 +1645,122 @@ export interface AssignResult {
 }
 
 /**
- * 이 대상(자원 노드·텃밭·낚시터)을 지금 점유 중인 다른 일꾼 — 없으면 null.
- * 2027-01-01 사용자 요청 "자원을 다른 일꾼이 캐고 있으면 캘 수 없어":
- * **노드 1개 = 일꾼 1명 독점**. 배정·이동·채취·운반 중(`nodeId === targetId`)인 일꾼이 하나라도 있으면 점유다.
+ * 이 대상(자원 노드·텃밭·낚시터)에서 **지금 게이지를 채우고 있는 활성 채취자** — 없으면 null.
+ * 스타크래프트식 개편(2027-01-02): 같은 노드에 여러 일꾼이 배정·대기할 수 있고,
+ * 실제로 게이지를 채우는 활성 일꾼은 언제나 1명뿐이다. (배정 자체를 막지 않는다)
  */
-export function nodeOccupant(state: Pick<IslandState, 'gather'>, targetId: string, exceptWorkerId?: string): GatherWorker | null {
+export function activeGathererAt(state: Pick<IslandState, 'gather'>, targetId: string, exceptWorkerId?: string): GatherWorker | null {
   for (const w of state.gather?.workers ?? []) {
-    if (w.nodeId === targetId && w.id !== exceptWorkerId) return w;
+    if (w.nodeId === targetId && w.phase === 'gather' && w.id !== exceptWorkerId) return w;
   }
   return null;
+}
+
+/** 호환용 — 이제 '점유'는 활성 채취자가 있다는 뜻일 뿐 배치를 막지 않는다 */
+export function nodeOccupant(state: Pick<IslandState, 'gather'>, targetId: string, exceptWorkerId?: string): GatherWorker | null {
+  return activeGathererAt(state, targetId, exceptWorkerId);
 }
 
 export function isTargetOccupied(state: Pick<IslandState, 'gather'>, targetId: string, exceptWorkerId?: string): boolean {
   return nodeOccupant(state, targetId, exceptWorkerId) !== null;
 }
 
-/** 그 일꾼이 지금 점유 중인 대상을 뺀 가장 가까운 노드 (없으면 null) */
-function nearestFreeNodeOfKind(state: IslandState, kind: ResourceNodeKind, from: Pt, workerId: string): ResourceNode | null {
-  const home = homeLand(state);
-  const free = state.nodes.filter((n) => n.kind === kind && nodeRemaining(n) > 0 && home.isHome(n.x, n.y) && !nodeOccupant(state, n.id, workerId));
-  return nearestNodeOfKind(free, kind, from);
-}
-
-/** 그 일꾼이 지금 점유 중인 대상(건물)을 뺀 가장 가까운 작업 건물 (없으면 null) */
-function nearestFreeWorkBuilding(state: IslandState, resource: ResourceKind6, from: Pt, workerId: string): Building | null {
-  let best: Building | null = null;
+/**
+ * 배정 시 자동 분산 — 같은 자원 종류 중 **활성 채취자가 없는(비어 있는)** 가장 가까운 대상.
+ * 배정하려는 대상에 이미 활성 채취자가 있으면 이 빈 대상을 우선 고른다 (없으면 원래 대상에서 대기).
+ */
+function nearestOpenTargetForAssignment(
+  state: IslandState,
+  resource: ResourceKind6,
+  from: Pt,
+  excludeId?: string,
+  exceptWorkerId?: string,
+): GatherTarget | null {
+  let best: GatherTarget | null = null;
   let bestD = Infinity;
-  for (const b of state.buildings) {
-    if (BUILDING_RESOURCE[b.kind] !== resource) continue;
-    if (nodeOccupant(state, b.id, workerId)) continue;
-    const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
-    if (d < bestD) {
-      bestD = d;
-      best = b;
+  if (resource === 'veggie' || resource === 'fish') {
+    for (const b of state.buildings) {
+      if (BUILDING_RESOURCE[b.kind] !== resource || b.id === excludeId) continue;
+      if (!isTargetConnected(state, b.id)) continue;
+      if (activeGathererAt(state, b.id, exceptWorkerId)) continue;
+      const d = distTiles(b.x + b.w / 2, b.y + b.h / 2, from.x, from.y);
+      if (d < bestD) { bestD = d; best = { id: b.id, resource, building: b }; }
     }
+    return best;
+  }
+  const nodeKind = RESOURCE_NODE_KIND[resource];
+  for (const n of state.nodes) {
+    if (n.kind !== nodeKind || nodeRemaining(n) <= 0 || n.id === excludeId) continue;
+    if (!isTargetConnected(state, n.id)) continue;
+    if (activeGathererAt(state, n.id, exceptWorkerId)) continue;
+    const d = distTiles(n.x + 0.5, n.y + 0.5, from.x, from.y);
+    if (d < bestD) { bestD = d; best = { id: n.id, resource, node: n }; }
   }
   return best;
+}
+
+/** 그 자원 종류에 일할 대상(본섬과 이어진 노드 잔량>0 또는 텃밭·낚시터 건물)이 하나라도 있는지 */
+function hasTargetOfResource(state: IslandState, resource: ResourceKind6): boolean {
+  if (resource === 'veggie' || resource === 'fish') {
+    return state.buildings.some((b) => BUILDING_RESOURCE[b.kind] === resource && isTargetConnected(state, b.id));
+  }
+  return state.nodes.some((n) => n.kind === RESOURCE_NODE_KIND[resource] && nodeRemaining(n) > 0 && isTargetConnected(state, n.id));
+}
+
+/**
+ * 대기 중인 일꾼 중 담당 대상의 활성 슬롯이 비어 있으면 FIFO 1순위를 즉시 채취로 승계한다.
+ * 해고·배치 해제·명령 변경으로 활성 일꾼이 빠진 바로 그 순간 대기 1순위가 이어받도록 상태 함수에서 부른다.
+ */
+export function promoteWaiters(state: IslandState): IslandState {
+  const g = state.gather;
+  if (!g || !Array.isArray(g.workers)) return state;
+  if (!g.workers.some((w) => w.phase === 'wait' && w.nodeId)) return state;
+  let workers: GatherWorker[] | null = null;
+  const W = (i: number): GatherWorker => {
+    if (!workers) workers = g.workers.map(cloneWorker);
+    return workers[i];
+  };
+  const peek = (i: number): GatherWorker => (workers ? workers[i] : g.workers[i]);
+  const n = g.workers.length;
+  const targets: string[] = [];
+  const seen = new Set<string>();
+  for (let i = 0; i < n; i += 1) {
+    const w = g.workers[i];
+    if (w.phase === 'wait' && w.nodeId && !seen.has(w.nodeId)) {
+      seen.add(w.nodeId);
+      targets.push(w.nodeId);
+    }
+  }
+  for (const id of targets) {
+    const t = targetOf(state, id);
+    if (!t || (t.node && nodeRemaining(t.node) <= 0) || !isTargetConnected(state, id)) continue;
+    let active = false;
+    for (let i = 0; i < n; i += 1) {
+      const w = peek(i);
+      if (w.nodeId === id && w.phase === 'gather') { active = true; break; }
+    }
+    if (active) continue;
+    let best = -1;
+    let bestSince = Infinity;
+    for (let i = 0; i < n; i += 1) {
+      const w = peek(i);
+      if (w.nodeId !== id || w.phase !== 'wait') continue;
+      const since = w.waitSince ?? 0;
+      if (since < bestSince) { bestSince = since; best = i; }
+    }
+    if (best < 0) continue;
+    const w = W(best);
+    w.phase = 'gather';
+    w.hold = null;
+    w.timer = gatherMinutesFor(g, t.resource);
+    w.waitSince = undefined;
+    w.route = [];
+    w.wp = 0;
+    w.tx = w.gx;
+    w.ty = w.gy;
+  }
+  if (!workers) return state;
+  return { ...state, gather: { ...g, workers } };
 }
 
 function startWorking(w: GatherWorker, node: ResourceNode): GatherWorker {
@@ -1386,22 +1770,27 @@ function startWorking(w: GatherWorker, node: ResourceNode): GatherWorker {
 function startWorkingAt(w: GatherWorker, targetId: string, focus: ResourceKind6): GatherWorker {
   if (w.carry > 0) {
     // 아직 나를 자원이 있으면 먼저 납품한 뒤 새 작업지로 간다
-    return { ...w, nodeId: targetId, focus, hold: null };
+    return { ...w, nodeId: targetId, focus, hold: null, waitSince: undefined };
   }
   // 옛 목적지(tx/ty)를 현재 위치로 되돌린다 — 남겨 두면 표시 위치가 옛 방향으로 당겨져 튄다
-  return { ...w, nodeId: targetId, focus, hold: null, phase: 'toNode', route: [], wp: 0, timer: 0, tx: w.gx, ty: w.gy };
+  return { ...w, nodeId: targetId, focus, hold: null, phase: 'toNode', route: [], wp: 0, timer: 0, waitSince: undefined, tx: w.gx, ty: w.gy };
 }
 
-/** 유휴 일꾼 한 명을 이 노드에 배치 (없으면 reason 'no-idle') — 이미 다른 일꾼이 점유한 노드는 거절('occupied') */
+/** 유휴 일꾼 한 명을 이 노드에 배치 (없으면 reason 'no-idle') — 이미 다른 일꾼이 채취 중이어도 배치된다 (도착하면 자동 분산 또는 대기) */
 export function assignWorkerToNode(state: IslandState, nodeId: string): AssignResult {
-  const target = targetOf(state, nodeId);
+  let target = targetOf(state, nodeId);
   if (!target) return { ok: false, state, nodeId, reason: 'missing' };
   if (!isTargetConnected(state, nodeId)) return { ok: false, state, nodeId, reason: 'unreachable' };
   if (target.node && nodeRemaining(target.node) <= 0) return { ok: false, state, nodeId, reason: 'none' };
-  if (nodeOccupant(state, nodeId)) return { ok: false, state, nodeId, reason: 'occupied' };
   const g = state.gather;
   const idx = g.workers.findIndex((w) => !w.nodeId);
   if (idx < 0) return { ok: false, state, nodeId, reason: 'no-idle' };
+  const cur = g.workers[idx];
+  // 이미 다른 일꾼이 활성 채취 중이면 빈 같은 종류 노드로 자동 분산 우선
+  if (activeGathererAt(state, target.id, cur.id)) {
+    const alt = nearestOpenTargetForAssignment(state, target.resource, { x: cur.gx, y: cur.gy }, undefined, cur.id);
+    if (alt) target = alt;
+  }
   const workers = g.workers.map((w, i) => (i === idx ? startWorkingAt(w, target.id, target.resource) : w));
   return {
     ok: true,
@@ -1411,9 +1800,9 @@ export function assignWorkerToNode(state: IslandState, nodeId: string): AssignRe
   };
 }
 
-/** 일꾼 한 명을 지정한 노드로 옮긴다 — 다른 일꾼이 점유한 노드면 'occupied' */
+/** 일꾼 한 명을 지정한 노드로 옮긴다 — 이미 다른 일꾼이 채취 중이어도 배치된다 (도착하면 자동 분산 또는 대기) */
 export function moveWorkerToNode(state: IslandState, workerId: string, nodeId: string): AssignResult {
-  const target = targetOf(state, nodeId);
+  let target = targetOf(state, nodeId);
   if (!target) return { ok: false, state, nodeId, reason: 'missing' };
   if (!isTargetConnected(state, nodeId)) return { ok: false, state, nodeId, reason: 'unreachable' };
   if (target.node && nodeRemaining(target.node) <= 0) return { ok: false, state, nodeId, reason: 'none' };
@@ -1421,9 +1810,16 @@ export function moveWorkerToNode(state: IslandState, workerId: string, nodeId: s
   const idx = g.workers.findIndex((w) => w.id === workerId);
   if (idx < 0) return { ok: false, state, nodeId, reason: 'missing' };
   if (g.workers[idx].nodeId === nodeId) return { ok: true, state, nodeId, workerId };
-  if (nodeOccupant(state, nodeId, workerId)) return { ok: false, state, nodeId, reason: 'occupied' };
+  const cur = g.workers[idx];
+  // 이미 다른 일꾼이 활성 채취 중이면 빈 같은 종류 노드로 자동 분산 우선
+  if (activeGathererAt(state, target.id, workerId)) {
+    const alt = nearestOpenTargetForAssignment(state, target.resource, { x: cur.gx, y: cur.gy }, undefined, workerId);
+    if (alt) target = alt;
+  }
   const workers = g.workers.map((w, i) => (i === idx ? startWorkingAt(w, target.id, target.resource) : w));
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId, workerId };
+  // 원래 노드에서 활성 채취자였으면 그 노드의 대기 1순위가 즉시 승계한다
+  const nextState = promoteWaiters({ ...state, gather: { ...g, workers } });
+  return { ok: true, state: nextState, nodeId, workerId };
 }
 
 /** 다른 노드에서 일꾼 1명을 데려와 이 노드에 배치 — 일꾼이 많은 노드 우선 · 같으면 이 노드에서 가까운 노드 */
@@ -1431,7 +1827,7 @@ export function transferWorkerToNode(state: IslandState, nodeId: string): Assign
   const target = targetOf(state, nodeId);
   if (!target) return { ok: false, state, nodeId, reason: 'missing' };
   if (!isTargetConnected(state, nodeId)) return { ok: false, state, nodeId, reason: 'unreachable' };
-  if (nodeOccupant(state, nodeId)) return { ok: false, state, nodeId, reason: 'occupied' };
+  if (target.node && nodeRemaining(target.node) <= 0) return { ok: false, state, nodeId, reason: 'none' };
   const node = target.node ?? { x: target.building!.x, y: target.building!.y };
   const g = state.gather;
   const counts = workersByNode(g);
@@ -1452,10 +1848,18 @@ export function transferWorkerToNode(state: IslandState, nodeId: string): Assign
   }
   if (!fromNode) return { ok: false, state, nodeId, reason: 'none' };
   const candidates = g.workers.filter((w) => w.nodeId === fromNode);
-  const pick = candidates.find((w) => w.carry <= 0) ?? candidates[candidates.length - 1];
+  const pick = candidates.find((w) => w.phase === 'wait')
+    ?? candidates.find((w) => w.carry <= 0 && w.phase !== 'gather')
+    ?? candidates[candidates.length - 1];
   if (!pick) return { ok: false, state, nodeId, reason: 'none' };
-  const workers = g.workers.map((w) => (w.id === pick.id ? startWorkingAt(w, target.id, target.resource) : w));
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId, workerId: pick.id };
+  let dest = target;
+  if (activeGathererAt(state, target.id, pick.id)) {
+    const alt = nearestOpenTargetForAssignment(state, target.resource, { x: pick.gx, y: pick.gy }, undefined, pick.id);
+    if (alt) dest = alt;
+  }
+  const workers = g.workers.map((w) => (w.id === pick.id ? startWorkingAt(w, dest.id, dest.resource) : w));
+  const nextState = promoteWaiters({ ...state, gather: { ...g, workers } });
+  return { ok: true, state: nextState, nodeId, workerId: pick.id };
 }
 
 /** 이 노드에서 일꾼 1명 빼기 (유휴로 — 가장 가까운 보관소에서 대기) */
@@ -1463,7 +1867,11 @@ export function removeWorkerFromNode(state: IslandState, nodeId: string): Assign
   const g = state.gather;
   const atNode = g.workers.filter((w) => w.nodeId === nodeId);
   if (atNode.length === 0) return { ok: false, state, nodeId, reason: 'none' };
-  const pick = atNode.find((w) => w.carry <= 0 && w.phase !== 'toWarehouse') ?? atNode[atNode.length - 1];
+  // 대기 중인 일꾼 → 활성이 아닌 일꾼 → 마지막 활성 일꾼 순으로 고른다 (활성이 빠지면 대기 1순위가 승계)
+  const pick = atNode.find((w) => w.phase === 'wait')
+    ?? atNode.find((w) => w.phase !== 'gather' && w.carry <= 0)
+    ?? atNode.find((w) => w.phase === 'gather')
+    ?? atNode[atNode.length - 1];
   const workers = g.workers.map((w) =>
     w.id === pick.id
       ? {
@@ -1474,12 +1882,14 @@ export function removeWorkerFromNode(state: IslandState, nodeId: string): Assign
           route: [],
           wp: 0,
           timer: 0,
+          waitSince: undefined,
           tx: w.gx,
           ty: w.gy,
         }
       : w,
   );
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId, workerId: pick.id };
+  const nextState = promoteWaiters({ ...state, gather: { ...g, workers } });
+  return { ok: true, state: nextState, nodeId, workerId: pick.id };
 }
 
 /** 일꾼 한 명 배치 해제 */
@@ -1497,12 +1907,14 @@ export function unassignWorker(state: IslandState, workerId: string): AssignResu
           route: [],
           wp: 0,
           timer: 0,
+          waitSince: undefined,
           tx: w.gx,
           ty: w.gy,
         }
       : w,
   );
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: cur.nodeId ?? '', workerId };
+  const nextState = promoteWaiters({ ...state, gather: { ...g, workers } });
+  return { ok: true, state: nextState, nodeId: cur.nodeId ?? '', workerId };
 }
 
 /** 일꾼을 모닥불로 보낸다 — 담당 노드·땅 이동 지정을 풀면 유휴 규칙으로 모닥불 둘레 자리로 걸어간다 */
@@ -1544,7 +1956,9 @@ export function fireWorker(state: IslandState, workerId: string): AssignResult {
   const cur = g.workers.find((w) => w.id === workerId);
   if (!cur || g.workers.length <= 1) return { ok: false, state, nodeId: '', reason: 'missing' };
   const workers = g.workers.filter((w) => w.id !== workerId);
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: cur.nodeId ?? '', workerId };
+  // 해고된 일꾼이 활성 채취자였으면 같은 노드의 대기 1순위가 즉시 승계한다
+  const nextState = promoteWaiters({ ...state, gather: { ...g, workers } });
+  return { ok: true, state: nextState, nodeId: cur.nodeId ?? '', workerId };
 }
 
 export interface HireWorkerResult {
@@ -1552,33 +1966,57 @@ export interface HireWorkerResult {
   state: IslandState;
   workerId?: string;
   cost?: number;
-  reason?: 'max' | 'coin' | 'occupied' | 'unreachable';
+  reason?: 'max' | 'coin' | 'occupied' | 'unreachable' | 'campfire-full';
 }
 
 /**
  * 일꾼 증원 — 새 일꾼은 **모닥불 옆 빈 자리**에서 나타난다 (모닥불이 없을 때만 보관소 입구 → 섬 중앙).
- *  - `nodeId` 를 주면(노드 패널에서 직접 고용) 그 노드에 배치 — 모닥불 옆에서 출발해(`toNode`) 걸어간 뒤 도착하면 채취 시작
- *    단, 이미 다른 일꾼이 그 노드를 점유하고 있으면 `reason: 'occupied'` 로 거절한다 (비용도 받지 않는다)
+ *  - `nodeId` 를 주면 그 노드에 배치 — 모닥불 옆에서 출발해(`toNode`) 걸어간 뒤 도착하면
+ *    활성 채취자가 있으면 빈 같은 종류 노드로 자동 분산, 없으면 옆에서 대기한다 (이미 채취 중이어도 배치된다)
  *  - 없으면 유휴 고용 — 모닥불 옆에서 `idle` 로 기다린다(다음 분 모닥불 둘레 자리로 모여 불을 쫜다). 자원 자동 지정은 없다
  */
-export function hireWorker(state: IslandState, nodeId?: string | null): HireWorkerResult {
+export function hireWorker(state: IslandState, nodeId?: string | null, campfireId?: string | null): HireWorkerResult {
   const g = state.gather;
   const cost = workerHireCost(g.workers.length);
   if (cost === null) return { ok: false, state, reason: 'max' };
-  if (state.resources.coin < cost) return { ok: false, state, cost, reason: 'coin' };
   let target: GatherTarget | undefined;
   if (nodeId) {
     target = targetOf(state, nodeId);
     if (!target) return { ok: false, state, cost, reason: 'max' };
     if (!isTargetConnected(state, nodeId)) return { ok: false, state, cost, reason: 'unreachable' };
-    if (nodeOccupant(state, nodeId)) return { ok: false, state, cost, reason: 'occupied' };
   }
-  // 스폰은 모닥불 옆 (담당 노드가 있으면 그 노드와 가까운 모닥불 · 없으면 시작 모닥불 · 모닥불이 없으면 보관소 입구)
-  const spawnTile = workerSpawnTile(state, target ?? null);
+  // 모닥불에 붙어 있는 유휴 일꾼이 8명 이상이면 고용을 거부한다 (모닥불별 cap — 일꾼을 일 시키면 다시 고용 가능)
+  const camps = state.buildings.filter((b) => b.kind === 'campfire');
+  let capCamp: string | null = null;
+  if (camps.length > 0) {
+    if (campfireId && camps.some((c) => c.id === campfireId)) {
+      capCamp = campfireId;
+    } else if (target) {
+      const from = target.building
+        ? { x: target.building.x + target.building.w / 2, y: target.building.y + target.building.h / 2 }
+        : { x: target.node!.x + 0.5, y: target.node!.y + 0.5 };
+      capCamp = nearestCampfireId(state, from.x, from.y);
+    } else {
+      const starter = camps.find((c) => c.id === STARTER_CAMPFIRE_ID) ?? camps[0];
+      capCamp = starter.id;
+    }
+  }
+  if (capCamp && campfireIdleCount(state, capCamp) >= CAMPFIRE_MAX_IDLE) {
+    return { ok: false, state, cost, reason: 'campfire-full' };
+  }
+  if (state.resources.coin < cost) return { ok: false, state, cost, reason: 'coin' };
+  // 스폰은 선택한 모닥불 옆 (없으면 담당 노드와 가까운 모닥불 · 시작 모닥불 · 모닥불이 없으면 보관소 입구)
+  const spawnTile = workerSpawnTile(state, target ?? null, campfireId);
   const startPt = { x: spawnTile.x + 0.5, y: spawnTile.y + 0.5 };
+  if (target && activeGathererAt(state, target.id)) {
+    // 이미 활성 채취 중이면 빈 같은 종류 노드로 자동 분산 우선 (없으면 그 노드에서 대기)
+    const alt = nearestOpenTargetForAssignment(state, target.resource, startPt, undefined, `worker-${Math.max(g.nextWorkerNo, g.workers.length + 1)}`);
+    if (alt) target = alt;
+  }
   const no = Math.max(g.nextWorkerNo, g.workers.length + 1);
   const worker = makeWorker(no, target ? target.resource : 'wood', startPt.x, startPt.y, target ? target.id : null);
   const funded = applyResourceDelta(state, { coin: -cost });
+  // (모닥불별 유휴 cap 은 호출 전에 위에서 검사했다)
   return {
     ok: true,
     state: { ...funded, gather: { ...g, workers: [...g.workers, worker], nextWorkerNo: no + 1 } },
@@ -1596,32 +2034,29 @@ export interface FocusResult {
   reason?: 'missing' | 'no-node' | 'occupied';
 }
 
-/** 일꾼 한 명의 담당 자원을 바꾼다 — 그 자원에서 가장 가까운 **빈(점유되지 않은)** 노드로 고정 배치 */
+/** 일꾼 한 명의 담당 자원을 바꾼다 — 그 자원에서 가장 가까운 노드로 고정 배치 (이미 채취 중이면 도착 후 분산·대기) */
 export function setWorkerFocus(state: IslandState, workerId: string, focus: ResourceKind6): FocusResult {
   const g = state.gather;
   const cur = g.workers.find((w) => w.id === workerId);
   if (!cur) return { ok: false, state, reason: 'missing' };
   // 텃밭(채소)·낚시터(물고기)는 자원 노드가 아니라 건설한 건물에서 일한다
   if (focus === 'veggie' || focus === 'fish') {
-    const building = nearestFreeWorkBuilding(state, focus, { x: cur.gx, y: cur.gy }, workerId);
-    if (!building) {
-      const any = nearestWorkBuilding(state, focus, { x: cur.gx, y: cur.gy });
-      return { ok: false, state, focus, workerId, reason: any ? 'occupied' : 'no-node' };
-    }
+    const openBuilding = nearestOpenTargetForAssignment(state, focus, { x: cur.gx, y: cur.gy }, undefined, workerId)?.building;
+    const building = openBuilding ?? nearestWorkBuilding(state, focus, { x: cur.gx, y: cur.gy });
+    if (!building) return { ok: false, state, focus, workerId, reason: 'no-node' };
     const workers = g.workers.map((w) => (w.id === workerId ? startWorkingAt(w, building.id, focus) : w));
-    return { ok: true, state: { ...state, gather: { ...g, workers } }, focus, workerId, nodeId: building.id };
+    return { ok: true, state: promoteWaiters({ ...state, gather: { ...g, workers } }), focus, workerId, nodeId: building.id };
   }
-  const node = nearestFreeNodeOfKind(state, RESOURCE_NODE_KIND[focus], { x: cur.gx, y: cur.gy }, workerId);
-  if (!node) {
-    const home = homeLand(state);
-    const any = nearestNodeOfKind(state.nodes.filter((n) => home.isHome(n.x, n.y)), RESOURCE_NODE_KIND[focus], { x: cur.gx, y: cur.gy });
-    return { ok: false, state, focus, workerId, reason: any ? 'occupied' : 'no-node' };
-  }
+  const open = nearestOpenTargetForAssignment(state, focus, { x: cur.gx, y: cur.gy }, undefined, workerId);
+  const home = homeLand(state);
+  const connectedNodes = state.nodes.filter((n) => home.isHome(n.x, n.y));
+  const node = open?.node ?? nearestNodeOfKind(connectedNodes, RESOURCE_NODE_KIND[focus], { x: cur.gx, y: cur.gy });
+  if (!node) return { ok: false, state, focus, workerId, reason: 'no-node' };
   const workers = g.workers.map((w) => (w.id === workerId ? startWorking(w, node) : w));
-  return { ok: true, state: { ...state, gather: { ...g, workers } }, focus, workerId, nodeId: node.id };
+  return { ok: true, state: promoteWaiters({ ...state, gather: { ...g, workers } }), focus, workerId, nodeId: node.id };
 }
 
-/** 일꾼 한 명을 담당 자원의 다음 자원 노드로 순환 — 빈(점유되지 않은) 노드가 있는 자원까지 건너뛴다 */
+/** 일꾼 한 명을 담당 자원의 다음 자원 노드로 순환 — 그 자원에 일할 대상이 있는 곳까지 건너뛴다 */
 export function cycleWorkerFocus(state: IslandState, workerId: string): FocusResult {
   const g = state.gather;
   const cur = g.workers.find((w) => w.id === workerId);
@@ -1629,10 +2064,7 @@ export function cycleWorkerFocus(state: IslandState, workerId: string): FocusRes
   const startIdx = RESOURCE_ORDER.indexOf(cur.focus);
   for (let step = 1; step <= RESOURCE_ORDER.length; step += 1) {
     const next = RESOURCE_ORDER[(startIdx + step) % RESOURCE_ORDER.length];
-    const hasFree = next === 'veggie' || next === 'fish'
-      ? !!nearestFreeWorkBuilding(state, next, { x: cur.gx, y: cur.gy }, workerId)
-      : !!nearestFreeNodeOfKind(state, RESOURCE_NODE_KIND[next], { x: cur.gx, y: cur.gy }, workerId);
-    if (hasFree) return setWorkerFocus(state, workerId, next);
+    if (hasTargetOfResource(state, next)) return setWorkerFocus(state, workerId, next);
   }
   return { ok: false, state, reason: 'no-node' };
 }
