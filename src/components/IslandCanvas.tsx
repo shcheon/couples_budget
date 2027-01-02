@@ -9,12 +9,12 @@ import {
   shopWindowWorld,
   type Pt,
 } from '../lib/island/layout';
-import { ferryVisualPosition } from '../lib/island/ferry';
+import { ferryVisualPosition, GUEST_TILES_PER_GAME_MINUTE } from '../lib/island/ferry';
 import { isShopKind } from '../lib/island/shopOps';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
 import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
-import { homeLand } from '../lib/island/fog';
+import { HOME_SIZE, homeLand } from '../lib/island/fog';
 import { MAINLAND_MIN_GRID, MAINLAND_X0, MAINLAND_X1, hasMainland, mainlandTop } from '../lib/island/mainland';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
@@ -114,7 +114,7 @@ function singleBand(band: Lighting): LightingWeights {
 }
 
 export interface CanvasTool {
-  type: 'place' | 'move' | 'land' | 'landDelete';
+  type: 'place' | 'move' | 'land' | 'landDelete' | 'beach' | 'beachDelete';
   kind: string;
   w: number;
   h: number;
@@ -202,6 +202,10 @@ interface IslandCanvasProps {
   onNodeUi?: (ui: CanvasNodeUi | null) => void;
   onBuildingTap: (id: string) => void;
   onNodeTap: (id: string) => void;
+  /** 2027-01-03 (v2.1.119) — 부두 외형 단계 변신 연출(연기 펌 + 반짝이 ~1.2초) */
+  dockEvolveFx?: { id: number; born: number; tier: number } | null;
+  /** 2027-01-03 (v2.1.119) — 맵 위 관광객 탭 → 미니 정보 팝업(보유 현금 · 현재 만족도) */
+  onGuestTap?: (guestId: number, sx: number, sy: number) => void;
   onWorkerTap?: (id: string) => void;
   selectedWorkerId?: string | null;
   /** 2027-01-02 — 자원 탭 일꾼 목록에서 누른 일꾼 위치로 카메라를 옮긴다 */
@@ -275,8 +279,44 @@ function fitZoom(cw: number, ch: number, gw: number, gh: number) {
 }
 
 function defaultZoom(cw: number, ch: number, gw: number, gh: number) {
-  // 전장의 안개 — 처음에는 기본 섬(24×24) 둘레만 보이게, 축소하면 80×80 월드 전체가 블랙으로 보인다
+  // 2027-01-03 (v2.1.119) — 처음부터 본섬(기본 섬) 기준으로 큼직하게 확대해서 시작 (최대 줌아웃은 그대로)
+  if (hasMainland(gw, gh)) {
+    const homeW = HOME_SIZE * TILE_W; // 등각 투영 본섬 가로 폭 (px) — (24+24)×20
+    const homeH = HOME_SIZE * TILE_H;
+    const z = Math.min((cw * 0.98) / homeW, (ch * 0.56) / homeH);
+    return clamp(z, 0.32, 0.72);
+  }
   return clamp(fitZoom(cw, ch, Math.min(gw, 30), Math.min(gh, 30)), 0.08, 1.35);
+}
+
+/** 2027-01-03 — 80×80 월드 첫 진입 카메라 중심: 본섬(HOME_OFFSET ~ +HOME_SIZE) 한가운데 */
+function initialHomeCam(L: { island: IslandGrid; buildings: Building[] }): { x: number; y: number } {
+  try {
+    const home = homeLand(L);
+    const W = L.island.width;
+    const H = L.island.height;
+    let gx0 = Infinity;
+    let gx1 = -Infinity;
+    let gy0 = Infinity;
+    let gy1 = -Infinity;
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        if (!home.isHome(x, y)) continue;
+        if (x < gx0) gx0 = x;
+        if (x > gx1) gx1 = x;
+        if (y < gy0) gy0 = y;
+        if (y > gy1) gy1 = y;
+      }
+    }
+    if (Number.isFinite(gx0)) {
+      const cx = (gx0 + gx1 + 1) / 2;
+      const cy = (gy0 + gy1 + 1) / 2;
+      return { x: (cx - cy) * (TILE_W / 2), y: (cx + cy - W) * (TILE_H / 2) + 4 };
+    }
+  } catch {
+    /* 폴백 — 월드 중앙 */
+  }
+  return { x: 0, y: 4 };
 }
 
 /** 최소 줌 — 2027-01-02 사용자 요청 "맵을 축소하면 본토가 너무 잘려 보여서 이상해 · 축소했을 때 맵의 제일 끝에 배치" /
@@ -533,8 +573,10 @@ export default function IslandCanvas(props: IslandCanvasProps) {
     const resetCam = () => {
       const L = liveRef.current;
       S.cam.zoom = defaultZoom(S.w, S.h, L.island.width, L.island.height);
-      S.cam.x = 0;
-      S.cam.y = 8;
+      // 2027-01-03 (v2.1.119) — 시작하면 본섬 기준으로 큼직하게 확대 + 본섬 가운데를 바라본다
+      const c = hasMainland(L.island.width, L.island.height) ? initialHomeCam(L) : { x: 0, y: 8 };
+      S.cam.x = c.x;
+      S.cam.y = c.y;
       clampCam();
     };
 
@@ -694,6 +736,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         soldOutIds: L.soldOutIds,
         soldOutLabel: L.soldOutLabel,
         dockUpgradeLv: L.dockUpgradeLv ?? 1,
+        dockEvolveFx: L.dockEvolveFx ?? null,
         weather: L.weather,
         season: L.season,
         festival: L.festival,
@@ -733,7 +776,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             ? lookTargetFor(wk, L.nodes, L.buildings)
             : wk.phase === 'warm'
               ? campfireLookTarget(wk.gx, wk.gy, L.buildings)
-              : deliveryLookTarget(wk, L.buildings);
+              : wk.phase === 'sweep' || wk.phase === 'toTrash'
+                ? { x: wk.tx, y: wk.ty }
+                : deliveryLookTarget(wk, L.buildings);
           const vp = workerDisplayPos(wk, S.extra, L.workerSpeed, S.time, `${L.island.width}x${L.island.height}`, S.reduce, look);
           const wp = isoPoint(vp.x, vp.y);
           // 일꾼 그림의 걷기·채취 바운스(bob)와 대기 움직임(숨쉬기·기지개)까지 같이 따라간다
@@ -745,7 +790,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
               : workerIdleHeadOffset(S.time, seed, !(wk.carry > 0 && wk.carryKind) && wk.phase !== 'deposit' && wk.phase !== 'wait');
           const sx = S.w / 2 + (wp.x + idleOff.x - S.cam.x) * S.cam.zoom;
           const sy = centerY(S.h) + (wp.y - bob + idleOff.y - S.cam.y) * S.cam.zoom;
-          const icons = ['wood','stone','iron','gold','veggie','fish','🔥'];
+          const icons = ['wood','stone','iron','gold','veggie','fish','🧹','🔥'];
           const bw = icons.length * 34 + 12;
           // 꼬리 끝이 모자 바로 위를 가리키고, 말풍선 몸통은 화면 안에 머문다.
           // 위 공간이 없으면(상단 HUD에 잘림) 일꾼 아래로 뒤집어 띄운다.
@@ -1096,7 +1141,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       // 검증용 — 일꾼별 채취 게이지 진행률 0~1 (render.ts 의 머리 위 게이지와 같은 식) · 채취 중이 아니면 -1
       canvas.dataset.workerGather = L.workers
         .map((w) => {
-          const mins = Math.max(1, L.workerGatherMinutesByResource?.[w.focus] ?? GATHER_MINUTES[0]);
+          const mins = w.focus === 'clean' ? 1 : Math.max(1, L.workerGatherMinutesByResource?.[w.focus] ?? GATHER_MINUTES[0]);
           const p = w.phase === 'gather' ? Math.min(1, Math.max(0, 1 - (w.timer - S.extra) / mins)) : -1;
           return `${w.id}:${w.phase}:${w.timer}:${p.toFixed(3)}`;
         })
@@ -1321,10 +1366,33 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           const w = toWorld(e.clientX - rect.left, e.clientY - rect.top);
           const touchHit = L.touchEvents.length > 0 ? hitTouchEvent(L.touchEvents, w.x, w.y) : null;
           const trashHit = hitTrash(L.trash, w.x, w.y);
-          // 일꾼 우선 선택 — 몸통은 땅 지점보다 위에 그려지므로 화면 좌표(몸통 중심)로 판정한다.
-          // 타일 기준으로 잡으면 보관함 앞에 선 일꾼을 눌러도 뒤 타일(보관함)이 잡힌다.
           const tapPx = e.clientX - rect.left;
           const tapPy = e.clientY - rect.top;
+          // 2027-01-03 (v2.1.119) — 맵 위 관광객 탭: 몸통 화면 좌표를 기준으로 가장 가까운 관광객을 찾는다 (미니 정보 팝업)
+          let guestHit: IslandGuest | undefined;
+          let guestDist = 999;
+          if (L.onGuestTap && L.simGuests.length > 0) {
+            let gDist = 26;
+            for (const gg of L.simGuests) {
+              if (gg.phase === 'stay' || (gg.phase === 'shuttle' && gg.rideTimer !== undefined)) continue;
+              let gx0 = gg.gx;
+              let gy0 = gg.gy;
+              if (S.extra > 0) {
+                const ddx = gg.tx - gx0;
+                const ddy = gg.ty - gy0;
+                const dd = Math.hypot(ddx, ddy);
+                const step = Math.min(dd, S.extra * GUEST_TILES_PER_GAME_MINUTE);
+                if (dd > 1e-6) { gx0 += (ddx / dd) * step; gy0 += (ddy / dd) * step; }
+              }
+              const gp = isoPoint(gx0, gy0);
+              const gsx = S.w / 2 + (gp.x - S.cam.x) * S.cam.zoom;
+              const gsy = centerY(S.h) + (gp.y - 12 - S.cam.y) * S.cam.zoom;
+              const gd = Math.hypot(tapPx - gsx, tapPy - gsy);
+              if (gd < gDist) { gDist = gd; guestDist = gd; guestHit = gg; }
+            }
+          }
+          // 일꾼 우선 선택 — 몸통은 땅 지점보다 위에 그려지므로 화면 좌표(몸통 중심)로 판정한다.
+          // 타일 기준으로 잡으면 보관함 앞에 선 일꾼을 눌러도 뒤 타일(보관함)이 잡힌다.
           let workerHit: GatherWorker | undefined;
           let workerDist = 34; // 화면 px — 손가락으로 누르기 넉넉하게
           for (const wk of L.workers) {
@@ -1345,9 +1413,9 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             const inBubble = px >= bx - 6 && px <= bx + bw + 6 && py >= by - 6 && py <= by + bh + 6;
             if (inBubble || wasTap.bubble) {
               if (inBubble) {
-                const kinds = ['wood','stone','iron','gold','veggie','fish'];
-                const idx = Math.min(6, Math.max(0, Math.floor((px - bx - 6) / 34)));
-                if (idx === 6) L.onWorkerCampfire?.(L.selectedWorkerId);
+                const kinds = ['wood','stone','iron','gold','veggie','fish','clean'];
+                const idx = Math.min(7, Math.max(0, Math.floor((px - bx - 6) / 34)));
+                if (idx === 7) L.onWorkerCampfire?.(L.selectedWorkerId);
                 else L.onWorkerAssign(L.selectedWorkerId, kinds[idx]);
               }
               tap = null; drag = null;
@@ -1396,6 +1464,12 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             // 모닥불 본체/불꽃 탭 — 시트를 연다. 단, 앞줄에 앉은 일꾼 몸통을
             // 정확히 눌렀으면(몸통 중심 16px 안) 그 일꾼이 우선이다.
             L.onBuildingTap(campfireAt.id);
+          } else if (guestHit && L.onGuestTap && !L.selectedWorkerId && (!workerHit || guestDist < workerDist)) {
+            // 관광객이 일꾼보다 가까이 눌렸으면 관광객 우선
+            // 2027-01-03 (v2.1.119) — 관광객 탭: 작고 깔끔한 미니 정보 팝업(보유 현금 + 현재 만족도)
+            const rect2 = canvas.getBoundingClientRect();
+            L.onBackgroundTap();
+            L.onGuestTap(guestHit.id, e.clientX - rect2.left, e.clientY - rect2.top - 16);
           } else if (workerHit && L.onWorkerTap) {
             L.onWorkerTap(workerHit.id);
           } else {

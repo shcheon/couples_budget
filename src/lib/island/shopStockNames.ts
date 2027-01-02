@@ -253,6 +253,17 @@ export const SHOP_STOCK_PROFILES: Record<ShopBuildingKind, ShopStockProfile> = {
     },
     specific: true,
   },
+  'beach-resort': {
+    sectionEmoji: '🏖',
+    sectionName: '비치 용품',
+    grades: {
+      basic: { emoji: '🩴', name: '비치 슬리퍼·수건' },
+      local: { emoji: '🛟', name: '튜브·아쿠아슈즈' },
+      premium: { emoji: '🏄', name: '서핑보드·파라솔 세트' },
+      rare: { emoji: '⛱️', name: '프라이빗 비치 카바나 키트' },
+    },
+    specific: true,
+  },
 };
 
 /** 19종 가게 종류 목록 (프로필 키 순서 = SHOPS 정의 순서) */
@@ -276,6 +287,7 @@ export const STOCK_PROFILE_KINDS: ShopBuildingKind[] = [
   'pool',
   'garden',
   'ski',
+  'beach-resort',
 ];
 
 /** 가게 종류의 재고 프로필 — 모르는 kind(소품·길·창고 등)는 공용 fallback */

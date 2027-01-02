@@ -19,6 +19,7 @@ import {
   shopMainSkills,
   shopSkillLevel,
   speedFactorFor,
+  trashReviewPenalty,
 } from './shopOps';
 import type { Building, CafeMenuId, FreshState, IngredientGrade, IslandState, ReviewMood } from './types';
 
@@ -71,6 +72,7 @@ export const FUN_BUILDING_WEIGHTS: Partial<Record<Building['kind'], number>> = {
   pool: 2.5,
   garden: 2.5,
   ski: 2.5,
+  'beach-resort': 2.4,
   onsen: 2.0,
   observatory: 2.0,
   bathhouse: 1.5,
@@ -244,7 +246,11 @@ export function visitSatisfaction(
   const funBonus = Math.max(0, funScore - REVIEW_FUN_BASE) * 0.15;
   const decorBonus = Math.max(0, opts.decorBonus ?? 0);
   const raw = REVIEW_BASE_SCORE - waitDeduct - speedDeduct - qualityDeduct - funDeduct + qualityBonus + speedBonus + funBonus + decorBonus;
-  const score = Math.min(10, Math.max(1, Math.round(raw)));
+  // 2027-01-03 (v2.1.119) — 섬에 쌓인 쓰레기 비율만큼 관광객 전체의 리뷰 점수가 비율로 하락
+  //  0개 0% · min(0.6, trashCount / MAX_TRASH) — 쓰레기 0 이면 예전과 똑같다
+  const trashPenalty = trashReviewPenalty(state.trash?.length ?? 0);
+  const penalized = raw * (1 - trashPenalty);
+  const score = Math.min(10, Math.max(1, Math.round(penalized)));
   return { score, waitScore, speedScore, waitSpeedScore, qualityScore, funScore, raw };
 }
 
@@ -308,6 +314,7 @@ export const DINING_KINDS: readonly string[] = [
 /** 휴식 시설 가중치 (0~100) — 펜션·온천·목욕탕 + 쉼터(벤치·모닥불) */
 export const REST_FACILITY_WEIGHTS: { kind: Building['kind']; weight: number; cap: number }[] = [
   { kind: 'pension', weight: 30, cap: 30 },
+  { kind: 'beach-resort', weight: 18, cap: 18 },
   { kind: 'onsen', weight: 25, cap: 25 },
   { kind: 'bathhouse', weight: 18, cap: 18 },
   { kind: 'bench', weight: 6, cap: 18 },
@@ -321,6 +328,7 @@ export const SIGHTSEEING_FACILITY_WEIGHTS: { kind: Building['kind']; weight: num
   { kind: 'pool', weight: 22, cap: 22 },
   { kind: 'garden', weight: 22, cap: 22 },
   { kind: 'ski', weight: 22, cap: 22 },
+  { kind: 'beach-resort', weight: 24, cap: 24 },
   { kind: 'souvenir', weight: 8, cap: 16 },
   { kind: 'flowers', weight: 4, cap: 8 },
   { kind: 'tree', weight: 3, cap: 6 },

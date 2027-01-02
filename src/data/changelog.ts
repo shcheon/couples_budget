@@ -14,6 +14,25 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: "v2.1.119",
+    date: "2027-01-03",
+    title: "봉봉 아일랜드 부두 변신 연출 · 쓰레기 청소 일꾼 · 6시간 재방문 쿨타임 · SS~D 정규분포 품질 · 해수욕장 · 지형 카테고리 · 관광객 정보 팝업",
+    items: [
+      "[Feat] 같은 가게 재방문 6시간(360게임분) 쿨타임 — `types.ts` `IslandGuest.shopCooldowns` · `guests.ts` `SHOP_REVISIT_COOLDOWN_MINUTES=360`·`isShopOnCooldown`·`chooseGuestShop` 쿨타임 남은 가게 무조건 제외(다른 가게 없으면 산책) · 이용 완료 시 `shopCooldowns[shopId]=nowAbs+360` · `storage.ts` 정규화 호환",
+      "[Feat] 부두 외형 변신 이펙트 — `render.ts` `drawDockEvolve`: 외형 단계(20·40·60·80·100)를 넘을 때 하얀 연기 펌 + 금빛/하얀 반짝 별 스파클(~1.2초) · `IslandView.tsx` `dockEvolveFx` 트리거 · `IslandCanvas.tsx` 전달",
+      "[Feat] 🧹 청소 일꾼 업무 — 일꾼 말풍선에 청소 아이콘 추가 · `gather.ts` `assignWorkerToClean`·`patrol`(걸을 수 있는 땅 랜덤 순찰)·`toTrash`(반경 3칸 발견 시 접근)·`sweep`(1.5~2.5초 빗자루질 후 제거) · `render.ts` 빗자루질 모션 · 자원 탭 일꾼 목록 `청소` 표시",
+      "[Feat] 쓰레기 생성·리뷰 감점 — 관광객 수의 약 30%(`Math.ceil(n*0.3)`)를 하루 960분에 걸쳐 천천히 생성(`sim.trashAcc` · MAX_TRASH 상한) · `shopOps.ts` `trashReviewPenalty`(0개 0% · `min(0.6, trashCount/40)`) → `appeal.ts` `visitSatisfaction`에서 모든 리뷰 점수 비율 감점",
+      "[Feat] 5등급 정규분포 품질 시스템 — 신규 `src/lib/island/qualityGrade.ts` (`SS·A·B·C·D` · `qualityGradeDistribution(lv)` 정규분포 CDF 확률 합 1.0 · 숙련도 Lv.1 μ=2.0[B] → Lv.100 μ=3.1[A~SS] · `rollQualityGrade`·`applyQualityGradeToReview`) · `takeout-cafe` 이용 완료 시 적용(SS→10점 ★5 · D→1점 ★1 · A/B/C는 응대 Lv.100 미만이면 최대 9점) · 카페 시트 생산 능력 아래 등급 확률 미니 표시",
+      "[Fix] 해안가 상가 대기줄이 바다에 빠지던 문제 — `layout.ts` `queueSlotsFor`를 걸을 수 있는 육지 타일만 4방향 BFS로 탐색해 최대 20명 전원 항상 육지 위에 서도록 수정(외곽선을 따라 자연스럽게 휘어지는 줄)",
+      "[Change] 리뷰/만족 반응 말풍선은 배속과 무관한 현실 시간 1.0초만 표시 — `IslandFx.bornMs` · `guests.ts` `FX_REVIEW_BUBBLE_MS=1000` · `render.ts` 실시간 페이드",
+      "[UI] 관광객 탭 미니 정보 팝업 — 맵 위 관광객을 탭하면 보유 현금(K/M + 금화 아이콘)과 현재 관광 만족도 표시(바깥 탭·5초 자동 닫힘)",
+      "[UI] 건설 탭 카테고리 개편 — 음식점 · 카페(분리) · 숙박·관광(병합) · 조경·휴식·도로 · 자원채취 · 지형 신설 · 하위 카테고리 상단 칩 이동 · 하단 탭(건설·자원·설정) 일체형 트레이 상단 헤더(제목·✕·뒤로) 제거 · 새 날 시작 토스트 제거 · 초기 카메라 본섬 확대",
+      "[Feat] 지형(모래사장) — `build.ts` `beachPaintableTiles`·`beachEraseTiles`·`tryPaintTerrainTile` · `scene.ts`/`render.ts` 모래 타일 금빛 체커 렌더 · 건설 지형 카테고리의 땅 확장하기·땅 지우기·모래사장 만들기·모래사장 지우기 컴팩트 2열 카드(0G)",
+      "[Feat] 해수욕장(`beach-resort`) — 숙박·관광 카테고리 · 4×4 평화로운 비치 데크·아치·알록달록 파라솔·비치 타월·튜브·서핑보드 등각 그래픽(`drawBeachResort`) · 관광·휴식·유흥 점수 상승 · 4개 언어 i18n 추가",
+      "[Fix] 카페 철거 후 재건설 잔재 제거 — 사용자 신고 \"철거했다가 다시 지었는데 남아 있던데?\": `build.ts` `cleanupAfterDemolish`가 가게 철거 시 `state.cafe.shops[id]`(강화 Lv·해금 메뉴·메뉴별 누적 매출 `menuSales`)와 해당 가게 리뷰(`reviews`)·평판 기록·손님 쿨타임을 함께 삭제 → 재건설하면 Lv.1 · 빈 menuSales · 누적 매출 0 · 리뷰 없음으로 새로 시작",
+    ],
+  },
+  {
     version: "v2.1.118",
     date: "2027-01-03",
     title: "봉봉 아일랜드 카페 웨이팅 강화(최대 20명) · 숙련도 Lv.100 -70% 균등 배분 · 직원 최대 5명(1명당 -5%) · 생산 능력 누적 매출·메뉴별 누적 매출 · 하단 탭 닫힘/열림 통일 · 본토 아파트 출발 & 22시 이후 귀가",

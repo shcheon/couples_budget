@@ -174,6 +174,7 @@ const BUILDING_KINDS: Building['kind'][] = [
   'pool',
   'garden',
   'ski',
+  'beach-resort',
   'tent',
   'campfire',
   'dock',
@@ -525,6 +526,16 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     const ids = value.decorSeenIds.filter((v): v is string => typeof v === 'string' && v.length > 0);
     if (ids.length > 0) guest.decorSeenIds = ids.slice(0, 80);
   }
+  // 2027-01-03 (v2.1.119) — 같은 가게 재방문 6시간(360분) 쿨타임 (가게 id → 절대 게임 분)
+  if (isRec(value.shopCooldowns)) {
+    const cooldowns: Record<string, number> = {};
+    for (const [shopId, until] of Object.entries(value.shopCooldowns)) {
+      if (!shopId) continue;
+      if (typeof until !== 'number' || !Number.isFinite(until)) continue;
+      cooldowns[shopId] = num(until, 0, { min: 0, max: 100000000, int: true });
+    }
+    if (Object.keys(cooldowns).length > 0) guest.shopCooldowns = cooldowns;
+  }
   return guest;
 }
 
@@ -544,6 +555,8 @@ function normalizeFx(value: unknown, index: number): IslandFx | null {
   if (typeof value.sat === 'number' && Number.isFinite(value.sat)) fx.sat = Math.min(10, Math.max(1, Math.round(value.sat)));
   if (value.appealDir === 'up' || value.appealDir === 'down' || value.appealDir === 'same') fx.appealDir = value.appealDir;
   if (typeof value.res === 'string' && RESOURCE_ORDER.includes(value.res as never)) fx.res = value.res as IslandFx['res'];
+  // 2027-01-03 (v2.1.119) — 리뷰/만족 반응 말풍선 현실 1초 표시용 시각(epoch ms)
+  if (typeof value.bornMs === 'number' && Number.isFinite(value.bornMs)) fx.bornMs = Math.round(value.bornMs);
   return fx;
 }
 
@@ -593,6 +606,9 @@ function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencer
     viralBoats: num(raw.viralBoats, 0, { min: 0, max: 3, int: true }),
     mainlandTourists,
     ferry,
+    ...(typeof raw.trashAcc === 'number' && Number.isFinite(raw.trashAcc)
+      ? { trashAcc: Math.min(1, Math.max(0, raw.trashAcc)) }
+      : {}),
   };
 }
 
@@ -929,9 +945,9 @@ function normalizeStore(raw: unknown, fallback: Record<ResourceKind6, number>): 
 function normalizeWorker(value: unknown, index: number): GatherWorker | null {
   if (!isRec(value)) return null;
   const focusOk = RESOURCE_ORDER.includes(value.focus as ResourceKind6);
-  const focus: ResourceKind6 = focusOk ? (value.focus as ResourceKind6) : 'wood';
+  const focus: GatherWorker['focus'] = value.focus === 'clean' ? 'clean' : focusOk ? (value.focus as ResourceKind6) : 'wood';
   const phase =
-    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'wait' || value.phase === 'toWarehouse' || value.phase === 'unload' || value.phase === 'deposit' || value.phase === 'toPoint'
+    value.phase === 'idle' || value.phase === 'toCampfire' || value.phase === 'warm' || value.phase === 'toNode' || value.phase === 'gather' || value.phase === 'wait' || value.phase === 'toWarehouse' || value.phase === 'unload' || value.phase === 'deposit' || value.phase === 'toPoint' || value.phase === 'patrol' || value.phase === 'toTrash' || value.phase === 'sweep'
       ? value.phase
       : 'toNode';
   const route = Array.isArray(value.route)
@@ -960,6 +976,9 @@ function normalizeWorker(value: unknown, index: number): GatherWorker | null {
     hold: isRec(value.hold) ? { x: num(value.hold.x, 0, { min: 0, max: 80, int: true }), y: num(value.hold.y, 0, { min: 0, max: 80, int: true }) } : null,
     ...(typeof value.waitSince === 'number' && Number.isFinite(value.waitSince)
       ? { waitSince: Math.max(0, Math.round(value.waitSince)) }
+      : {}),
+    ...(focus === 'clean' && typeof value.cleanTargetId === 'string' && value.cleanTargetId
+      ? { cleanTargetId: value.cleanTargetId }
       : {}),
   };
 }
@@ -1226,6 +1245,9 @@ export function normalizeState(raw: unknown): IslandState | null {
         ...gatherRaw,
         workers: gatherRaw.workers.map((w) => {
           if (!w.nodeId || liveNodeIds.has(w.nodeId)) return w;
+          if (w.focus === 'clean') {
+            return { ...w, nodeId: null, phase: 'patrol' as GatherWorker['phase'], route: [], wp: 0, timer: 0, waitSince: undefined, tx: w.gx, ty: w.gy };
+          }
           const nextId = nearestLiveTargetId(w.focus, w.gx, w.gy);
           if (w.carry > 0 && w.carryKind) {
             // 들고 있으면 저장고로 그대로 출발 — 납품 뒤 nextId 가 있으면 그 노드로 복귀한다

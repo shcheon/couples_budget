@@ -82,7 +82,9 @@ export type BuildingKind =
   | 'warehouse'
   | 'vegetable-garden'
   | 'fishing-spot'
-  | 'marketing-office';
+  | 'marketing-office'
+  // 2027-01-03 (v2.1.119) — 숙박·관광 카테고리: 해수욕장 (알록달록 파라솔·비치 타월·튜브·서핑보드)
+  | 'beach-resort';
 
 /** 가게 건물 종류 (손님이 이용하는 19종 가게·시설 — GDD §8-7 · §8-12) */
 export type ShopBuildingKind =
@@ -104,7 +106,8 @@ export type ShopBuildingKind =
   | 'museum'
   | 'pool'
   | 'garden'
-  | 'ski';
+  | 'ski'
+  | 'beach-resort';
 
 /**
  * Phase 7 — 자재 채집 노드 종류. Phase 13 — 자원 6종 무제한 해금:
@@ -114,6 +117,9 @@ export type ResourceNodeKind = 'tree' | 'rock' | 'iron' | 'gold' | 'veggie' | 'f
 
 /** Phase 13 — 자원 6종 (스타크래프트식 일꾼 왕복 채취 · 보관함 · 시장 판매 · 식자재/자재 전환) */
 export type ResourceKind6 = 'wood' | 'stone' | 'iron' | 'gold' | 'veggie' | 'fish';
+
+/** 2027-01-03 (v2.1.119) — 일꾼 업무: 자원 6종 채취 + 🧹 청소(쓰레기 순찰·제거) */
+export type WorkerTask = ResourceKind6 | 'clean';
 
 /** Phase 7 — 섬 위에서 톡 탭해 채집하는 자원 노드 (Phase 13: 6종) */
 export interface ResourceNode {
@@ -135,9 +141,24 @@ export interface ResourceNode {
 /** Phase 13 — 일꾼 한 명 (노드 ↔ 자원 보관함 왕복 채취) */
 export interface GatherWorker {
   id: string;
-  /** 집중 채취 자원 6종 */
-  focus: ResourceKind6;
-  phase: 'idle' | 'toCampfire' | 'warm' | 'toNode' | 'gather' | 'wait' | 'toWarehouse' | 'unload' | 'deposit' | 'toPoint';
+  /** 집중 업무 — 자원 6종 채취 또는 'clean' (청소: 쓰레기 순찰·제거) */
+  focus: WorkerTask;
+  phase:
+    | 'idle'
+    | 'toCampfire'
+    | 'warm'
+    | 'toNode'
+    | 'gather'
+    | 'wait'
+    | 'toWarehouse'
+    | 'unload'
+    | 'deposit'
+    | 'toPoint'
+    | 'patrol'
+    | 'toTrash'
+    | 'sweep';
+  /** 🧹 청소 — 지금 향하는 쓰레기 id (sweep 중이면 청소 중인 쓰레기) */
+  cleanTargetId?: string | null;
   /** 지금 위치 (격자 연속 좌표) */
   gx: number;
   gy: number;
@@ -684,6 +705,8 @@ export interface IslandGuest {
   decorSeenIds?: string[];
   /** 2027-01-02 — 테이크아웃 카페 웨이팅 정원(`waitingCap`) 안에 선 손님: 오래 기다려도 대기 감점·불만·이탈 없음 */
   queueGrace?: boolean;
+  /** 2027-01-03 (v2.1.119) — 같은 가게 재방문 6시간(360분) 쿨타임: 가게 id → 다시 이용할 수 있는 절대 게임 분 */
+  shopCooldowns?: Record<string, number>;
 }
 
 /** 2027-01-02 — 본토에서 배회하다 여객선 시간표에 맞춰 섬으로 건너오는 관광객 */
@@ -772,6 +795,8 @@ export interface IslandFx {
   born: number;
   /** 떠 있는 시간 (게임 분) */
   ttl: number;
+  /** 2027-01-03 (v2.1.119) — 리뷰/만족 반응 말풍선은 배속과 무관한 현실 시각(epoch ms) 기준 1.0초만 보여 준다 */
+  bornMs?: number;
   /** Phase 13 — comment 말풍선의 10점 만족도 */
   sat?: number;
   /** Phase 13 — comment 말풍선의 매력도 변화 방향 */
@@ -808,6 +833,8 @@ export interface GuestSimState {
   /** 2027-01-02 — 본토 관광객 배회 + 여객선 시간표 */
   mainlandTourists: MainlandTourist[];
   ferry: FerryState;
+  /** 2027-01-03 (v2.1.119) — 관광객 수의 약 30% 수준으로 시간에 걸쳐 천천히 생기는 쓰레기 누적 소수 카운터 */
+  trashAcc?: number;
 }
 
 /** 게임 상태 전체 — `localStorage` 저장 레코드의 `state` */

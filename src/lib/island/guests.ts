@@ -87,6 +87,7 @@ import {
   addTrashItem,
   classifyBadCause,
   freshStateOf,
+  MAX_TRASH,
   recentAverageRating,
   recentShopReviewRating,
   saleBreakdown,
@@ -101,6 +102,7 @@ import {
   type SaleBreakdown,
   type SatisfactionBreakdown,
 } from './shopOps';
+import { applyQualityGradeToReview, qualityGradeDistribution, rollQualityGrade } from './qualityGrade';
 import {
   dockAnchors,
   findRoute,
@@ -211,6 +213,41 @@ export const DRINK_HOLD_MINUTES = 150;
 /** 연출이 떠 있는 시간 (게임 분) */
 export const FX_BUBBLE_TTL = 20;
 export const FX_COIN_TTL = 16;
+/**
+ * 2027-01-03 (v2.1.119) — 관광객 리뷰/만족 반응 말풍선은 **배속과 무관한 현실 시간 1.0초**만 보여 준다.
+ * (10× 배속에서도 순식간에 사라지지 않고, 1×에서도 길게 남지 않는다)
+ */
+export const FX_REVIEW_BUBBLE_MS = 1000;
+/**
+ * 2027-01-03 (v2.1.119) — 같은 가게 재방문 쿨타임: 6시간 = 360게임분.
+ * 관광객이 한 가게 이용을 마치면 그 가게는 360게임분 뒤에야 다시 이용할 수 있다.
+ */
+export const SHOP_REVISIT_COOLDOWN_MINUTES = 360;
+/** 쓰레기 리뷰 감점은 appeal.visitSatisfaction 에서 비율로 적용 (shopOps.trashReviewPenalty) */
+/**
+ * 2027-01-03 (v2.1.119) — 섬에 관광객이 있을 때 시간에 걸쳐 천천히 생기는 쓰레기.
+ * 목표량은 현재 관광객 인원의 약 30% (`Math.ceil(guestCount * 0.3)`), 하루 영업 시간(06:00~22:00 = 960분)에
+ * 걸쳐 서서히 쌓인다 (과도한 폭주 방지 — MAX_TRASH 상한).
+ */
+export const TRASH_SPAWN_FRACTION = 0.3;
+export const TRASH_SPAWN_SPAN_MINUTES = 960;
+export function trashSpawnTarget(guestCount: number): number {
+  return Math.max(0, Math.ceil(Math.max(0, guestCount) * TRASH_SPAWN_FRACTION));
+}
+/** 가게 id 쿨타임이 지금(절대 게임 분) 아직 남았는가 — true 면 재방문 불가 */
+export function isShopOnCooldown(
+  cooldowns: Record<string, number> | undefined,
+  shopId: string,
+  nowAbsMinute: number,
+): boolean {
+  if (!cooldowns) return false;
+  const until = cooldowns[shopId];
+  return typeof until === 'number' && Number.isFinite(until) && until > nowAbsMinute;
+}
+/** 관광객 리뷰/만족 반응 말풍선인가 (현실 1초 표시 대상) */
+export function isReviewBubbleFx(fx: Pick<IslandFx, 'kind'>): boolean {
+  return fx.kind === 'comment' || fx.kind === 'bubble';
+}
 /** 대만족(😍) 서비스 팁 기본 비율 — 서비스 스킬(+2%/Lv · 주력 ×1.5)이 shopOps.tipRateFor 에서 더한다 */
 export const TIP_RATE = 0.2;
 /** 평판은 최근 25개 리뷰 슬라이딩 평균 (GDD §6-5 · §10-F ⑥) */
@@ -257,6 +294,7 @@ export const SHOP_LOVE_LINES: Record<string, string[]> = {
   pool: ['수상레저에 일곱 빛깔 물보라!'],
   garden: ['단풍 터널이 인생샷 명소…'],
   ski: ['설산 슬로프가 진짜 스키장급…'],
+  'beach-resort': ['파라솔 아래서 불어오는 바닷바람, 최고의 휴가예요!'],
 };
 
 /** Phase 10 — 펜션 아침 리뷰 (숙소 컨디션 기반 · GDD §8-8) */
@@ -601,6 +639,10 @@ export interface ShopChoiceOptions {
   queueLenOf: (shopId: string) => number;
   /** 2027-01-02 — 관광객 남은 보유금(budget). 주면 그 돈으로 살 수 있는 가게·메뉴만 고른다 */
   budget?: number;
+  /** 2027-01-03 (v2.1.119) — 관광객의 가게별 6시간 재방문 쿨타임 (가게 id → 절대 게임 분) */
+  cooldowns?: Record<string, number>;
+  /** 지금 절대 게임 분 — 쿨타임 판정 기준 */
+  nowAbsMinute?: number;
 }
 
 /**
@@ -622,6 +664,8 @@ export function chooseGuestShop(
   for (const rt of runtimes.values()) {
     const b = rt.b;
     if (b.id === opts.excludeId) continue;
+    // 2027-01-03 (v2.1.119) — 같은 가게 재방문 6시간(360분) 쿨타임: 남은 동안은 무조건 제외
+    if (isShopOnCooldown(opts.cooldowns, b.id, opts.nowAbsMinute ?? 0)) continue;
     if (!shopAcceptingOrders(b.kind, state.time.minute)) continue; // 영업 종료 — 주문 안 받음
     // 2027-01-02 — 보유금에 맞는 곳만: 카페는 살 수 있는 해금 메뉴가 있어야, 다른 가게는 기본가 이상 있어야
     if (opts.budget !== undefined) {
@@ -666,6 +710,8 @@ function rollExtraVisits(rand: () => number): number {
 function stepMinute(state: IslandState, minute: number): IslandState {
   const sim = state.sim;
   const today = absoluteDay(state.time);
+  /** 2027-01-03 (v2.1.119) — 지금 절대 게임 분 (6시간 재방문 쿨타임 판정 기준) */
+  const nowAbsMinute = today * 1440 + minute;
   const dock = dockAnchors(state.island, state.buildings);
   const runtimes = buildShopRuntimes(state);
   const shopById = new Map(state.buildings.map((b) => [b.id, b]));
@@ -683,7 +729,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   // 옛 랜덤 손님 배(simBoats)는 없앴다 — 옛 저장에 남은 배도 첫 틱에서 즉시 치운다 (sim.boats 는 늘 빈 배열)
   let boats: IslandBoat[] = [];
   let guests: IslandGuest[] = sim.guests.map((guest) => ({ ...guest }));
-  let fx: IslandFx[] = sim.fx.filter((item) => minute - item.born < item.ttl);
+  let fx: IslandFx[] = sim.fx.filter((item) =>
+    isReviewBubbleFx(item) && item.bornMs !== undefined
+      ? Date.now() - item.bornMs < FX_REVIEW_BUBBLE_MS
+      : minute - item.born < item.ttl,
+  );
   let nextId = sim.nextId;
   let nextRegularIndex = sim.nextRegularIndex;
   let nextOccasionalMinute = sim.nextOccasionalMinute;
@@ -1105,6 +1155,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let inventory: InventoryState = state.inventory;
   let inventoryChanged = false;
   let trash = state.trash;
+  /** 2027-01-03 (v2.1.119) — 관광객 수의 약 30% 수준으로 시간에 걸쳐 서서히 생기는 쓰레기 누적 카운터 */
+  let trashAcc = sim.trashAcc ?? 0;
 
   const remodeling = state.recovery.remodeling;
   const remodelingActive = remodeling.activeOnDay === today;
@@ -1166,6 +1218,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       text: commentKey,
       born: minute,
       ttl: FX_BUBBLE_TTL,
+      bornMs: Date.now(),
       sat,
       appealDir: dir,
     });
@@ -1238,7 +1291,19 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       ...(menuId ? { menu: menuId } : {}),
       ...(guest.decorSeen ? { decorBonus: Math.min(2, guest.decorSeen * 0.25) } : {}),
     });
-    const sat = satResult.score;
+    let sat = satResult.score;
+    // 2027-01-03 (v2.1.119) — 테이크아웃 카페: 숙련도 기반 5등급 정규분포 품질(SS·A·B·C·D)을 먼저 뽑는다.
+    //  SS → 무조건 만점(10점·★5) · D → 무조건 최하점(1점·★1) · A/B/C → 기존 만족도 + 응대 Lv.100 미만이면 만점 불가
+    if (isCafe) {
+      const csNow = cafeShopState(state, b.id);
+      const gradeRoll = rollQualityGrade(qualityGradeDistribution(csNow.cookLv), rand);
+      sat = applyQualityGradeToReview(sat, gradeRoll, csNow.responseLv).score;
+    }
+    // 2027-01-03 (v2.1.119) — 가게 이용을 마치면 같은 가게 재방문 6시간(360게임분) 쿨타임을 건다
+    guest.shopCooldowns = {
+      ...(guest.shopCooldowns ?? {}),
+      [b.id]: nowAbsMinute + SHOP_REVISIT_COOLDOWN_MINUTES,
+    };
     const mood: ReviewMood = moodForSatisfaction(sat);
     const sale: SaleBreakdown = saleBreakdown(state, b, {
       mood,
@@ -1337,10 +1402,11 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   };
 
   /** 2027-01-02 — 이 예산으로 주문할 수 있는 테이크아웃 카페 건물 (영업 중 · 줄 여유 · 해금 메뉴 있음) */
-  const affordableCafeBuilding = (budget: number, excludeId?: string): IslandState['buildings'][number] | null => {
+  const affordableCafeBuilding = (budget: number, excludeId?: string, guest?: IslandGuest): IslandState['buildings'][number] | null => {
     for (const rt of runtimes.values()) {
       if (rt.b.kind !== 'takeout-cafe') continue;
       if (excludeId && rt.b.id === excludeId) continue;
+      if (isShopOnCooldown(guest?.shopCooldowns, rt.b.id, nowAbsMinute)) continue;
       if (!shopAcceptingOrders(rt.b.kind, minute)) continue;
       if (queueLenOf(rt.b.id) >= rt.queueMax) continue;
       if (cafeAffordableMenus(state, rt.b.id, budget).length === 0) continue;
@@ -1445,7 +1511,12 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (!rt) {
         // 가게가 사라졌거나(철거·비시즌) 아직 정하지 않았으면 새로 고른다
         if (guest.shopId !== undefined && !shopById.has(guest.shopId)) guest.shopId = undefined;
-        const alt = chooseGuestShop(state, runtimes, rand, { queueLenOf, budget: guest.budget ?? GUEST_BUDGET_MAX });
+        const alt = chooseGuestShop(state, runtimes, rand, {
+          queueLenOf,
+          budget: guest.budget ?? GUEST_BUDGET_MAX,
+          cooldowns: guest.shopCooldowns,
+          nowAbsMinute,
+        });
         if (!alt) {
           // 상가를 이용할 곳이 없다 — 제자리에 멈추거나 사라지지 않고 섬을 산책한다 (20:00~22:00 이면 부두로)
           sendToStroll(guest);
@@ -1531,7 +1602,13 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             guest.ty = spot.y;
           } else {
             // 대기줄이 꽉 참 — 덜 붐비는 다른 가게로 가거나, 갈 곳이 없으면 실망하고 떠난다
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: rt.b.id, queueLenOf, budget: guest.budget ?? GUEST_BUDGET_MAX });
+            const alt = chooseGuestShop(state, runtimes, rand, {
+              excludeId: rt.b.id,
+              queueLenOf,
+              budget: guest.budget ?? GUEST_BUDGET_MAX,
+              cooldowns: guest.shopCooldowns,
+              nowAbsMinute,
+            });
             if (alt) {
               guest.shopId = alt.id;
             } else {
@@ -1546,7 +1623,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               guest.tx = guest.gx;
               guest.ty = guest.gy;
               clearRoute(guest);
-              fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
+              fx.push({ id: nextId++, kind: 'bubble', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL, bornMs: Date.now() });
             }
           }
         }
@@ -1654,7 +1731,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.tx = guest.gx;
         guest.ty = guest.gy;
         clearRoute(guest);
-        fx.push({ id: nextId++, kind: 'bubble', gx: guest.gx, gy: guest.gy, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL });
+        fx.push({ id: nextId++, kind: 'bubble', gx: guest.gx, gy: guest.gy, text: 'bad', born: minute, ttl: FX_BUBBLE_TTL, bornMs: Date.now() });
         continue;
       }
       const spot = rt.slots[Math.min(guest.slot ?? 0, rt.slots.length - 1)];
@@ -1697,9 +1774,12 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           const visitsLeft = guest.visitsLeft ?? 0;
           if (lastKind === 'takeout-cafe') {
             // 같은 카페에 다시 줄 서거나, 다른 가게가 있으면 그곳으로
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget, cooldowns: guest.shopCooldowns, nowAbsMinute });
             const same =
-              guest.shopId && runtimes.has(guest.shopId) && cafeAffordableMenus(state, guest.shopId, budget).length > 0
+              guest.shopId &&
+              runtimes.has(guest.shopId) &&
+              !isShopOnCooldown(guest.shopCooldowns, guest.shopId, nowAbsMinute) &&
+              cafeAffordableMenus(state, guest.shopId, budget).length > 0
                 ? shopById.get(guest.shopId) ?? null
                 : null;
             const target = alt ?? same;
@@ -1712,7 +1792,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               leaveNow();
             }
           } else if (visitsLeft > 0) {
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget, cooldowns: guest.shopCooldowns, nowAbsMinute });
             if (alt) {
               guest.visitsLeft = visitsLeft - 1;
               guest.shopId = alt.id;
@@ -1720,7 +1800,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               guest.wp = 0;
               clearRoute(guest);
             } else {
-              const cafeTarget = affordableCafeBuilding(budget, guest.shopId);
+              const cafeTarget = affordableCafeBuilding(budget, guest.shopId, guest);
               if (cafeTarget) {
                 guest.shopId = cafeTarget.id;
                 guest.phase = 'walk';
@@ -1732,7 +1812,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             }
           } else {
             // 남은 예산으로 카페 메뉴를 살 수 있으면 카페로 소비하러 간다
-            const cafeTarget = affordableCafeBuilding(budget, guest.shopId);
+            const cafeTarget = affordableCafeBuilding(budget, guest.shopId, guest);
             if (cafeTarget) {
               guest.shopId = cafeTarget.id;
               guest.phase = 'walk';
@@ -1852,11 +1932,26 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     appeal = clampAppeal(state.appeal + appealDelta);
     guests = guests.filter((guest) => !goneGuestIds.has(guest.id));
     exitedGuests += goneGuestIds.size;
-    // Phase 8 — 손님 10명이 떠날 때마다 쓰레기 1개 (GDD §10-G ④)
-    const before = Math.floor(sim.exitedGuests / TRASH_PER_EXITS);
-    const after = Math.floor(exitedGuests / TRASH_PER_EXITS);
-    for (let k = 0; k < after - before; k += 1) trash = addTrashItem(state, trash);
   }
+
+  /* 2027-01-03 (v2.1.119) — 쓰레기 생성: 관광객이 섬에 있을 때 **시간에 걸쳐 천천히** 생긴다.
+   * 목표량은 지금 관광객 인원의 약 30% (`Math.ceil(guests.length * 0.3)`) 수준 — 하루 영업 시간(960분)에
+   * 걸쳐 조금씩 쌓이고, MAX_TRASH 상한을 넘지 않는다. (기존 "10명 퇴장당 1개"는 폭주 방지를 위해 폐지) */
+  if (guests.length > 0 && trash.length < MAX_TRASH) {
+    trashAcc += (guests.length * TRASH_SPAWN_FRACTION) / TRASH_SPAWN_SPAN_MINUTES;
+    let guard = 0;
+    while (trashAcc >= 1 && trash.length < MAX_TRASH && guard < 8) {
+      const added = addTrashItem(state, trash);
+      if (added === trash) break;
+      trash = added;
+      trashAcc -= 1;
+      guard += 1;
+    }
+    if (trashAcc > 1) trashAcc = 1;
+  } else if (trash.length >= MAX_TRASH) {
+    trashAcc = 0;
+  }
+  void TRASH_PER_EXITS;
 
   /* ⑤ 가게별 대기줄 맨 앞 손님 입장 — 처리 슬롯(직원 수)이 비었을 때 (펜션은 숙박 정원만큼 체크인) */
   for (const rt of runtimes.values()) {
@@ -2008,6 +2103,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     appeal === state.appeal &&
     disembarked === 0 &&
     trash === state.trash &&
+    trashAcc === (sim.trashAcc ?? 0) &&
     Object.keys(salesByShop).length === 0 &&
     islandRep === state.resources.reputation &&
     coinEarned === 0;
@@ -2040,6 +2136,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       viralBoats,
       mainlandTourists,
       ferry,
+      trashAcc,
     },
   };
   if (coinEarned > 0 || islandRep !== state.resources.reputation) {

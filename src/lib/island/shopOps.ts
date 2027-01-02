@@ -875,6 +875,17 @@ export const TRASH_PENALTY_FREE = 4;
 export const TRASH_CLEAN_COIN = 2;
 export const TRASH_CLEAN_WARMTH = 1;
 export const MAX_TRASH = 40;
+/** 2027-01-03 (v2.1.119) — 쓰레기 비율 리뷰 감점 상한 (60%) */
+export const TRASH_REVIEW_PENALTY_CAP = 0.6;
+
+/**
+ * 2027-01-03 (v2.1.119) — 섬에 쌓인 쓰레기 비율만큼 관광객 전체의 리뷰 만족도를 비율로 깎는다.
+ *  0개 → 0% · 쓰레기가 늘수록 `min(0.6, trashCount / MAX_TRASH)` 비율 감점 (과도한 폭주 방지 상한 60%).
+ */
+export function trashReviewPenalty(trashCount: number): number {
+  const n = Number.isFinite(trashCount) ? Math.max(0, trashCount) : 0;
+  return Math.min(TRASH_REVIEW_PENALTY_CAP, n / MAX_TRASH);
+}
 
 /** 쓰레기 하나를 톡 눌러 청소 — 제거 + 2G + 온기 1 */
 export function cleanTrash(state: IslandState, trashId: string): OpResult {

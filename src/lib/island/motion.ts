@@ -309,9 +309,16 @@ export function rodPose(t: number, seed: number): RodPose {
 
 /* ---------- 모닥불 불 쬐기 (idle) ---------- */
 
-/** 일꾼이 걷는 중인 phase (노드로 · 저장고로 · 모닥불로) */
+/** 일꾼이 걷는 중인 phase (노드로 · 저장고로 · 모닥불로 · 청소 순찰/쓰레기로) */
 export function isWorkerMovingPhase(phase: string): boolean {
-  return phase === 'toNode' || phase === 'toWarehouse' || phase === 'toCampfire' || phase === 'toPoint';
+  return (
+    phase === 'toNode' ||
+    phase === 'toWarehouse' ||
+    phase === 'toCampfire' ||
+    phase === 'toPoint' ||
+    phase === 'patrol' ||
+    phase === 'toTrash'
+  );
 }
 
 /** 불 쬐는 자세의 현재 모습 — 손 비비기 · 손 내밀기 · 몸 호흡 · 불빛 숨쉬기 모두 실시간 리듬 */
@@ -464,6 +471,7 @@ export function workerBodyBob(phase: string, kind: string, t: number, seed: numb
     return 0.85 * sw.windup - 1.35 * sw.down - 0.35 * sw.hitstop; // 곡괭이 — 위로 솟았다가 내려찍으며 깊게 주저앉는다
   }
   if (phase === 'warm') return 0.35 * warmPose(t, seed).breathe;
+  if (phase === 'sweep') return 0.55 * Math.abs(Math.sin(t * 5.2 + seed * 0.31));
   if (isWorkerMovingPhase(phase)) return walkBob(t, seed, speedTilesPerSec);
   return 0;
 }
@@ -547,7 +555,7 @@ export function desiredWorkerFace(
     if (!lookAt) return 0;
     return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
   }
-  if (worker.phase === 'gather' || worker.phase === 'deposit' || worker.phase === 'unload' || worker.phase === 'warm') {
+  if (worker.phase === 'gather' || worker.phase === 'deposit' || worker.phase === 'unload' || worker.phase === 'warm' || worker.phase === 'sweep') {
     if (!lookAt) return 0;
     return facingFromDelta(lookAt.x - x, lookAt.y - y, 0.3);
   }

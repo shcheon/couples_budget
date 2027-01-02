@@ -60,6 +60,7 @@ import {
 import { ShopSheetTemplate, type ShopSheetTemplateRow } from './island/ShopSheetTemplate';
 import { buildCafeShopSheetModel, shopSheetReviews } from '../lib/island/shopSheetModel';
 import { compactNumber } from '../lib/island/format';
+import { qualityGradePercentages } from '../lib/island/qualityGrade';
 import {
   DOCK_UPGRADE_MAX_COUNT,
   dockPassengerRange,
@@ -156,26 +157,30 @@ interface IslandSheetProps {
   className?: string;
   onClose: () => void;
   headRight?: ReactNode;
+  /** 2027-01-03 (v2.1.119) — 하단 탭(건설·자원·설정) 일체형 트레이는 상단 헤더 바(제목·✕·뒤로)를 숨긴다 */
+  hideHead?: boolean;
   children: ReactNode;
 }
 
 /** 도크 안에서 펼쳐지는 트레이 — 배경을 덮지 않고 섬이 계속 보인다 */
-function IslandSheet({ id, title, sub, className, onClose, headRight, children }: IslandSheetProps) {
+function IslandSheet({ id, title, sub, className, onClose, headRight, hideHead, children }: IslandSheetProps) {
   const { t } = useI18n();
   return (
     <section className={`isl-tray${className ? ` ${className}` : ''}`} aria-labelledby={id}>
-      <div className="isl-tray-head">
-        <div className="isl-sheet-titles">
-          <h3 id={id}>{title}</h3>
-          {sub ? <p className="isl-sheet-sub">{sub}</p> : null}
+      {hideHead ? null : (
+        <div className="isl-tray-head">
+          <div className="isl-sheet-titles">
+            <h3 id={id}>{title}</h3>
+            {sub ? <p className="isl-sheet-sub">{sub}</p> : null}
+          </div>
+          <div className="isl-sheet-headr">
+            {headRight}
+            <button className="icon-btn sheet-close is-icon" type="button" aria-label={t('닫기')} title={t('닫기')} onClick={onClose}>
+              <IconClose />
+            </button>
+          </div>
         </div>
-        <div className="isl-sheet-headr">
-          {headRight}
-          <button className="icon-btn sheet-close is-icon" type="button" aria-label={t('닫기')} title={t('닫기')} onClick={onClose}>
-            <IconClose />
-          </button>
-        </div>
-      </div>
+      )}
       <div className="isl-tray-body">{children}</div>
     </section>
   );
@@ -448,21 +453,27 @@ export function BuildSheet({
   onEditMode,
   onStartLand,
   onStartLandDelete,
+  onStartBeach,
+  onStartBeachDelete,
 }: SheetProps & {
   onPickBuild: (kind: BuildingKind) => void;
   onEditMode: () => void;
   onStartLand: () => void;
   onStartLandDelete: () => void;
+  onStartBeach?: () => void;
+  onStartBeachDelete?: () => void;
 }) {
   const { t } = useI18n();
   void onToast;
   const [category, setCategory] = useState<string | null>(null);
+  // 2027-01-03 (v2.1.119) — 사용자 요청: 음식점/카페 분리 · 숙박·관광 병합 · 조경·휴식·도로 · 자원채취
   const categories = [
-    { id: 'food', emoji: '🍽️', name: '음식점 · 카페', ids: ['sandwich','korean','pork','chinese','sushi','western','beef','takeout-cafe','bakery','drip-coffee'] },
-    { id: 'tour', emoji: '🔭', name: '관광', ids: ['souvenir','observatory','museum','pool','garden','ski'] },
-    { id: 'stay', emoji: '🛏️', name: '숙박 · 휴식', ids: ['bathhouse','pension','onsen'] },
+    { id: 'food', emoji: '🍽️', name: '음식점', ids: ['sandwich', 'korean', 'pork', 'chinese', 'sushi', 'western', 'beef'] },
+    { id: 'cafe', emoji: '☕', name: '카페', ids: ['takeout-cafe', 'drip-coffee', 'bakery'] },
+    { id: 'tour', emoji: '🏨', name: '숙박·관광', ids: ['souvenir', 'observatory', 'museum', 'pool', 'garden', 'ski', 'bathhouse', 'pension', 'onsen', 'beach-resort'] },
+    { id: 'props', emoji: '🌺', name: '조경·휴식·도로', ids: [] as string[] },
     { id: 'resource', emoji: '⛏️', name: '자원채취', ids: [] as string[] },
-    { id: 'props', emoji: '🌳', name: '조경 · 휴식', ids: [] as string[] },
+    { id: 'terrain', emoji: '🏝', name: '지형', ids: [] as string[] },
   ];
   // 2027-01-02 사용자 요청 "자원채취 카테고리에 모닥불을 넣어" · "땅 확장하기를 자원채취 카테고리로 이동시켜줘"
   const resourceKinds = ['warehouse', 'vegetable-garden', 'fishing-spot', 'campfire'];
@@ -471,12 +482,15 @@ export function BuildSheet({
   const landscapeSpecs = LANDSCAPE_SPECS.filter((spec) => {
     if (spec.legacy) return false; // 2027-01-02 — 옛 통합 항목(나무·꽃)은 개별 아이템으로 대체
     if (spec.kind === 'dock' && state.buildings.some((b) => b.kind === 'dock')) return false;
+    if (category === 'terrain') return false;
     if (category === 'resource') return resourceKinds.includes(spec.kind);
     if (category === 'tour') return tourLandscapeKinds.includes(spec.kind);
     return !resourceKinds.includes(spec.kind) && !tourLandscapeKinds.includes(spec.kind);
   });
   const active = categories.find((c) => c.id === category);
   const shops = [...SHOPS].filter((shop) => active?.ids.includes(shop.id)).sort((a, b) => a.coin - b.coin);
+  const deletableCount = deletableLandTiles(state).length;
+  const freeCost: BuildCost = { coin: 0, stone: 0, steel: 0 };
 
   return (
     <IslandSheet
@@ -485,20 +499,38 @@ export function BuildSheet({
       sub={t('짓고 싶은 건물을 골라요 · 자유롭게 배치해요')}
       className="isl-build"
       onClose={onClose}
-      headRight={active ? (
-        <button type="button" className="isl-build-back" onClick={() => setCategory(null)} aria-label={t('카테고리로 돌아가기')} title={t('카테고리로 돌아가기')}>‹</button>
-      ) : undefined}
+      hideHead
     >
+      {/* 2027-01-03 (v2.1.119) — 하위 카테고리에서도 막힘 없이 이동: 상단 카테고리 칩 (건설 탭을 다시 누르면 닫힘) */}
+      {active ? (
+        <div className="isl-build-chips" role="tablist" aria-label={t('건설 카테고리')}>
+          <button type="button" className="isl-build-chip" data-build-chip="all" onClick={() => setCategory(null)}>
+            ‹ {t('전체')}
+          </button>
+          {categories.map((c) => (
+            <button
+              key={c.id}
+              type="button"
+              className={c.id === category ? 'isl-build-chip is-on' : 'isl-build-chip'}
+              data-build-chip={c.id}
+              aria-pressed={c.id === category}
+              onClick={() => setCategory(c.id)}
+            >
+              <span aria-hidden="true">{c.emoji}</span> {t(c.name)}
+            </button>
+          ))}
+        </div>
+      ) : null}
       {!active ? (
         <div className="isl-build-categories">
           {categories.map((c) => (
-            <button key={c.id} type="button" className="isl-build-category" onClick={() => setCategory(c.id)}>
+            <button key={c.id} type="button" className="isl-build-category" data-build-category={c.id} onClick={() => setCategory(c.id)}>
               <span aria-hidden="true">{c.emoji}</span><b>{t(c.name)}</b>
             </button>
           ))}
         </div>
       ) : (<>
-      {category !== 'props' && category !== 'resource' && category !== 'tour' ? <ul className="isl-build-list">
+      {active.ids.length > 0 ? <ul className="isl-build-list">
         {shops.map((shop) => {
           const owned = !!shop.owned;
           const builtCount = state.buildings.filter((b) => b.kind === shop.id).length;
@@ -531,6 +563,44 @@ export function BuildSheet({
         })}
       </ul> : null}
 
+      {category === 'terrain' ? (
+        <ul className="isl-land-list isl-terrain-list">
+          <li data-land-action="buy">
+            <button type="button" className="isl-land-card isl-build-card isl-tap-row" data-start-land="1" onClick={onStartLand}>
+              <span className="isl-shop-emoji" aria-hidden="true">➕</span>
+              <span className="isl-build-mid"><span className="isl-build-top"><b className="isl-build-name">{t('땅 확장하기')}</b></span></span>
+              <BuildCostColumn cost={freeCost} resources={state.resources} />
+            </button>
+          </li>
+          <li data-land-action="delete">
+            <button
+              type="button"
+              className={deletableCount > 0 ? 'isl-land-card isl-build-card isl-tap-row' : 'isl-land-card isl-build-card isl-tap-row is-short'}
+              data-start-land-delete="1"
+              onClick={onStartLandDelete}
+              disabled={deletableCount === 0}
+            >
+              <span className="isl-shop-emoji" aria-hidden="true">➖</span>
+              <span className="isl-build-mid"><span className="isl-build-top"><b className="isl-build-name">{t('땅 지우기')}</b></span></span>
+              <BuildCostColumn cost={freeCost} resources={state.resources} />
+            </button>
+          </li>
+          <li data-terrain-action="beach">
+            <button type="button" className="isl-land-card isl-build-card isl-tap-row" data-start-beach="1" onClick={onStartBeach}>
+              <span className="isl-shop-emoji" aria-hidden="true">🏖</span>
+              <span className="isl-build-mid"><span className="isl-build-top"><b className="isl-build-name">{t('모래사장 만들기')}</b></span></span>
+              <BuildCostColumn cost={freeCost} resources={state.resources} />
+            </button>
+          </li>
+          <li data-terrain-action="beach-delete">
+            <button type="button" className="isl-land-card isl-build-card isl-tap-row" data-start-beach-delete="1" onClick={onStartBeachDelete}>
+              <span className="isl-shop-emoji" aria-hidden="true">🧹</span>
+              <span className="isl-build-mid"><span className="isl-build-top"><b className="isl-build-name">{t('모래사장 지우기')}</b></span></span>
+              <BuildCostColumn cost={freeCost} resources={state.resources} />
+            </button>
+          </li>
+        </ul>
+      ) : null}
       {category === 'props' || category === 'resource' || category === 'tour' ? (<>
       {category === 'props' ? <button type="button" className="isl-btn is-ghost isl-edit-mode-btn" onClick={onEditMode}>
         <DemolishGlyph /> {t('제거')}
@@ -562,15 +632,8 @@ export function BuildSheet({
           );
         })}
       </ul>
-      {category === 'resource' ? (
-        <>
-          <h4 className="isl-sec-title isl-build-sub">🏝️ {t('땅 확장하기')}</h4>
-          <LandSection state={state} onStartLand={onStartLand} onStartLandDelete={onStartLandDelete} />
-        </>
-      ) : null}
       </>) : null}
       </>)}
-
     </IslandSheet>
   );
 }
@@ -900,6 +963,7 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
       title={t('자원')}
       className="isl-gather"
       onClose={onClose}
+      hideHead
     >
       {/* 2027-01-02 — 자원 탭은 기본 상태에서 인력 현황 목록을 보여 주지 않는다.
           [해고] 버튼을 누르면 일꾼 선택 목록(탭 시 화면 포커스 + 행별 해고)이 펼쳐진다. */}
@@ -920,7 +984,8 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
           <>
             <ul className="isl-worker-list" data-fire-worker-list="1">
               {g.workers.map((w) => {
-                const info = RESOURCE_INFO[w.focus];
+                const isClean = w.focus === 'clean';
+                const info = isClean ? null : RESOURCE_INFO[w.focus as ResourceKind6];
                 return (
                   <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
                     <button
@@ -929,13 +994,19 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
                       data-focus-worker={w.id}
                       onClick={() => onFocusWorker?.(w.id)}
                     >
-                      <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : '🧑‍🌾'}</span>
+                      <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : isClean ? '🧹' : '🧑‍🌾'}</span>
                       <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
                       <span className="isl-worker-focus">
-                        {w.phase === 'wait'
+                        {isClean ? (
+                          w.phase === 'sweep'
+                            ? <>🧹 {t('청소 중')}</>
+                            : w.phase === 'toTrash'
+                              ? <>🧹 {t('쓰레기로 이동 중')}</>
+                              : <>🧹 {t('순찰 중')}</>
+                        ) : w.phase === 'wait'
                           ? <>⏳ {t('순서를 기다리는 중')}</>
-                          : w.nodeId
-                            ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
+                          : w.nodeId && info
+                            ? <><ResourceIcon kind={w.focus as ResourceKind6} size={16} /> {t(info.name)}</>
                             : w.phase === 'warm'
                               ? `🔥 ${t('불 쬐는 중')}`
                               : w.phase === 'toCampfire'
@@ -960,6 +1031,7 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
               })}
             </ul>
             <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
+            <p className="isl-note">{t('말풍선의 🧹 을 누르면 쓰레기를 순찰하며 치워요')}</p>
             <p className="isl-note">{t('노드를 누르면 남은 자원 숫자만 보여요')}</p>
           </>
         ) : null}
@@ -1053,7 +1125,7 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
    ④ 땅 사기·지우기 — 건설 시트 안 (한 칸씩 구매만, 레벨 단계 없음)
    ========================================================================== */
 
-function LandSection({
+export function LandSection({
   state,
   onStartLand,
   onStartLandDelete,
@@ -1430,6 +1502,20 @@ export function CafeShopSheet({
           dataAttrs: { 'data-seconds': item.seconds },
         })),
         emptyLabel: t('아직 해금된 메뉴가 없어요'),
+        // 2027-01-03 (v2.1.119) — 숙련도에 따른 5등급(SS·A·B·C·D) 정규분포 품질 확률을 과하지 않게 한 줄로
+        note: (() => {
+          const pct = qualityGradePercentages(cook.level);
+          return (
+            <span className="isl-grade-info" data-cafe-grade-info={cook.level} aria-label={t('품질 등급 확률')}>
+              <span className="isl-grade-info-title">{t('품질 등급')}</span>
+              <span className="isl-grade-chip is-ss" data-grade="SS">SS {pct.SS}%</span>
+              <span className="isl-grade-chip is-a" data-grade="A">A {pct.A}%</span>
+              <span className="isl-grade-chip is-b" data-grade="B">B {pct.B}%</span>
+              <span className="isl-grade-chip is-c" data-grade="C">C {pct.C}%</span>
+              <span className="isl-grade-chip is-d" data-grade="D">D {pct.D}%</span>
+            </span>
+          );
+        })(),
       }}
       upgrades={{ title: t('직원 · 강화'), rows }}
       locked={{
@@ -1676,6 +1762,7 @@ export function PreviewSheet({
       sub={t('소리 설정')}
       className="isl-preview"
       onClose={onClose}
+      hideHead
     >
       {/* 2027-01-02 — 설정: 맵 전체 밝히기 (전장의 안개 표시만 끄는 토글) */}
       <div className="isl-sound-block" data-map-block>

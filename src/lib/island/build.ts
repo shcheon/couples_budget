@@ -489,6 +489,20 @@ function cleanupAfterDemolish(state: IslandState, building: Building): IslandSta
     if (apology !== next.recovery.apology || remodeling !== next.recovery.remodeling) {
       next = { ...next, recovery: { ...next.recovery, apology, remodeling } };
     }
+    // 2027-01-03 (v2.1.119) — 사용자 버그 신고 "카페를 철거했다가 다시 지었는데 남아 있던데?":
+    //  카페 운영 상태(state.cafe.shops[id] — 강화 Lv·해금 메뉴·메뉴별 누적 매출 menuSales)와
+    //  그 가게에 붙은 리뷰 기록까지 철거 시 완전히 삭제한다 (재건설하면 Lv.1 · 빈 menuSales 로 새로 시작)
+    if (next.cafe?.shops && id in next.cafe.shops) {
+      const shops = { ...next.cafe.shops };
+      delete shops[id];
+      next = { ...next, cafe: { ...next.cafe, shops } };
+    }
+    if ((next.reviews ?? []).some((r) => r.shopId === id)) {
+      next = { ...next, reviews: next.reviews.filter((r) => r.shopId !== id) };
+    }
+    if ((next.reputation.log ?? []).some((e) => e.shopId === id)) {
+      next = { ...next, reputation: { ...next.reputation, log: next.reputation.log.filter((e) => e.shopId !== id) } };
+    }
   }
 
   // ③ 텃밭 · 낚시터에서 일하던 일꾼 — 담당 건물이 사라졌으니 유휴로 (들고 있으면 먼저 납품)
@@ -516,7 +530,18 @@ function cleanupAfterDemolish(state: IslandState, building: Building): IslandSta
 
   // ④ 이 가게를 목표로 하던 손님 — 새 가게를 고르거나 떠나도록
   if (next.sim.guests.some((g) => g.shopId === id)) {
-    next = { ...next, sim: { ...next.sim, guests: releaseGuestsFromShop(next.sim.guests, id) } };
+    next = {
+      ...next,
+      sim: {
+        ...next.sim,
+        guests: releaseGuestsFromShop(next.sim.guests, id).map((g) => {
+          if (!g.shopCooldowns || !(id in g.shopCooldowns)) return g;
+          const cd = { ...g.shopCooldowns };
+          delete cd[id];
+          return { ...g, shopCooldowns: cd };
+        }),
+      },
+    };
   }
 
   return next;
@@ -765,4 +790,49 @@ export function tryDeleteLandTile(state: IslandState, x: number, y: number): Del
   };
   next = applyResourceDelta(next, { coin: refund });
   return { ok: true, state: next, refund };
+}
+
+/* ---------- 2027-01-03 (v2.1.119) — 🏖 모래사장 만들기 / 모래사장 지우기 (지형 카테고리) ---------- */
+
+/** 모래사장으로 칠할 수 있는 칸 — 본섬과 이어진 육지 중 아직 일반 잔디('grass')인 칸 */
+export function beachPaintableTiles(state: IslandState): { x: number; y: number }[] {
+  const { island } = state;
+  const home = homeLand(state);
+  const out: { x: number; y: number }[] = [];
+  for (let y = 0; y < island.height; y += 1) {
+    for (let x = 0; x < island.width; x += 1) {
+      if (island.tiles[y][x] !== 'grass') continue;
+      if (!home.isHome(x, y)) continue;
+      out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+/** 모래사장을 지워 일반 잔디('grass')로 되돌릴 수 있는 칸 — 본섬 육지 중 'sand' 타일 */
+export function beachEraseTiles(state: IslandState): { x: number; y: number }[] {
+  const { island } = state;
+  const home = homeLand(state);
+  const out: { x: number; y: number }[] = [];
+  for (let y = 0; y < island.height; y += 1) {
+    for (let x = 0; x < island.width; x += 1) {
+      if (island.tiles[y][x] !== 'sand') continue;
+      if (!home.isHome(x, y)) continue;
+      out.push({ x, y });
+    }
+  }
+  return out;
+}
+
+export interface PaintTerrainResult {
+  ok: boolean;
+  state: IslandState;
+  reason?: 'invalid';
+}
+
+/** 한 칸을 모래사장('sand') 또는 잔디('grass')로 칠한다 — 비용 0 · 실패하면 원래 상태 그대로 */
+export function tryPaintTerrainTile(state: IslandState, x: number, y: number, target: 'sand' | 'grass'): PaintTerrainResult {
+  const list = target === 'sand' ? beachPaintableTiles(state) : beachEraseTiles(state);
+  if (!list.some((t) => t.x === x && t.y === y)) return { ok: false, state, reason: 'invalid' };
+  return { ok: true, state: withTile(state, x, y, target) };
 }
