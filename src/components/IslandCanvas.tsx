@@ -202,6 +202,8 @@ interface IslandCanvasProps {
   onWorkerCampfire?: (workerId: string) => void;
   /** 일꾼 선택 후 땅바닥 탭 — 그 타일로 이동 명령 */
   onWorkerMoveTo?: (workerId: string, x: number, y: number) => void;
+  /** 2027-01-02 — 일꾼 선택 후 자원 노드·텃밭·낚시터 탭 — 팝업 없이 그 대상으로 바로 배정 */
+  onWorkerAssignTarget?: (workerId: string, targetId: string) => void;
   onBackgroundTap: () => void;
   // Phase 8 — 쓰레기 · 품절
   trash: TrashItem[];
@@ -1249,9 +1251,15 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           } else if (trashHit) {
             L.onTrashTap(trashHit);
           } else if (hit && hit.type === 'node') {
-            // 2027-01-01 — 자원 노드를 탭하면 잔여량 미니 팝업만. 일꾼이 옆에 서 있어도
-            // (기본 줌에서는 일꾼과 노드가 화면에서 10px 남짓) 노드 탭이 일꾼에게 가려지지 않게 노드 우선
-            L.onNodeTap(hit.id);
+            // 2027-01-02 — 일꾼을 선택한 상태에서 자원 노드를 탭하면 잔여량 팝업 없이
+            // 곧바로 그 노드로 배정해 채취한다 ("일꾼 눌러서 자원 누르면 그 자원을 캐도록 해")
+            if (L.selectedWorkerId && L.onWorkerAssignTarget) {
+              L.onWorkerAssignTarget(L.selectedWorkerId, hit.id);
+            } else {
+              // 2027-01-01 — 자원 노드를 탭하면 잔여량 미니 팝업만. 일꾼이 옆에 서 있어도
+              // (기본 줌에서는 일꾼과 노드가 화면에서 10px 남짓) 노드 탭이 일꾼에게 가려지지 않게 노드 우선
+              L.onNodeTap(hit.id);
+            }
           } else if (campfireAt && !(workerHit && workerDist < 16)) {
             // 모닥불 본체/불꽃 탭 — 시트를 연다. 단, 앞줄에 앉은 일꾼 몸통을
             // 정확히 눌렀으면(몸통 중심 16px 안) 그 일꾼이 우선이다.
@@ -1261,7 +1269,15 @@ export default function IslandCanvas(props: IslandCanvasProps) {
           } else {
             if (hit) {
               const building = L.buildings.find((b) => b.id === hit.id);
-              if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
+              // 2027-01-02 — 일꾼 선택 후 텃밭·낚시터 시설을 탭하면 팝업 없이 바로 그 시설로 배정
+              if (
+                building &&
+                L.selectedWorkerId &&
+                L.onWorkerAssignTarget &&
+                (building.kind === 'vegetable-garden' || building.kind === 'fishing-spot')
+              ) {
+                L.onWorkerAssignTarget(L.selectedWorkerId, building.id);
+              } else if (building && !L.editMode && isShopKind(building.kind)) L.onShopTap?.(building.id);
               else if (building && !L.editMode && building.kind === 'marketing-office') L.onMarketingTap?.(building.id);
               else L.onBuildingTap(hit.id);
             } else if (L.selectedWorkerId && L.onWorkerMoveTo) {

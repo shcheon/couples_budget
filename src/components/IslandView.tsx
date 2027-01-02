@@ -936,6 +936,48 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
+  /**
+   * 2027-01-02 — 일꾼을 선택한 뒤 맵에서 자원 노드(나무·돌·철·금)·텃밭·낚시터를 탭하면
+   * 잔여량 팝업 없이 **그 정확한 대상**으로 바로 배정한다 ("일꾼 눌러서 자원 누르면 그 자원을 캐도록 해").
+   * 스타크래프트식 다중 일꾼 대기·바통터치(gather.moveWorkerToNode)와 전장의 안개(미연결 대상 차단)는 그대로 따른다.
+   * 누른 자리에는 0.72초 퍼지다 사라지는 클릭 마커 링을 띄운다.
+   */
+  const handleWorkerAssignTarget = useCallback(
+    (workerId: string, targetId: string) => {
+      const res = moveWorkerToNode(state, workerId, targetId);
+      if (!res.ok) {
+        if (res.reason === 'unreachable') showToast(t('섬이 이어져야 채취할 수 있어요'));
+        else if (res.reason === 'none') showToast(t('캘 대상이 없어요'));
+        return;
+      }
+      update(() => res.state);
+      audio.playSfx('gather');
+      setSelectedWorkerId(null);
+      // 대상 자리 — 노드는 그 타일, 텃밭·낚시터는 건물 한가운데
+      const node = state.nodes.find((n) => n.id === targetId);
+      const building = node ? undefined : state.buildings.find((b) => b.id === targetId);
+      const site = node
+        ? { x: node.x, y: node.y }
+        : building
+          ? { x: building.x + building.w / 2 - 0.5, y: building.y + building.h / 2 - 0.5 }
+          : null;
+      if (site) setMoveMarker({ x: site.x, y: site.y, born: performance.now() });
+      const icon: ResourceKind6 | null = node
+        ? NODE_KIND_RESOURCE[node.kind]
+        : building
+          ? building.kind === 'vegetable-garden'
+            ? 'veggie'
+            : building.kind === 'fishing-spot'
+              ? 'fish'
+              : null
+          : null;
+      if (icon) setOrderFx({ id: fxIdRef.current++, workerId, icon });
+      setDock(null);
+      setNodeId(null);
+    },
+    [state, update, showToast, t],
+  );
+
   /** 말풍선 🔥 버튼 — 일꾼을 모닥불로 보낸다 */
   const handleWorkerCampfire = useCallback(
     (workerId: string) => {
@@ -1351,6 +1393,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           onWorkerTap={handleWorkerTap}
           selectedWorkerId={dock === null && !tool ? selectedWorkerId : null}
           onWorkerAssign={handleBubbleAssign}
+          onWorkerAssignTarget={handleWorkerAssignTarget}
           onWorkerCampfire={handleWorkerCampfire}
           onWorkerMoveTo={handleWorkerMoveTo}
           onBackgroundTap={handleBackgroundTap}

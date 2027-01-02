@@ -3,6 +3,19 @@
   "updated": "2027-01-02",
   "versions": [
     {
+      "version": "v2.1.107",
+      "date": "2027-01-02",
+      "title": "지도 가장자리 본토·본토↔항구 여객선 항로 · 둥근 전장의 안개 · 일꾼→자원 즉시 채취 · 섬 사이 실선 제거",
+      "items": [
+        "[Feature] 지도 가장자리 본토 대륙 — mainland.ts(해안선 mainlandTop·본토 칸 mainlandCells·안개 거리 mainlandReveal·꾸밈 mainlandDecor) · 80×80 월드 남쪽 가장자리(62~79행, 572칸)에 큰 머리(반도)가 있는 본토를 그리기 전용으로 렌더(scene.ts isLand·isGrass) · 언덕(drawMainlandHill)·등대(drawLighthouse)·선착장 잔교·매표소·부표(drawHarbor)·나무 소품 · 저장 타일(island.tiles)과 건설·채취·땅 사기 판정은 종전 그대로",
+        "[Feature] 본토 선착장 ↔ 항구 여객선 항로 — layout.ts dockAnchors.boatFar 를 mainlandBerth(본토 잔교 끝 접안 자리 50.5, 63.7)로 · 부두가 있을 때만 여객선이 본토 선착장에서 출발해 항구로 접안 → 관광객 하선 → 다시 본토로 회항 · 부두 0개면 guests.ts spawnBoat·render.ts drawProps 가 배를 완전히 차단 · 부두가 있을 때만 전장의 안개에 본토↔부두 항로 물길을 부드럽게 밝힘",
+        "[Change] 전장의 안개 둥근 소프트 경계 — render.ts fogLayer 를 타일 마름모 컷에서 월드 좌표 안개 마스크(fogMaskLayer · radial gradient 소프트 원 fogDisc)로 교체 · ½ 해상도 마스크를 캐시하고 카메라 변환으로 합성해 카메라 이동 시에도 가볍게 · 본토 둘레도 안개 속에서 부드럽게 보임 · 설정 '맵 전체 밝히기' ON/OFF 그대로",
+        "[Fix] 섬과 섬 사이 실선 제거 — scene.ts SceneData.rimLoops 로 섬마다 물가 림 루프를 따로 보관 · render.ts drawShore 가 루프별로 거품 띠·점선 물결·잔물결 고리를 그려, 섬들의 림을 한 경로로 이어 그리며 섬 사이를 가로지르던 실선을 삭제",
+        "[Feature] 일꾼 선택 → 자원 노드·텃밭·낚시터 탭 즉시 채취 — IslandCanvas onWorkerAssignTarget · IslandView handleWorkerAssignTarget(moveWorkerToNode + 0.72초 클릭 마커 링 + 머리 위 지시 자원 말풍선) · 일꾼이 선택된 상태에서 연결된 자원 노드(나무·돌·철·금)·텃밭·낚시터를 탭하면 잔여량 팝업 없이 그 정확한 대상으로 바로 배정 · 다중 일꾼 대기·바통터치·전장의 안개 연결 판정 유지",
+        "[Fix] 클릭 마커 링 가시성 — 기본 줌(≈0.31)에서도 보이도록 drawMoveMarker 의 링 굵기·최소 반지름·화살표 크기를 화면 기준(1/zoom)으로 보정하고 어두운 받침 링 추가"
+      ]
+    },
+    {
       "version": "v2.1.106",
       "date": "2027-01-02",
       "title": "낚시터 해안 바다 건설 · 물고기/채소 코인 납품 · 자원 탭·모닥불 인력 정리 · 이동 마커",
