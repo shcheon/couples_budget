@@ -556,14 +556,12 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   const dayNow = day;
   void dayNow;
 
-  let cafeBuilding: Building | undefined;
   let tentBuilding: Building | undefined;
   let campfireBuilding: Building | undefined;
 
   for (const b of buildings) {
     if (SHOP_IDS.has(b.kind) || b.kind === 'marketing-office') {
       // Phase 10 — 19종 가게·시설 공용 (팔레트는 render.ts SHOP_LOOKS)
-      if (b.kind === 'takeout-cafe') cafeBuilding = b;
       const h = shopHeight(b.kind);
       props.push(
         boxProp(
@@ -806,11 +804,6 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         seed: 1,
       }),
     );
-  }
-  if (cafeBuilding) {
-    const bx = cafeBuilding.x + cafeBuilding.w + 0.3;
-    const by = cafeBuilding.y + cafeBuilding.h - 0.35;
-    props.push(propAt('char', bx, by, { variant: 'barista', seed: 91 }));
   }
   if (tentBuilding) {
     const tx = tentBuilding.x + tentBuilding.w / 2 - 0.1;
