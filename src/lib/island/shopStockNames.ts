@@ -264,6 +264,50 @@ export const SHOP_STOCK_PROFILES: Record<ShopBuildingKind, ShopStockProfile> = {
     },
     specific: true,
   },
+  pojangmacha: {
+    sectionEmoji: '🏮',
+    sectionName: '포장마차 재료',
+    grades: {
+      basic: { emoji: '🍢', name: '어묵·오뎅 꼬치' },
+      local: { emoji: '🌶️', name: '국산 고춧가루·떡' },
+      premium: { emoji: '🦑', name: '통통 오징어·해산물' },
+      rare: { emoji: '🥘', name: '포장마차 시그니처 세트' },
+    },
+    specific: true,
+  },
+  izakaya: {
+    sectionEmoji: '🍶',
+    sectionName: '사케·꼬치',
+    grades: {
+      basic: { emoji: '🍢', name: '야키토리 꼬치' },
+      local: { emoji: '🍶', name: '준마이 사케' },
+      premium: { emoji: '🐟', name: '참치 사시미' },
+      rare: { emoji: '🏮', name: '명주·특선 오마카세' },
+    },
+    specific: true,
+  },
+  bar: {
+    sectionEmoji: '🍸',
+    sectionName: '칵테일·주류',
+    grades: {
+      basic: { emoji: '🍋', name: '레몬·토닉워터' },
+      local: { emoji: '🍷', name: '하우스 와인' },
+      premium: { emoji: '🥃', name: '싱글몰트 위스키' },
+      rare: { emoji: '🍾', name: '빈티지 샴페인' },
+    },
+    specific: true,
+  },
+  hof: {
+    sectionEmoji: '🍺',
+    sectionName: '생맥주·안주',
+    grades: {
+      basic: { emoji: '🍺', name: '생맥주 통' },
+      local: { emoji: '🍗', name: '국산 닭·감자' },
+      premium: { emoji: '🍟', name: '수제 안주 플래터' },
+      rare: { emoji: '🍻', name: '수제 크래프트 맥주' },
+    },
+    specific: true,
+  },
 };
 
 /** 19종 가게 종류 목록 (프로필 키 순서 = SHOPS 정의 순서) */
@@ -288,6 +332,10 @@ export const STOCK_PROFILE_KINDS: ShopBuildingKind[] = [
   'garden',
   'ski',
   'beach-resort',
+  'pojangmacha',
+  'izakaya',
+  'bar',
+  'hof',
 ];
 
 /** 가게 종류의 재고 프로필 — 모르는 kind(소품·길·창고 등)는 공용 fallback */

@@ -175,6 +175,10 @@ const BUILDING_KINDS: Building['kind'][] = [
   'garden',
   'ski',
   'beach-resort',
+  'pojangmacha',
+  'izakaya',
+  'bar',
+  'hof',
   'tent',
   'campfire',
   'dock',
@@ -536,6 +540,12 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     }
     if (Object.keys(cooldowns).length > 0) guest.shopCooldowns = cooldowns;
   }
+  // 2027-01-03 (v2.1.120) — 20:00 밤 선택(숙박 vs 페리 귀가) · 하루 1회 결정 일차 · 밤 숙박 체크인 표시
+  if (value.nightChoice === 'stay' || value.nightChoice === 'leave') guest.nightChoice = value.nightChoice;
+  if (typeof value.nightDecisionDay === 'number' && Number.isFinite(value.nightDecisionDay)) {
+    guest.nightDecisionDay = num(value.nightDecisionDay, 0, { min: 0, max: 100000, int: true });
+  }
+  if (value.nightLodging === true) guest.nightLodging = true;
   return guest;
 }
 

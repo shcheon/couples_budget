@@ -400,6 +400,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (reason === 'locked') return t('아직 열리지 않은 가게예요');
       if (reason === 'coast') return t('부두는 남쪽 해안에 하나만, 낚시터는 해안에만 지을 수 있어요');
       if (reason === 'distance') return t('저장고는 자원에서 5칸 이상 떨어진 곳에만 지을 수 있어요');
+      if (reason === 'sand') return t('해수욕장은 모래사장 위에만 지을 수 있어요');
       if (reason === 'bounds' || reason === 'water') return t('물 위나 섬 밖에는 놓을 수 없어요');
       return t('여기에는 놓을 수 없어요');
     },
@@ -473,7 +474,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (tool.type === 'beach') return beachPaintableTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'beachDelete') return beachEraseTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'move' && tool.buildingId) return checkBuildingMove(state, tool.buildingId, x, y) === null;
-      return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
+      return checkPlacement(state, tool.kind as BuildingKind, x, y, tool.rotated === true) === null;
     },
     [state, tool],
   );
@@ -486,7 +487,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         const res = checkBuildingMove(state, tool.buildingId, x, y);
         return res === 'missing' ? null : res;
       }
-      if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y);
+      if (tool.type === 'place') return checkPlacement(state, tool.kind as BuildingKind, x, y, tool.rotated === true);
       return null;
     },
     [state, tool],
@@ -558,7 +559,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const confirmPlacement = useCallback(() => {
     if (!tool || !preview) return;
     if (tool.type === 'place') {
-      const res = tryPlaceBuilding(state, tool.kind as BuildingKind, preview.x, preview.y);
+      const res = tryPlaceBuilding(state, tool.kind as BuildingKind, preview.x, preview.y, tool.rotated === true);
       if (res.ok && res.building) {
         const b = res.building;
         update(() => res.state);
@@ -595,6 +596,15 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     setTool(null);
     setPreview(null);
     setSelectedId(null);
+  }, []);
+
+  /** 2027-01-03 (v2.1.120) — 해수욕장 가로(4×2) ↔ 세로(2×4) 회전 (배치 고스트의 ⇄ 버튼) */
+  const rotatePlacement = useCallback(() => {
+    setTool((cur) => {
+      if (!cur || cur.type !== 'place' || cur.kind !== 'beach-resort') return cur;
+      const rotated = !cur.rotated;
+      return { ...cur, rotated, w: rotated ? cur.h : cur.w, h: rotated ? cur.w : cur.h };
+    });
   }, []);
 
   const handleBuildingTap = useCallback((id: string) => {
@@ -1556,6 +1566,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             role="group"
             aria-label={t('배치 확인')}
           >
+            {tool.type === 'place' && tool.kind === 'beach-resort' ? (
+              <button
+                type="button"
+                className="isl-ghost-btn is-rotate"
+                data-ghost-rotate="1"
+                data-ghost-rotated={tool.rotated ? '1' : '0'}
+                aria-label={t('가로/세로 회전')}
+                onClick={rotatePlacement}
+              >
+                ⇄ {tool.rotated ? t('세로') : t('가로')}
+              </button>
+            ) : null}
             <button
               type="button"
               className="isl-ghost-btn is-confirm"
