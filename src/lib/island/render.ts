@@ -156,6 +156,8 @@ export interface IslandViewState {
   simFerry?: FerryState | null;
   /** 2027-01-02 — 나무 부두 업그레이드 레벨 Lv.1~6 (부두 외형 단계별 업그레이드) */
   dockUpgradeLv?: number;
+  /** 2027-01-03 (v2.1.119) — 부두 외형 단계 변신 연출(연기 펑 + 반짝이, ~1.2초 · 현실 시각 born) */
+  dockEvolveFx?: { id: number; born: number; tier: number } | null;
   /** Phase 6 — 손님 · 배 · 연출 (state.sim) */
   simGuests: IslandGuest[];
   simBoats: IslandBoat[];
@@ -769,6 +771,16 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   // Phase 9 — 계절 색감·낙엽·벚꽃·눈·비·바람·무지개 연출
   drawSeasonWeather(ctx, v);
 
+  // 2027-01-03 (v2.1.119) — 부두 외형 단계 변신 연출 (하얀 연기 펑 + 금빛/하얀 반짝이 · ~1.2초)
+  if (v.dockEvolveFx) {
+    ctx.save();
+    ctx.translate(w / 2, h / 2 + h * 0.02);
+    ctx.scale(v.zoom, v.zoom);
+    ctx.translate(-v.camX, -v.camY);
+    drawDockEvolve(ctx, S, v);
+    ctx.restore();
+  }
+
   // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
   drawNightAmbientFx(ctx, v);
 
@@ -792,6 +804,101 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
 }
 
 /** 일꾼 이동 명령 — 탭한 좌표에 잠깐 나타나는 클릭 마커 (퍼지는 원형 링 + 아래 화살표) */
+function drawDockEvolve(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
+  const fx = v.dockEvolveFx;
+  if (!fx) return;
+  const dur = v.reduceMotion ? 520 : 1200;
+  const age = performance.now() - fx.born;
+  if (age < 0 || age >= dur) return;
+  const k = Math.max(0, Math.min(1, age / dur));
+  const ease = 1 - Math.pow(1 - k, 2.4);
+  const fade = Math.max(0, 1 - k);
+  const dock = S.props.find((pr) => pr.kind === 'dock');
+  if (!dock) return;
+  const cx = dock.x;
+  const cy = dock.y - 12;
+  // ① 퍼지는 하얀 연기 뭉게 — 도크 위/주변이 뽁 하고 부푼다
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  const puffCount = 9;
+  for (let i = 0; i < puffCount; i += 1) {
+    const ang = (i / puffCount) * TAU + 0.5;
+    const spread = 6 + ease * (20 + (i % 3) * 7);
+    const px = cx + Math.cos(ang) * spread * 1.35;
+    const py = cy + Math.sin(ang) * spread * 0.7 - ease * (8 + (i % 2) * 6);
+    const r = (8 + (i % 4) * 2.5) * (0.55 + ease * 1.05);
+    const a = Math.pow(fade, 1.15) * 0.92;
+    const g = ctx.createRadialGradient(px, py - r * 0.25, r * 0.1, px, py, r);
+    g.addColorStop(0, `rgba(255,255,255,${(a * 0.95).toFixed(3)})`);
+    g.addColorStop(0.55, `rgba(246,248,252,${(a * 0.72).toFixed(3)})`);
+    g.addColorStop(1, 'rgba(232,238,248,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, TAU);
+    ctx.fill();
+  }
+  // 가운데 뽁 터지는 큰 연기
+  if (k < 0.55) {
+    const r0 = 10 + ease * 26;
+    const a0 = Math.min(1, (1 - k / 0.55) * 0.95);
+    const g0 = ctx.createRadialGradient(cx, cy - 4, r0 * 0.1, cx, cy - 4, r0);
+    g0.addColorStop(0, `rgba(255,255,255,${a0.toFixed(3)})`);
+    g0.addColorStop(0.6, `rgba(244,248,255,${(a0 * 0.6).toFixed(3)})`);
+    g0.addColorStop(1, 'rgba(240,245,255,0)');
+    ctx.fillStyle = g0;
+    ctx.beginPath();
+    ctx.arc(cx, cy - 4, r0, 0, TAU);
+    ctx.fill();
+  }
+  // ② 반짝이는 금빛/하얀 별 스파클 — 바깥으로 퍼지며 반짝
+  const starColors = ['#fff7c2', '#ffd966', '#ffffff', '#ffe9a0'];
+  for (let i = 0; i < 14; i += 1) {
+    const ang = (i / 14) * TAU + k * 1.4 + (i % 3) * 0.4;
+    const rad = 8 + ease * (18 + (i % 4) * 8);
+    const sx = cx + Math.cos(ang) * rad * 1.3;
+    const sy = cy + Math.sin(ang) * rad * 0.68 - ease * (6 + (i % 3) * 5);
+    const tw = 0.55 + 0.45 * Math.sin(k * Math.PI * (3 + (i % 3)) + i);
+    const size = (2.6 + (i % 3) * 1.5) * (0.7 + Math.sin(Math.min(1, k * 1.2) * Math.PI) * 0.9);
+    const a = Math.max(0, Math.sin(Math.min(1, k * 1.08) * Math.PI)) * tw;
+    if (a <= 0.02) continue;
+    drawSparkleStar(ctx, sx, sy, size, starColors[i % starColors.length], a);
+  }
+  // ③ 퍼지는 빛 링 — 변신 순간의 반짝
+  if (k < 0.7) {
+    const rr = 10 + ease * 42;
+    const ra = (1 - k / 0.7) * 0.65;
+    ctx.strokeStyle = `rgba(255,236,160,${ra.toFixed(3)})`;
+    ctx.lineWidth = 2.2 - k * 1.2;
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 4, rr * 1.15, rr * 0.6, 0, 0, TAU);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** 반짝이 별(4갈래) — 금빛/하얀 스파클 */
+function drawSparkleStar(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, alpha: number) {
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  for (let i = 0; i < 8; i += 1) {
+    const a = (i / 8) * TAU - Math.PI / 2;
+    const rr = i % 2 === 0 ? r : r * 0.32;
+    const px = x + Math.cos(a) * rr;
+    const py = y + Math.sin(a) * rr;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.globalAlpha = alpha * 0.5;
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.55, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
 function drawMoveMarker(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   const m = v.moveMarker;
   if (!m) return;
@@ -1366,6 +1473,14 @@ function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData, showChecker
   ctx.fillStyle = showChecker ? '#9bd67f' : '#a9dc8c';
   ctx.fill(S.grassB);
 
+  // 2027-01-03 (v2.1.119) — 모래사장 타일: 따뜻한 금빛 모래 + 부드러운 체커 질감
+  if (S.sandA) {
+    ctx.fillStyle = showChecker ? '#f7dfa6' : '#f4d898';
+    ctx.fill(S.sandA);
+    ctx.fillStyle = showChecker ? '#efd28e' : '#edd08a';
+    ctx.fill(S.sandB);
+  }
+
   // 2027-01-02 — 본토 항구 도시 바닥: 깔끔한 석재·베이지·슬레이트 톤
   //   일반 보도(체커) → 해안 산책로(밝은 석재 띠) → 광장(벽돌빛 석재 체커) → 슬레이트 아스팔트 도로 → 중앙 점선
   ctx.fillStyle = '#e2dccf';
@@ -1654,7 +1769,9 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         ? lookTargetFor(worker, v.nodes, v.buildings)
         : worker.phase === 'warm'
           ? campfireLookTarget(worker.gx, worker.gy, v.buildings)
-          : deliveryLookTarget(worker, v.buildings);
+          : worker.phase === 'sweep' || worker.phase === 'toTrash'
+            ? { x: worker.tx, y: worker.ty }
+            : deliveryLookTarget(worker, v.buildings);
       const dp = workerDisplayPos(worker, v.extraMinutes, v.workerSpeed, v.time, `${v.island.width}x${v.island.height}`, v.reduceMotion, look);
       const gx = dp.x;
       const gy = dp.y;
@@ -1696,7 +1813,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         variant: worker.focus,
         workerPhase: worker.phase,
         gatherProgress:
-          worker.phase === 'gather'
+          worker.phase === 'gather' && worker.focus !== 'clean'
             ? Math.min(1, Math.max(0, 1 - (worker.timer - v.extraMinutes) / Math.max(1, v.workerGatherMinutesByResource?.[worker.focus] ?? v.workerGatherMinutes ?? GATHER_MINUTES[0])))
             : undefined,
         carryKind: worker.carry > 0 && worker.carryKind ? worker.carryKind : undefined,
@@ -1885,6 +2002,9 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         break;
       case 'decor':
         drawDecor(ctx, p, t);
+        break;
+      case 'beachResort':
+        drawBeachResort(ctx, p, t);
         break;
       case 'char':
         drawChar(ctx, p, t);
@@ -2659,6 +2779,209 @@ function drawSignPictogram(
     }
   }
   ctx.restore();
+}
+
+/**
+ * 2027-01-03 (v2.1.119) — 🏖 해수욕장: 목재 비치 데크 + 아치, 알록달록 파라솔 3개, 비치 타월,
+ * 튜브, 서핑보드, 반짝이는 바닷바람까지 — 휴양지 감성 가득한 등각 소품.
+ */
+function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const fw = p.fw ?? 4;
+  const fd = p.fd ?? 4;
+  const gx0 = p.gx0 ?? 0;
+  const gy0 = p.gy0 ?? 0;
+  const c = boxCorners(p.x, p.y, fw, fd);
+  const deckTop = 4;
+  const cx = (c.top.x + c.bt.x) / 2;
+  const cy = (c.top.y + c.bt.y) / 2;
+  const sway = Math.sin(t * 1.4 + p.seed) * 0.6;
+  // ① 부드러운 그림자 (데크 아래)
+  ctx.fillStyle = 'rgba(40, 52, 40, 0.22)';
+  ctx.beginPath();
+  ctx.ellipse(cx, cy + 6, fw * 21, fd * 11, 0, 0, TAU);
+  ctx.fill();
+  // ② 목재 비치 데크 상판
+  ctx.save();
+  ctx.transform(HW, HH, -HW, HH, c.top.x, c.top.y - deckTop);
+  ctx.fillStyle = '#e2b77a';
+  ctx.fillRect(0, 0, fw, fd);
+  for (let u = 0; u < fw; u += 0.42) {
+    ctx.fillStyle = Math.round(u / 0.42) % 2 === 0 ? '#e8c086' : '#d9a96a';
+    ctx.fillRect(u, 0, 0.4, fd);
+    ctx.fillStyle = 'rgba(110, 70, 30, 0.28)';
+    ctx.fillRect(u + 0.4, 0, 0.02, fd);
+  }
+  ctx.restore();
+  // 데크 옆면 두께
+  ctx.save();
+  ctx.transform(HW, HH, 0, 1, c.left.x, c.left.y - deckTop);
+  ctx.fillStyle = '#b98650';
+  ctx.fillRect(0, 0, fw, 5);
+  ctx.restore();
+  ctx.save();
+  ctx.transform(-HW, HH, 0, 1, c.right.x, c.right.y - deckTop);
+  ctx.fillStyle = '#a07242';
+  ctx.fillRect(0, 0, fd, 5);
+  ctx.restore();
+
+  const at = (gx: number, gy: number, lift = 0) => {
+    const q = iso(gx, gy);
+    return { x: q.x, y: q.y - deckTop - lift };
+  };
+  // ③ 비치 타월 2장 (줄무늬)
+  const towel = (gx: number, gy: number, c1: string, c2: string) => {
+    const q = at(gx, gy);
+    ctx.save();
+    ctx.translate(q.x, q.y);
+    // 등각 마름모꼴 타월
+    ctx.transform(1, 0.55, -1, 0.55, 0, 0);
+    ctx.fillStyle = c1;
+    rrPath(ctx, -6, -4, 12, 8, 2);
+    ctx.fill();
+    ctx.fillStyle = c2;
+    for (let k = -5; k < 6; k += 3.2) ctx.fillRect(k, -4, 1.3, 8);
+    ctx.strokeStyle = 'rgba(120, 80, 40, 0.35)';
+    ctx.lineWidth = 0.7;
+    rrPath(ctx, -6, -4, 12, 8, 2);
+    ctx.stroke();
+    ctx.restore();
+  };
+  towel(gx0 + 0.9, gy0 + 2.7, '#ff8fa3', '#fff1e6');
+  towel(gx0 + 3.2, gy0 + 2.9, '#6ec6ff', '#ffffff');
+
+  // ④ 튜브 (도넛 링) — 타월 옆에 살짝 눕혀 빛난다
+  {
+    const q = at(gx0 + 1.9, gy0 + 3.25, 1.2);
+    ctx.save();
+    ctx.translate(q.x, q.y);
+    ctx.scale(1, 0.62);
+    ctx.fillStyle = '#ff6b6b';
+    ctx.beginPath(); ctx.arc(0, 0, 6, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    for (let k = 0; k < 4; k += 1) {
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 6, k * (TAU / 4), k * (TAU / 4) + 0.42); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#ffe9d6';
+    ctx.beginPath(); ctx.arc(0, 0, 2.4, 0, TAU); ctx.fill();
+    ctx.restore();
+  }
+  // ⑤ 서핑보드 2개 — 아치 옆에 세워 둔 알록달록 보드
+  const board = (gx: number, gy: number, fill: string, stripe: string, tilt: number) => {
+    const q = at(gx, gy, 0);
+    ctx.save();
+    ctx.translate(q.x, q.y);
+    ctx.rotate(tilt);
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.ellipse(0, -13, 3.6, 14, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = stripe;
+    ctx.beginPath();
+    ctx.ellipse(0, -13, 1.0, 13, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.5)';
+    ctx.beginPath();
+    ctx.ellipse(-1.4, -18, 0.9, 5.5, 0.1, 0, TAU);
+    ctx.fill();
+    ctx.restore();
+  };
+  board(gx0 + 0.45, gy0 + 0.9, '#ffd166', '#ef476f', -0.16);
+  board(gx0 + 1.05, gy0 + 0.72, '#4cc9f0', '#ffffff', 0.1);
+
+  // ⑥ 알록달록 파라솔 3개
+  const umbrella = (gx: number, gy: number, colors: [string, string], poleH: number) => {
+    const q = at(gx, gy, 0);
+    // 그림자
+    ctx.fillStyle = 'rgba(60, 50, 24, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(q.x + 3, q.y + 1.2, 11, 4.6, 0, 0, TAU);
+    ctx.fill();
+    // 폴대
+    ctx.strokeStyle = '#f5f1e6';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(q.x, q.y);
+    ctx.lineTo(q.x + sway * 0.4, q.y - poleH);
+    ctx.stroke();
+    // 우산꼭지 + 줄무늬 캐노피 (반원 6조각)
+    const topX = q.x + sway * 0.4;
+    const topY = q.y - poleH;
+    ctx.fillStyle = '#e8d9b8';
+    ctx.beginPath(); ctx.arc(topX, topY - 1.6, 1.4, 0, TAU); ctx.fill();
+    const R = 12.5;
+    for (let k = 0; k < 6; k += 1) {
+      const a0 = Math.PI + (k / 6) * Math.PI;
+      const a1 = Math.PI + ((k + 1) / 6) * Math.PI;
+      ctx.fillStyle = colors[k % 2];
+      ctx.beginPath();
+      ctx.moveTo(topX, topY + 0.8);
+      ctx.lineTo(topX + Math.cos(a0) * R, topY + Math.sin(a0) * R * 0.78 + 2.2);
+      ctx.quadraticCurveTo(topX + Math.cos((a0 + a1) / 2) * R * 1.02, topY + Math.sin((a0 + a1) / 2) * R * 0.78 - 1.2, topX + Math.cos(a1) * R, topY + Math.sin(a1) * R * 0.78 + 2.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.3)';
+    ctx.beginPath();
+    ctx.ellipse(topX - 4, topY - 4.6, 3.6, 1.7, -0.5, 0, TAU);
+    ctx.fill();
+  };
+  umbrella(gx0 + 2.55, gy0 + 1.75, ['#ff6b8a', '#fff6ea'], 24);
+  umbrella(gx0 + 3.35, gy0 + 3.05, ['#4cc9f0', '#fff6ea'], 21);
+  umbrella(gx0 + 1.55, gy0 + 1.55, ['#ffd166', '#fff6ea'], 20);
+
+  // ⑦ 작은 목재 비치 아치 (뒤쪽 입구) + 깃발
+  {
+    const aL = at(gx0 + 2.4, gy0 + 0.38);
+    const aR = at(gx0 + 3.5, gy0 + 0.38);
+    const h = 30;
+    ctx.strokeStyle = '#b07a45';
+    ctx.lineWidth = 3.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(aL.x, aL.y); ctx.lineTo(aL.x, aL.y - h);
+    ctx.moveTo(aR.x, aR.y); ctx.lineTo(aR.x, aR.y - h);
+    ctx.stroke();
+    ctx.lineWidth = 2.6;
+    ctx.beginPath();
+    ctx.moveTo(aL.x, aL.y - h);
+    ctx.quadraticCurveTo((aL.x + aR.x) / 2, aL.y - h - 9, aR.x, aR.y - h);
+    ctx.stroke();
+    // 작은 그림 간판 (해수욕장)
+    ctx.fillStyle = '#fff3d6';
+    const sx0 = (aL.x + aR.x) / 2;
+    const sy0 = aL.y - h - 4;
+    rrPath(ctx, sx0 - 8, sy0 - 5, 16, 9, 2);
+    ctx.fill();
+    ctx.strokeStyle = '#b07a45';
+    ctx.lineWidth = 1;
+    rrPath(ctx, sx0 - 8, sy0 - 5, 16, 9, 2);
+    ctx.stroke();
+    // 잔잔한 파도 무늬 2줄
+    ctx.strokeStyle = '#3fa6d8';
+    ctx.lineWidth = 1.1;
+    for (const dy of [-1.4, 1.2]) {
+      ctx.beginPath();
+      ctx.moveTo(sx0 - 5, sy0 + dy);
+      ctx.quadraticCurveTo(sx0 - 2.5, sy0 + dy - 1.6, sx0, sy0 + dy);
+      ctx.quadraticCurveTo(sx0 + 2.5, sy0 + dy + 1.6, sx0 + 5, sy0 + dy);
+      ctx.stroke();
+    }
+    // 깃발 (삼각) — 살랑 흔들림
+    ctx.fillStyle = '#ff7a59';
+    ctx.beginPath();
+    ctx.moveTo(aR.x, aR.y - h + 1);
+    ctx.lineTo(aR.x + 7 + sway * 1.2, aR.y - h + 3.4);
+    ctx.lineTo(aR.x, aR.y - h + 6.4);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // ⑧ 반짝이는 바닷바람 포인트
+  const sp = 0.5 + 0.5 * Math.sin(t * 2.1 + p.seed);
+  ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.4 * sp).toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(cx - 12 + sway, cy - 26, 1.1 + sp * 0.5, 0, TAU);
+  ctx.arc(cx + 15 - sway, cy - 18, 0.9 + sp * 0.4, 0, TAU);
+  ctx.fill();
 }
 
 function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState) {
@@ -5180,9 +5503,11 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const warming = phase === 'warm';
   const waiting = phase === 'wait';
   const unloading = phase === 'unload';
+  /** 2027-01-03 (v2.1.119) — 🧹 청소: 빗자루로 쓰레기를 쓸어 담는 모션 */
+  const sweeping = phase === 'sweep';
   const walking = !!p.walk && !gathering;
   const carrying = !!p.carryKind;
-  const idle = !gathering && !walking && !warming && !unloading;
+  const idle = !gathering && !walking && !warming && !unloading && !sweeping;
   const un = unloading ? unloadPose(p.unloadProgress ?? 0) : null;
   const toolKind = p.variant ?? 'wood';
   // 2027-01-02 — 자원별 작업복: 벌목꾼(wood) · 광부(stone/iron/gold) · 농부(veggie) · 어부(fish) · 기본(warm/idle)
@@ -5216,6 +5541,7 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   else if (swing) lean = 0.04 + 0.2 * swing.down;
   else if (veg) lean = 0.06 + 0.78 * veg.bend;
   else if (warm) lean = 0.09 + 0.035 * warm.breathe;
+  else if (sweeping) lean = 0.14 + 0.08 * Math.sin(t * 5.2 + seed * 0.31);
   else if (un) lean = 0.04 + 0.34 * un.bend;
   else if (idle) lean = (waiting ? 0.035 : 0) + idleM.sway * 0.02;
 
@@ -5288,6 +5614,10 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   } else if (un) {
     // 저장고 납품 — 먼 쪽 팔도 앞으로 모아 상자를 저장고 쪽에 밀어 넣는다
     armStroke(ctx, -3.2, shY, 4.2 + 5.2 * un.slide, -4.8 - 1.0 * un.slide, 2.1);
+  } else if (sweeping) {
+    // 🧹 청소 — 먼 쪽 팔도 빗자루 자루를 한아 잡는다
+    const sw = Math.sin(t * 5.2 + seed * 0.31);
+    armStroke(ctx, -3.0, shY, 5.2 + sw * 2.2, -3.2, 2.1);
   } else if (carrying && dirVert) {
     // 앞·뒷모습 운반 — 왼쪽 팔은 상자 왼쪽을 받친다 (뒷모습은 몸에 가려 손만 보인다)
     armStroke(ctx, -3.4, shY, -7.6, -4.4 + (walking ? Math.sin(stride) * 0.3 : 0), 2.1);
@@ -5730,6 +6060,57 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.arc(px - rr * 0.65, py - rr * 0.9, 0.9 + 0.5 * un.pop, 0, TAU);
       ctx.fill();
     }
+  } else if (sweeping) {
+    // 🧹 빗자루질 — 자루를 양손으로 잡고 좌우로 쓸어 담는다 + 먼지 반짝
+    const sw = Math.sin(t * 5.2 + seed * 0.31);
+    const handX = shX + 3.6 + sw * 2.0;
+    const handY = shY + 6.2;
+    const floorY = -hipY + 0.8; // 발밑 높이
+    const bristleX = handX + 6.4 + sw * 4.4;
+    // 자루 (나무 손잡이)
+    ctx.strokeStyle = '#a06a35';
+    ctx.lineWidth = 1.9;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(handX - 1.6, handY - 2.2);
+    ctx.lineTo(bristleX, floorY - 1.6);
+    ctx.stroke();
+    // 빗자루 솔 달린 부분 (노란 볏짚)
+    ctx.fillStyle = '#e6c15a';
+    ctx.beginPath();
+    ctx.moveTo(bristleX - 2.2, floorY - 2.6);
+    ctx.lineTo(bristleX + 4.2, floorY - 2.6);
+    ctx.lineTo(bristleX + 6.4 + sw * 1.4, floorY + 0.8);
+    ctx.lineTo(bristleX - 0.6 + sw * 1.4, floorY + 0.8);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#b98d2f';
+    ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(bristleX + 0.4, floorY - 1.6);
+    ctx.lineTo(bristleX + 1.6 + sw * 1.4, floorY + 0.8);
+    ctx.moveTo(bristleX + 2.4, floorY - 1.6);
+    ctx.lineTo(bristleX + 3.8 + sw * 1.4, floorY + 0.8);
+    ctx.stroke();
+    // 자루를 잡은 앞쪽 팔
+    armStroke(ctx, shX, shY, handX, handY, 2.4);
+    // 쓸어 담는 자리의 작은 먼지·반짝
+    if (Math.abs(sw) > 0.45) {
+      const a = Math.min(1, (Math.abs(sw) - 0.45) / 0.4);
+      ctx.globalAlpha = 0.85 * a;
+      ctx.fillStyle = '#f4ecd8';
+      ctx.beginPath();
+      ctx.arc(bristleX + 6.2 + sw * 1.6, floorY - 1.2, 1.5 + a, 0, TAU);
+      ctx.arc(bristleX + 8.6 - sw * 1.0, floorY - 3.4, 1.1 + a * 0.8, 0, TAU);
+      ctx.arc(bristleX + 4.6, floorY - 5.0, 0.9 + a * 0.6, 0, TAU);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    // 반짝임 (작은 별)
+    ctx.fillStyle = 'rgba(255, 240, 150, 0.9)';
+    ctx.beginPath();
+    ctx.arc(bristleX + 3.0, floorY - 7.2, 0.95 + 0.35 * Math.abs(sw), 0, TAU);
+    ctx.fill();
   } else if (carrying && dirBack) {
     // 뒷모습 운반 — 상자는 몸 앞에 있어 몸 뒤에서는 양쪽 가장자리만 살짝 보인다
     const swayX = walking ? Math.sin(stride) * 0.35 : 0;
@@ -9065,11 +9446,16 @@ function drawSimFx(ctx: CanvasRenderingContext2D, v: IslandViewState) {
   ctx.scale(v.zoom, v.zoom);
   ctx.translate(-v.camX, -v.camY);
   for (const fx of v.simFx) {
-    const age = v.minute + v.extraMinutes - fx.born;
-    if (age < 0 || age >= fx.ttl) continue;
+    // 2027-01-03 (v2.1.119) — 관광객 리뷰/만족 반응 말풍선(comment · bubble)은 배속과 무관한 현실 시간 1.0초만 보여 준다
+    const reviewBubble = (fx.kind === 'comment' || fx.kind === 'bubble') && fx.bornMs !== undefined;
+    const age = reviewBubble
+      ? ((Date.now() - (fx.bornMs as number)) / 1000) * (fx.kind === 'comment' ? 1 : 1)
+      : v.minute + v.extraMinutes - fx.born;
+    const ttl = reviewBubble ? 1.0 : fx.ttl;
+    if (age < 0 || age >= ttl) continue;
     const p = iso(fx.gx, fx.gy);
     if (Math.abs(p.x - v.camX) > halfW + 60 || Math.abs(p.y - v.camY) > halfH + 80) continue;
-    const k = age / fx.ttl;
+    const k = Math.max(0, Math.min(1, age / ttl));
     if (fx.kind === 'bubble') {
       const mood: ReviewMood = fx.text === 'love' ? 'love' : fx.text === 'bad' ? 'bad' : 'ok';
       const pop = Math.min(1, age * 7);

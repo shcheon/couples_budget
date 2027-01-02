@@ -49,6 +49,9 @@ import {
   isDemolitionProtected,
   landTileRefund,
   tryDeleteLandTile,
+  beachPaintableTiles,
+  beachEraseTiles,
+  tryPaintTerrainTile,
   checkBuildingMove,
   checkPlacement,
   landTilePrice,
@@ -69,9 +72,10 @@ import {
   isShopKind,
   skillUpStaff,
 } from '../lib/island/shopOps';
-import { dockUpgradeLevel, islandAppealScore, islandAppealStats, upgradeDock } from '../lib/island/dock';
+import { dockUpgradeLevel, dockVisualTier, islandAppealScore, islandAppealStats, upgradeDock } from '../lib/island/dock';
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
 import {
+  assignWorkerToClean,
   fireWorker,
   hireWorker,
   moveWorkerToNode,
@@ -238,6 +242,25 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [focusRequest, setFocusRequest] = useState<{ x: number; y: number; seq: number } | null>(null);
   const focusSeqRef = useRef(1);
   const fxIdRef = useRef(1);
+  /** 2027-01-03 (v2.1.119) — 부두 외형 변신 연출(연기 펌 + 반짝이 ~1.2초) */
+  const [dockEvolve, setDockEvolve] = useState<{ id: number; born: number; tier: number } | null>(null);
+  const dockEvolveSeqRef = useRef(1);
+  /** 2027-01-03 (v2.1.119) — 맵 위 관광객 탭 → 미니 정보 팝업(보유 현금 · 만족도) */
+  const [guestPopup, setGuestPopup] = useState<{ id: number; x: number; y: number } | null>(null);
+  const guestPopupTimer = useRef<number | null>(null);
+  const handleGuestTap = useCallback((id: number, x: number, y: number) => {
+    const px = Math.max(76, Math.min(Math.max(76, window.innerWidth - 76), x));
+    const py = Math.max(132, y);
+    setGuestPopup({ id, x: px, y: py });
+    if (guestPopupTimer.current !== null) window.clearTimeout(guestPopupTimer.current);
+    guestPopupTimer.current = window.setTimeout(() => setGuestPopup(null), 5000);
+  }, []);
+  useEffect(
+    () => () => {
+      if (guestPopupTimer.current !== null) window.clearTimeout(guestPopupTimer.current);
+    },
+    [],
+  );
 
   const showToast = useCallback((text: string) => {
     setToast({ id: Date.now(), text });
@@ -447,6 +470,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (!tool) return false;
       if (tool.type === 'land') return buyableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'landDelete') return deletableLandTiles(state).some((tile) => tile.x === x && tile.y === y);
+      if (tool.type === 'beach') return beachPaintableTiles(state).some((tile) => tile.x === x && tile.y === y);
+      if (tool.type === 'beachDelete') return beachEraseTiles(state).some((tile) => tile.x === x && tile.y === y);
       if (tool.type === 'move' && tool.buildingId) return checkBuildingMove(state, tool.buildingId, x, y) === null;
       return checkPlacement(state, tool.kind as BuildingKind, x, y) === null;
     },
@@ -495,6 +520,25 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           showToast(t('땅 한 칸 지웠어요 · 환급 +{n}G', { n: formatNumber(res.refund ?? 0) }));
         } else {
           showToast(t('한 칸씩 산 빈 땅만 지울 수 있어요'));
+        }
+        return;
+      }
+      if (tool.type === 'beach') {
+        // 2027-01-03 (v2.1.119) — 모래사장 만들기: 톡 누른 잔디 칸을 따뜻한 금빛 모래사장으로 칠한다
+        const res = tryPaintTerrainTile(state, x, y, 'sand');
+        if (res.ok) {
+          update(() => res.state);
+          audio.playSfx('place');
+          showToast(t('모래사장을 만들었어요'));
+        }
+        return;
+      }
+      if (tool.type === 'beachDelete') {
+        const res = tryPaintTerrainTile(state, x, y, 'grass');
+        if (res.ok) {
+          update(() => res.state);
+          audio.playSfx('demolish');
+          showToast(t('모래사장을 지웠어요'));
         }
         return;
       }
@@ -565,6 +609,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const handleBackgroundTap = useCallback(() => {
     setSelectedId(null);
     setSelectedWorkerId(null);
+    setGuestPopup(null);
 
     setConfirmDemolish(false);
     setNodeId(null);
@@ -671,6 +716,25 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
 
     setConfirmDemolish(false);
     setTool({ type: 'landDelete', kind: 'landDelete', w: 1, h: 1 });
+  }, []);
+
+  /** 2027-01-03 (v2.1.119) — 지형 카테고리: 모래사장 만들기 / 모래사장 지우기 */
+  const startBeachMode = useCallback(() => {
+    setDock(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
+    setTool({ type: 'beach', kind: 'beach', w: 1, h: 1 });
+  }, []);
+
+  const startBeachDeleteMode = useCallback(() => {
+    setDock(null);
+    setEditMode(false);
+    setSelectedId(null);
+    setSelectedWorkerId(null);
+    setConfirmDemolish(false);
+    setTool({ type: 'beachDelete', kind: 'beachDelete', w: 1, h: 1 });
   }, []);
 
   const openShopDock = useCallback(
@@ -939,7 +1003,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     }
   }, [state, update, showToast, t]);
 
-  /** 2027-01-02 — 나무 부두 업그레이드 (최대 5회 · Lv.1~6 MAX · 코인 전용) */
+  /** 2027-01-02 — 나무 부두 업그레이드 (Lv.1~100 · 외형 단계 20/40/60/80/100 마다 변신 연출) */
   const handleUpgradeDock = useCallback(
     (dockId: string) => {
       const res = upgradeDock(state, dockId);
@@ -947,6 +1011,12 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
         update(() => res.state);
         audio.playSfx('levelup');
         showToast(t('부두 업그레이드 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
+        // 2027-01-03 (v2.1.119) — 외형 단계(20·40·60·80·100)를 넘을 때 연기 펌 + 반짝이 연출
+        const prevTier = dockVisualTier(dockUpgradeLevel(state));
+        const nextTier = dockVisualTier(res.level ?? prevTier);
+        if (nextTier > prevTier) {
+          setDockEvolve({ id: dockEvolveSeqRef.current++, born: performance.now(), tier: nextTier });
+        }
       } else if (res.reason === 'max') {
         showToast(t('최고'));
       } else if (res.reason === 'coin') {
@@ -979,6 +1049,17 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   /** 머리 위 말풍선 자원 버튼 — 안내 텍스트 없이 가장 가까운 대상으로 바로 보내고, 머리 위에 자원 이미지만 잠깐 띄운다 */
   const handleBubbleAssign = useCallback(
     (workerId: string, kind: string) => {
+      // 2027-01-03 (v2.1.119) — 머리 위 말풍선 🧹 청소 업무: 섬을 순찰하며 근처 쓰레기를 치운다
+      if (kind === 'clean') {
+        setDock(null);
+        const res = assignWorkerToClean(state, workerId);
+        if (!res.ok) return;
+        update(() => res.state);
+        audio.playSfx('gather');
+        setSelectedWorkerId(null);
+        setOrderFx({ id: fxIdRef.current++, workerId, icon: '🧹' });
+        return;
+      }
       const resource = kind as ResourceKind6;
       setDock(null);
       const worker = state.gather.workers.find((w) => w.id === workerId);
@@ -1272,7 +1353,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     dayKeyRef.current = dayKey;
     audio.playSfx('notify');
     void backup.backupNow('settle');
-    showToast(t('새 날 시작'));
+    // 2027-01-03 (v2.1.119) — 사용자 요청 "새날 시작 토스트 메세지 안나와도되": 날짜 전환 토스트 제거
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dayKey]);
 
@@ -1283,7 +1364,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     update(() => next);
     audio.playSfx('notify');
     setDock(null);
-    showToast(t('새 날 시작'));
   }, [state, update, showToast, t]);
 
   // 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다
@@ -1351,6 +1431,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   /** 2027-01-01 — 자원 노드를 탭했을 때 뜨는 잔여량 미니 팝업 (잔여 숫자만) */
   const popupNode = dock === 'node' && nodeId ? state.nodes.find((n) => n.id === nodeId) : undefined;
   const popupResource = popupNode ? NODE_KIND_RESOURCE[popupNode.kind] : null;
+  /** 2027-01-03 (v2.1.119) — 맵 위 관광객 탭 → 미니 정보 팝업 (보유 현금 + 현재 만족도) */
+  const popupGuest = guestPopup ? state.sim.guests.find((g) => g.id === guestPopup.id) : undefined;
+  const popupGuestSat = popupGuest && (popupGuest.satCount ?? 0) > 0 ? Math.round((popupGuest.satSum ?? 0) / (popupGuest.satCount ?? 1)) : null;
   /** 2027-01-02 — 하단 탭 바 위에 팝업(트레이)이 열려 있는가 → 탭 바와 팝업을 한 장의 카드로 합친다 */
   const dockPanelOpen =
     !!ending ||
@@ -1391,6 +1474,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           soldOutIds={NO_SOLDOUT_IDS}
           soldOutLabel={t('품절')}
           dockUpgradeLv={dockUpgradeLevel(state)}
+          dockEvolveFx={dockEvolve}
+          onGuestTap={handleGuestTap}
           onTrashTap={handleTrashTap}
           rasterDay={absoluteDay(time)}
           labels={labels}
@@ -1428,8 +1513,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           robot={robotPos}
           archipelago={state.archipelago}
           transportStage={transportStage}
-          highlightTiles={tool?.type === 'land' ? buyableLandTiles(state) : tool?.type === 'landDelete' ? deletableLandTiles(state) : undefined}
-          highlightKind={tool?.type === 'landDelete' ? 'delete' : 'buy'}
+          highlightTiles={
+            tool?.type === 'land'
+              ? buyableLandTiles(state)
+              : tool?.type === 'landDelete'
+                ? deletableLandTiles(state)
+                : tool?.type === 'beach'
+                  ? beachPaintableTiles(state)
+                  : tool?.type === 'beachDelete'
+                    ? beachEraseTiles(state)
+                    : undefined
+          }
+          highlightKind={tool?.type === 'landDelete' || tool?.type === 'beachDelete' ? 'delete' : 'buy'}
           focusRequest={focusRequest}
           canDemolish={false}
           demolishConfirm={confirmDemolish}
@@ -1496,6 +1591,27 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             <span className="isl-node-pop-emoji" aria-hidden="true"><ResourceIcon kind={popupResource} size={18} /></span>
             <b className="isl-node-pop-num" data-node-popup-num="1">{nodeRemaining(popupNode)}</b>
             <span className="isl-node-pop-max">/ {NODE_CAPACITY}</span>
+          </div>
+        ) : null}
+        {/* 2027-01-03 (v2.1.119) — 관광객 탭 미니 정보 팝업: 보유 현금(K/M · 금화 아이콘) + 현재 관광 만족도 */}
+        {popupGuest && guestPopup ? (
+          <div
+            className="isl-guest-pop"
+            data-guest-popup={popupGuest.id}
+            data-guest-cash={popupGuest.budget ?? 0}
+            data-guest-sat={popupGuestSat ?? ''}
+            style={{ left: `${guestPopup.x}px`, top: `${guestPopup.y}px` }}
+            role="status"
+            aria-label={`${t('보유 현금')} ${formatNumber(popupGuest.budget ?? 0)}G · ${t('만족도')} ${popupGuestSat ?? '-'} / 10`}
+          >
+            <span className="isl-guest-pop-row is-cash">
+              <span className="isl-guest-pop-label">{t('보유 현금')}</span>
+              <b className="isl-guest-pop-val"><ResourceIcon kind="gold" size={14} /><span>{compactNumber(popupGuest.budget ?? 0, lang)}</span></b>
+            </span>
+            <span className="isl-guest-pop-row is-sat">
+              <span className="isl-guest-pop-label">{t('만족도')}</span>
+              <b className="isl-guest-pop-val">{popupGuestSat !== null ? <>⭐ {popupGuestSat}/10</> : <>{t('아직 없음')}</>}</b>
+            </span>
           </div>
         ) : null}
       </div>
@@ -1671,12 +1787,16 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
                 ? t('땅 사기 · 한 칸 {cost}G · 초록 칸을 탭하면 바로 사요', { cost: formatNumber(landTilePrice(state)) })
                 : tool.type === 'landDelete'
                 ? t('땅 지우기 · 빨간 칸을 탭하면 바로 지워요 · 환급 +{n}G', { n: formatNumber(landTileRefund(state)) })
+                : tool.type === 'beach'
+                ? t('모래사장 만들기 · 초록 칸을 탭하면 모래사장으로 칠해요')
+                : tool.type === 'beachDelete'
+                ? t('모래사장 지우기 · 빨간 칸을 탭하면 잔디로 되돌려요')
                 : tool.type === 'move'
                 ? t('모닥불 이동 · 놓을 자리를 탭하세요')
                 : t('건설 모드 · {item} · 놓을 자리를 탭하세요', { item: t(specFor(tool.kind as BuildingKind)?.name ?? tool.kind) })}
             </span>
             <button type="button" className="isl-tool-cancel" onClick={cancelTool}>
-              {tool.type === 'land' || tool.type === 'landDelete' ? t('완료') : t('취소')}
+              {tool.type === 'land' || tool.type === 'landDelete' || tool.type === 'beach' || tool.type === 'beachDelete' ? t('완료') : t('취소')}
             </button>
           </div>
         ) : editMode && !selectedBuilding ? (
@@ -1708,6 +1828,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             onEditMode={startEditMode}
             onStartLand={startLandMode}
             onStartLandDelete={startLandDeleteMode}
+            onStartBeach={startBeachMode}
+            onStartBeachDelete={startBeachDeleteMode}
           />
         ) : null}
         {dock === 'gather' ? (

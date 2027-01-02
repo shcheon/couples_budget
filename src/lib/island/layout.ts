@@ -151,6 +151,8 @@ export function shopHeight(kind: Building['kind']): number {
     case 'garden':
     case 'ski':
       return 40;
+    case 'beach-resort':
+      return 30;
     case 'warehouse':
       return 26;
     case 'bridge':
@@ -443,8 +445,12 @@ export function queueLayout(
 }
 
 /**
- * Phase 10 — 가게 하나의 대기줄 자리 (수용 인원 ×2 상한만큼) — 입구 앞에서 걷기 쉬운 방향으로
- * 짧게 이어 붙인다. 다익스트라(queueLayout)보다 싸서 매 게임 분 모든 가게에 쓸 수 있다.
+ * Phase 10 — 가게 하나의 대기줄 자리 (수용 인원 ×2 상한만큼).
+ *
+ * 2027-01-03 (v2.1.119) — 해안가 상가에서 직선 줄이 바다 타일 위로 뻗어 손님이 바다에 빠지던 버그 수정:
+ *  입구 타일에서 **걸을 수 있는 육지 타일만 BFS(4방향)** 로 탐색해, 장애물·해안선을 만나면 자연스럽게
+ *  안쪽/외곽선을 따라 휘어지는 줄을 만든다. 모든 슬롯 좌표는 반드시 걸을 수 있는(물·건물·노드가 아닌)
+ *  타일 안에 들어간다. 육지 타일이 모자라면 마지막 육지 자리를 재사용할 뿐, 절대 물 위로 넘기지 않는다.
  */
 export function queueSlotsFor(
   layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
@@ -454,33 +460,95 @@ export function queueSlotsFor(
   const entrance = findEntranceTile(layout, shop);
   const slots: Pt[] = [{ x: entrance.x + 0.5, y: entrance.y + 0.62 }];
   const dirs: [number, number][] = [[0, 1], [1, 0], [-1, 0], [0, -1]];
-  let dir: [number, number] | null = null;
-  for (const d of dirs) {
-    if (isWalkableTile(layout, entrance.x + d[0], entrance.y + d[1])) {
-      dir = d;
-      break;
+  const W = layout.island.width;
+  const H = layout.island.height;
+  const keyOf = (t: TileXY) => `${t.x},${t.y}`;
+  const walkable = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && isWalkableTile(layout, x, y);
+
+  /**
+   * 걸을 수 있는 육지 타일만 따라가는 **뱀 같은 줄 경로** — 입구에서 출발해 아직 안 간 이웃 타일로
+   * 계속 나아가고(직진을 가장 선호 → 해안선을 따라 자연스럽게 휘어짐), 막히면 왔던 길을 되짚어
+   * 갈림길로 돌아간다. 경로의 모든 타일은 걸을 수 있는 육지이므로 슬롯도 절대 물 위로 가지 않는다.
+   */
+  const path: TileXY[] = [];
+  let start: TileXY | null = null;
+  if (walkable(entrance.x, entrance.y)) start = { x: entrance.x, y: entrance.y };
+  else {
+    for (const d of dirs) if (walkable(entrance.x + d[0], entrance.y + d[1])) { start = { x: entrance.x + d[0], y: entrance.y + d[1] }; break; }
+  }
+  const visited = new Set<string>();
+  if (start) {
+    path.push(start);
+    visited.add(keyOf(start));
+    let cur = start;
+    let dir: [number, number] = [0, 1];
+    // 직진 → 좌·우 회전 → 되돌아가기 순서 (4방향)
+    const neighborOrder = (dr: [number, number]): [number, number][] => {
+      const [dx, dy] = dr;
+      const list: [number, number][] = [[dx, dy]];
+      if (dx !== 0) { list.push([0, 1], [0, -1]); }
+      else { list.push([1, 0], [-1, 0]); }
+      list.push([-dx, -dy]);
+      return list;
+    };
+    let guard = 0;
+    while (guard < 600) {
+      guard += 1;
+      if (path.length * 2 >= count * 2 + 4) break;
+      let next: TileXY | null = null;
+      let nextDir: [number, number] = dir;
+      for (const d of neighborOrder(dir)) {
+        const nx = cur.x + d[0];
+        const ny = cur.y + d[1];
+        if (!walkable(nx, ny)) continue;
+        if (visited.has(`${nx},${ny}`)) continue;
+        next = { x: nx, y: ny };
+        nextDir = d;
+        break;
+      }
+      if (next) {
+        dir = nextDir;
+        cur = next;
+        visited.add(keyOf(cur));
+        path.push(cur);
+        continue;
+      }
+      // 막힌 길 — 왔던 길을 되짚어 갈림길을 찾는다 (되짚은 타일도 걸을 수 있는 육지)
+      let backTo = -1;
+      for (let j = path.length - 2; j >= 0; j -= 1) {
+        const t = path[j];
+        const hasOpen = dirs.some((d) => walkable(t.x + d[0], t.y + d[1]) && !visited.has(`${t.x + d[0]},${t.y + d[1]}`));
+        if (hasOpen) { backTo = j; break; }
+      }
+      if (backTo < 0) break;
+      for (let j = path.length - 2; j >= backTo; j -= 1) {
+        path.push(path[j]);
+        if (path.length > 240) break;
+      }
+      cur = path[path.length - 1];
+      dir = [0, 0] as [number, number];
+      dir = [path.length >= 2 ? cur.x - path[path.length - 2].x : 0, path.length >= 2 ? cur.y - path[path.length - 2].y : 0] as [number, number];
+      if (dir[0] === 0 && dir[1] === 0) dir = [0, 1];
     }
   }
-  if (dir) {
-    // 줄 간격 0.55칸 — 한 칸씩 띄우면 줄이 아니라 흩어진 사람들처럼 보인다
-    const STEP = 0.55;
-    let px = slots[0].x;
-    let py = slots[0].y;
-    while (slots.length < count) {
-      const nx = px + dir[0] * STEP;
-      const ny = py + dir[1] * STEP;
-      if (!isWalkableTile(layout, Math.floor(nx), Math.floor(ny))) break;
-      px = nx;
-      py = ny;
-      slots.push({ x: px, y: py });
-      if (slots.length > 64) break;
-    }
+  // 경로를 따라 각 타일마다 2자리(이동 방향 기준 −0.2 · +0.16, 모두 같은 타일 안) 채운다
+  for (let k = 1; k < path.length && slots.length < count; k += 1) {
+    const t = path[k];
+    const prev = path[k - 1];
+    let dx = t.x - prev.x;
+    let dy = t.y - prev.y;
+    const len = Math.hypot(dx, dy) || 1;
+    dx /= len;
+    dy /= len;
+    const cx = t.x + 0.5;
+    const cy = t.y + 0.5;
+    slots.push({ x: cx - dx * 0.2, y: cy - dy * 0.2 });
+    if (slots.length < count) slots.push({ x: cx + dx * 0.16, y: cy + dy * 0.16 });
   }
-  // 줄이 막혀 더 못 이어지면 같은 자리에 겹치지 않게 옆으로 조금씩 벌려 선다
+  // 육지 타일이 모자라면 마지막 육지 자리를 그대로 재사용 (겹침 허용 — 물 위로는 절대 내보내지 않는다)
   while (slots.length < count) {
     const last = slots[slots.length - 1];
-    const n = slots.length;
-    slots.push({ x: last.x + ((n % 3) - 1) * 0.34, y: last.y + Math.floor(n / 3) * 0.3 });
+    slots.push({ x: last.x, y: last.y });
   }
   return {
     entrance,

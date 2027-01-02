@@ -76,7 +76,9 @@ export type PropKind =
   | 'gate'
   | 'bollard'
   /** 2027-01-02 — 조경·휴식 개별 아이템 (히비스커스·장미·플루메리아·분수대·파라솔·썬베드·꽃 아치·석등·정자) */
-  | 'decor';
+  | 'decor'
+  /** 2027-01-03 (v2.1.119) — 해수욕장 (알록달록 파라솔 · 비치 타월 · 튜브 · 서핑보드 · 목재 아치/데크) */
+  | 'beachResort';
 
 export interface PropDef {
   kind: PropKind;
@@ -194,6 +196,9 @@ export interface SceneData {
   depthOffset: number;
   tiles: TileTerrain[][];
   sandPath: Path2D;
+  /** 2027-01-03 (v2.1.119) — 모래사장(beach) 타일 체커 A/B — 따뜻한 금빛 모래 질감 */
+  sandA: Path2D;
+  sandB: Path2D;
   grassA: Path2D;
   grassB: Path2D;
   /** 2027-01-02 — 본토 도시 바닥: 일반 보도 체커(A/B) · 해안 산책로 체커 · 광장 체커 · 아스팔트 도로 · 도로 중앙선 */
@@ -273,6 +278,10 @@ function boxProp(
  * buildScene 의 건물 분기와 같은 모양·시드를 만든다. 꽃·돌길은 소품이 없어 null.
  */
 export function buildingProp(b: Building): PropDef | null {
+  if (b.kind === 'beach-resort') {
+    return boxProp('beachResort', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: shopHeight(b.kind) },
+      { variant: 'beach-resort', buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 67) % 1000 });
+  }
   if (SHOP_IDS.has(b.kind) || b.kind === 'marketing-office') {
     return boxProp('shop', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: shopHeight(b.kind) },
       { variant: b.kind, buildingId: b.id, label: b.name, seed: hash2(b.x, b.y, 11) % 1000 });
@@ -315,9 +324,14 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   // 잔디 판정 — 옛 세이브의 모래(sand) 타일도 잔디로 그려 모래 테두리를 없앤다.
   // 2027-01-02 — 본토는 잔디가 아니라 항구 도시의 포장 광장·대로다 (cityPaveA/B · cityRoad 로 따로 그린다)
   const isGrass = (i: number, j: number): boolean =>
-    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water' && !isMainland(i, j);
+    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water' && tiles[j][i] !== 'sand' && !isMainland(i, j);
+  /** 2027-01-03 (v2.1.119) — 모래사장 타일 */
+  const isSand = (i: number, j: number): boolean =>
+    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] === 'sand' && !isMainland(i, j);
 
   const sandPath = new Path2D();
+  const sandA = new Path2D();
+  const sandB = new Path2D();
   const grassA = new Path2D();
   const grassB = new Path2D();
   const cityPaveA = new Path2D();
@@ -361,6 +375,8 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       addDiamond(shadowPath, c.x, c.y + CLIFF + 5, 5);
       if (isGrass(i, j)) {
         addDiamond((i + originX + j + originY) % 2 === 0 ? grassA : grassB, c.x, c.y, 0.6);
+      } else if (isSand(i, j)) {
+        addDiamond((i + originX + j + originY) % 2 === 0 ? sandA : sandB, c.x, c.y, 0.6);
       } else if (isMainland(i, j)) {
         // 본토 도시 바닥 — 해안 산책로 · 광장 · 도로 · 보도 (격자 체커)
         const kind = mainlandPaveKind(i, j, W, H);
@@ -610,6 +626,20 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
   let campfireBuilding: Building | undefined;
 
   for (const b of buildings) {
+    if (b.kind === 'beach-resort') {
+      // 2027-01-03 (v2.1.119) — 해수욕장: 상자 건물 대신 휴양지 소품(파라솔·타월·튜브·서핑보드·아치 데크)
+      props.push(
+        boxProp('beachResort', { gx0: b.x, gy0: b.y, fw: b.w, fd: b.h, h: shopHeight(b.kind) }, {
+          variant: 'beach-resort',
+          buildingId: b.id,
+          label: b.name,
+          seed: hash2(b.x, b.y, 67) % 1000,
+        }),
+      );
+      const bc = iso(b.x + b.w / 2, b.y + b.h / 2);
+      lights.push({ x: bc.x, y: bc.y - 14, r: 70, color: '255, 224, 156', alpha: 0.32 });
+      continue;
+    }
     if (SHOP_IDS.has(b.kind) || b.kind === 'marketing-office') {
       // Phase 10 — 19종 가게·시설 공용 (팔레트는 render.ts SHOP_LOOKS)
       const h = shopHeight(b.kind);
@@ -939,6 +969,8 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     depthOffset: (W + H) / 2,
     tiles,
     sandPath,
+    sandA,
+    sandB,
     grassA,
     grassB,
     cityPaveA,

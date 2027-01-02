@@ -33,6 +33,7 @@ import type {
   ResourceKind6,
   ResourceNode,
   ResourceNodeKind,
+  WorkerTask,
 } from './types';
 
 /** 자원 6종 순서 (UI · 저장 정규화 공용) */
@@ -196,7 +197,7 @@ export function workerTilesPerSec(g: Pick<GatherState, 'workerSpeedLv'>): number
  * 말풍선이 일꾼에 붙어 실시간으로 따라간다 (v2.1.54).
  */
 export function workerVisualPos(worker: GatherWorker, extraMinutes: number, speed = WORKER_SPEED): { x: number; y: number } {
-  const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse' || worker.phase === 'toCampfire' || worker.phase === 'toPoint';
+  const moving = worker.phase === 'toNode' || worker.phase === 'toWarehouse' || worker.phase === 'toCampfire' || worker.phase === 'toPoint' || worker.phase === 'patrol' || worker.phase === 'toTrash';
   if (!moving || extraMinutes <= 0) return { x: worker.gx, y: worker.gy };
   let budget = extraMinutes * workerMoveSpeed(worker, speed);
   let x = worker.gx;
@@ -326,7 +327,7 @@ function emptyStore(): Record<ResourceKind6, number> {
   return { wood: 0, stone: 0, iron: 0, gold: 0, veggie: 0, fish: 0 };
 }
 
-function makeWorker(no: number, focus: ResourceKind6, x: number, y: number, nodeId: string | null = null): GatherWorker {
+function makeWorker(no: number, focus: WorkerTask, x: number, y: number, nodeId: string | null = null): GatherWorker {
   return {
     id: `worker-${no}`,
     focus,
@@ -434,10 +435,13 @@ export function totalStored(g: Pick<GatherState, 'store'>): number {
   return RESOURCE_ORDER.reduce((sum, k) => sum + (g.store[k] ?? 0), 0);
 }
 
-/** 지금 자원 종류별로 몇 명의 일꾼이 집중하는지 */
+/** 지금 자원 종류별로 몇 명의 일꾼이 집중하는지 (청소 담당은 자원 수에서 빠진다) */
 export function workersByFocus(g: Pick<GatherState, 'workers'>): Record<ResourceKind6, number> {
   const out = emptyStore();
-  for (const w of g.workers) out[w.focus] = (out[w.focus] ?? 0) + 1;
+  for (const w of g.workers) {
+    if (w.focus === 'clean') continue;
+    out[w.focus] = (out[w.focus] ?? 0) + 1;
+  }
   return out;
 }
 
@@ -1003,6 +1007,46 @@ function cloneWorker(w: GatherWorker): GatherWorker {
   return { ...w, route: w.route.map((p) => ({ ...p })) };
 }
 
+/* ---------- 2027-01-03 (v2.1.119) — 🧹 청소 일꾼 (쓰레기 순찰 · 발견 · 치우기) ---------- */
+
+/** 청소 일꾼이 근처의 쓰레기를 발견하는 반경 (칸) */
+export const CLEAN_DETECT_RADIUS = 3;
+/** 빗자루로 치우는 모션 시간 (게임 분) — 현실 1.5 ~ 2.5초 (1× 기준 15~25게임분) */
+export const CLEAN_SWEEP_MIN_MINUTES = 15;
+export const CLEAN_SWEEP_MAX_MINUTES = 25;
+/** 청소 일꾼의 상태인가 */
+export function isCleanerWorker(w: Pick<GatherWorker, 'focus' | 'phase'>): boolean {
+  return w.focus === 'clean' || w.phase === 'patrol' || w.phase === 'toTrash' || w.phase === 'sweep';
+}
+/** 무작위 순찰 목적지 — 본섬의 걸을 수 있는 육지 타일 중 현재 위치에서 3~11칸 떨어진 곳 (결정적) */
+function pickPatrolTile(state: IslandState, from: Pt, salt: number): TileXY | null {
+  const home = homeLand(state);
+  const W = state.island.width;
+  const H = state.island.height;
+  const near: TileXY[] = [];
+  const any: TileXY[] = [];
+  for (let y = 0; y < H; y += 1) {
+    for (let x = 0; x < W; x += 1) {
+      if (!isWalkableTile(state, x, y)) continue;
+      if (!home.isHome(x, y)) continue;
+      const d = Math.hypot(x + 0.5 - from.x, y + 0.5 - from.y);
+      if (d < 0.6) continue;
+      any.push({ x, y });
+      if (d >= 3 && d <= 11) near.push({ x, y });
+    }
+  }
+  const pool = near.length > 0 ? near : any;
+  if (pool.length === 0) return null;
+  const h = Math.abs(Math.imul(((salt >>> 0) || 1) >>> 0, 2654435761) >>> 0);
+  return pool[h % pool.length];
+}
+/** 치우기 모션 시간 — 일꾼 번호와 위치에 따라 15~25게임분 (현실 1.5~2.5초) · 결정적 */
+function sweepMinutesFor(workerId: string, target: { x: number; y: number }, minute: number): number {
+  const no = Number(String(workerId).replace(/\D/g, '')) || 1;
+  const span = CLEAN_SWEEP_MAX_MINUTES - CLEAN_SWEEP_MIN_MINUTES + 1;
+  return CLEAN_SWEEP_MIN_MINUTES + (Math.abs(target.x * 7 + target.y * 13 + no * 5 + minute) % span);
+}
+
 /* ---------- 1게임분 진행 ---------- */
 
 /**
@@ -1260,6 +1304,9 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
     }
   }
 
+  /** 2027-01-03 (v2.1.119) — 청소 일꾼이 이번 분에 치운 쓰레기 id */
+  const removedTrash = new Set<string>();
+
   for (let i = 0; i < count; i += 1) {
     const orig = peek(i);
     let ww: GatherWorker | null = null;
@@ -1267,6 +1314,168 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       if (!ww) ww = W(i);
       return ww;
     };
+
+    /* 2027-01-03 (v2.1.119) — 🧹 청소 일꾼: 쓰레기로 곧장 달려가지 않고 섬의 걸을 수 있는 땅을 랜덤하게
+     * 순찰(patrol)하다가 반경 3칸 안에 쓰레기를 발견하면 다가가(toTrash) 1.5~2.5초간 빗자루로 치우고(sweep) 제거한다. */
+    if (isCleanerWorker(orig)) {
+      const liveTrash = () => state.trash.filter((t) => !removedTrash.has(t.id));
+      if (orig.phase === 'sweep') {
+        const target = liveTrash().find((t) => t.id === orig.cleanTargetId);
+        if (!target) {
+          const w = touch();
+          w.focus = 'clean';
+          w.phase = 'patrol';
+          w.cleanTargetId = null;
+          w.timer = 0;
+          w.route = [];
+          w.wp = 0;
+          w.tx = w.gx;
+          w.ty = w.gy;
+          continue;
+        }
+        if (orig.timer - 1 > 0) {
+          const w = touch();
+          w.timer = orig.timer - 1;
+          continue;
+        }
+        // 빗자루질 완료 — 쓰레기 제거
+        removedTrash.add(target.id);
+        const w = touch();
+        w.focus = 'clean';
+        w.phase = 'patrol';
+        w.cleanTargetId = null;
+        w.timer = 1;
+        w.route = [];
+        w.wp = 0;
+        w.tx = w.gx;
+        w.ty = w.gy;
+        continue;
+      }
+      if (orig.phase === 'toTrash') {
+        const target = liveTrash().find((t) => t.id === orig.cleanTargetId);
+        if (!target) {
+          const w = touch();
+          w.focus = 'clean';
+          w.phase = 'patrol';
+          w.cleanTargetId = null;
+          w.timer = 0;
+          w.route = [];
+          w.wp = 0;
+          w.tx = w.gx;
+          w.ty = w.gy;
+          continue;
+        }
+        const w = touch();
+        w.focus = 'clean';
+        const cx = target.x + 0.5;
+        const cy = target.y + 0.5;
+        const dist = Math.hypot(w.gx - cx, w.gy - cy);
+        if (dist <= 0.95) {
+          // 쓰레기 바로 앞 — 빗자루로 치우기 시작
+          w.phase = 'sweep';
+          w.timer = sweepMinutesFor(w.id, target, minute);
+          w.tx = cx;
+          w.ty = cy;
+          w.route = [];
+          w.wp = 0;
+          continue;
+        }
+        const end = w.route[w.route.length - 1];
+        if (!(w.route.length > 0 && w.wp < w.route.length && end && Math.abs(end.x - cx) < 0.3 && Math.abs(end.y - cy) < 0.3)) {
+          w.route = routeTo(state, { x: w.gx, y: w.gy }, { x: target.x, y: target.y });
+          w.wp = 0;
+          w.tx = cx;
+          w.ty = cy;
+        }
+        const arrived = w.route.length === 0 || moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
+        if (arrived) {
+          w.gx = cx;
+          w.gy = cy;
+          w.tx = cx;
+          w.ty = cy;
+          w.route = [];
+          w.wp = 0;
+          w.phase = 'sweep';
+          w.timer = sweepMinutesFor(w.id, target, minute);
+        }
+        continue;
+      }
+      // 순찰(patrol) — 주변 3칸 안에 쓰레기가 있으면 발견 → 다가가서 치우기
+      let nearest: { id: string; x: number; y: number } | null = null;
+      let nearestD = Infinity;
+      for (const t of liveTrash()) {
+        const d = Math.hypot(t.x + 0.5 - orig.gx, t.y + 0.5 - orig.gy);
+        if (d <= CLEAN_DETECT_RADIUS && d < nearestD) {
+          nearestD = d;
+          nearest = t;
+        }
+      }
+      if (nearest) {
+        const w = touch();
+        w.focus = 'clean';
+        w.cleanTargetId = nearest.id;
+        const cx = nearest.x + 0.5;
+        const cy = nearest.y + 0.5;
+        w.tx = cx;
+        w.ty = cy;
+        w.route = [];
+        w.wp = 0;
+        if (nearestD <= 0.95) {
+          w.phase = 'sweep';
+          w.timer = sweepMinutesFor(w.id, nearest, minute);
+        } else {
+          w.phase = 'toTrash';
+        }
+        continue;
+      }
+      // 쓰레기 없음 — 걸을 수 있는 땅을 랜덤하게 순찰한다 (도착하면 잠깐 쉬었다가 다음 목적지로)
+      const w = touch();
+      w.focus = 'clean';
+      w.nodeId = null;
+      w.hold = null;
+      if (orig.phase !== 'patrol') {
+        w.phase = 'patrol';
+        w.route = [];
+        w.wp = 0;
+        w.timer = 0;
+        w.tx = w.gx;
+        w.ty = w.gy;
+      }
+      if (orig.timer > 0) {
+        w.timer = orig.timer - 1;
+        w.tx = w.gx;
+        w.ty = w.gy;
+        continue;
+      }
+      const curRoute = w.route;
+      const hasPatrolRoute = curRoute.length > 0 && w.wp < curRoute.length;
+      if (!hasPatrolRoute) {
+        const dest = pickPatrolTile(state, { x: w.gx, y: w.gy }, minute * 131 + i * 977 + (Number(String(w.id).replace(/\D/g, '')) || 1));
+        if (!dest) {
+          w.timer = 3;
+          w.tx = w.gx;
+          w.ty = w.gy;
+          continue;
+        }
+        w.route = routeTo(state, { x: w.gx, y: w.gy }, dest);
+        w.wp = 0;
+        w.tx = dest.x + 0.5;
+        w.ty = dest.y + 0.5;
+        if (w.route.length === 0) {
+          w.timer = 2;
+          continue;
+        }
+      }
+      const arrived = moveAlongRoute(w, w.route, workerMoveSpeed(w, speed));
+      if (arrived) {
+        w.route = [];
+        w.wp = 0;
+        w.tx = w.gx;
+        w.ty = w.gy;
+        w.timer = 2 + ((minute + i * 3) % 4);
+      }
+      continue;
+    }
 
     /** 들고 있는 자원을 보관소에 납품한다 — 자원 증가 + `+N` 팝업 + 담당 노드로 복귀(또는 같은 종류 재할당·유휴) */
     const depositNow = () => {
@@ -1287,7 +1496,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
           w.phase = 'toNode';
         } else {
           // 담당 노드가 소진·철거됐다 — 같은 종류 남은 노드로 재할당, 없으면 유휴(→ 모닥불)
-          reassign(w, t?.resource ?? w.focus);
+          reassign(w, t?.resource ?? (w.focus as ResourceKind6));
         }
       } else if (w.hold) {
         // 땅 이동 명령 중 납품했으면 지정한 자리로 마저 간다
@@ -1529,7 +1738,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       if (!target || !targetAlive(target)) {
         // 노드가 소진·철거·미연결됐다 — 같은 종류 남은 노드로 재할당, 없으면 유휴
         const w = touch();
-        reassign(w, target?.resource ?? orig.focus);
+        reassign(w, target?.resource ?? (orig.focus as ResourceKind6));
         continue;
       }
       const w = touch();
@@ -1563,7 +1772,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       if (!target || !targetAlive(target)) {
         // 노드가 소진·철거·미연결됐다 — 대기하던 일꾼도 같은 종류 남은 노드로 자동 재할당
         const w = touch();
-        reassign(w, target?.resource ?? orig.focus);
+        reassign(w, target?.resource ?? (orig.focus as ResourceKind6));
         continue;
       }
       // 노드 옆 대기 자리로 걸어가 서서 기다린다 (이미 자리에 있으면 그대로)
@@ -1599,7 +1808,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       const target = targetOf(state, orig.nodeId);
       if (!target || !targetAlive(target)) {
         const w = touch();
-        reassign(w, target?.resource ?? orig.focus);
+        reassign(w, target?.resource ?? (orig.focus as ResourceKind6));
         continue;
       }
       // 방어 — 같은 대상에 다른 활성 채취자가 있으면 게이지를 채우지 않고 분산/대기로 물러난다
@@ -1636,7 +1845,7 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
       if (!w0.nodeId) continue;
       const t = targetOf(state, w0.nodeId);
       if (targetAlive(t)) continue;
-      const res = t?.resource ?? w0.focus;
+      const res = t?.resource ?? (w0.focus as ResourceKind6);
       if (w0.carry > 0 && w0.carryKind) {
         // 들고 있는 짐은 보존 — 먼저 저장고에 납품하고, 다음 담당지만 같은 종류로 찾아 둔다 (없으면 null)
         const from = { x: w0.gx, y: w0.gy };
@@ -1684,10 +1893,11 @@ export function advanceGather(state: IslandState, minute: number): IslandState {
   // 2027-01-01 — 잔량이 0 이 된 노드는 맵·목록에서 완전히 사라진다 (빈 땅이 되어 통행·건설 가능)
   const remainingAfter = (n: ResourceNode) => (remainingById.has(n.id) ? remainingById.get(n.id)! : nodeRemaining(n));
   const nodesChanged = remainingById.size > 0 || state.nodes.some((n) => nodeRemaining(n) <= 0);
-  if (!workers && !storeChanged && !nodesChanged && !deltaKeys) return state;
+  if (!workers && !storeChanged && !nodesChanged && !deltaKeys && removedTrash.size === 0) return state;
   const funded = deltaKeys ? applyResourceDelta(state, resourceDelta) : state;
   let next: IslandState = {
     ...funded,
+    ...(removedTrash.size > 0 ? { trash: state.trash.filter((t) => !removedTrash.has(t.id)) } : {}),
     nodes: nodesChanged
       ? state.nodes
           .filter((n) => remainingAfter(n) > 0)
@@ -2027,6 +2237,8 @@ export function removeWorkerFromNode(state: IslandState, nodeId: string): Assign
     w.id === pick.id
       ? {
           ...w,
+          focus: w.focus === 'clean' ? ('wood' as const) : w.focus,
+          cleanTargetId: null,
           nodeId: null,
           hold: null,
           phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
@@ -2052,6 +2264,8 @@ export function unassignWorker(state: IslandState, workerId: string): AssignResu
     w.id === workerId
       ? {
           ...w,
+          focus: w.focus === 'clean' ? ('wood' as const) : w.focus,
+          cleanTargetId: null,
           nodeId: null,
           hold: null,
           phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'],
@@ -2068,7 +2282,7 @@ export function unassignWorker(state: IslandState, workerId: string): AssignResu
   return { ok: true, state: nextState, nodeId: cur.nodeId ?? '', workerId };
 }
 
-/** 일꾼을 모닥불로 보낸다 — 담당 노드·땅 이동 지정을 풀면 유휴 규칙으로 모닥불 둘레 자리로 걸어간다 */
+/** 일꾼을 모닥불로 보낸다 — 담당 노드·땅 이동·청소를 풀면 유휴 규칙으로 모닥불 둘레 자리로 걸어간다 */
 export function sendWorkerToCampfire(state: IslandState, workerId: string): AssignResult {
   const g = state.gather;
   const cur = g.workers.find((w) => w.id === workerId);
@@ -2076,10 +2290,39 @@ export function sendWorkerToCampfire(state: IslandState, workerId: string): Assi
   if (!hasCampfire(state)) return { ok: false, state, nodeId: '', reason: 'none' };
   const workers = g.workers.map((w) =>
     w.id === workerId
-      ? { ...w, nodeId: null, hold: null, phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'], route: [], wp: 0, timer: 0, tx: w.gx, ty: w.gy }
+      ? { ...w, focus: w.focus === 'clean' ? ('wood' as const) : w.focus, nodeId: null, hold: null, cleanTargetId: null, phase: (w.carry > 0 ? 'toWarehouse' : 'idle') as GatherWorker['phase'], route: [], wp: 0, timer: 0, tx: w.gx, ty: w.gy }
       : w,
   );
   return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: '', workerId };
+}
+
+/** 2027-01-03 (v2.1.119) — 🧹 청소 업무 배정: 일꾼이 섬을 랜덤 순찰하며 근처 쓰레기를 발견해 치운다 */
+export function assignWorkerToClean(state: IslandState, workerId: string): AssignResult {
+  const g = state.gather;
+  const cur = g.workers.find((w) => w.id === workerId);
+  if (!cur) return { ok: false, state, nodeId: '', reason: 'missing' };
+  const workers = g.workers.map((w) =>
+    w.id === workerId
+      ? {
+          ...w,
+          focus: 'clean' as const,
+          nodeId: null,
+          hold: null,
+          carry: 0,
+          carryKind: null,
+          cleanTargetId: null,
+          phase: 'patrol' as const,
+          route: [],
+          wp: 0,
+          timer: 0,
+          waitSince: undefined,
+          tx: w.gx,
+          ty: w.gy,
+        }
+      : w,
+  );
+  const nextState = promoteWaiters({ ...state, gather: { ...g, workers } });
+  return { ok: true, state: nextState, nodeId: '', workerId };
 }
 
 /** 일꾼을 지정한 땅 타일로 이동시킨다 — 도착하면 그 자리에 머문다. 갈 수 없는 땅이면 'unreachable' */
@@ -2095,7 +2338,7 @@ export function moveWorkerToPoint(state: IslandState, workerId: string, tile: Ti
   if (route.length === 0 && !already) return { ok: false, state, nodeId: '', reason: 'unreachable' };
   const workers = g.workers.map((w) =>
     w.id === workerId
-      ? { ...w, nodeId: null, hold: { x: tile.x, y: tile.y }, phase: 'toPoint' as GatherWorker['phase'], route, wp: 0, timer: 0, tx: tile.x + 0.5, ty: tile.y + 0.5 }
+      ? { ...w, focus: w.focus === 'clean' ? ('wood' as const) : w.focus, nodeId: null, hold: { x: tile.x, y: tile.y }, cleanTargetId: null, phase: 'toPoint' as GatherWorker['phase'], route, wp: 0, timer: 0, tx: tile.x + 0.5, ty: tile.y + 0.5 }
       : w,
   );
   return { ok: true, state: { ...state, gather: { ...g, workers } }, nodeId: '', workerId };
@@ -2194,7 +2437,7 @@ export function cycleWorkerFocus(state: IslandState, workerId: string): FocusRes
   const g = state.gather;
   const cur = g.workers.find((w) => w.id === workerId);
   if (!cur) return { ok: false, state, reason: 'missing' };
-  const startIdx = RESOURCE_ORDER.indexOf(cur.focus);
+  const startIdx = RESOURCE_ORDER.indexOf(cur.focus as ResourceKind6);
   for (let step = 1; step <= RESOURCE_ORDER.length; step += 1) {
     const next = RESOURCE_ORDER[(startIdx + step) % RESOURCE_ORDER.length];
     if (hasTargetOfResource(state, next)) return setWorkerFocus(state, workerId, next);

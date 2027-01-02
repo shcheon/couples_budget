@@ -145,6 +145,11 @@ export const SHOPS: DummyShop[] = [
     stockUse: 0, category: 'activity', season: 'autumn',
   },
   {
+    id: 'beach-resort', emoji: '🏖', name: '해수욕장', size: '4×4',
+    coin: 0, price: 90, sec: 16, capacity: 12, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 0, category: 'activity',
+  },
+  {
     id: 'ski', emoji: '🎿', name: '겨울 스키장', size: '4×4',
     coin: 22000, wood: 50, steel: 50, price: 260, sec: 25, capacity: 14, capacityKey: '{n}명', skill: ['speed', 'service'],
     stockUse: 0, category: 'activity', season: 'winter',

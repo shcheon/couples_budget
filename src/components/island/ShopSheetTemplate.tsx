@@ -112,6 +112,8 @@ export interface ShopSheetTemplateProps {
     /** 생산 능력 잠금 안내 (직원 0명 등) */
     locked?: boolean;
     lockedLabel?: string;
+    /** 2027-01-03 (v2.1.119) — 생산 능력 아래 작은 보조 정보 (예: 5등급 품질 확률) */
+    note?: ReactNode;
   };
   upgrades: {
     title: string;
@@ -256,6 +258,7 @@ export function ShopSheetTemplate({
               ))}
             </ul>
           )}
+          {production.note ? <div className="isl-tpl-prod-note">{production.note}</div> : null}
         </section>
 
         {/* ③ 직원 · 강화 카드 (코인 G 전용) */}
