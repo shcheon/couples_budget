@@ -6,6 +6,10 @@
 
 ---
 
+## v2.1.108 (2027-01-02) — 가계부 입력 카테고리 한 줄에 세 개씩
+
+- [Change] 가계부 입력(추가·수정) 카테고리 칩을 한 줄에 세 개씩 3열 그리드로 표시
+
 ## v2.1.107 (2027-01-02) — 지도 가장자리 본토·본토↔항구 여객선 항로 · 둥근 전장의 안개 · 일꾼→자원 즉시 채취 · 섬 사이 실선 제거
 
 - [Feature] 지도 가장자리 본토 대륙 — mainland.ts(해안선 mainlandTop·본토 칸 mainlandCells·안개 거리 mainlandReveal·꾸밈 mainlandDecor) · 80×80 월드 남쪽 가장자리(62~79행, 572칸)에 큰 머리(반도)가 있는 본토를 그리기 전용으로 렌더(scene.ts isLand·isGrass) · 언덕(drawMainlandHill)·등대(drawLighthouse)·선착장 잔교·매표소·부표(drawHarbor)·나무 소품 · 저장 타일(island.tiles)과 건설·채취·땅 사기 판정은 종전 그대로

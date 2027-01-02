@@ -1756,6 +1756,19 @@ html[data-theme='dark'] .brand-icon.is-cal {
   max-width: 100%;
 }
 
+/* 가계부 입력 카테고리는 한 줄에 세 개씩 (v2.1.108) */
+.cat-chips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.cat-chips .cat-chip {
+  justify-content: center;
+  min-width: 0;
+  padding-left: 6px;
+  padding-right: 6px;
+}
+
 .cat-chip.is-on {
   background: var(--terra);
   border-color: var(--terra);
