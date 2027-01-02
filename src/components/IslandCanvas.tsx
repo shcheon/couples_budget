@@ -1,13 +1,15 @@
 import { useEffect, useRef } from 'react';
-import { demolishBubbleRect, drawResourceGlyph, ghostActionAnchor, renderIsland, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
+import { demolishBubbleRect, drawResourceGlyph, ghostActionAnchor, renderIsland, walkDisplaySnapshot, workerIdleHeadOffset, type GhostPreview } from '../lib/island/render';
 import { TILE_W, TILE_H, clamp, gridFromWorld, iso as isoPoint, setGridSize } from '../lib/island/iso';
 import {
+  dockAnchors,
   hitTest,
   hitTouchEvent,
   hitTrash,
   shopWindowWorld,
   type Pt,
 } from '../lib/island/layout';
+import { ferryVisualPosition } from '../lib/island/ferry';
 import { isShopKind } from '../lib/island/shopOps';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
 import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
@@ -889,6 +891,28 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       canvas.dataset.ferryPhase = L.simFerry?.phase ?? '';
       canvas.dataset.ferryPassengers = String(L.simFerry?.passengers ?? 0);
       canvas.dataset.ferryTrips = String(L.simFerry?.trips ?? 0);
+      // 검증용 — 여객선 표시 격자 좌표 (항해 중에는 항로 호길이 기준 등속 위치, render.ts 와 같은 값)
+      if (L.simFerry && L.buildings.some((b) => b.kind === 'dock')) {
+        // 그림에 실제로 쓰인 표시 위치(스무딩 포함) — 없으면 원래 항로 위치
+        const snapFerry = walkDisplaySnapshot().ferry;
+        const fa = dockAnchors(L.island, L.buildings);
+        const fp = snapFerry ?? ferryVisualPosition(L.simFerry, S.extra, fa.boatDock, fa.boatFar);
+        canvas.dataset.ferryX = fp.x.toFixed(3);
+        canvas.dataset.ferryY = fp.y.toFixed(3);
+        canvas.dataset.ferryTimer = String(L.simFerry.timer);
+        canvas.dataset.ferryDuration = String(L.simFerry.duration);
+      } else {
+        delete canvas.dataset.ferryX;
+        delete canvas.dataset.ferryY;
+        delete canvas.dataset.ferryTimer;
+        delete canvas.dataset.ferryDuration;
+      }
+      // 검증용 — 화면에 그려진 관광객(섬 손님 · 본토 관광객)의 표시 격자 좌표 (스무딩 결과 그대로)
+      {
+        const snap = walkDisplaySnapshot();
+        canvas.dataset.guestGrid = snap.guests.map((p) => `${p.id}:${p.x.toFixed(3)}:${p.y.toFixed(3)}`).join(';');
+        canvas.dataset.touristGrid = snap.tourists.map((p) => `${p.id}:${p.x.toFixed(3)}:${p.y.toFixed(3)}`).join(';');
+      }
       canvas.dataset.goneGuests = String(L.simFx.filter((f) => f.kind === 'comment').length);
       canvas.dataset.fx = String(L.simFx.length);
       canvas.dataset.fxText = L.simFx.map((f) => `${f.kind}:${f.text}${f.res ? `:${f.res}` : ''}`).join('|');

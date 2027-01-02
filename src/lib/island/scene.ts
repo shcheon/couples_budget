@@ -26,7 +26,7 @@ import {
 } from './iso';
 import { dockAnchors, shopHeight, shopWindowWorld } from './layout';
 import { homeLand } from './fog';
-import { hasMainland, isMainlandTile, mainlandDecor, mainlandPier } from './mainland';
+import { hasMainland, isMainlandTile, mainlandDecor, mainlandPaveKind, mainlandPier } from './mainland';
 import { ZONE_ORDER, zoneRects } from './zones';
 import { SHOPS } from './dummy';
 
@@ -67,13 +67,22 @@ export type PropKind =
   /** 2027-01-02 — 지도 가장자리 본토(언덕·등대·선착장) — 그리기 전용 */
   | 'hill'
   | 'lighthouse'
-  | 'harbor';
+  | 'harbor'
+  /** 2027-01-02 — 본토 항구 도시: 도시 건물 · 가로등 · 여객선 대기 정류장 · 대기줄 바닥 표시 · 탑승구 아치 · 볼라드 */
+  | 'cityBlock'
+  | 'cityLamp'
+  | 'shelter'
+  | 'queuePad'
+  | 'gate'
+  | 'bollard';
 
 export interface PropDef {
   kind: PropKind;
   /** 땅에 닿는 지점 (world) */
   x: number;
   y: number;
+  /** 2027-01-02 — 본토 선착장 대기줄 순번 (1부터). 있으면 머리 위에 작은 번호 말풍선을 그린다 */
+  queueNo?: number;
   /** 앞뒤 정렬 키 — 클수록 앞(아래) */
   depth: number;
   seed: number;
@@ -183,6 +192,15 @@ export interface SceneData {
   sandPath: Path2D;
   grassA: Path2D;
   grassB: Path2D;
+  /** 2027-01-02 — 본토 도시 바닥: 일반 보도 체커(A/B) · 해안 산책로 체커 · 광장 체커 · 아스팔트 도로 · 도로 중앙선 */
+  cityPaveA: Path2D;
+  cityPaveB: Path2D;
+  cityPromenadeA: Path2D;
+  cityPromenadeB: Path2D;
+  cityPlazaA: Path2D;
+  cityPlazaB: Path2D;
+  cityRoad: Path2D;
+  cityRoadLine: Path2D;
   cliffTop: Path2D;
   cliffMid: Path2D;
   cliffLow: Path2D;
@@ -289,13 +307,22 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   const isLand = (i: number, j: number): boolean =>
     i >= 0 && j >= 0 && i < W && j < H && (tiles[j][i] !== 'water' || isMainland(i, j));
-  // 잔디 판정 — 옛 세이브의 모래(sand) 타일도 잔디로 그려 모래 테두리를 없앤다
+  // 잔디 판정 — 옛 세이브의 모래(sand) 타일도 잔디로 그려 모래 테두리를 없앤다.
+  // 2027-01-02 — 본토는 잔디가 아니라 항구 도시의 포장 광장·대로다 (cityPaveA/B · cityRoad 로 따로 그린다)
   const isGrass = (i: number, j: number): boolean =>
-    i >= 0 && j >= 0 && i < W && j < H && (tiles[j][i] !== 'water' || isMainland(i, j));
+    i >= 0 && j >= 0 && i < W && j < H && tiles[j][i] !== 'water' && !isMainland(i, j);
 
   const sandPath = new Path2D();
   const grassA = new Path2D();
   const grassB = new Path2D();
+  const cityPaveA = new Path2D();
+  const cityPaveB = new Path2D();
+  const cityPromenadeA = new Path2D();
+  const cityPromenadeB = new Path2D();
+  const cityPlazaA = new Path2D();
+  const cityPlazaB = new Path2D();
+  const cityRoad = new Path2D();
+  const cityRoadLine = new Path2D();
   const cliffTop = new Path2D();
   const cliffMid = new Path2D();
   const cliffLow = new Path2D();
@@ -329,6 +356,14 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       addDiamond(shadowPath, c.x, c.y + CLIFF + 5, 5);
       if (isGrass(i, j)) {
         addDiamond((i + originX + j + originY) % 2 === 0 ? grassA : grassB, c.x, c.y, 0.6);
+      } else if (isMainland(i, j)) {
+        // 본토 도시 바닥 — 해안 산책로 · 광장 · 도로 · 보도 (격자 체커)
+        const kind = mainlandPaveKind(i, j, W, H);
+        const even = (i + originX + j + originY) % 2 === 0;
+        if (kind === 'road') addDiamond(cityRoad, c.x, c.y, 0.6);
+        else if (kind === 'promenade') addDiamond(even ? cityPromenadeA : cityPromenadeB, c.x, c.y, 0.6);
+        else if (kind === 'plaza') addDiamond(even ? cityPlazaA : cityPlazaB, c.x, c.y, 0.6);
+        else addDiamond(even ? cityPaveA : cityPaveB, c.x, c.y, 0.6);
       }
       // 절벽면 (물 쪽으로 떨어지는 앞쪽 두 면)
       if (!isLand(i + 1, j)) {
@@ -463,7 +498,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
 
   for (let j = 0; j < H; j += 1) {
     for (let i = 0; i < W; i += 1) {
-      if (!isLand(i, j) || isGrass(i, j)) continue;
+      if (!isLand(i, j) || isGrass(i, j) || isMainland(i, j)) continue;
       const rng = tileRng(i, j, 23);
       const c = tileCenter(i, j);
       for (let k = 0; k < 4; k += 1) {
@@ -510,6 +545,18 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
       p.closePath();
       stones.push({ cx: c.x, cy: c.y, path: p, fill: stoneRng() < 0.5 ? '#d9d2c5' : '#cfc7ba' });
     }
+  }
+
+  // 4-1) 본토 도로 중앙선 — 하버 애비뉴(행 75.5)와 센트럴 스트리트(열 39.5)를 따라 노란 점선
+  if (mainlandOn) {
+    const a0 = gridPoint(34.4, 75.5);
+    const a1 = gridPoint(45.6, 75.5);
+    cityRoadLine.moveTo(a0.x, a0.y);
+    cityRoadLine.lineTo(a1.x, a1.y);
+    const b0 = gridPoint(39.5, 75.5);
+    const b1 = gridPoint(39.5, 71.7);
+    cityRoadLine.moveTo(b0.x, b0.y);
+    cityRoadLine.lineTo(b1.x, b1.y);
   }
 
   // 4-2) Phase 14 — 구역(숲·광산·낚시터) 바닥 힌트: 구역 안 육지 타일을 은은한 색으로 덧칠
@@ -777,7 +824,7 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     }
   }
 
-  // 8-2) 지도 가장자리 본토 — 언덕 · 등대 · 작은 선착장(잔교) · 나무 (그리기 전용, 항상 보임)
+  // 8-2) 지도 가장자리 본토 — 2027-01-02 항구 도시: 선착장(잔교·매표소) · 등대 · 도시 건물 · 가로등 · 벤치 · 가로수 · 대기 정류장 · 대기줄 표시 (그리기 전용, 항상 보임)
   const mainlandP = mainlandOn ? mainlandPier(W, H) : null;
   if (mainlandP) {
     for (const d of mainlandDecor(W, H)) {
@@ -789,6 +836,26 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
         lights.push({ x: p.x, y: p.y - 62, r: 58, color: '255, 226, 150', alpha: 0.5, dayAlpha: 0.1 });
       } else if (d.kind === 'hill') {
         props.push(propAt('hill', d.gx, d.gy, { variant: d.variant ?? 'hillA', scale: d.scale ?? 1, seed: d.seed }));
+      } else if (d.kind === 'cityBlock') {
+        props.push(propAt('cityBlock', d.gx, d.gy, { variant: d.variant ?? 'townhouse', scale: d.scale ?? 1, seed: d.seed }));
+      } else if (d.kind === 'cityLamp') {
+        const p = propAt('cityLamp', d.gx, d.gy, { variant: 'lamp', scale: d.scale ?? 1, seed: d.seed });
+        props.push(p);
+        lights.push({ x: p.x, y: p.y - 28, r: 42, color: '255, 214, 140', alpha: 0.46, dayAlpha: 0.04 });
+      } else if (d.kind === 'shelter') {
+        const p = propAt('shelter', d.gx, d.gy, { variant: 'shelter', scale: d.scale ?? 1, seed: d.seed });
+        props.push(p);
+        lights.push({ x: p.x, y: p.y - 26, r: 38, color: '255, 224, 150', alpha: 0.4, dayAlpha: 0.05 });
+      } else if (d.kind === 'queuePad') {
+        // 대기줄 바닥 표시는 관광객보다 먼저(깊이 -0.6) 그려 발밑에 깔리게
+        props.push(propAt('queuePad', d.gx, d.gy, { variant: 'queuePad', seed: d.seed, depth: d.gx + d.gy - 0.6 }));
+      } else if (d.kind === 'gate') {
+        // 탑승구 아치는 대기줄 4명 모두보다 뒤(깊이 -1.0)에 그려 관광객을 가리지 않게
+        props.push(propAt('gate', d.gx, d.gy, { variant: 'gate', scale: d.scale ?? 1, seed: d.seed, depth: d.gx + d.gy - 1 }));
+      } else if (d.kind === 'bollard') {
+        props.push(propAt('bollard', d.gx, d.gy, { variant: 'bollard', scale: d.scale ?? 1, seed: d.seed }));
+      } else if (d.kind === 'bench') {
+        props.push(propAt('bench', d.gx, d.gy, { variant: 'city', scale: d.scale ?? 1, seed: d.seed }));
       } else {
         props.push(propAt(d.kind, d.gx, d.gy, { variant: d.kind === 'pine' ? 'pine' : 'round', scale: d.scale ?? 1, seed: d.seed }));
       }
@@ -834,6 +901,14 @@ export function buildScene(island: IslandGrid, buildings: Building[], nodes: Res
     sandPath,
     grassA,
     grassB,
+    cityPaveA,
+    cityPaveB,
+    cityPromenadeA,
+    cityPromenadeB,
+    cityPlazaA,
+    cityPlazaB,
+    cityRoad,
+    cityRoadLine,
     cliffTop,
     cliffMid,
     cliffLow,

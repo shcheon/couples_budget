@@ -29,7 +29,6 @@ import {
   upgradeCafeCook,
   upgradeCafeResponse,
 } from '../lib/island/cafe';
-import { formatFerryClock } from '../lib/island/ferry';
 import type { CafeMenuId } from '../lib/island/types';
 import { getIslandAudio } from '../lib/island/audio';
 import { useIslandCloudBackup, type BackupNotice } from '../lib/island/useIslandCloudBackup';
@@ -68,8 +67,6 @@ import {
   isShopKind,
   skillUpStaff,
   soldOutShopIds,
-  TRASH_CLEAN_COIN,
-  TRASH_CLEAN_WARMTH,
 } from '../lib/island/shopOps';
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
 import { shopStockItem } from '../lib/island/shopStockNames';
@@ -830,10 +827,10 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (res.ok) {
         update(() => res.state);
         audio.playSfx('clean');
-        showToast(t('쓰레기 청소 · +{coin}G · 온기 +{warmth}', { coin: TRASH_CLEAN_COIN, warmth: TRASH_CLEAN_WARMTH }));
+        // 2027-01-02 — 쓰레기 청소 말풍선(토스트)은 띄우지 않는다 (조용히 치워지고 +2G · 온기 +1 만 반영)
       }
     },
-    [state, update, showToast, t],
+    [state, update],
   );
 
   /* ---------- Phase 9 — 마케팅 · 30초 터치 이벤트 · 축제 ---------- */
@@ -1340,23 +1337,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const todayAbs = absoluteDay(time);
   // Phase 13 — 매력도 · 홍보 중인 가게
   const appealValue = Math.round(state.appeal * 10) / 10;
-  // 2027-01-02 — 부두(항구)가 있을 때만 여객선 시간표 칩: 다음 출발(또는 도착) 시각
-  const hasDockNow = state.buildings.some((b) => b.kind === 'dock');
-  const ferryState = state.sim.ferry;
-  const ferryNextClock = !hasDockNow || !ferryState
-    ? null
-    : ferryState.phase === 'mainland'
-      ? formatFerryClock(ferryState.nextMainlandDepart)
-      : ferryState.phase === 'island'
-        ? formatFerryClock(ferryState.nextIslandDepart)
-        : t('항해 중');
-  const ferryNextLabel = !hasDockNow || !ferryState
-    ? null
-    : ferryState.phase === 'mainland'
-      ? t('본토 출발 {time}', { time: formatFerryClock(ferryState.nextMainlandDepart) })
-      : ferryState.phase === 'island'
-        ? t('섬 출발 {time}', { time: formatFerryClock(ferryState.nextIslandDepart) })
-        : t('여객선 항해 중');
+  // 2027-01-02 — 상단 상태바의 여객선/항구 시간 칩(⛴ 08:00 · 22:00 · 항해 중)은 표시하지 않는다.
+  //   여객선은 그래도 하루 1회(08:00 출항 · 22:00 회항) 그대로 운항한다 (guests.ts · ferry.ts).
   const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
   const promotedLabel = t('홍보 중');
 
@@ -1594,19 +1576,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               <span className="isl-hud-emoji" aria-hidden="true">👷</span>
               <b>{state.gather.workers.length}</b>
             </span>
-            {ferryNextLabel ? (
-              <span
-                className="isl-hud-chip is-ferry"
-                data-hud-info="ferry"
-                data-ferry-phase={ferryState?.phase}
-                data-ferry-next={ferryState?.phase === 'island' ? ferryState?.nextIslandDepart : ferryState?.nextMainlandDepart}
-                aria-label={`${t('여객선 시간표')} ${ferryNextLabel}`}
-                title={`${t('여객선 시간표')} · ${ferryNextLabel}`}
-              >
-                <span className="isl-hud-emoji" aria-hidden="true">⛴</span>
-                <b>{ferryNextClock}</b>
-              </span>
-            ) : null}
           </div>
         </div>
       </header>

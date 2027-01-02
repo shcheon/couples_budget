@@ -3,6 +3,22 @@
   "updated": "2027-01-02",
   "versions": [
     {
+      "version": "v2.1.113",
+      "date": "2027-01-02",
+      "title": "봉봉 아일랜드 여객선 1일 1회(08:00 출항 · 22:00 회항) · 옛 랜덤 배 제거 · 등속 항해 · 본토 항구 도시·선착장 대기줄 · 관광객 걷기 보간 · HUD 여객선 칩·쓰레기 청소 말풍선 제거",
+      "items": [
+        "[Fix] 여객선 단일 체계 — guests.ts 옛 랜덤 배(`simBoats`) 스폰·운항 루프(정기·수시 배·여객선·수상비행기·열기구·크루즈) 제거, `sim.boats` 항상 빈 배열(storage.ts normalizeSim·normalizeBoat 제거, 옛 세이브는 빈 배열로 정규화) — 부두가 있어도 여객선(`sim.ferry`) 딱 1척만 운항. 부두 0개면 배 0척·운항 0회 유지, 부두 철거 시 운항 중이던 여객선 즉시 회수",
+        "[Change] 여객선 시간표 하루 1회 왕복 — ferry.ts `FERRY_MAINLAND_DEPARTURE` 480(08:00) · `FERRY_ISLAND_DEPARTURE` 1320(22:00) · `FERRY_MAINLAND_DEPARTURES=[480]` · `FERRY_ISLAND_DEPARTURES=[1320]` (08·12·16·20 4회·정박 12분 제거) · 08:00 본토 출항 → 섬 도착 후 1명/게임분 하선(`chooseGuestShop`·`rollGuestBudget`) → 22:00까지 섬 항구 정박 → 22:00 회항 → 다음 날 08:00까지 본토 정박 · storage.ts `normalizeFerry`·`normalizeTourist` 새 시간표로 정규화 · i18n en·ja·zh `{time} 출항`/`{time} 회항` 키 갱신",
+        "[Change] 상단 HUD 여객선/항구 시간표 칩 제거 — IslandView.tsx `ferryChipText`(`⛴ 08:00 출항`·`⛴ 22:00 회항`·`⛴ 항해 중`, `data-hud-info=\"ferry\"`) 표시 삭제 (여객선 08:00/22:00 운항 로직은 그대로)",
+        "[Fix] 여객선 항해 움직임 — ferry.ts `ferryVisualPosition(ferry, extraMinutes, boatDock, boatFar)` 하나로 render·IslandCanvas dataset 위치 통일(정박=접안 자리, 항해=`boatRoutePointAt` 호길이 비율 1 - timer/duration + extra/duration) · 항해 시간 `round(항로 길이 / 1.5칸/초 × 10)` 게임분(항로 11.29칸 → 75게임분 = 현실 7.5초, 실효 1.51칸/초) · render.ts `ferryDisplay` 40ms 지수 스무딩(`smoothWalkStep`, `FERRY_SPEED_TILES_PER_SEC`)으로 프레임 끼임 때 extraMinutes 보정 스냅 제거 · 여객선 스프라이트 `boatM` 고정·정적 배 소품(`kind:'boat'`) 제거",
+        "[Fix] 본토 관광객 배회 복구 — guests.ts `quiet` 판정이 관광객 개수만 비교해 손님이 없을 때 본토 관광객 이동이 버려지던 버그 수정(id·gx·gy·tx·ty·phase·timer·seed 비교) · 부두(`hasDock`)가 없어도 관광객 유지(승선·출항만 부두 있을 때) · `wanderSpot`을 `mainlandTop` 기반 실제 본토 육지 안으로 제한 · `spawnMainlandTouristsForDay`는 출항 시각이 지난 날은 스폰하지 않음 · 출항 직후 다음 날 손님 4명 재스폰",
+        "[Fix] 관광객 걷기 순간이동 — render.ts 손님·본토 관광객 표시 좌표를 motion.ts `smoothWalkStep(cur, target, dt, 속도, 3칸)` 40ms 지수 스무딩으로 보간(기존 frameDt×`GUEST_TILES_PER_GAME_MINUTE`×3 상한 0.72칸/초 버그 제거, 3칸 이상 벌어지면 스냅) · IslandCanvas `dataset.guestGrid`·`touristGrid`에 표시 좌표 노출 · `walkDisplaySnapshot`에 ferry 표시 위치 포함",
+        "[Feature] 본토 항구 도시 — mainland.ts `mainlandPaveKind`: 해안 산책로(해안선 2칸 띠) · 하버 애비뉴(행 75~76·열 34~45) · 센트럴 스트리트(열 38~41·행 72~74) · 광장(열 37~42·행 69~71), 모두 잔교 축 39.5열 좌우 대칭 격자 · scene.ts `cityPromenadeA/B`·`cityPlazaA/B`·`cityPaveA/B`·`cityRoad`·`cityRoadLine` Path2D(본토 타일은 잔디·풀숲·모래점 제외) · render.ts `drawIslandBase` 석재·베이지·슬레이트 톤 바닥 + 도로 중앙 점선 · 꾸밈: 남쪽 스카이라인 건물 8채(정확히 2칸 간격·좌우 대칭 `townhouse`·`shop`·`hotel`·`terminal`·`terminal`·`hotel`·`shop`·`townhouse`), 센트럴 스트리트 양옆 4채(`shop`·`townhouse`·`townhouse`·`shop`, 행 74.5), 가로등 10개(산책로 6=해안선+0.9칸·애비뉴 보도 4=2칸 간격), 가로수 4·벤치 4·볼라드 8(광장 남쪽 경계), 여객선 대기 정류장(캐노피·벤치·⛴ 표지판), 탑승구 아치(`⛴ FERRY`) · render.ts `drawCityBlock`(석재 줄눈·창문 격자·파라펫·차양·간판·터미널 유리창·창고 미닫이 문·옥상 물탱크/공조기/환기구) · `drawCityLamp` · `drawFerryShelter` · `drawBoardingGate` · `drawBollard` · `drawQueuePad` · scene lights에 가로등·정류장 불빛 추가 · 옛 언덕(`hill`) 꾸밈 배치 제거",
+        "[Feature] 선착장 대기줄 — ferry.ts `mainlandPierSpot`이 잔교 앞 산책로에 1렬 4명(`MAINLAND_QUEUE_STEP` 0.62칸, 가운데 = 잔교 중심 39.5열)·5번째부터 2렬(0.56칸 뒤) · render.ts 바닥 대기 구역 점선·발자국 표시(`drawQueuePad`, 깊이 -0.6) + `atPier` 관광객 머리 위 줄 순번 말풍선(`drawQueueNoBubble`, 1~4) · 08:00 출항 시 줄 순서대로 승선",
+        "[Remove] 쓰레기 청소 말풍선 — IslandView.tsx `handleTrashTap`의 `쓰레기 청소 · +{coin}G · 온기 +{warmth}` 토스트 제거(청소 효과음·+2G·온기 +1 반영은 유지)"
+      ]
+    },
+    {
       "version": "v2.1.112",
       "date": "2027-01-02",
       "title": "봉봉 아일랜드 테이크아웃 카페 개편 · 본토 관광객·여객선 시간표 · 만족도 기반 예산 소비 · 모닥불 자리·시트 · 본토 거리",

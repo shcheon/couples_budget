@@ -1528,8 +1528,8 @@ export const en: Record<string, string> = {
   "메뉴 해금 완료": "Menu unlocked",
   "이미 해금된 메뉴예요": "Already unlocked",
   "여객선 시간표": "Ferry timetable",
-  "본토 출발 {time}": "Departs mainland {time}",
-  "섬 출발 {time}": "Departs island {time}",
+  "{time} 출항": "Departs {time}",
+  "{time} 회항": "Returns {time}",
   "여객선 항해 중": "Ferry sailing",
   "항해 중": "Sailing",
 };

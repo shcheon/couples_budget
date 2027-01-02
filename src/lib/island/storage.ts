@@ -26,7 +26,7 @@ import {
 } from './gather';
 import { createInitialSim } from './guests';
 import { cafeShopState, createInitialCafeState, CAFE_MENU_IDS } from './cafe';
-import { createInitialFerry, FERRY_MAINLAND_DEPARTURES } from './ferry';
+import { createInitialFerry, FERRY_ISLAND_DEPARTURE, FERRY_MAINLAND_DEPARTURE } from './ferry';
 import { effectiveLighting, isLightingBand, isLightingOverride } from './lighting';
 import { createInitialTouch, TOUCH_EVENTS_ENABLED } from './missions';
 import { CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, createInitialMarketing } from './marketing';
@@ -44,7 +44,6 @@ import {
 import type {
   ArchipelagoState,
   AutomationState,
-  BoatSize,
   Building,
   CafeMenuId,
   CafeShopState,
@@ -63,7 +62,6 @@ import type {
   GuestSimState,
   IngredientGrade,
   InventoryState,
-  IslandBoat,
   IslandFx,
   IslandGrid,
   IslandGuest,
@@ -88,7 +86,6 @@ import type {
   Season,
   ShopAdState,
   SkillAxis,
-  SpecialGuestKind,
   StaffMember,
   StockLot,
   TileTerrain,
@@ -502,48 +499,6 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
   return guest;
 }
 
-const isSpecialKind = (value: unknown): value is SpecialGuestKind => value === 'critic' || value === 'influencer';
-
-function normalizeBoat(value: unknown, index: number): IslandBoat | null {
-  if (!isRec(value)) return null;
-  const phase = value.phase === 'arrive' || value.phase === 'docked' || value.phase === 'leave' ? value.phase : null;
-  if (!phase) return null;
-  const total = num(value.total, 3, { min: 1, max: 150, int: true });
-  const duration = num(value.duration, 2, { min: 1, max: 200, int: true });
-  const kind: IslandBoat['kind'] =
-    value.kind === 'occasional' ||
-    value.kind === 'cruise' ||
-    value.kind === 'ferry' ||
-    value.kind === 'seaplane' ||
-    value.kind === 'balloon'
-      ? value.kind
-      : 'regular';
-  const specialQueue = Array.isArray(value.specialQueue)
-    ? value.specialQueue.filter(isSpecialKind).slice(0, 4)
-    : undefined;
-  const size: BoatSize =
-    value.size === 'small' || value.size === 'medium' || value.size === 'large'
-      ? value.size
-      : total <= 4
-        ? 'small'
-        : total <= 14
-          ? 'medium'
-          : 'large';
-  return {
-    id: num(value.id, index + 1, { min: 1, max: 999999, int: true }),
-    kind,
-    remaining: num(value.remaining, 0, { min: 0, max: total, int: true }),
-    total,
-    phase,
-    timer: num(value.timer, duration, { min: 0, max: 200, int: true }),
-    duration,
-    size,
-    ...(specialQueue && specialQueue.length > 0 ? { specialQueue } : {}),
-    ...(value.boosted === true ? { boosted: true } : {}),
-    ...(value.vip === true ? { vip: true } : {}),
-  };
-}
-
 function normalizeFx(value: unknown, index: number): IslandFx | null {
   if (!isRec(value)) return null;
   const kind = value.kind === 'bubble' || value.kind === 'coin' || value.kind === 'comment' ? value.kind : null;
@@ -569,9 +524,8 @@ function normalizeSim(raw: unknown, minute: number, dayIndex: number, influencer
   const guests = Array.isArray(raw.guests)
     ? raw.guests.map(normalizeGuest).filter((g): g is IslandGuest => g !== null).slice(0, 400)
     : [];
-  const boats = Array.isArray(raw.boats)
-    ? raw.boats.map(normalizeBoat).filter((b): b is IslandBoat => b !== null).slice(0, 6)
-    : [];
+  // 2027-01-02 — 옛 랜덤 손님 배(simBoats)는 없앴다. 옛 저장에 남은 배는 안전하게 버리고 늘 빈 배열로 둔다 (여객선 한 척만 운항)
+  const boats: GuestSimState['boats'] = [];
   const fx = Array.isArray(raw.fx)
     ? raw.fx.map(normalizeFx).filter((f): f is IslandFx => f !== null).slice(0, 32)
     : [];
@@ -628,25 +582,28 @@ function normalizeTourist(value: unknown, index: number): MainlandTourist | null
     ty: num(value.ty, 76, { min: 0, max: 80 }),
     phase,
     timer: num(value.timer, 0, { min: 0, max: 200 }),
-    departAt: num(value.departAt, FERRY_MAINLAND_DEPARTURES[0], { min: 0, max: 1600, int: true }),
+    // 하루 1회 출항(08:00)뿐 — 옛 저장의 12:00·16:00·20:00 관광객도 모두 아침 08:00 배로 모은다
+    departAt: FERRY_MAINLAND_DEPARTURE,
     budget: num(value.budget, 6000, { min: 0, max: 50000, int: true }),
     seed: num(value.seed, index + 1, { min: 0, max: 0x7fffffff, int: true }),
   };
 }
 
-/** 2027-01-02 — 여객선 시간표 상태 검증 */
+/** 2027-01-02 — 여객선 시간표 상태 검증 (하루 1회 왕복: 08:00 출항 · 22:00 회항) */
 function normalizeFerry(raw: unknown): FerryState {
   const base = createInitialFerry();
   if (!isRec(raw)) return base;
   const phase =
     raw.phase === 'to-island' || raw.phase === 'island' || raw.phase === 'to-mainland' ? raw.phase : 'mainland';
+  const sailing = phase === 'to-island' || phase === 'to-mainland';
   return {
     phase,
-    timer: num(raw.timer, 0, { min: 0, max: 600 }),
-    duration: num(raw.duration, 0, { min: 0, max: 600 }),
+    timer: sailing ? num(raw.timer, 0, { min: 0, max: 600 }) : 0,
+    duration: sailing ? num(raw.duration, 0, { min: 0, max: 600 }) : 0,
     passengers: num(raw.passengers, 0, { min: 0, max: 60, int: true }),
-    nextMainlandDepart: num(raw.nextMainlandDepart, base.nextMainlandDepart, { min: 0, max: 3000, int: true }),
-    nextIslandDepart: num(raw.nextIslandDepart, base.nextIslandDepart, { min: 0, max: 3000, int: true }),
+    // 출항·회항 시각은 하루 1회 표로 고정 (옛 저장의 4시간 간격 시간표는 버린다)
+    nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
+    nextIslandDepart: FERRY_ISLAND_DEPARTURE,
     trips: num(raw.trips, 0, { min: 0, int: true }),
     carriedToIsland: num(raw.carriedToIsland, 0, { min: 0, int: true }),
     carriedHome: num(raw.carriedHome, 0, { min: 0, int: true }),
