@@ -51,6 +51,7 @@ import { isLocalPhoto, isPhotoPermissionDenied, resizePhoto, saveLocalPhoto } fr
 import type { MemberRole } from '../types';
 import { useI18n } from '../lib/i18n';
 import DragSheet from './DragSheet';
+import DatePicker from './DatePicker';
 import PhotoViewer from './PhotoViewer';
 import {
   IconCalendar,
@@ -2396,12 +2397,10 @@ export default function CookbookView({
                     <label className="g-label" htmlFor="cbDate">
                       해먹은 날
                     </label>
-                    <input
+                    <DatePicker
                       id="cbDate"
-                      className="text-input"
-                      type="date"
-                      value={draft.date}
-                      onChange={(event) => setDraft({ ...draft, date: event.target.value })}
+                      value={draft.date || todayISO()}
+                      onChange={(date) => setDraft({ ...draft, date })}
                     />
                   </div>
 
