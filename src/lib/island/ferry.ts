@@ -160,7 +160,7 @@ export const FERRY_MAINLAND_DEPARTURES: number[] = [FERRY_MAINLAND_DEPARTURE];
 export const FERRY_ISLAND_DEPARTURES: number[] = [FERRY_ISLAND_DEPARTURE];
 /** 선착장으로 모이기 시작하는 여유 (게임 분) — 08:00 출항 50게임분 전(07:10)부터 */
 export const FERRY_PIER_HEAD_MINUTES = 50;
-/** 한 번 출항에 태우는 본토 관광객 수 (고정) */
+/** 한 번 출항에 태우는 본토 관광객 수 (기본 Lv.1 기준 — 부두 업그레이드 Lv.1~6 에서는 4~9명) */
 export const FERRY_TOURISTS_PER_TRIP = 4;
 /** 본토 관광객 배회 범위 — 선착장 중심 반경 (칸) */
 export const MAINLAND_WANDER_RX = 7;
@@ -272,15 +272,19 @@ export function spawnMainlandTouristsForDay(
   minute: number,
   seed: number,
   nextIdStart: number,
+  /** 2027-01-02 — 부두 업그레이드 Lv.1~6 여객선 최대 탑승 인원 (Lv.1 4명 → Lv.6 9명) */
+  touristsPerTrip: number = FERRY_TOURISTS_PER_TRIP,
 ): { tourists: MainlandTourist[]; nextId: number } {
   const pier = mainlandPier(width, height);
   if (!pier) return { tourists: [], nextId: nextIdStart };
   const rng = mulberry32((seed ^ 0x9e3779b1) >>> 0);
   const tourists: MainlandTourist[] = [];
   let id = nextIdStart;
+  // 본토 대기줄 시각 표시 상한 12명 — 성능 유지 (탑승 인원 자체는 부두 정원까지 배 위 숫자 배지로)
+  const perTrip = Math.max(1, Math.min(12, Math.round(touristsPerTrip)));
   for (const departAt of FERRY_MAINLAND_DEPARTURES) {
     if (departAt < minute - 1) continue;
-    for (let i = 0; i < FERRY_TOURISTS_PER_TRIP; i += 1) {
+    for (let i = 0; i < perTrip; i += 1) {
       const spot = wanderSpot(width, height, pier, rng);
       tourists.push({
         id: id++,

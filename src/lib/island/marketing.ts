@@ -13,7 +13,7 @@
  */
 import { absoluteDay } from './layout';
 import { marketingPerkMultiplier, shopDefAny } from './catalog';
-import { openShopBuildings, shopNeedsStock } from './catalog';
+import { openShopBuildings } from './catalog';
 import { applyResourceDelta } from './resources';
 import { marketingEffectMult } from './upgrades';
 import type { CampaignId, CampaignState, IslandState, MarketingState, ShopAdState } from './types';
@@ -285,8 +285,9 @@ export function promoteShop(state: IslandState, shopId: string): PromoteShopResu
 }
 
 
-/** 마케팅 시트의 준비 경고 — 지금 재고·직원으로 감당할 수 있는지 (GDD §9-3) */
+/** 마케팅 시트의 준비 경고 — 지금 직원으로 감당할 수 있는지 (2027-01-02 재고 기능 제거 — 재고 기준 없음) */
 export interface ReadinessWarning {
+  /** (옛 호환용 — 더 이상 쓰지 않음, 항상 0) */
   stock: number;
   staff: number;
   /** 예상 손님 (오늘 남은 정기·수시 배 × 유입 배율 어림) */
@@ -295,13 +296,9 @@ export interface ReadinessWarning {
 }
 
 export function readinessFor(state: IslandState): ReadinessWarning {
-  // Phase 10 — 영업 중인 가게 전체(식자재 쓰는 가게)의 재고·직원 합 · 섬 레벨에 따라 늘어나는 교통수단까지 어림
+  // 2027-01-02 — 재고·품절 기준 제거: 직원 수 대비 예상 손님만 본다
   const shops = openShopBuildings(state);
-  let stock = 0;
-  for (const b of shops) {
-    if (!shopNeedsStock(b.kind)) continue;
-    stock += (state.inventory.shops[b.id]?.lots ?? []).reduce((sum, lot) => sum + lot.qty, 0);
-  }
+  const stock = 0;
   const staff = shops.reduce((sum, b) => sum + state.staff.filter((m) => m.shopId === b.id).length, 0);
   const inflow = marketingInflow(state).mult;
   const regularLeft = Math.max(0, 3 - state.sim.nextRegularIndex);
@@ -311,6 +308,6 @@ export function readinessFor(state: IslandState): ReadinessWarning {
   }
   const transportGuests = 24 + 18;
   const expectedGuests = Math.round((regularLeft * 3 + occasionalLeft * 3 + transportGuests) * inflow);
-  const risky = expectedGuests > stock || expectedGuests > staff * 12;
+  const risky = expectedGuests > staff * 12;
   return { stock, staff, expectedGuests, risky };
 }

@@ -27,8 +27,6 @@ import {
   baseSatPerkBonus,
   diversityInfo,
   freshPurchaseDaysFor,
-  isShopOpen,
-  shopNeedsStock,
   skillUpDiscountFor,
 } from './catalog';
 import { mulberry32, tileCenter } from './iso';
@@ -274,23 +272,14 @@ export function pickStockLotFromLots(lots: StockLot[]): StockLot | null {
   return usable[0];
 }
 
-/** 가게 재고가 0인가 — 품절 (GDD §8-4). 식자재 없이 운영되는 시설(소모 0)은 품절이 없다 */
-export function isShopSoldOut(state: IslandState, shopId: string): boolean {
-  const building = state.buildings.find((b) => b.id === shopId);
-  if (!building || !shopNeedsStock(building.kind)) return false;
-  return pickStockLot(state, shopId) === null;
+/** 2027-01-02 — 재고 기능 제거: 품절 없음 (옛 호출·저장 호환용으로 항상 false) */
+export function isShopSoldOut(_state: IslandState, _shopId: string): boolean {
+  return false;
 }
 
-/** 품절 상태인 가게 건물 id 목록 — 캔버스 품절 팻말 (비시즌 휴업 시설은 빼고) */
-export function soldOutShopIds(state: IslandState): string[] {
-  const ids: string[] = [];
-  for (const building of state.buildings) {
-    if (!isShopKind(building.kind)) continue;
-    if (!isShopOpen(building, state.time.season)) continue;
-    if (!shopNeedsStock(building.kind)) continue;
-    if (isShopSoldOut(state, building.id)) ids.push(building.id);
-  }
-  return ids;
+/** 2027-01-02 — 재고 기능 제거: 품절 팻말(맵 배지) 없음 — 항상 빈 목록 */
+export function soldOutShopIds(_state: IslandState): string[] {
+  return [];
 }
 
 export interface ConsumeStockResult {
@@ -743,6 +732,17 @@ export function recentAverageRating(reviews: ReviewEntry[], shopId: string | nul
   return Math.round(Math.min(REPUTATION_MAX, Math.max(REPUTATION_MIN, avg)) * 100) / 100;
 }
 
+/**
+ * 2027-01-02 — 건물 평점은 실제 방문 리뷰만의 평균 (초기 별점·시드 없음).
+ * 리뷰가 0건이면 0 (화면은 `—`). 최근 25개 창 평균.
+ */
+export function recentShopReviewRating(reviews: ReviewEntry[], shopId: string): number {
+  const list = reviews.filter((review) => review.shopId === shopId).slice(0, REPUTATION_WINDOW);
+  if (list.length === 0) return 0;
+  const sum = list.reduce((acc, review) => acc + review.rating, 0);
+  return Math.round((sum / list.length) * 100) / 100;
+}
+
 /* ---------- 구매 · 고용 · 스킬업 (상태를 바꾸는 순수 함수) ---------- */
 
 export interface OpResult {
@@ -955,47 +955,20 @@ export function decayFreshness(inventory: InventoryState): FreshnessDecayResult 
   return { inventory: { shops }, discarded };
 }
 
-function nextOpsLogId(log: IslandState['opsLog']): { id: string; counter: number } {
-  let max = 0;
-  for (const entry of log) {
-    const m = /^op-(\d+)$/.exec(entry.id);
-    if (m) max = Math.max(max, Number(m[1]));
-  }
-  return { id: `op-${max + 1}`, counter: max + 1 };
-}
-
-/** 하루가 바뀐 직후(06:00 · 날짜 +1) 상태 — 시세 갱신 · 신선도 하락/폐기 · 평판 재계산
- * + Phase 9: 오늘 날씨 굴림 · 광고비/추가 매출 일일 리셋 · 30초 터치 이벤트 리셋 */
+/** 하루가 바뀐 직후(06:00 · 날짜 +1) 상태 — 시세 갱신 · 평판 재계산
+ * + Phase 9: 오늘 날씨 굴림 · 광고비/추가 매출 일일 리셋 · 30초 터치 이벤트 리셋
+ * 2027-01-02 재고 기능 제거 — 신선도 하락/폐기·폐기 알림(opsLog) 없음 (저장된 inventory 는 그대로 둔다) */
 export function rollDayChange(state: IslandState): IslandState {
   const dayIndex = absoluteDay(state.time);
-  const decayed = decayFreshness(state.inventory);
-  let opsLog = state.opsLog;
-  if (decayed.discarded.length > 0) {
-    const counter = nextOpsLogId(opsLog).counter;
-    const entries = decayed.discarded.map((d, index) => ({
-      id: `op-${counter + index}`,
-      kind: 'freshDiscard' as const,
-      at: {
-        season: state.time.season,
-        day: state.time.day,
-        year: state.time.year,
-        minute: state.time.minute,
-      },
-      shopId: d.shopId,
-      grade: d.grade,
-      qty: d.qty,
-    }));
-    opsLog = [...entries, ...opsLog].slice(0, 20);
-  }
   const market: MarketState = {
     dayIndex,
     prices: marketRollForDay(dayIndex),
     prev: state.market.prices,
   };
-  // 어제의 리모델링 데이 평판 하한은 하루가 지나면 풀린다 — 리뷰 창 평균으로 다시 계산
+  // 어제의 리모델링 데이 평판 하한은 하루가 지나면 풀린다 — 실제 리뷰 평균으로 다시 계산
   const shops: Record<string, number> = {};
-  for (const [shopId, rating] of Object.entries(state.reputation.shops)) {
-    shops[shopId] = recentAverageRating(state.reviews, shopId, rating);
+  for (const shopId of Object.keys(state.reputation.shops)) {
+    shops[shopId] = recentShopReviewRating(state.reviews, shopId);
   }
   const islandRep = recentAverageRating(state.reviews, null, state.resources.reputation);
   let resources =
@@ -1020,8 +993,6 @@ export function rollDayChange(state: IslandState): IslandState {
   };
   return {
     ...state,
-    inventory: decayed.inventory,
-    opsLog,
     market,
     resources,
     reputation: { ...state.reputation, shops },

@@ -14,6 +14,27 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: 'v2.1.114',
+    date: '2027-01-02',
+    title: "봉봉 아일랜드 공통 건물 시트 템플릿(테이크아웃 카페 적용) · 재고/온기 제거 · 초기 리뷰 0 · Lv.100 통일 · 부두 업그레이드·여객선 인원 배지·섬 매력도 게이지",
+    items: [
+      "[Feat] 공통 건물 팝업 템플릿 — `src/components/island/ShopSheetTemplate.tsx`(헤더 아이콘·이름·철거/✕ → 핵심 지표 → 생산 능력 → 직원·강화 → 미해금 메뉴 → 기본 접힘 리뷰 토글) + 순수 모델 `src/lib/island/shopSheetModel.ts`(`buildCafeShopSheetModel`·`shopSheetReviews`). 이번 브랜치에서는 `테이크아웃 카페`(`CafeShopSheet`)에만 연결하고 나머지 18종은 기존 팝업 유지",
+      "[Change] 테이크아웃 카페 시트 개편 — 상단 `누적 매출` K/M 강조 · `생산 능력`에 `직원 N명`과 해금된 메뉴만 활성 카드(실제 제작 시간 초 — 직원 수·요리 숙련도 실시간 반영) · `직원 · 강화`에 직원 고용·요리 숙련도 강화(Lv.1~100 MAX)·고객 응대 강화(Lv.1~100 MAX)·커피머신 추가(수량·추가 버튼만) · `미해금 메뉴`는 해금 안 된 메뉴만 잠금 카드 + 해금 비용(K/M) + [해금] 버튼(코인 부족 시 비활성) — 해금 즉시 위 `생산 능력`으로 이동하고 구역에서 빠지며 모두 해금되면 구역 숨김(`해금됨` 배지 없음) · `리뷰 보기 (N건)` 기본 접힘 토글 바 · 대기 인원·동시 제조·원두·음료·재료 카드·온기 표시 없음",
+      "[Remove] 재고 기능 전면 삭제 — ShopSheet/CafeShopSheet 의 재고 게이지·신선도·등급별 구매·품절 안내 제거, `guests.ts` 재고 소모·품절 헛걸음 분기 제거(재고 0이어도 기본 등급으로 정상 주문·판매, 영업 종료 거절만 유지), `soldOutShopIds`/`isShopSoldOut` 항상 빈 목록·false(맵 품절 팻말 `drawSoldOutSign` 제거), `automation.ts` 자동 발주 실행 중단, `rollDayChange` 신선도 폐기·`opsLog` 생성 중단, 마케팅 준비 경고·SNS 문구에서 재고/온기 제거, 하루 전환 시 폐기·식자재 시세 토스트 제거(`새 날 시작`만)",
+      "[Change] 건물 초기 리뷰 0건 — `selectors.ts` `shopReviewStats`(실제 리뷰 건수·평균)·`shopRating`(실제 리뷰 평균만, 0건이면 0)·`formatRating`(0 → `—`), `shopOps.ts` `recentShopReviewRating`, `initialState.ts` `reputation.shops: {}`, `guests.ts` `recordReview` 가 실제 리뷰 평균으로 갱신 — 가짜 초기 별점·시드 리뷰 없음",
+      "[Change] 강화 레벨 Lv.100 MAX 통일 — `cafe.ts` `CAFE_LEVEL_MAX=100`(요리 숙련도 % 단축은 90% 로 수렴, `cafeCookUpgradeCost`/`cafeResponseUpgradeCost` 코인 비용 곡선, 제작시간 최소 0.15초 클램프), `gather.ts` `MAX_GATHER_LEVEL=100`(채취시간 Lv.1 10초 → Lv.5 2.5초 → Lv.100 최소 0.5초 클램프, 운반량·이동속도 완만 연장), `upgrades.ts` `UPGRADE_LEVEL_MAX=100`, Lv.100 에서 `MAX` 표시·추가 강화 비활성",
+      "[Feat] 나무 부두 업그레이드 — `src/lib/island/dock.ts`(`dockUpgradeLv` Lv.1~100 · 업그레이드 최대 99회 · 코인 단일 비용 `DOCK_UPGRADE_COSTS` 2.5K→약 9.8M · 여객선 최대 탑승 인원 `4 + (lv-1)`명, Lv.100=103명) · `BuildingSheet` 부두 카드(Lv·업그레이드 n/99·여객선 정원·[부두 업그레이드] 버튼·MAX 잠금) · `storage.ts` `dockUpgradeLv` 정규화(옛 세이브 기본 Lv.1)",
+      "[Feature] 부두 업그레이드 단계별 외형 — `render.ts` `drawDockUpgrades` 6단계(1~19 소박한 나무 부두 / 20~39 난간·구명튜브·밧줄 말뚝 / 40~59 랜턴 기둥(밤 점등)·차양 / 60~79 석조 기초·벤치·화분 / 80~99 여객선 터미널 지붕·깃발·표지판 / 100 그랜드 터미널 아치·등대풍 상단 조명·깃발 라인·석재 프롬나드) · `dockVisualTier` · `sceneKey`·`IslandCanvas`·`IslandView` 에 `dockUpgradeLv` 전달",
+      "[Feature] 여객선 탑승 인원 숫자 배지 — `render.ts` `drawFerryPassengerBadge`(배 위 남색 캡슐·흰 테두리·흰 숫자, `fs.passengers > 0` 일 때만, 0명은 숨김, 하선하며 실시간 감소) · `IslandCanvas` `data-ferry-badge` · 본토 대기 관광객 머리 위 순번 말풍선(`drawQueueNoBubble`) 제거",
+      "[Change] 본토 승선 규칙 — 여객선이 본토 정박 중(`ferry.phase === 'mainland'`)이고 부두가 있으면 선착장에 도착 즉시 정원 한도 내에서 승선(`ferry.passengers += 1`, `mainlandTourists` 에서 즉시 제거), 출항은 08:00 그대로 · 정원 초과 대기 인원은 다음 배 대기 · 본토 대기줄 시각 표시 최대 12명(`MAINLAND_VISIBLE_MAX`)",
+      "[Change] 숫자 단위 통일 — `format.ts` `compactNumber` 1,000 이상 K · 1,000,000 이상 M(소수 첫째 자리 내림, `.0` 제거: 999→999 · 1K · 2.5K · 100K · 1M) — 카페 해금 비용·강화 비용·누적 매출·HUD·부두 비용 공통 적용",
+      "[Change] 건설 탭 자원채취 카테고리 — 모닥불(`campfire`)과 땅 확장하기(`LandSection`)를 `자원채취` 로 이동(중복 노출 없음 · 별도 `땅 사기` 카테고리 제거)",
+      "[Remove] 온기 값 표시 제거 — 마케팅 사무실 보유 코인 줄, 펜션 아침 리뷰 조건 문구, 30초 터치 이벤트 토스트에서 온기 표시 삭제(내부 `resources.warmth`·세이브 호환 유지)",
+      "[Feature] 섬 매력도 점수 · HUD 게이지 — `dock.ts` `islandAppealStats`·`islandAppealScore`(관광객 실제 리뷰 평균 ★1~5 → 0~100점 환산, 리뷰 0건이면 0점) · IslandView 상단 HUD `is-appeal` 칩을 0~100% 프로그레스 게이지(`role=progressbar`·`data-appeal-gauge`·`data-appeal-fill`·`data-appeal-num`)로 교체(라이트·다크 대비, 리뷰 0건 빈 게이지) · 그 값이 오를수록 부두 승객 구간이 올라감",
+      "[Change] 부두 레벨별 탑승 인원 [min,max] 구간 · 매력도 연동 — `dock.ts` `dockPassengerRange`(max = 4+(lv-1) · baseMin = max(1, floor(max×0.25)) · min = lerp(baseMin, max, appealFactor) · expected) · `rollFerryPassengerTarget`·`ferrySpawnCount`(구간 안 결정적 추첨, 본토 대기줄 시각 표시 최대 12명) 로 본토 관광객 스폰 인원 결정 · 부두 시트에 `섬 매력도 N점`·`예상 탑승 인원 min~max명` 표시",
+    ],
+  },
+  {
     version: 'v2.1.113',
     date: '2027-01-02',
     title: "봉봉 아일랜드 여객선 1일 1회(08:00 출항 · 22:00 회항) · 옛 랜덤 배 제거 · 등속 항해 · 본토 항구 도시·선착장 대기줄 · 관광객 걷기 보간 · HUD 여객선 칩·쓰레기 청소 말풍선 제거",

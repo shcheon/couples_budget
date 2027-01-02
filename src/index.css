@@ -16428,3 +16428,206 @@ html[data-theme='dark'] .isl-cafe-menu-row { background: rgba(38, 44, 58, .85); 
 .isl-cafe-shop .isl-cafe-menu-row .isl-cafe-up-mid small { white-space: nowrap; }
 .isl-cafe-shop .isl-cafe-menu-emoji { font-size: 16px; }
 .isl-cafe-shop .isl-shop-block .isl-sec-title { font-size: 12.5px; }
+
+/* ==========================================================================
+   2027-01-02 — 공통 건물 시트 템플릿 (ShopSheetTemplate) · 테이크아웃 카페 적용
+   ========================================================================== */
+.isl-tray.isl-shop-tpl { max-height: 72dvh; }
+.isl-shop-tpl .isl-tpl-head { align-items: center; }
+.isl-shop-tpl .isl-tpl-head h3 { display: flex; align-items: center; gap: 8px; }
+.isl-shop-tpl .isl-tpl-head-ico {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; border-radius: 10px; font-size: 17px;
+  background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 1px rgba(15, 23, 42, .08);
+}
+html[data-theme='dark'] .isl-shop-tpl .isl-tpl-head-ico { background: rgba(255, 255, 255, .08); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); }
+.isl-tpl-body { display: flex; flex-direction: column; gap: 10px; }
+
+/* ① 핵심 지표 — 누적 매출 */
+.isl-tpl-metric {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  padding: 10px 12px 11px; border-radius: 16px; text-align: center;
+  background: linear-gradient(180deg, #fff9e6, #ffefc2);
+  border: 1.5px solid rgba(217, 155, 43, .45);
+  box-shadow: 0 2px 0 rgba(160, 110, 20, .18);
+}
+html[data-theme='dark'] .isl-tpl-metric {
+  background: linear-gradient(180deg, rgba(58, 50, 30, .92), rgba(38, 33, 20, .92));
+  border-color: rgba(250, 204, 21, .4);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, .35);
+}
+.isl-tpl-metric-label { font-size: 12px; font-weight: 800; color: #8a5a10; letter-spacing: -.01em; }
+html[data-theme='dark'] .isl-tpl-metric-label { color: #f5d27a; }
+.isl-tpl-metric-value { font-size: 28px; font-weight: 900; line-height: 1.1; color: #4a2e05; font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+html[data-theme='dark'] .isl-tpl-metric-value { color: #fff3cf; }
+.isl-tpl-metric-value small { font-size: 14px; font-weight: 800; margin-left: 3px; opacity: .75; }
+
+/* 공통 섹션 */
+.isl-tpl-section {
+  padding: 9px 10px 10px; border-radius: 15px;
+  background: rgba(255, 255, 255, .68); border: 1.5px solid rgba(15, 23, 42, .09);
+}
+html[data-theme='dark'] .isl-tpl-section { background: rgba(38, 44, 58, .78); border-color: rgba(255, 255, 255, .11); }
+.isl-tpl-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
+.isl-tpl-sec-title { margin: 0; font-size: 13.5px; font-weight: 900; color: #263247; letter-spacing: -.01em; }
+html[data-theme='dark'] .isl-tpl-sec-title { color: #f1e7d2; }
+.isl-tpl-badge.is-staff {
+  font-size: 11.5px; font-weight: 800; padding: 3px 8px; border-radius: 999px;
+  background: rgba(47, 127, 181, .12); color: #1f5f8b; white-space: nowrap;
+}
+html[data-theme='dark'] .isl-tpl-badge.is-staff { background: rgba(90, 167, 212, .2); color: #a9d9f2; }
+.isl-tpl-lock-note {
+  display: flex; align-items: center; gap: 5px; margin: 0 0 8px; padding: 7px 9px;
+  font-size: 12px; font-weight: 800; border-radius: 10px;
+  background: rgba(239, 68, 68, .1); color: #b91c1c;
+}
+html[data-theme='dark'] .isl-tpl-lock-note { background: rgba(248, 113, 113, .15); color: #fca5a5; }
+.isl-tpl-empty { margin: 4px 0; font-size: 12px; font-weight: 700; opacity: .7; text-align: center; }
+
+/* ② 생산 능력 — 활성 메뉴 카드 그리드 */
+.isl-tpl-prod-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+.isl-tpl-prod-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 7px;
+  padding: 8px 9px; border-radius: 12px;
+  background: linear-gradient(180deg, #ffffff, #f3f8f1);
+  border: 1.5px solid rgba(52, 168, 104, .4);
+}
+html[data-theme='dark'] .isl-tpl-prod-card { background: linear-gradient(180deg, rgba(34, 48, 40, .95), rgba(24, 34, 30, .95)); border-color: rgba(74, 222, 128, .35); }
+.isl-tpl-prod-emoji { font-size: 19px; line-height: 1; }
+.isl-tpl-prod-emoji.is-dim { filter: grayscale(.85); opacity: .55; }
+.isl-tpl-prod-name { font-size: 12.5px; font-weight: 800; color: #1f3a2a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+html[data-theme='dark'] .isl-tpl-prod-name { color: #eaf6ec; }
+.isl-tpl-prod-time {
+  font-size: 12px; font-weight: 900; font-variant-numeric: tabular-nums; padding: 2px 6px; border-radius: 8px;
+  background: rgba(52, 168, 104, .14); color: #1d7a48; white-space: nowrap;
+}
+html[data-theme='dark'] .isl-tpl-prod-time { background: rgba(74, 222, 128, .18); color: #9df0bc; }
+.isl-tpl-prod-sub { grid-column: 2 / -1; font-size: 10.5px; font-weight: 700; opacity: .68; margin-top: -2px; }
+
+/* ③ 직원 · 강화 행 (코인 전용) */
+.isl-tpl-row-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.isl-tpl-row {
+  display: flex; align-items: center; gap: 9px; width: 100%; padding: 8px 10px;
+  border-radius: 13px; border: 1.5px solid rgba(15, 23, 42, .11);
+  background: linear-gradient(180deg, #ffffff, #f7f3ea);
+  color: #1e293b; text-align: left; font: inherit; cursor: pointer;
+}
+.isl-tpl-row.is-off { opacity: .68; }
+.isl-tpl-row.is-locked { opacity: .48; filter: grayscale(.65); }
+.isl-tpl-row.is-max { border-color: rgba(217, 155, 43, .55); background: linear-gradient(180deg, #fff8e3, #ffefc2); }
+html[data-theme='dark'] .isl-tpl-row { background: linear-gradient(180deg, rgba(46, 52, 68, .95), rgba(28, 33, 46, .95)); border-color: rgba(255, 255, 255, .14); color: #eef2f8; }
+html[data-theme='dark'] .isl-tpl-row.is-max { background: linear-gradient(180deg, rgba(64, 52, 26, .95), rgba(42, 34, 18, .95)); border-color: rgba(250, 204, 21, .45); }
+.isl-tpl-row:disabled { cursor: not-allowed; }
+.isl-tpl-row:not(:disabled):active { transform: translateY(1px); }
+.isl-tpl-row-emoji { font-size: 18px; flex: none; }
+.isl-tpl-row-mid { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.isl-tpl-row-title { font-size: 12.8px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.isl-tpl-row-lv { font-size: 11px; font-weight: 800; opacity: .72; margin-left: 2px; }
+.isl-tpl-row-effect { font-size: 10.8px; font-weight: 700; opacity: .78; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.isl-tpl-row-cost { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 900; white-space: nowrap; color: #a85b09; font-variant-numeric: tabular-nums; }
+.isl-tpl-row-cost.is-short { opacity: .55; }
+.isl-tpl-row-cost.is-max { color: #b45309; font-size: 11.5px; letter-spacing: .02em; padding: 2px 7px; border-radius: 8px; background: rgba(217, 155, 43, .2); }
+html[data-theme='dark'] .isl-tpl-row-cost { color: #fbbf24; }
+html[data-theme='dark'] .isl-tpl-row-cost.is-max { color: #ffe08a; background: rgba(250, 204, 21, .18); }
+.isl-tpl-row-action { font-size: 11px; font-weight: 800; padding: 2px 6px; border-radius: 7px; background: rgba(47, 127, 181, .14); color: #1f5f8b; }
+html[data-theme='dark'] .isl-tpl-row-action { background: rgba(90, 167, 212, .2); color: #a9d9f2; }
+
+/* ④ 미해금 메뉴 — 잠금 카드 */
+.isl-tpl-locked-grid { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.isl-tpl-locked-card {
+  display: flex; align-items: center; gap: 9px; padding: 7px 9px; border-radius: 12px;
+  background: rgba(148, 163, 184, .13); border: 1.5px dashed rgba(100, 116, 139, .42);
+}
+html[data-theme='dark'] .isl-tpl-locked-card { background: rgba(148, 163, 184, .1); border-color: rgba(148, 163, 184, .38); }
+.isl-tpl-locked-mid { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+.isl-tpl-locked-cost { font-size: 11.5px; font-weight: 900; color: #475569; font-variant-numeric: tabular-nums; }
+html[data-theme='dark'] .isl-tpl-locked-cost { color: #cbd5e1; }
+.isl-tpl-unlock-btn {
+  flex: none; min-height: 30px; padding: 4px 11px; border-radius: 10px; border: 0; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 900;
+  background: linear-gradient(180deg, #2f8fd0, #1f6fa8); color: #fff;
+  box-shadow: 0 2px 0 rgba(15, 60, 95, .45);
+}
+.isl-tpl-unlock-btn.is-off { opacity: .45; filter: grayscale(.4); cursor: not-allowed; box-shadow: none; }
+.isl-tpl-unlock-btn:not(:disabled):active { transform: translateY(1px); }
+.isl-tpl-hint { margin: 6px 2px 0; font-size: 10.5px; opacity: .7; }
+
+/* ⑤ 리뷰 보기 — 기본 접힘 토글 바 */
+.isl-tpl-reviews { padding: 0; overflow: hidden; }
+.isl-tpl-review-toggle {
+  display: flex; align-items: center; gap: 6px; width: 100%; padding: 10px 12px;
+  border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; text-align: left;
+}
+.isl-tpl-review-star { color: #e0a52a; font-size: 14px; }
+.isl-tpl-review-rating { font-size: 13px; font-weight: 900; font-variant-numeric: tabular-nums; }
+.isl-tpl-review-label { flex: 1; font-size: 12.5px; font-weight: 800; opacity: .85; }
+.isl-tpl-review-caret { font-size: 13px; transition: transform .15s ease; opacity: .7; }
+.isl-tpl-review-caret.is-open { transform: rotate(180deg); }
+.isl-tpl-review-body { padding: 0 12px 10px; border-top: 1px solid rgba(15, 23, 42, .08); }
+html[data-theme='dark'] .isl-tpl-review-body { border-top-color: rgba(255, 255, 255, .1); }
+.isl-tpl-sub-title { margin: 8px 0 6px; font-size: 12px; font-weight: 800; opacity: .75; }
+.isl-tpl-review-body .isl-reviews { margin: 0; }
+
+/* 나무 부두 업그레이드 카드 (BuildingSheet 안) */
+.isl-dock-up {
+  margin-top: 8px; padding: 10px 11px; border-radius: 14px;
+  background: linear-gradient(180deg, #f4fbff, #dcf1fb);
+  border: 1.5px solid rgba(47, 127, 181, .4);
+}
+html[data-theme='dark'] .isl-dock-up { background: linear-gradient(180deg, rgba(24, 44, 60, .95), rgba(16, 30, 42, .95)); border-color: rgba(90, 167, 212, .45); }
+.isl-dock-up-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.isl-dock-up-title { font-size: 13px; font-weight: 900; color: #14486b; }
+html[data-theme='dark'] .isl-dock-up-title { color: #cdeaf8; }
+.isl-dock-up-lv { font-size: 12.5px; font-weight: 900; padding: 2px 8px; border-radius: 999px; background: rgba(47, 127, 181, .16); color: #154e74; }
+html[data-theme='dark'] .isl-dock-up-lv { background: rgba(90, 167, 212, .22); color: #bfe4f7; }
+.isl-dock-up-progress { margin: 4px 0 0; font-size: 11px; font-weight: 800; opacity: .72; }
+.isl-dock-up-effect { margin: 3px 0 8px; font-size: 12px; font-weight: 800; color: #1b5a82; }
+html[data-theme='dark'] .isl-dock-up-effect { color: #a9d9f2; }
+.isl-dock-up-btn { width: 100%; }
+.isl-dock-up-max { display: inline-flex; }
+.isl-dock-up-appeal { margin: 0 0 1px; font-size: 12px; font-weight: 800; color: #8a5a10; }
+html[data-theme='dark'] .isl-dock-up-appeal { color: #f5d27a; }
+.isl-dock-up-range { margin: 0 0 8px; font-size: 12px; font-weight: 800; color: #1b5a82; }
+html[data-theme='dark'] .isl-dock-up-range { color: #a9d9f2; }
+/* 스크롤 끝에서도 리뷰 토글이 가리지 않게 아래 여백 확보 */
+.isl-shop-tpl .isl-tray-body { padding-bottom: 22px; }
+.isl-tpl-reviews { flex: none; }
+
+/* 2027-01-02 — 상단 HUD 섬 매력도 게이지 (온기 빠진 자리 · 0~100%) */
+.isl-hud-game .isl-hud-chip.isl-hud-appeal.is-gauge {
+  gap: 4px;
+  min-width: 104px;
+  max-width: 148px;
+  padding-right: 8px;
+}
+.isl-hud-appeal .isl-hud-gauge {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 42px;
+  height: 8px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(190, 60, 110, .18);
+  box-shadow: inset 0 0 0 1px rgba(190, 60, 110, .28);
+}
+html[data-theme='dark'] .isl-hud-appeal .isl-hud-gauge {
+  background: rgba(255, 255, 255, .14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .22);
+}
+.isl-hud-appeal .isl-hud-gauge-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #ff8fb0, #ff5c8a 60%, #ffb23c);
+  transition: width .25s ease;
+}
+html[data-theme='dark'] .isl-hud-appeal .isl-hud-gauge-fill {
+  background: linear-gradient(90deg, #ffa3c0, #ff6f98 55%, #ffd166);
+}
+.isl-hud-appeal .isl-hud-gauge-num {
+  flex: none;
+  min-width: 18px;
+  text-align: right;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}

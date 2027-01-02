@@ -60,16 +60,14 @@ import {
 import { absoluteDay } from '../lib/island/layout';
 import { SHOPS, SKILLS } from '../lib/island/dummy';
 import {
-  buyIngredient,
   buyRecovery,
   cleanTrash,
   hireStaff,
   isShopKind,
   skillUpStaff,
-  soldOutShopIds,
 } from '../lib/island/shopOps';
+import { dockUpgradeLevel, islandAppealScore, upgradeDock } from '../lib/island/dock';
 import { promotedShopIds, promoteShop, startCampaign } from '../lib/island/marketing';
-import { shopStockItem } from '../lib/island/shopStockNames';
 import {
   fireWorker,
   hireWorker,
@@ -96,7 +94,6 @@ import { useIslandGame } from '../lib/island/useIslandGame';
 import type {
   BuildingKind,
   CampaignId,
-  IngredientGrade,
   PerkId,
   RecoveryKey,
   ResourceKind6,
@@ -169,6 +166,9 @@ const audio = getIslandAudio();
 
 /** 도크 모드 — 하단 도킹 메뉴 안에서 전환 (Phase 13: 건설·채취·확장 + 가게/마케팅 사무실/정산/미리보기) */
 type DockKind = 'build' | 'gather' | 'node' | 'shop' | 'marketing-office' | 'settle' | 'preview' | null;
+
+/** 2027-01-02 — 재고 기능 제거로 품절된 가게가 없다 (맵 품절 팻말 없음 — 참조 고정) */
+const NO_SOLDOUT_IDS: string[] = [];
 
 /** Phase 7 — 건설 도구 (배치된 항목은 이동 불가, 철거만) */
 type ToolState = CanvasTool | null;
@@ -711,24 +711,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     [state, update, showToast, t],
   );
 
-  const handleBuyIngredient = useCallback(
-    (targetShopId: string, grade: IngredientGrade) => {
-      const res = buyIngredient(state, targetShopId, grade);
-      if (res.ok) {
-        update(() => res.state);
-        audio.playSfx('coin');
-        const target = state.buildings.find((b) => b.id === targetShopId);
-        const item = shopStockItem(target?.kind, grade);
-        showToast(t('{grade} +1칸 · {cost}G', { grade: t(item.name), cost: formatNumber(res.price ?? 0) }));
-      } else if (res.reason === 'capacity') {
-        showToast(t('재고가 가득 찼어요'));
-      } else if (res.reason === 'coin') {
-        showToast(t('코인이 부족해요'));
-      }
-    },
-    [state, update, showToast, t],
-  );
-
   /* ---------- 2027-01-02 — 테이크아웃 카페 개편 핸들러 ---------- */
   const handleCafeCook = useCallback(
     (targetShopId: string) => {
@@ -827,7 +809,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       if (res.ok) {
         update(() => res.state);
         audio.playSfx('clean');
-        // 2027-01-02 — 쓰레기 청소 말풍선(토스트)은 띄우지 않는다 (조용히 치워지고 +2G · 온기 +1 만 반영)
+        // 2027-01-02 — 쓰레기 청소 말풍선(토스트)은 띄우지 않는다 (조용히 치워지고 +2G 만 반영)
       }
     },
     [state, update],
@@ -926,6 +908,23 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       showToast(t('코인이 부족해요'));
     }
   }, [state, update, showToast, t]);
+
+  /** 2027-01-02 — 나무 부두 업그레이드 (최대 5회 · Lv.1~6 MAX · 코인 전용) */
+  const handleUpgradeDock = useCallback(
+    (dockId: string) => {
+      const res = upgradeDock(state, dockId);
+      if (res.ok) {
+        update(() => res.state);
+        audio.playSfx('levelup');
+        showToast(t('부두 업그레이드 완료 · Lv.{lv}', { lv: res.level ?? 2 }));
+      } else if (res.reason === 'max') {
+        showToast(t('최고'));
+      } else if (res.reason === 'coin') {
+        showToast(t('코인이 부족해요'));
+      }
+    },
+    [state, update, showToast, t],
+  );
 
   /** 자원 탭 일꾼 목록 — 누른 일꾼 위치로 화면을 옮기고 그 일꾼을 선택한다 */
   const handleFocusWorker = useCallback((workerId: string) => {
@@ -1080,7 +1079,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       audio.playSfx('touchReward');
       const parts: string[] = [];
       if (e.coin > 0) parts.push(`+${e.coin}G`);
-      if (e.warmth > 0) parts.push(`${t('온기')} +${e.warmth}`);
       if (e.wood > 0) parts.push(`${t('목재')} +${e.wood}`);
       if (e.stone > 0) parts.push(`${t('돌')} +${e.stone}`);
       showToast(`${t(TOUCH_LABEL[e.kind])} · ${parts.join(' · ')}`);
@@ -1244,54 +1242,18 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
     dayKeyRef.current = dayKey;
     audio.playSfx('notify');
     void backup.backupNow('settle');
-    const discarded = state.opsLog.find(
-      (entry) =>
-        entry.kind === 'freshDiscard' &&
-        entry.at.year === time.year &&
-        entry.at.season === time.season &&
-        entry.at.day === time.day,
-    );
-    if (discarded) {
-      const target = state.buildings.find((b) => b.id === discarded.shopId);
-      const item = shopStockItem(target?.kind, discarded.grade);
-      showToast(
-        t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', {
-          grade: t(item.name),
-          qty: discarded.qty,
-        }),
-      );
-    } else {
-      showToast(t('새 날 시작 · 06:00 · 식자재 시세가 바뀌었어요'));
-    }
+    showToast(t('새 날 시작'));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dayKey]);
 
   // 하루 정산 → 다음 날 시작: 날짜 +1(28일마다 계절 순환) · 06:00 · 일일 카운터·오늘 손님 리셋 · 시계 재개
-  // Phase 8 — 하루가 바뀌면 식자재 시세 갱신 · 프리미엄/특산 신선도 -1(0 이면 폐기) · 평판 재계산
+  // Phase 8 — 하루가 바뀌면 평판 재계산
   const handleNextDay = useCallback(() => {
     const next = startNextDayWorld(state);
     update(() => next);
     audio.playSfx('notify');
     setDock(null);
-    const discarded = next.opsLog.find(
-      (entry) =>
-        entry.kind === 'freshDiscard' &&
-        entry.at.year === next.time.year &&
-        entry.at.season === next.time.season &&
-        entry.at.day === next.time.day,
-    );
-    if (discarded) {
-      const target = next.buildings.find((b) => b.id === discarded.shopId);
-      const item = shopStockItem(target?.kind, discarded.grade);
-      showToast(
-        t('{grade} {qty}칸이 신선도 만료로 폐기됐어요', {
-          grade: t(item.name),
-          qty: discarded.qty,
-        }),
-      );
-    } else {
-      showToast(t('새 날 시작 · 식자재 시세가 바뀌었어요'));
-    }
+    showToast(t('새 날 시작'));
   }, [state, update, showToast, t]);
 
   // 새 게임(초기화) — 저장을 지우고 초기 상태로 되돌린다
@@ -1336,7 +1298,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const festivalStatus = festivalStatusFor(time);
   const todayAbs = absoluteDay(time);
   // Phase 13 — 매력도 · 홍보 중인 가게
-  const appealValue = Math.round(state.appeal * 10) / 10;
+  // 2027-01-02 — 섬 매력도 = 실제 관광객 리뷰 평점(★)을 100점 만점으로 환산한 점수 (리뷰 0건이면 0점)
+  const appealValue = islandAppealScore(state);
   // 2027-01-02 — 상단 상태바의 여객선/항구 시간 칩(⛴ 08:00 · 22:00 · 항해 중)은 표시하지 않는다.
   //   여객선은 그래도 하루 1회(08:00 출항 · 22:00 회항) 그대로 운항한다 (guests.ts · ferry.ts).
   const promotedIds = useMemo(() => promotedShopIds(state, todayAbs), [state, todayAbs]);
@@ -1389,8 +1352,9 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           buildings={state.buildings}
           nodes={state.nodes}
           trash={state.trash}
-          soldOutIds={soldOutShopIds(state)}
+          soldOutIds={NO_SOLDOUT_IDS}
           soldOutLabel={t('품절')}
+          dockUpgradeLv={dockUpgradeLevel(state)}
           onTrashTap={handleTrashTap}
           rasterDay={absoluteDay(time)}
           labels={labels}
@@ -1558,14 +1522,28 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             </span>
             {/* Phase 13 — 섬 매력도 ✨ (관광객 10점 만족도 ≥6 → ↑ · <6 → ↓) */}
             <span
-              className="isl-hud-chip is-appeal isl-hud-appeal"
+              className="isl-hud-chip is-appeal isl-hud-appeal is-gauge"
               data-hud-info="appeal"
-              aria-label={`${t('매력도')} ${appealValue}`}
-              title={`${t('매력도')} ${appealValue} · ${t('관광객 만족도 6점 이상이면 매력도가 올라가요')}`}
+              aria-label={`${t('섬 매력도')} ${appealValue}`}
+              title={`${t('섬 매력도')} ${appealValue} · ${t('관광객이 남긴 리뷰가 좋을수록 올라가요')}`}
               data-appeal={appealValue}
             >
               <span className="isl-hud-emoji" aria-hidden="true">✨</span>
-              <b>{appealValue}</b>
+              <span
+                className="isl-hud-gauge"
+                role="progressbar"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={appealValue}
+                data-appeal-gauge="1"
+              >
+                <i
+                  className="isl-hud-gauge-fill"
+                  data-appeal-fill={appealValue}
+                  style={{ width: `${Math.max(0, Math.min(100, appealValue))}%` }}
+                />
+              </span>
+              <b className="isl-hud-gauge-num" data-appeal-num="1">{appealValue}</b>
             </span>
             <span
               className="isl-hud-chip is-workers"
@@ -1627,6 +1605,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             demolish={demolishProps}
             onMove={selectedBuilding.kind === 'campfire' ? () => startMoveBuilding(selectedBuilding.id) : undefined}
             onHireWorker={handleHireWorker}
+            onUpgradeDock={handleUpgradeDock}
           />
         ) : null}
         {dock === 'build' ? (
@@ -1676,7 +1655,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
               onCafeResponse={handleCafeResponse}
               onBuyMachine={handleCafeMachine}
               onUnlockMenu={handleUnlockMenu}
-              onBuyIngredient={handleBuyIngredient}
               demolish={demolishProps}
             />
           ) : (
@@ -1690,7 +1668,6 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
             shopId={shopId}
             onHire={handleHire}
             onSkillUp={handleSkillUp}
-            onBuyIngredient={handleBuyIngredient}
             onRecovery={handleRecovery}
             demolish={demolishProps}
           />

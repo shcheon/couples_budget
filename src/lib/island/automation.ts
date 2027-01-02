@@ -8,7 +8,6 @@
 import { applyResourceDelta } from './resources';
 import { isShopOpen, shopNeedsStock } from './catalog';
 import {
-  buyIngredient,
   marketPriceFor,
   shopStockTotal,
   stockCapacityFor,
@@ -145,44 +144,7 @@ export function advanceAutomation(state: IslandState, minute: number): IslandSta
   let resChanged = false;
   let warmthDelta = 0;
 
-  /* ① 자동 발주 — 10게임분마다 */
-  if (automation.autoOrder.owned && automation.autoOrder.enabled && minute % AUTO_ORDER_INTERVAL === 0) {
-    for (const building of next.buildings) {
-      if (!isShopOpen(building, next.time.season) || !shopNeedsStock(building.kind)) continue;
-      const decision = autoOrderDecision(next, building.id);
-      if (!decision.order) continue;
-      let ordered = 0;
-      let spent = 0;
-      for (let k = 0; k < decision.qty; k += 1) {
-        const res = buyIngredient(next, building.id, 'basic');
-        if (!res.ok) break;
-        next = res.state;
-        ordered += 1;
-        spent += res.price ?? 0;
-      }
-      if (ordered > 0) {
-        // buyIngredient 가 이미 코인을 차감했다 — 여기서는 누적 기록만 남긴다
-        automation = {
-          ...automation,
-          autoOrderCount: automation.autoOrderCount + ordered,
-          autoOrderSpent: automation.autoOrderSpent + spent,
-        };
-        const id = nextOpId(opsLog);
-        opsLog = [
-          {
-            id: `op-${id}`,
-            kind: 'autoOrder' as const,
-            at: { season: next.time.season, day: next.time.day, year: next.time.year, minute: Math.min(1439, minute % 1440) },
-            shopId: building.id,
-            grade: 'basic' as const,
-            qty: ordered,
-          },
-          ...opsLog,
-        ].slice(0, 20);
-        resChanged = true;
-      }
-    }
-  }
+  /* ① 자동 발주 — 2027-01-02 재고 기능 제거: 더 이상 발주하지 않는다 (옛 세이브 호환용 필드만 유지) */
 
   /* ② 청소 로봇 — 가장 가까운 쓰레기로 이동, 닿으면 10게임분 간격으로 청소 */
   if (automation.robot.owned && automation.robot.enabled) {
