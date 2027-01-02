@@ -1,16 +1,17 @@
 /**
- * 봉봉 아일랜드 — 본토 관광객 배회 + 여객선 시간표 + 고정 현실시간 속도 (2027-01-02).
+ * 봉봉 아일랜드 — 본토 관광객 배회 + 여객선 1일 1회 왕복(08:00 · 22:00) + 고정 현실시간 속도 (2027-01-02).
  *
- * - 여객선(배) 항해: 거리와 상관없이 **일정한 고정 속도(월드 칸/초)** — 항해 시간 = 경로 길이 / 속도
- * - 관광객 걷기: 일꾼처럼 지형과 상관없이 **고정 현실시간 속도(월드 칸/초)**
- * - 여객선 시간표 (항구(부두)가 1개 이상일 때만 운항):
- *     본토 출발 08:00 · 12:00 · 16:00 · 20:00 (4시간 간격 — 왕복 항해(약 3시간 30분)보다 길어 매 출항을 지킨다)
- *     섬 출발   도착 시각 + 정박 12분 (정해진 정박 시간이 차면 귀가 관광객 승선 → 본토로 회항)
- *     본토에서 출발 → 고정 속도로 섬 항구 도착·하선 → 섬 출항 시각에 귀가 관광객 승선 → 본토로 회항
- * - 본토 관광객은 선착장 둘레를 배회하다가 출항 시각이 가까워지면 선착장으로 모여 승선한다.
+ * - 여객선(배) 항해: 거리와 상관없이 **일정한 고정 속도(월드 칸/초 = 1.5칸/초)** — 항해 시간 = 항로 호길이 / 속도
+ * - 관광객 걷기: 일꾼처럼 지형과 상관없이 **고정 현실시간 속도(월드 칸/초 = 2.4칸/초)**
+ * - 여객선 시간표 — **하루 딱 1회 왕복** (항구(부두)가 1개 이상일 때만 운항):
+ *     아침 08:00  본토 선착장 출항 → 본토 관광객 승선 → 섬 항구 도착·하선 (섬에서 하루 종일 자유 관광)
+ *     저녁 22:00  섬 항구 회항 → 항구에서 귀가를 기다리는 관광객 승선 → 본토 선착장 도착 → 다음 날 08:00까지 대기
+ *   배는 섬 항구에 08:00 출항 후 도착 시각부터 22:00까지 줄곧 정박해 있다.
+ * - 본토 관광객은 **항구(부두) 유무와 상관없이** 본토 육지를 배회한다. 부두가 있을 때만 08:00 출항이 가까워지면
+ *   선착장으로 모여 승선한다. (하루 종일 본토에 다음 손님들이 배회한다)
  */
 import { mulberry32 } from './iso';
-import { mainlandPier, isMainlandTile } from './mainland';
+import { mainlandPier, isMainlandTile, mainlandTop } from './mainland';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import type { FerryState, IslandBoat, MainlandTourist } from './types';
 
@@ -126,17 +127,38 @@ export function boatVisualPosition(
   return boatRoutePointAt(boatDock, boatFar, progress);
 }
 
-/* ---------- 여객선 시간표 ---------- */
+/**
+ * 여객선 표시 위치 (보간 extraMinutes 포함) — 항해 중에는 항로 호길이 비율만큼 일정한 속도로 움직인다.
+ *  - mainland: 본토 선착장 접안 자리(boatFar)에 정박
+ *  - island: 섬 항구 접안 자리(boatDock)에 정박 (도착 ~ 22:00)
+ *  - to-island / to-mainland: timer 가 1게임분마다 1씩 줄고, extraMinutes 로 그 사이를 미리 당겨 그린다
+ */
+export function ferryVisualPosition(
+  ferry: Pick<FerryState, 'phase' | 'timer' | 'duration'>,
+  extraMinutes: number,
+  boatDock: Pt,
+  boatFar: Pt,
+): Pt {
+  if (ferry.phase === 'mainland') return { x: boatFar.x, y: boatFar.y };
+  if (ferry.phase === 'island') return { x: boatDock.x, y: boatDock.y };
+  const duration = Math.max(1, ferry.duration);
+  const progress = Math.min(1, Math.max(0, 1 - ferry.timer / duration + extraMinutes / duration));
+  return ferry.phase === 'to-island'
+    ? boatRoutePointAt(boatFar, boatDock, progress)
+    : boatRoutePointAt(boatDock, boatFar, progress);
+}
 
-export const FERRY_FIRST_MAINLAND_DEPARTURE = 8 * 60; // 08:00
-export const FERRY_INTERVAL_MINUTES = 240; // 4시간 간격
-export const FERRY_LAST_MAINLAND_DEPARTURE = 20 * 60; // 20:00
-export const FERRY_MAINLAND_DEPARTURES: number[] = [8, 12, 16, 20].map((h) => h * 60);
-/** 기본 섬 출항 시각 표 (첫 정박 안내용 — 실제 출항은 여객선 도착 + 정박 시간) */
-export const FERRY_ISLAND_DEPARTURES: number[] = [8, 12, 16, 20].map((h) => h * 60 + 12);
-/** 섬 정박 최소 체류 (게임 분 = 현실 초 × 10) — 하선할 시간 */
-export const FERRY_ISLAND_DWELL_MINUTES = 12;
-/** 선착장으로 모이기 시작하는 여유 (게임 분) */
+/* ---------- 여객선 시간표 — 하루 딱 1회 왕복 (08:00 출항 / 22:00 회항) ---------- */
+
+/** 아침 본토 출항 시각 — 08:00 하루 한 번 */
+export const FERRY_MAINLAND_DEPARTURE = 8 * 60;
+/** 저녁 섬 회항 시각 — 22:00 하루 한 번 */
+export const FERRY_ISLAND_DEPARTURE = 22 * 60;
+/** 본토 출항 시각 표 (하루 1회: 08:00) */
+export const FERRY_MAINLAND_DEPARTURES: number[] = [FERRY_MAINLAND_DEPARTURE];
+/** 섬 출항(회항) 시각 표 (하루 1회: 22:00) */
+export const FERRY_ISLAND_DEPARTURES: number[] = [FERRY_ISLAND_DEPARTURE];
+/** 선착장으로 모이기 시작하는 여유 (게임 분) — 08:00 출항 50게임분 전(07:10)부터 */
 export const FERRY_PIER_HEAD_MINUTES = 50;
 /** 한 번 출항에 태우는 본토 관광객 수 (고정) */
 export const FERRY_TOURISTS_PER_TRIP = 4;
@@ -146,13 +168,13 @@ export const MAINLAND_WANDER_RY = 4;
 export const MAINLAND_TOURIST_PAUSE_MIN = 3;
 export const MAINLAND_TOURIST_PAUSE_MAX = 10;
 
-/** 시각 minute 이후(포함) 가장 가까운 본토 출항 시각 — 없으면 null */
+/** 시각 minute 이후(포함) 가장 가까운 본토 출항 시각 — 오늘 출항이 지났으면 null */
 export function nextMainlandDepartureAtOrAfter(minute: number): number | null {
   for (const at of FERRY_MAINLAND_DEPARTURES) if (at >= minute) return at;
   return null;
 }
 
-/** 시각 minute 이후(포함) 가장 가까운 섬 출항 시각 — 없으면 null */
+/** 시각 minute 이후(포함) 가장 가까운 섬 출항 시각 — 오늘 회항이 지났으면 null */
 export function nextIslandDepartureAtOrAfter(minute: number): number | null {
   for (const at of FERRY_ISLAND_DEPARTURES) if (at >= minute) return at;
   return null;
@@ -172,15 +194,15 @@ export function createInitialFerry(): FerryState {
     timer: 0,
     duration: 0,
     passengers: 0,
-    nextMainlandDepart: FERRY_MAINLAND_DEPARTURES[0],
-    nextIslandDepart: FERRY_ISLAND_DEPARTURES[0],
+    nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
+    nextIslandDepart: FERRY_ISLAND_DEPARTURE,
     trips: 0,
     carriedToIsland: 0,
     carriedHome: 0,
   };
 }
 
-/** 새 날(06:00)의 여객선 — 본토에 정박해 첫 출항(08:00)을 기다린다 */
+/** 새 날(06:00)의 여객선 — 본토에 정박해 08:00 출항을 기다린다 */
 export function resetFerryForDay(): FerryState {
   return createInitialFerry();
 }
@@ -197,30 +219,52 @@ export function rollGuestBudget(rand: () => number): number {
 
 /* ---------- 본토 관광객 ---------- */
 
+/**
+ * 본토 육지 위 배회 지점 — 선착장 둘레 반경(MAINLAND_WANDER_RX·RY) 안이되
+ * **실제 본토 육지(그 잔디·언덕이 그려지는 땅) 안**으로 해안선(mainlandTop)에 맞춰 자른다.
+ * (예전에는 둘레가 반도 바깥 바다까지 넓어 대부분 물이라 버려지고, 12번 실패하면 모두 선착장 앞 한 점에 뭉쳤다)
+ */
 function wanderSpot(width: number, height: number, pier: { harbor: Pt }, rand: () => number): Pt {
-  for (let attempt = 0; attempt < 12; attempt += 1) {
+  for (let attempt = 0; attempt < 16; attempt += 1) {
     const x = pier.harbor.x + (rand() * 2 - 1) * MAINLAND_WANDER_RX;
-    const y = pier.harbor.y + 1.5 + rand() * MAINLAND_WANDER_RY;
-    const gx = Math.min(width - 0.6, Math.max(0.6, x));
-    const gy = Math.min(height - 0.6, Math.max(0.6, y));
+    const gx = Math.min(width - 0.7, Math.max(0.7, x));
+    // 그 열의 해안선 행 — 육지는 이 행부터 아래(남쪽)로 이어진다
+    const top = mainlandTop(Math.floor(gx), width, height);
+    if (top >= height) continue;
+    const yMin = Math.max(top + 0.75, pier.harbor.y + 1.4);
+    const yMax = Math.min(height - 0.7, top + MAINLAND_WANDER_RY + 2.2);
+    if (yMax <= yMin) continue;
+    const gy = yMin + rand() * (yMax - yMin);
     if (isMainlandTile(Math.floor(gx), Math.floor(gy), width, height)) return { x: gx, y: gy };
   }
-  return { x: pier.harbor.x, y: pier.harbor.y + 1 };
+  return { x: pier.harbor.x, y: Math.min(height - 0.7, pier.harbor.y + 1.4) };
 }
 
-/** 선착장 승선 대기 자리 — 잔교 앞 본토 땅에 줄 서듯 조금씩 옆으로 */
+/* ---------- 선착장 대기줄 (2027-01-02 — "본토에서 관광객들이 섬으로 가기 위해 배 편에서 웨이팅하는 거") ---------- */
+
+/** 대기줄 한 줄의 인원 — 4명까지는 잔교 앞에 깔끔하게 1렬로 선다 (넘으면 뒤에 2렬째) */
+export const MAINLAND_QUEUE_PER_ROW = 4;
+/** 대기줄 옆 간격 (칸) — 어깨가 살짝 닿을 정도로 질서 정연하게 */
+export const MAINLAND_QUEUE_STEP = 0.62;
+
+/**
+ * 선착장 승선 대기 자리 — 잔교 바로 앞 광장에 줄 서듯 나란히.
+ * 0~3번은 잔교 앞 1렬(가운데 = 잔교 열), 4번부터는 한 걸음 뒤 2렬.
+ * 모두 본토 육지(잔디 대신 포장 광장) 위의 좌표다.
+ */
 export function mainlandPierSpot(index: number, pier: { harbor: Pt }, width: number, height: number): Pt {
-  const side = (index % 4) - 1.5;
-  const row = Math.floor(index / 4);
-  const x = Math.min(width - 0.6, Math.max(0.6, pier.harbor.x + side * 0.55));
-  const y = Math.min(height - 0.6, Math.max(0.6, pier.harbor.y + 0.85 + row * 0.5));
+  const row = Math.floor(index / MAINLAND_QUEUE_PER_ROW);
+  const col = index % MAINLAND_QUEUE_PER_ROW;
+  const x = Math.min(width - 0.7, Math.max(0.7, pier.harbor.x + (col - (MAINLAND_QUEUE_PER_ROW - 1) / 2) * MAINLAND_QUEUE_STEP));
+  // 해안선 첫 칸(shoreY)을 넘어선 광장 위 — harbor.y(shoreY+0.02) + 1.35 이상이면 반올림한 해안선 안이다
+  const y = Math.min(height - 0.7, Math.max(0.7, pier.harbor.y + 1.35 + row * 0.56));
   if (isMainlandTile(Math.floor(x), Math.floor(y), width, height)) return { x, y };
-  return { x: pier.harbor.x, y: pier.harbor.y + 0.6 };
+  return { x: pier.harbor.x, y: Math.min(height - 0.7, pier.harbor.y + 1.4) };
 }
 
 /**
- * 그날 본토 출발 시각마다 태울 관광객을 만든다 — 선착장 둘레에서 배회하다 출항 시각에 승선.
- * 본토·부두가 없으면 빈 목록. 결정적 난수라 같은 저장은 같은 흐름.
+ * 그날 본토 출발 시각(08:00)에 태울 관광객을 만든다 — 선착장 둘레 본토 땅에서 배회하다 출항 시각에 승선.
+ * 본토가 없는 작은 월드면 빈 목록. 결정적 난수라 같은 저장은 같은 흐름.
  */
 export function spawnMainlandTouristsForDay(
   width: number,
@@ -235,7 +279,7 @@ export function spawnMainlandTouristsForDay(
   const tourists: MainlandTourist[] = [];
   let id = nextIdStart;
   for (const departAt of FERRY_MAINLAND_DEPARTURES) {
-    if (departAt < minute) continue;
+    if (departAt < minute - 1) continue;
     for (let i = 0; i < FERRY_TOURISTS_PER_TRIP; i += 1) {
       const spot = wanderSpot(width, height, pier, rng);
       tourists.push({
@@ -271,7 +315,7 @@ export function moveTouristFixedSpeed(t: MainlandTourist, stepTiles: number): bo
   return false;
 }
 
-/** 본토 관광객 배회 다음 목적지 — 결정적 씨앗으로 선착장 둘레 땅 */
+/** 본토 관광객 배회 다음 목적지 — 결정적 씨앗으로 선착장 둘레 본토 땅 */
 export function nextWanderTarget(t: MainlandTourist, width: number, height: number): Pt {
   const pier = mainlandPier(width, height);
   if (!pier) return { x: t.gx, y: t.gy };

@@ -398,6 +398,59 @@ export function unloadPose(u: number): UnloadPose {
   return { reach, bend, slide, crateScale, crateAlpha, thump, pop };
 }
 
+/* ---------- 2027-01-02 — 관광객(섬 손님 · 본토 관광객) 걷기 표시 위치 보간 (일꾼 workerDisplayPos 와 같은 방식) ---------- */
+
+/**
+ * 표시 위치가 목표를 따라가는 시상수(초) — 일꾼(DISPLAY_TAU 0.04)과 같은 40ms.
+ * 현실 1초 = 게임 10분이라 시뮬레이션은 0.1초마다 한 번 뛰는데, 표시 위치는 매 프레임
+ * 목표(시뮬레이션 위치 + extraMinutes 만큼 미리 걸은 위치)를 향해 이 시상수로 부드럽게 붙는다.
+ * 등속으로 걷는 동안에는 목표도 같은 속도로 움직이므로 **지연(목표보다 살짝 뒤)만 일정하고
+ * 속도는 실제 걷기 속도(2.4칸/초) 그대로**다 — 튀거나 순간이동하지 않는다.
+ */
+export const WALK_DISPLAY_TAU = 0.04;
+/** 방향 전환·재배치 뒤 목표를 따라잡을 때 허용하는 최대 속도 배율 (실제 걷기 속도의 1.8배) */
+export const WALK_DISPLAY_FOLLOW = 1.8;
+/** 이 거리(칸)보다 멀리 떨어진 목표는 정당한 재배치(섬 확장·저장 불러오기·셔틀 하선)로 보고 한 번에 옮긴다 */
+export const WALK_DISPLAY_SNAP_TILES = 3;
+
+export interface WalkDisplay {
+  x: number;
+  y: number;
+}
+
+export interface WalkStepResult extends WalkDisplay {
+  /** 목표로 한 번에 옮겼는가 (새로 나타남 · 3칸 초과 재배치) */
+  snapped: boolean;
+}
+
+/**
+ * 관광객 표시 위치 한 프레임 전진 — 순수 함수.
+ *  - cur 가 없으면(새로 등장) target 그대로
+ *  - 목표가 3칸 넘게 멀면(정당한 재배치) target 그대로
+ *  - 그 외에는 40ms 지수 스무딩으로 target 쪽으로 당기되, 한 프레임 이동량은
+ *    `dt × max(1.2, 속도×1.8)` 칸을 넘지 않는다 (일꾼 workerDisplayPos 와 같은 식)
+ *  - dt 가 0 이하면(같은 프레임에 다시 그리기 · 일시정지) 제자리에 머문다
+ */
+export function smoothWalkStep(
+  cur: WalkDisplay | null | undefined,
+  target: WalkDisplay,
+  dtSeconds: number,
+  speedTilesPerSec: number,
+  snapTiles: number = WALK_DISPLAY_SNAP_TILES,
+): WalkStepResult {
+  if (!cur) return { x: target.x, y: target.y, snapped: true };
+  const dx = target.x - cur.x;
+  const dy = target.y - cur.y;
+  const d = Math.hypot(dx, dy);
+  if (d > snapTiles) return { x: target.x, y: target.y, snapped: true };
+  if (d < 1e-6) return { x: target.x, y: target.y, snapped: false };
+  if (!(dtSeconds > 0) || !Number.isFinite(dtSeconds)) return { x: cur.x, y: cur.y, snapped: false };
+  const k = 1 - Math.exp(-dtSeconds / WALK_DISPLAY_TAU);
+  const maxStep = dtSeconds * Math.max(1.2, speedTilesPerSec * WALK_DISPLAY_FOLLOW);
+  const step = Math.min(d * k, maxStep);
+  return { x: cur.x + (dx / d) * step, y: cur.y + (dy / d) * step, snapped: false };
+}
+
 /* ---------- 몸통 바운스 (렌더 · 말풍선 공용) ---------- */
 
 /** 일꾼의 몸통이 위(+)/아래(-)로 움직이는 양(px). 말풍선·연출이 그림과 같은 값을 쓴다 */

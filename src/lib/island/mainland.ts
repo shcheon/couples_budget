@@ -156,7 +156,8 @@ export function mainlandBerth(width: number, height: number): { x: number; y: nu
 }
 
 export interface MainlandDecor {
-  kind: 'hill' | 'lighthouse' | 'harbor' | 'roundTree' | 'pine';
+  /** 2027-01-02 — 본토를 계획된 항구 도시로: 도시 건물(cityBlock) · 가로등(cityLamp) · 볼라드(bollard) · 여객선 탑승구 아치(gate) · 대기 정류장(shelter) · 대기줄 바닥 표시(queuePad) · 벤치(bench) · 가로수(roundTree/pine) · 등대(lighthouse) · 선착장(harbor) */
+  kind: 'hill' | 'lighthouse' | 'harbor' | 'roundTree' | 'pine' | 'cityBlock' | 'cityLamp' | 'shelter' | 'queuePad' | 'bench' | 'gate' | 'bollard';
   gx: number;
   gy: number;
   scale?: number;
@@ -164,9 +165,31 @@ export interface MainlandDecor {
   seed: number;
 }
 
+/** 본토 바닥 종류 — 산책로(프롬나드) · 광장 · 도로 · 일반 보도 */
+export type MainlandPave = 'promenade' | 'plaza' | 'road' | 'street';
+
 /**
- * 본토 위 꾸밈(언덕·등대·선착장·나무) 목록 — 결정적 좌표. scene.ts 가 소품으로 올린다.
- * 깊이 정렬은 gx+gy 를 따르므로 먼 쪽(언덕)·앞쪽(나무·등대) 순서가 자연스럽게 잡힌다.
+ * 2027-01-02 — "본토는 정말 가지런하게 만들어진 항구도시의 일부를 보여줘야해":
+ * 해안을 따라 반듯한 **산책로(프롬나드, 해안선에서 2칸 띠)**, 그 안쪽에 직선 **하버 애비뉴(행 75~76 · 열 34~45)** 와
+ * 잔교로 이어지는 **센트럴 스트리트(열 38~41 · 행 72~74)**, 그 사이 **광장(열 37~42 · 행 69~71)**.
+ * 모두 열 39.5(잔교 중심)를 축으로 좌우 대칭인 격자다. 나머지 본토 땅은 일반 보도 포장.
+ */
+export function mainlandPaveKind(x: number, y: number, width: number, height: number): MainlandPave {
+  const top = mainlandTop(x, width, height);
+  if (y - top <= 1) return 'promenade';
+  if ((y === 75 || y === 76) && x >= 34 && x <= 45) return 'road';
+  if (x >= 38 && x <= 41 && y >= 72 && y <= 74) return 'road';
+  if (x >= 37 && x <= 42 && y >= 69 && y <= 71) return 'plaza';
+  return 'street';
+}
+
+/**
+ * 본토 위 꾸밈 — 2027-01-02 "본토는 항구 도시처럼": 가지런한 격자 도시 블록.
+ *  - 남쪽 스카이라인 한 줄(행 78.65): 8채가 정확히 2칸 간격으로 나란히 — 좌우 대칭(끝 관광 숍 · 타운하우스 · 호텔 · 여객터미널)
+ *  - 센트럴 스트리트 양옆 블록(행 74.5): 2채씩 좌우 대칭
+ *  - 산책로·대로변 가로등/가로수/벤치/볼라드: 정해진 간격으로 좌우 대칭
+ *  - 잔교 입구 여객선 탑승구 아치 · 잔교 앞 광장의 대기줄 표시 · 대기 정류장
+ * 모두 결정적 좌표(그리기 전용). 깊이 정렬은 gx+gy.
  */
 export function mainlandDecor(width: number, height: number): MainlandDecor[] {
   const pier = mainlandPier(width, height);
@@ -177,29 +200,51 @@ export function mainlandDecor(width: number, height: number): MainlandDecor[] {
     if (!land(gx, gy)) return;
     decor.push({ kind, gx, gy, seed, ...(scale !== undefined ? { scale } : {}), ...(variant ? { variant } : {}) });
   };
-  // 선착장(잔교 + 매표소) 과 등대 — 좌측 하단 대륙의 머리 둘레
+  /** 해안 산책로 위의 같은 비율 자리 (해안선 + 0.9칸) */
+  const promY = (gx: number) => Math.min(height - 0.8, mainlandTop(Math.floor(gx), width, height) + 0.9);
+  /** 39.5열(잔교 축)을 기준으로 한 좌우 대칭 쌍 */
+  const mirror = (gx: number) => 79 - gx;
+
+  // 선착장(잔교 + 매표소) 과 등대 — 반도의 머리 끝
   decor.push({ kind: 'harbor', gx: pier.harbor.x, gy: pier.harbor.y, seed: 501 });
   push('lighthouse', pier.lighthouse.x, pier.lighthouse.y, 505, 1);
-  // 큰 머리 위 언덕들 — 새 자리(30~49열 · 66~79행)에 맞춰 가운데·왼쪽·오른쪽에 크기를 달리해 겹겹이
-  push('hill', 39.6, 69.2, 511, 1.25, 'hillA');
-  push('hill', 35.4, 74.2, 513, 0.95, 'hillB');
-  push('hill', 43.4, 70.6, 517, 0.85, 'hillB');
-  push('hill', 46.4, 75.2, 519, 1.0, 'hillA');
-  // 나무 — 머리 둘레와 양옆 해안 가장자리에 드문드문
-  push('pine', 32.4, 77.8, 521, 0.95);
-  push('roundTree', 36.4, 72.6, 523, 0.95);
-  push('pine', 37.6, 70.6, 525, 0.9);
-  push('roundTree', 38.6, 70.4, 527, 1.0);
-  push('pine', 41.4, 67.6, 529, 0.9);
-  push('roundTree', 44.6, 71.8, 531, 0.95);
-  push('pine', 47.4, 77.6, 533, 0.9);
-  push('roundTree', 33.6, 78.4, 535, 0.95);
-  push('pine', 41.6, 72.4, 537, 0.9);
-  push('roundTree', 42.4, 78.2, 539, 0.95);
-  push('pine', 39.4, 77.8, 541, 0.9);
-  push('roundTree', 35.6, 78.2, 543, 0.95);
-  push('pine', 47.6, 75.4, 545, 0.9);
-  push('roundTree', 45.6, 78.4, 547, 0.95);
+  // 여객선 탑승구 아치 — 잔교 입구(대기줄 바로 뒤)
+  push('gate', 39.3, 66.95, 509, 1, 'gate');
+  // 대기줄 바닥 표시 (잔교 바로 앞 산책로 — 관광객 4명이 1렬로 서는 자리)
+  push('queuePad', pier.harbor.x, pier.harbor.y + 1.4, 503);
+  // 여객선 대기 정류장(캐노피+벤치+⛴ 표지판) — 광장 서쪽 가장자리
+  push('shelter', 36.6, 70.3, 507, 1, 'shelter');
+
+  // ① 남쪽 스카이라인 — 8채 정확히 2칸 간격 · 좌우 대칭(관광 숍 · 타운하우스 · 호텔 · 여객터미널)
+  const skylineX = [32.5, 34.5, 36.5, 38.5, 40.5, 42.5, 44.5, 46.5];
+  const skylineV = ['townhouse', 'shop', 'hotel', 'terminal', 'terminal', 'hotel', 'shop', 'townhouse'];
+  skylineX.forEach((gx, i) => push('cityBlock', gx, 78.65, 611 + i * 2, 1, skylineV[i]));
+  // ② 센트럴 스트리트 양옆 블록 — 2채씩 좌우 대칭 (행 74.5)
+  const sideWest: [number, string][] = [[35.0, 'shop'], [37.0, 'townhouse']];
+  for (const [gx, v] of sideWest) {
+    push('cityBlock', gx, 74.5, 631 + Math.round(gx * 3), 1, v);
+    push('cityBlock', mirror(gx), 74.5, 633 + Math.round(gx * 3), 1, v);
+  }
+
+  // ③ 산책로 가로등 — 해안선을 따라 같은 비율(해안 + 0.9칸)로 좌우 대칭 6개
+  const promLightX = [33.6, 35.6, 37.2];
+  for (const gx of promLightX) {
+    push('cityLamp', gx, promY(gx), 641 + Math.round(gx * 2));
+    push('cityLamp', mirror(gx), promY(mirror(gx)), 643 + Math.round(gx * 2));
+  }
+  // 하버 애비뉴 북쪽 보도 가로등 — 정확히 2칸 간격
+  for (const gx of [35.5, 37.5, 41.5, 43.5]) push('cityLamp', gx, 74.7, 651 + Math.round(gx * 2));
+
+  // ④ 가로수 — 산책로 가장자리 좌우 대칭 4그루
+  for (const gx of [34.6, 36.4]) {
+    push('roundTree', gx, promY(gx) + 0.1, 661 + Math.round(gx * 2), 0.78);
+    push('roundTree', mirror(gx), promY(mirror(gx)) + 0.1, 663 + Math.round(gx * 2), 0.78);
+  }
+  // ⑤ 벤치 — 광장 동·서 가장자리와 산책로에 좌우 대칭 4개
+  for (const gx of [37.6, 41.4]) push('bench', gx, 71.4, 671 + Math.round(gx * 2), 0.92, 'city');
+  for (const gx of [34.9, 44.1]) push('bench', gx, 73.3, 673 + Math.round(gx * 2), 0.92, 'city');
+  // ⑥ 볼라드(차단 기둥) — 광장 남쪽 경계를 따라 같은 간격 8개
+  for (const gx of [37.7, 38.2, 38.7, 39.2, 39.8, 40.3, 40.8, 41.3]) push('bollard', gx, 72.35, 681 + Math.round(gx * 10), 1, 'bollard');
   return decor;
 }
 

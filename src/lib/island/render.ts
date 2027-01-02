@@ -9,7 +9,7 @@
  * Phase 6 — 손님 시뮬레이션 연출:
  *  - 손님(`simGuests`)을 부두→돌길→카페 대기줄→반응 위치에 그린다. 캔버스가 만든 소수 분
  *    (`extraMinutes`) 만큼 이동을 미리 당겨 그려 1초에 한 번 갱신돼도 부드럽게 걷는다
- *  - 도착/출발 돛단배(`simBoats`)는 부두 멀리에서 들어와 접안하고 돌아 나간다
+ *  - 도착/출발 손님 배(`simBoats`)는 없앴다 — 2027-01-02 부터 손님은 본토↔섬 여객선 한 척(`simFerry`)으로만 온다
  *  - 반응 말풍선(😍/😐/😤 — 벡터 얼굴)과 코인 팝업(`+25G`)은 조명 오버레이 위에 떠오른다
  *  - 화면 밖에 있는 손님·배·팝업은 그리지 않는다 (뷰포트 컬링)
  */
@@ -49,9 +49,10 @@ import { dockAnchors } from './layout';
 import { FOG_REVEAL_RADIUS, homeLand } from './fog';
 import { MAINLAND_REVEAL_RADIUS, TILE_STEP, hasMainland, mainlandBerth, mainlandReveal } from './mainland';
 import {
+  FERRY_SPEED_TILES_PER_SEC,
   GUEST_TILES_PER_GAME_MINUTE,
-  boatRoutePointAt,
-  boatVisualPosition,
+  GUEST_TILES_PER_SEC,
+  ferryVisualPosition,
 } from './ferry';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, NODE_CAPACITY, RESOURCE_INFO, UNLOAD_MINUTES, WORKER_SPEED, workerDisplayPos } from './gather';
 import { DEMOLISH_GLYPH_PATHS } from './glyphs';
@@ -70,6 +71,7 @@ import {
   lookTargetFor,
   deliveryLookTarget,
   unloadPose,
+  smoothWalkStep,
   type SwingPose,
 } from './motion';
 import type {
@@ -1235,6 +1237,29 @@ function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData) {
   ctx.fillStyle = '#9bd67f';
   ctx.fill(S.grassB);
 
+  // 2027-01-02 — 본토 항구 도시 바닥: 깔끔한 석재·베이지·슬레이트 톤
+  //   일반 보도(체커) → 해안 산책로(밝은 석재 띠) → 광장(벽돌빛 석재 체커) → 슬레이트 아스팔트 도로 → 중앙 점선
+  ctx.fillStyle = '#e2dccf';
+  ctx.fill(S.cityPaveA);
+  ctx.fillStyle = '#d8d1c2';
+  ctx.fill(S.cityPaveB);
+  ctx.fillStyle = '#efeade';
+  ctx.fill(S.cityPromenadeA);
+  ctx.fillStyle = '#e6e0d2';
+  ctx.fill(S.cityPromenadeB);
+  ctx.fillStyle = '#dcd4c3';
+  ctx.fill(S.cityPlazaA);
+  ctx.fillStyle = '#d1c8b5';
+  ctx.fill(S.cityPlazaB);
+  ctx.fillStyle = '#8e9aa6';
+  ctx.fill(S.cityRoad);
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255, 246, 224, 0.95)';
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([8, 7]);
+  ctx.stroke(S.cityRoadLine);
+  ctx.restore();
+
   // 잔디 가장자리 — 모서리에 겹친 둥근 풀잎
   for (const b of S.fringe) {
     ctx.fillStyle = b.color;
@@ -1337,10 +1362,11 @@ function screenDir(dx: number, dy: number): 'up' | 'down' | 'left' | 'right' | u
 
 function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewState) {
   const t = v.time;
-  // 부두(항구)가 없으면 배는 아예 그리지 않는다 — 장식용 정박 배 소품 포함
+  // 부두(항구)가 없으면 배는 아예 그리지 않는다 — 장식용 정박 배 소품 포함.
+  // 2027-01-02 — 옛 랜덤 손님 배(simBoats)는 없앴다: 다니는 배는 여객선(simFerry) 한 척뿐이다.
+  // 고정 정박 배 소품은 여객선과 자리가 겹치므로 늘 숨긴다 (여객선은 boatDock 자리에 따로 그린다).
   const hasDock = v.buildings.some((b) => b.kind === 'dock');
-  // Phase 6 — 배가 접안 중이면 고정 배 소품은 숨긴다 (같은 자리에 두 척이 겹치지 않게)
-  const list: PropDef[] = !hasDock || v.simBoats.length > 0 ? S.props.filter((p) => p.kind !== 'boat') : S.props.slice();
+  const list: PropDef[] = S.props.filter((p) => p.kind !== 'boat');
 
   // 화면 밖 컬링 — 손님·배·연출이 많아져도 보이는 것만 그린다
   const halfW = v.width / 2 / v.zoom;
@@ -1390,7 +1416,11 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
   }
 
   // 2027-01-02 — 본토 관광객 — 선착장 둘레를 배회하다 출항 시각이 가까워지면 선착장으로 모여 승선한다 (고정 속도)
+  // 일꾼·섬 손님과 같은 40ms 지수 스무딩으로 표시 위치를 이어 걸어 — 프레임 사이에 튀지 않는다.
+  const seenTourists = new Set<number>();
+  let waitingNo = 0;
   for (const tm of v.simTourists ?? []) {
+    seenTourists.add(tm.id);
     let px = tm.gx;
     let py = tm.gy;
     if (v.extraMinutes > 0 && tm.phase !== 'atPier') {
@@ -1403,10 +1433,22 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         py += (dy / d) * step;
       }
     }
-    const w = iso(px, py);
+    const curT = touristDisplay.get(tm.id);
+    const dispT = v.reduceMotion
+      ? { x: px, y: py }
+      : smoothWalkStep(curT ?? null, { x: px, y: py }, frameDt, GUEST_TILES_PER_SEC);
+    touristDisplay.set(tm.id, { x: dispT.x, y: dispT.y, clock: v.time });
+    const w = iso(dispT.x, dispT.y);
+    const moving = tm.phase !== 'atPier' && Math.hypot(tm.tx - dispT.x, tm.ty - dispT.y) > 0.02;
+    const mdir = tm.tx - dispT.x - (tm.ty - dispT.y);
+    const face: 1 | -1 = moving ? (mdir > 0 ? 1 : -1) : 1;
+    // 선착장에서 배를 기다리는 관광객은 줄 순번(1부터)을 붙여 작은 번호 말풍선을 띄운다
+    let queueNo: number | undefined;
+    if (tm.phase === 'atPier') {
+      waitingNo += 1;
+      queueNo = waitingNo;
+    }
     if (!inView(w.x, w.y, 60)) continue;
-    const moving = tm.phase !== 'atPier' && Math.hypot(tm.tx - px, tm.ty - py) > 0.02;
-    const mdir = tm.tx - px - (tm.ty - py);
     list.push({
       kind: 'char',
       x: w.x,
@@ -1415,53 +1457,31 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       seed: 400 + tm.id,
       variant: `guest${tm.look}`,
       walk: moving,
-      face: moving ? (mdir > 0 ? 1 : -1) : 1,
+      face,
+      dir: moving ? screenDir(tm.tx - dispT.x, tm.ty - dispT.y) : undefined,
+      ...(queueNo !== undefined ? { queueNo } : {}),
     });
   }
-
-  // 배 — 도착(멀리→부두) · 접안 · 출발(부두→멀리) — Phase 13: 인원수에 따른 배 크기 등급(작은·중간·큰 배)
-  // 부두(항구)가 없으면 배 자체가 나타나지 않는다 — 철거 직후 남은 배도 그리지 않는다
-  for (const boat of hasDock ? v.simBoats : []) {
-    const pos = boatVisualPos(boat, v.extraMinutes, S);
-    const w = iso(pos.x, pos.y);
-    if (!inView(w.x, w.y, 140)) continue;
-    const size = boat.size ?? (boat.total <= 4 ? 'small' : boat.total <= 14 ? 'medium' : 'large');
-    const variant =
-      boat.kind === 'seaplane'
-        ? 'seaplane'
-        : boat.kind === 'balloon'
-          ? 'balloon'
-          : size === 'large'
-            ? 'boatL'
-            : size === 'medium'
-              ? 'boatM'
-              : 'boat';
-    list.push({
-      kind: 'boat',
-      x: w.x,
-      y: w.y,
-      depth: w.y / HH + S.depthOffset,
-      seed: 1000 + boat.id * 131,
-      variant,
-      passengers: boat.phase === 'leave' ? 0 : boat.remaining,
-      boatMoving: boat.phase !== 'docked',
-    });
+  for (const id of touristDisplay.keys()) {
+    if (!seenTourists.has(id)) touristDisplay.delete(id);
   }
 
-  // 2027-01-02 — 본토 선착장 ↔ 섬 항구 여객선 시간표 배 (고정 속도 항해)
+  // 2027-01-02 — 여객선 한 척 (본토 선착장 ↔ 섬 항구, 하루 1회 왕복 08:00 출항 · 22:00 회항)
+  //   배는 이 한 척뿐이다 — 옛 랜덤 손님 배(simBoats)는 그리지 않는다.
+  //   항해 중에는 ferryVisualPosition 이 항로 호길이 기준 등속으로 위치를 돌려준다 (끊김·순간이동 없음).
   if (hasDock && v.simFerry) {
     const fs = v.simFerry;
-    let fpos: { x: number; y: number } = { x: S.boatFar.x, y: S.boatFar.y };
-    if (fs.phase === 'island') fpos = { x: S.boatDock.x, y: S.boatDock.y };
-    else if (fs.phase === 'to-island' || fs.phase === 'to-mainland') {
-      const duration = Math.max(1, fs.duration);
-      const progress = Math.min(1, Math.max(0, 1 - fs.timer / duration + v.extraMinutes / duration));
-      fpos =
-        fs.phase === 'to-island'
-          ? boatRoutePointAt(S.boatFar, S.boatDock, progress)
-          : boatRoutePointAt(S.boatDock, S.boatFar, progress);
+    const fpos = ferryVisualPosition(fs, v.extraMinutes, S.boatDock, S.boatFar);
+    // 일꾼·관광객과 같은 40ms 지수 스무딩 — 프레임 끊김으로 extraMinutes 가 튀어도 배가 순간이동하지 않는다
+    let disp = fpos;
+    if (v.reduceMotion) {
+      ferryDisplay = null;
+    } else {
+      const step = smoothWalkStep(ferryDisplay, fpos, frameDt, FERRY_SPEED_TILES_PER_SEC);
+      ferryDisplay = { x: step.x, y: step.y, clock: v.time };
+      disp = { x: step.x, y: step.y };
     }
-    const fw = iso(fpos.x, fpos.y);
+    const fw = iso(disp.x, disp.y);
     if (inView(fw.x, fw.y, 140)) {
       list.push({
         kind: 'boat',
@@ -1469,7 +1489,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
         y: fw.y,
         depth: fw.y / HH + S.depthOffset,
         seed: 4242,
-        variant: fs.passengers >= 1 ? 'boatM' : 'boat',
+        variant: 'boatM',
         passengers: fs.passengers,
         boatMoving: fs.phase === 'to-island' || fs.phase === 'to-mainland',
       });
@@ -1762,8 +1782,30 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       case 'harbor':
         drawHarbor(ctx, p, t);
         break;
+      case 'cityBlock':
+        drawCityBlock(ctx, p, t);
+        break;
+      case 'cityLamp':
+        drawCityLamp(ctx, p, t);
+        break;
+      case 'shelter':
+        drawFerryShelter(ctx, p, t);
+        break;
+      case 'queuePad':
+        drawQueuePad(ctx, p);
+        break;
+      case 'gate':
+        drawBoardingGate(ctx, p, t);
+        break;
+      case 'bollard':
+        drawBollard(ctx, p);
+        break;
       default:
         break;
+    }
+    // 2027-01-02 — 본토 선착장 대기줄: 배를 기다리는 관광객 머리 위에 줄 순번 말풍선
+    if (p.queueNo !== undefined) {
+      drawQueueNoBubble(ctx, p.x, p.y - 33 - Math.abs(Math.sin(t * 2.2 + p.seed * 0.3)) * 1.5, p.queueNo);
     }
     if (p.alpha !== undefined && p.alpha < 1) ctx.globalAlpha = 1;
     if (depFx && depFx.thump > 0.001) ctx.restore();
@@ -2047,11 +2089,16 @@ function guestVisualPos(guest: IslandGuest, extraMinutes: number, _S: SceneData)
 
 
 /**
- * 손님 표시 위치 캐시 — 시뮬레이션은 1게임분(현실 1초) 단위로 뛰고 보간(extra)이
- * 프레임 끊김에 어긋나면 그만큼 순간이동처럼 보인다. 표시 위치는 목표를 향해
- * 걸음 속도 상한으로만 움직여 어떤 경우에도 튀지 않는다.
+ * 관광객(섬 손님 · 본토 관광객) 표시 위치 캐시.
+ * 시뮬레이션은 1게임분(현실 0.1초) 단위로 뛰고, 그 사이는 `extraMinutes` 만큼 미리 걸은 위치를
+ * 목표로 삼는다. 표시 위치는 일꾼(workerDisplayPos)과 같은 40ms 지수 스무딩(motion.ts smoothWalkStep)으로
+ * 목표를 따라가 — 실제 걷기 속도(2.4칸/초) 그대로 일정하게 걷고, 모서리·방향 전환·재배치에서도 튀지 않는다.
+ * 2027-01-02 이전에는 최대 이동량을 게임 분 단위 속도(GUEST_TILES_PER_GAME_MINUTE×3 = 0.72칸/초)로 잘못 잡아
+ * 표시가 목표에 3칸 넘게 뒤처질 때마다 스냅(순간이동)했다 — 단위를 현실 초(칸/초)로 바로잡았다.
  */
-const guestDisplay = new Map<number, { x: number; y: number }>();
+const guestDisplay = new Map<number, { x: number; y: number; clock: number }>();
+const touristDisplay = new Map<number, { x: number; y: number; clock: number }>();
+let ferryDisplay: { x: number; y: number; clock: number } | null = null;
 let guestDisplayClock = -1;
 let guestDisplayGrid = '';
 
@@ -2062,6 +2109,7 @@ function guestFrameDt(v: IslandViewState): number {
     // 땅 구매·확장으로 좌표가 통째로 밀린 프레임 — 섬과 함께 스냅한다
     guestDisplayGrid = grid;
     guestDisplay.clear();
+    touristDisplay.clear();
   }
   const dt = guestDisplayClock < 0 ? 0 : Math.min(0.1, Math.max(0, clock - guestDisplayClock));
   guestDisplayClock = clock;
@@ -2076,34 +2124,29 @@ function smoothedGuestPos(
 ): { x: number; y: number } {
   const target = guestVisualPos(guest, v.extraMinutes, S);
   const cur = guestDisplay.get(guest.id);
-  if (!cur || v.reduceMotion) {
-    guestDisplay.set(guest.id, { ...target });
+  if (v.reduceMotion) {
+    guestDisplay.set(guest.id, { x: target.x, y: target.y, clock: v.time });
     return target;
   }
-  const dx = target.x - cur.x;
-  const dy = target.y - cur.y;
-  const d = Math.hypot(dx, dy);
-  if (d > 3) {
-    // 셔틀 하선 같은 정당한 재배치는 스냅
-    cur.x = target.x;
-    cur.y = target.y;
-    return cur;
-  }
-  // 걷는 속도(고정 1.6칸/초)보다 조금 빠르게 따라잡되, 한 프레임에 튀지는 않는다
-  const maxStep = frameDt * GUEST_TILES_PER_GAME_MINUTE * 3;
-  if (d <= maxStep) {
-    cur.x = target.x;
-    cur.y = target.y;
-  } else if (maxStep > 0) {
-    cur.x += (dx / d) * maxStep;
-    cur.y += (dy / d) * maxStep;
-  }
-  return cur;
+  const step = smoothWalkStep(cur ?? null, target, frameDt, GUEST_TILES_PER_SEC);
+  guestDisplay.set(guest.id, { x: step.x, y: step.y, clock: v.time });
+  return { x: step.x, y: step.y };
 }
 
-/** 배가 지금 단계에서 `extraMinutes` 만큼 더 갔을 때의 격자 좌표 — 고정 속도(호길이 비례) */
-function boatVisualPos(boat: IslandBoat, extraMinutes: number, S: SceneData): { x: number; y: number } {
-  return boatVisualPosition(boat, extraMinutes, S.boatDock, S.boatFar);
+/**
+ * 검증용 — 지금 화면에 그려진 관광객(섬 손님 · 본토 관광객)의 표시 격자 좌표 스냅샷.
+ * 렌더가 실제로 쓴 스무딩 결과 그대로라 Playwright 연속 프레임 실측에 쓴다.
+ */
+export function walkDisplaySnapshot(): {
+  guests: { id: number; x: number; y: number }[];
+  tourists: { id: number; x: number; y: number }[];
+  ferry: { x: number; y: number } | null;
+} {
+  return {
+    guests: Array.from(guestDisplay.entries()).map(([id, p]) => ({ id, x: p.x, y: p.y })),
+    tourists: Array.from(touristDisplay.entries()).map(([id, p]) => ({ id, x: p.x, y: p.y })),
+    ferry: ferryDisplay ? { x: ferryDisplay.x, y: ferryDisplay.y } : null,
+  };
 }
 
 /* ---------- 가게 (5종 공용 — 카페·샌드위치·베이커리·한식·삼겹살) ---------- */
@@ -2926,6 +2969,498 @@ function drawHarbor(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   };
   buoy(gxL + deckLen + 0.55, gyT + 0.3, '#e2574a');
   buoy(gxL - 0.5, gyT + 0.45, '#f2f2f2');
+}
+
+/* ---------- 2027-01-02 — 본토 항구 도시 (도시 건물 · 가로등 · 여객선 대기 정류장 · 대기줄 표시) ---------- */
+
+interface CityLook {
+  wall: string;
+  wallShade: string;
+  roof: string;
+  roofEdge: string;
+  trim: string;
+  sign: string;
+  awning: string;
+  awningB: string;
+  glass: string;
+  floors: number;
+  h: number;
+  /** 건물 앞면 폭(칸) · 옆면 깊이(칸) */
+  w: number;
+  d: number;
+  /** shop: 차양+간판+진열창 · glass: 여객터미널(큰 유리창+블루 캐노피) · shed: 창고(큰 미닫이 문) */
+  style: 'shop' | 'glass' | 'shed';
+}
+
+/**
+ * 2027-01-02 — "본토는 정말 가지런하게 만들어진 항구도시의 일부를 보여줘야해":
+ * 본섬의 따뜻한 자연·목재 톤과 뚜렷하게 대비되는 **석재·베이지 벽 + 슬레이트 지붕 + 항구 블루 포인트**.
+ * 8채 스카이라인이 같은 지붕선 리듬(낮음·중간·높음·낮음 …)과 같은 창문 격자를 공유한다.
+ */
+const CITY_LOOKS: Record<string, CityLook> = {
+  townhouse: { wall: '#ded7c8', wallShade: '#c2b9a7', roof: '#5c6a78', roofEdge: '#434f5c', trim: '#7b8590', sign: '#3f5f7a', awning: '#4a8fb5', awningB: '#f3f8fb', glass: '#bcd8ea', floors: 2, h: 34, w: 0.9, d: 0.58, style: 'shop' },
+  shop: { wall: '#ece5d5', wallShade: '#cfc6b2', roof: '#46607a', roofEdge: '#31465c', trim: '#6c7a88', sign: '#2f6f96', awning: '#3b86b8', awningB: '#f6fbff', glass: '#cfe6f4', floors: 2, h: 36, w: 0.92, d: 0.58, style: 'shop' },
+  hotel: { wall: '#f0ebe0', wallShade: '#d2cab8', roof: '#3f5670', roofEdge: '#2c3f55', trim: '#6a7785', sign: '#24425c', awning: '#2f74a4', awningB: '#f2f8fc', glass: '#c4def0', floors: 4, h: 54, w: 0.9, d: 0.58, style: 'shop' },
+  terminal: { wall: '#eae6dc', wallShade: '#cbc6b9', roof: '#3a6a8c', roofEdge: '#28506d', trim: '#647888', sign: '#1f5d85', awning: '#2f86bd', awningB: '#eef8fd', glass: '#9fd2ef', floors: 1, h: 30, w: 1.08, d: 0.66, style: 'glass' },
+  bakery: { wall: '#f2ebdb', wallShade: '#d4cbb7', roof: '#5a6f82', roofEdge: '#414f5e', trim: '#7c8590', sign: '#8a5a3c', awning: '#d9a05b', awningB: '#fdf8ef', glass: '#ffeeb8', floors: 2, h: 34, w: 0.9, d: 0.58, style: 'shop' },
+  warehouse: { wall: '#d9d5cb', wallShade: '#bdb8ab', roof: '#56636f', roofEdge: '#3e4954', trim: '#6f7a85', sign: '#3d5568', awning: '#4d8fb0', awningB: '#eef4f8', glass: '#cfe0ea', floors: 1, h: 26, w: 1.02, d: 0.62, style: 'shed' },
+  cafeHouse: { wall: '#e7ebe4', wallShade: '#c9d0c4', roof: '#4f7078', roofEdge: '#365057', trim: '#6b7a7e', sign: '#2e6b6a', awning: '#4f9a94', awningB: '#f2fbfa', glass: '#ffe7a1', floors: 2, h: 34, w: 0.9, d: 0.58, style: 'shop' },
+};
+
+/** 본토 도시 건물 — 등각 상자 건물: 창문 격자 · 지붕 파라펫 · 차양/간판(또는 터미널 유리창/창고 문) · 옥상 설비 */
+function drawCityBlock(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const look = CITY_LOOKS[p.variant ?? 'townhouse'] ?? CITY_LOOKS.townhouse;
+  const s = p.scale ?? 1;
+  const fw = look.w * s;
+  const fd = look.d * s;
+  const c = boxCorners(p.x, p.y, fw, fd);
+  const h = look.h * s;
+  const floorH = look.style === 'shop' ? (h - 9) / look.floors : 0;
+  void t;
+
+  // 땅 그림자
+  ellipseFill(ctx, p.x + 1, p.y + 2.5, 27 * s, 8.5 * s, 'rgba(40, 46, 54, 0.2)');
+
+  /* 오른쪽(+gx) 벽면 — 그늘진 옆면 */
+  ctx.save();
+  ctx.transform(-HW, HH, 0, -1, c.right.x, c.right.y);
+  ctx.fillStyle = look.wallShade;
+  ctx.fillRect(0, 0, fd, h);
+  // 사이딩 줄눈 (석재 블록)
+  ctx.fillStyle = 'rgba(70, 80, 90, 0.14)';
+  for (let v = 5; v < h; v += 5) ctx.fillRect(0, v, fd, 0.58);
+  ctx.fillStyle = look.trim;
+  ctx.fillRect(0, 0, fd, 3.4);
+  ctx.fillStyle = 'rgba(255,255,255,0.18)';
+  ctx.fillRect(0, 3.4, fd, 0.7);
+  // 옆면 창문 (층별 2개)
+  const sideWinW = 0.17;
+  if (look.style === 'shop') {
+    for (let f = 1; f < look.floors; f += 1) {
+      for (let k = 0; k < 2; k += 1) {
+        const u = fd * (0.2 + k * 0.42);
+        const v = 5 + f * floorH + floorH * 0.22;
+        ctx.fillStyle = '#3d4d5c';
+        ctx.fillRect(u - 0.03, v - 0.8, sideWinW + 0.06, floorH * 0.5 + 1.6);
+        ctx.fillStyle = (p.seed + f * 3 + k) % 4 === 0 ? look.glass : '#ffe7a1';
+        ctx.fillRect(u, v, sideWinW, floorH * 0.5);
+      }
+    }
+  } else if (look.style === 'glass') {
+    ctx.fillStyle = look.glass;
+    ctx.fillRect(fd * 0.14, 6, fd * 0.72, h * 0.52);
+    ctx.strokeStyle = look.roofEdge;
+    ctx.lineWidth = 0.9;
+    ctx.strokeRect(fd * 0.14, 6, fd * 0.72, h * 0.52);
+  } else {
+    ctx.fillStyle = '#3f4a55';
+    ctx.fillRect(fd * 0.2, 4.4, fd * 0.6, h * 0.56);
+  }
+  ctx.restore();
+
+  /* 앞(+gy) 벽면 — 정렬된 창문 격자 · 출입구 · 처마 띠 */
+  ctx.save();
+  ctx.transform(HW, HH, 0, -1, c.left.x, c.left.y);
+  ctx.fillStyle = look.wall;
+  ctx.fillRect(0, 0, fw, h);
+  // 석재 블록 줄눈
+  ctx.fillStyle = 'rgba(70, 80, 90, 0.09)';
+  for (let v = 5; v < h; v += 5) ctx.fillRect(0, v, fw, 0.5);
+  ctx.fillStyle = look.trim;
+  ctx.fillRect(0, 0, fw, 4);
+  ctx.fillStyle = 'rgba(255,255,255,0.3)';
+  ctx.fillRect(0, 4, fw, 0.8);
+
+  if (look.style === 'shop') {
+    // 2층 이상 창문 — 3열 정렬
+    for (let f = 1; f < look.floors; f += 1) {
+      for (let k = 0; k < 3; k += 1) {
+        const u = fw * (0.13 + k * 0.28);
+        const v = 5.2 + f * floorH + floorH * 0.2;
+        ctx.fillStyle = '#3d4d5c';
+        ctx.fillRect(u - 0.03, v - 1, fw * 0.16 + 0.06, floorH * 0.5 + 1.8);
+        ctx.fillStyle = (p.seed + f * 5 + k * 2) % 4 === 0 ? look.glass : '#ffe7a1';
+        ctx.fillRect(u, v, fw * 0.16, floorH * 0.5);
+        // 창틀 십자
+        ctx.fillStyle = 'rgba(61, 77, 92, 0.55)';
+        ctx.fillRect(u + fw * 0.07, v, 0.02, floorH * 0.5);
+        ctx.fillRect(u, v + floorH * 0.23, fw * 0.16, 0.34);
+      }
+    }
+    // 1층 차양 (줄무늬) — 같은 높이·같은 줄 수
+    const awY = Math.max(5.2, floorH * 0.72);
+    const awH = Math.min(6.2, floorH * 0.3);
+    const stripes = 5;
+    const sw = fw / stripes;
+    for (let k = 0; k < stripes; k += 1) {
+      ctx.fillStyle = k % 2 === 0 ? look.awning : look.awningB;
+      ctx.fillRect(k * sw, awY, sw, awH);
+      ctx.beginPath();
+      ctx.ellipse(k * sw + sw / 2, awY, sw / 2, 1.5, 0, 0, TAU);
+      ctx.fill();
+    }
+    // 출입문 + 진열창
+    const doorH = Math.max(3.4, Math.min(awY - 4.2, 9.4));
+    ctx.fillStyle = look.trim;
+    ctx.fillRect(fw * 0.58, 4, fw * 0.24, doorH + 0.8);
+    ctx.fillStyle = '#3c4a57';
+    ctx.fillRect(fw * 0.595, 4, fw * 0.2, doorH);
+    ctx.fillStyle = '#ffe7a1';
+    ctx.fillRect(fw * 0.12, 4.8, fw * 0.36, Math.max(2.8, Math.min(awY - 5.4, 8.4)));
+    ctx.strokeStyle = look.trim;
+    ctx.lineWidth = 0.7;
+    ctx.strokeRect(fw * 0.12, 4.8, fw * 0.36, Math.max(2.8, Math.min(awY - 5.4, 8.4)));
+    // 간판 띠 (지붕 아래 — 모든 건물 같은 높이)
+    ctx.fillStyle = look.sign;
+    ctx.fillRect(fw * 0.12, h - 6.4, fw * 0.76, 4.4);
+    ctx.fillStyle = 'rgba(255,255,255,0.88)';
+    for (let k = 0; k < 3; k += 1) ctx.fillRect(fw * (0.22 + k * 0.2), h - 4.8, fw * 0.1, 1.5);
+  } else if (look.style === 'glass') {
+    // 여객터미널 — 큰 항구 블루 유리창 2개 + 블루 캐노피 띠 + 흰 간판
+    for (let k = 0; k < 2; k += 1) {
+      const u = fw * (0.1 + k * 0.44);
+      const v = 7;
+      ctx.fillStyle = look.roofEdge;
+      ctx.fillRect(u - 0.03, v - 0.9, fw * 0.36 + 0.06, h * 0.44 + 1.8);
+      ctx.fillStyle = look.glass;
+      ctx.fillRect(u, v, fw * 0.36, h * 0.44);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.moveTo(u + fw * 0.02, v + 0.6);
+      ctx.lineTo(u + fw * 0.14, v + 0.6);
+      ctx.lineTo(u + fw * 0.06, v + h * 0.44 - 0.6);
+      ctx.lineTo(u - fw * 0.02 + fw * 0.02, v + h * 0.44 - 0.6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = look.roofEdge;
+      ctx.fillRect(u + fw * 0.175, v, 0.025, h * 0.44);
+    }
+    // 캐노피 띠
+    ctx.fillStyle = look.awning;
+    ctx.fillRect(0, h - 8.4, fw, 3.6);
+    ctx.fillStyle = look.awningB;
+    ctx.fillRect(0, h - 9.2, fw, 0.9);
+    // 중앙 입구
+    ctx.fillStyle = look.roofEdge;
+    ctx.fillRect(fw * 0.41, 4, fw * 0.18, 7.6);
+    ctx.fillStyle = '#ffe7a1';
+    ctx.fillRect(fw * 0.43, 4.6, fw * 0.14, 6.4);
+    // ⛴ 간판
+    ctx.fillStyle = '#ffffff';
+    const sw = fw * 0.3;
+    rrPath(ctx, fw / 2 - sw / 2, h - 5.4, sw, 4.6, 1.8);
+    ctx.fill();
+    ctx.fillStyle = look.sign;
+    ctx.font = '800 6.2px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('⛴ FERRY', fw / 2, h - 2.9);
+  } else {
+    // 창고 — 큰 미닫이 문 + 작은 창
+    ctx.fillStyle = look.roofEdge;
+    ctx.fillRect(fw * 0.28, 4, fw * 0.44, h * 0.62);
+    ctx.fillStyle = '#4b5865';
+    ctx.fillRect(fw * 0.3, 4.4, fw * 0.4, h * 0.6);
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    for (let v = 6; v < 4 + h * 0.6; v += 3.4) ctx.fillRect(fw * 0.3, v, fw * 0.4, 0.5);
+    ctx.fillStyle = '#ffe7a1';
+    ctx.fillRect(fw * 0.08, 8, fw * 0.12, 5);
+    ctx.fillRect(fw * 0.8, 8, fw * 0.12, 5);
+  }
+  ctx.restore();
+
+  /* 지붕 + 파라펫(지붕선) + 옥상 설비 */
+  const lift = h + 2.2;
+  ctx.beginPath();
+  ctx.moveTo(c.top.x, c.top.y - lift);
+  ctx.lineTo(c.right.x, c.right.y - lift);
+  ctx.lineTo(c.bt.x, c.bt.y - lift);
+  ctx.lineTo(c.left.x, c.left.y - lift);
+  ctx.closePath();
+  ctx.fillStyle = look.roof;
+  ctx.fill();
+  ctx.strokeStyle = look.roofEdge;
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 파라펫 — 지붕 가장자리 한 겹 밝게
+  ctx.fillStyle = 'rgba(255,255,255,0.2)';
+  ctx.beginPath();
+  ctx.moveTo(c.top.x, c.top.y - lift);
+  ctx.lineTo(c.right.x, c.right.y - lift);
+  ctx.lineTo((c.right.x + c.bt.x) / 2, (c.right.y + c.bt.y) / 2 - lift);
+  ctx.lineTo((c.top.x + c.left.x) / 2, (c.top.y + c.left.y) / 2 - lift);
+  ctx.closePath();
+  ctx.fill();
+  // 처마 앞선 (지붕 앞 모서리 — 모든 건물 같은 두께)
+  ctx.strokeStyle = 'rgba(20, 34, 48, 0.35)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.moveTo(c.left.x, c.left.y - lift + 1);
+  ctx.lineTo(c.bt.x, c.bt.y - lift + 1);
+  ctx.lineTo(c.right.x, c.right.y - lift + 1);
+  ctx.stroke();
+  // 옥상 설비 (물탱크 / 공조기 / 환기구 — seed 로 종류, 높이는 낮게)
+  const rx = (c.top.x + c.right.x + c.left.x + c.bt.x) / 4;
+  const ry = (c.top.y + c.right.y + c.left.y + c.bt.y) / 4 - lift;
+  const rd = p.seed % 3;
+  if (rd === 0) {
+    ctx.fillStyle = '#8c98a4';
+    ctx.fillRect(rx - 5, ry - 7, 5, 8);
+    ctx.fillStyle = '#5c6975';
+    ctx.fillRect(rx - 6, ry - 8.4, 7, 1.8);
+  } else if (rd === 1) {
+    ctx.fillStyle = '#b3bfc9';
+    rrPath(ctx, rx - 6, ry - 6, 12, 6, 1.8);
+    ctx.fill();
+    ctx.fillStyle = '#7e8c99';
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 6, 6, 2.2, 0, 0, TAU);
+    ctx.fill();
+  } else {
+    ctx.fillStyle = '#7a8894';
+    rrPath(ctx, rx - 2.6, ry - 7, 5.2, 7, 1.4);
+    ctx.fill();
+    ctx.fillStyle = '#a9b6c1';
+    ctx.beginPath();
+    ctx.ellipse(rx, ry - 7, 2.6, 1.1, 0, 0, TAU);
+    ctx.fill();
+  }
+}
+
+/** 여객선 탑승구 아치 — 잔교 입구의 항구 블루 아치 게이트 (두 기둥 + ⛴ FERRY 간판) */
+function drawBoardingGate(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const s = p.scale ?? 1;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(s, s);
+  // 기둥 그림자
+  ellipseFill(ctx, -25, 1.5, 7, 2.6, 'rgba(30, 44, 56, 0.22)');
+  ellipseFill(ctx, 25, 1.5, 7, 2.6, 'rgba(30, 44, 56, 0.22)');
+  // 두 기둥 (석재 받침 + 항구 블루 기둥)
+  for (const dx of [-25, 25]) {
+    ctx.fillStyle = '#cfd6dc';
+    rrPath(ctx, dx - 4.6, -6, 9.2, 7, 2);
+    ctx.fill();
+    ctx.fillStyle = '#2f7fb5';
+    rrPath(ctx, dx - 3.2, -34, 6.4, 29, 2.2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.fillRect(dx - 2.4, -33, 1.6, 27);
+  }
+  // 아치 상단 빔
+  ctx.beginPath();
+  ctx.moveTo(-31, -34);
+  ctx.quadraticCurveTo(0, -46, 31, -34);
+  ctx.lineTo(31, -27.5);
+  ctx.quadraticCurveTo(0, -39.5, -31, -27.5);
+  ctx.closePath();
+  ctx.fillStyle = '#2f7fb5';
+  ctx.fill();
+  ctx.strokeStyle = '#1e5a84';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 흰 간판 판 + ⛴
+  rrPath(ctx, -19, -41.5, 38, 13.5, 4);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#1e5a84';
+  ctx.lineWidth = 1.1;
+  ctx.stroke();
+  ctx.fillStyle = '#1e5a84';
+  ctx.font = '800 8px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⛴ FERRY', 0, -34.2);
+  // 작은 깃발 (산들바람)
+  const wave = Math.sin(t * 2.2 + p.seed) * 1.4;
+  ctx.fillStyle = '#e2574a';
+  ctx.beginPath();
+  ctx.moveTo(25, -46);
+  ctx.quadraticCurveTo(33, -45 + wave, 38, -43.5 + wave * 0.6);
+  ctx.lineTo(25, -40);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 볼라드(차단 기둥) — 광장 경계에 같은 간격으로 선 흰 석재 기둥 (파란 띠) */
+function drawBollard(ctx: CanvasRenderingContext2D, p: PropDef) {
+  const s = p.scale ?? 1;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(s, s);
+  groundShadow(ctx, 0, 1, 4.2, 1.7, 0.2);
+  ctx.fillStyle = '#eef1f3';
+  rrPath(ctx, -2.6, -9.5, 5.2, 10, 2.2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(90, 106, 120, 0.6)';
+  ctx.lineWidth = 0.7;
+  ctx.stroke();
+  ctx.fillStyle = '#2f7fb5';
+  ctx.fillRect(-2.6, -6.8, 5.2, 1.9);
+  ctx.fillStyle = '#aeb9c3';
+  ctx.beginPath();
+  ctx.ellipse(0, -9.5, 2.6, 1.1, 0, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 본토 가로등 — 가는 기둥 + 은은하게 숨 쉬는 전구 (밤에는 scene lights 가 불빛을 얹는다) */
+function drawCityLamp(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const s = p.scale ?? 1;
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.scale(s, s);
+  groundShadow(ctx, 0, 1.2, 6.5, 2.4, 0.22);
+  ctx.fillStyle = '#47535e';
+  rrPath(ctx, -1.6, -27, 3.2, 28, 1.4);
+  ctx.fill();
+  ctx.fillStyle = '#36414b';
+  rrPath(ctx, -3.4, -3.4, 6.8, 4.4, 1.6);
+  ctx.fill();
+  const glow = 0.75 + 0.25 * Math.sin(t * 2.6 + p.seed);
+  ctx.fillStyle = `rgba(255, 231, 161, ${glow.toFixed(3)})`;
+  ctx.beginPath();
+  ctx.arc(0, -29.5, 3.9, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = '#36414b';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = '#36414b';
+  rrPath(ctx, -4.8, -34.2, 9.6, 2.8, 1.4);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, -35.2, 1.5, 0, TAU);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** 여객선 대기 정류장 — 청록 캐노피 + 나무 벤치 + ⛴ 표지판 (잔교 옆 광장) */
+function drawFerryShelter(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
+  const s = p.scale ?? 1;
+  const x = p.x;
+  const y = p.y;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(s, s);
+  ellipseFill(ctx, 0, 3, 27, 9, 'rgba(30, 50, 60, 0.18)');
+  // 바닥 매트
+  ctx.fillStyle = '#ece6d9';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 24, 7.5, 0, 0, TAU);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(120, 110, 95, 0.5)';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  // 벤치
+  ctx.fillStyle = '#8a5a30';
+  ctx.fillRect(-13, -5, 2.2, 6);
+  ctx.fillRect(10.8, -5, 2.2, 6);
+  ctx.fillStyle = '#b07a45';
+  rrPath(ctx, -15, -9.5, 30, 4.6, 1.8);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.22)';
+  ctx.fillRect(-14, -9.2, 28, 1.2);
+  // 기둥
+  ctx.fillStyle = '#5d6a76';
+  ctx.fillRect(-19, -26, 2.4, 27);
+  ctx.fillRect(16.6, -26, 2.4, 27);
+  // 캐노피 지붕
+  ctx.beginPath();
+  ctx.moveTo(-27, -24);
+  ctx.lineTo(-2, -34);
+  ctx.lineTo(27, -24);
+  ctx.lineTo(22, -17.5);
+  ctx.lineTo(-22, -17.5);
+  ctx.closePath();
+  ctx.fillStyle = '#2f8f86';
+  ctx.fill();
+  ctx.strokeStyle = '#1f6862';
+  ctx.lineWidth = 1;
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(255,255,255,0.55)';
+  ctx.fillRect(-20, -19.4, 40, 1.4);
+  // ⛴ 표지판 (기둥 + 흰 판)
+  ctx.fillStyle = '#4a5560';
+  ctx.fillRect(20.5, -38, 2.2, 40);
+  rrPath(ctx, 9, -50, 26, 16, 4);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#2f8f86';
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = '#1f6f68';
+  ctx.font = '700 10px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('⛴', 22, -41.6);
+  void t;
+  ctx.restore();
+}
+
+/** 선착장 대기줄 바닥 표시 — 잔교 앞 광장에 그려 둔 밝은 대기 구역(점선 테두리) + 발자국 네 곳 */
+function drawQueuePad(ctx: CanvasRenderingContext2D, p: PropDef) {
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  // 잔교 앞 광장에 놓인 등각 사각형 (대기줄 반경 1.3칸 × 0.55칸)
+  const corners: [number, number][] = [
+    [-1.28, -0.52],
+    [1.28, -0.52],
+    [1.28, 0.52],
+    [-1.28, 0.52],
+  ];
+  ctx.beginPath();
+  corners.forEach(([dgx, dgy], i) => {
+    const px = (dgx - dgy) * HW;
+    const py = (dgx + dgy) * HH;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  });
+  ctx.closePath();
+  ctx.fillStyle = 'rgba(255, 250, 235, 0.62)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(47, 143, 134, 0.72)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  // 발자국 네 곳 — 관광객 네 명이 1렬로 서는 자리 (간격 0.62칸)
+  for (let i = 0; i < 4; i += 1) {
+    const dgx = (i - 1.5) * 0.62;
+    const dgy = -0.05;
+    const fx = (dgx - dgy) * HW;
+    const fy = (dgx + dgy) * HH + 2.4;
+    ctx.fillStyle = 'rgba(47, 143, 134, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(fx - 2.2, fy, 2.2, 1.4, 0.3, 0, TAU);
+    ctx.ellipse(fx + 2.2, fy + 0.6, 2.2, 1.4, 0.3, 0, TAU);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** 선착장 대기줄 순번 말풍선 — 배를 기다리는 관광객 머리 위의 작은 흰 풍선 (1·2·3·4) */
+function drawQueueNoBubble(ctx: CanvasRenderingContext2D, x: number, y: number, no: number) {
+  ctx.save();
+  ctx.fillStyle = '#2f8f86';
+  ctx.beginPath();
+  ctx.moveTo(x - 3, y + 7.4);
+  ctx.lineTo(x, y + 11.4);
+  ctx.lineTo(x + 3, y + 7.4);
+  ctx.closePath();
+  ctx.fill();
+  rrPath(ctx, x - 8.5, y - 8, 17, 16, 7);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+  ctx.strokeStyle = '#2f8f86';
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = '#1f6f68';
+  ctx.font = '800 9.5px "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(no), x, y + 0.4);
+  ctx.restore();
 }
 
 /* ---------- 배 (돛단배 · 여객선 · 수상비행기 · 열기구 · 크루즈 · 셔틀) ---------- */

@@ -39,12 +39,10 @@ import {
   shuttleStops,
   type Landmasses,
 } from './archipelago';
-import { CRUISE_ARRIVAL_MINUTE, CRUISE_GUESTS, cruiseDueToday, marketingInflow, isShopPromoted, SHOP_AD_ROUTING_MULT, CONTINUOUS_FIRST_MINUTE, CONTINUOUS_INTERVAL, CONTINUOUS_LAST_MINUTE, CONTINUOUS_MIN_GUESTS, CONTINUOUS_MAX_GUESTS } from './marketing';
-import { flowInflowMult, seasonInflowMult, weatherInflowMult } from './season';
+import { isShopPromoted, SHOP_AD_ROUTING_MULT } from './marketing';
 import {
   appealDeltaFor,
   appealDirection,
-  appealInflowMult,
   clampAppeal,
   guestFinalSatisfaction,
   moodForSatisfaction,
@@ -54,7 +52,6 @@ import {
 } from './appeal';
 import { pickGuestComment } from './comments';
 import { advanceGather } from './gather';
-import { boatTransportMult } from './upgrades';
 import {
   cafeAffordableMenus,
   cafeCheapestUnlockedPrice,
@@ -65,16 +62,15 @@ import {
 } from './cafe';
 import {
   createInitialFerry,
-  FERRY_ISLAND_DWELL_MINUTES,
+  FERRY_ISLAND_DEPARTURE,
+  FERRY_MAINLAND_DEPARTURE,
   FERRY_PIER_HEAD_MINUTES,
-  FERRY_LAST_MAINLAND_DEPARTURE,
   GUEST_BUDGET_MAX,
   GUEST_BUDGET_MIN,
   GUEST_TILES_PER_GAME_MINUTE,
   boatTravelGameMinutes,
   mainlandPierSpot,
   moveTouristFixedSpeed,
-  nextMainlandDepartureAtOrAfter,
   nextWanderTarget,
   resetFerryForDay,
   rollGuestBudget,
@@ -123,7 +119,6 @@ import type {
   ReviewEntry,
   ReviewMood,
   Season,
-  SpecialGuestKind,
   StockLot,
 } from './types';
 
@@ -152,41 +147,9 @@ export function shopAcceptingOrders(kind: string, minute: number): boolean {
 export function queuePatience(guestId: number): number {
   return 14 + (guestId % 7);
 }
-/** 정기 돛단배 도착 시각 — 10:00 · 14:00 · 18:00 (게임 분) */
-export const REGULAR_ARRIVAL_MINUTES = [10 * 60, 14 * 60, 18 * 60];
-/** 정기 돛단배 정원 3명 (GDD §10-G ③) */
-export const REGULAR_BOAT_SIZE = 3;
-/** Phase 13 — 끊임없는 수시 배: 06:30 ~ 01:00 30게임분마다 2~3명 (배율로 스케일) */
-export const OCCASIONAL_FIRST_MINUTE = CONTINUOUS_FIRST_MINUTE;
-export const OCCASIONAL_INTERVAL = CONTINUOUS_INTERVAL;
-export const OCCASIONAL_LAST_MINUTE = CONTINUOUS_LAST_MINUTE;
-export const OCCASIONAL_MIN_GUESTS = CONTINUOUS_MIN_GUESTS;
-export const OCCASIONAL_MAX_GUESTS = CONTINUOUS_MAX_GUESTS;
-
-/** Phase 13 — 배 크기 등급: 작은 배 1~4 · 중간 배 5~14 · 큰 배 15명+ */
-export function boatSizeFor(passengers: number): 'small' | 'medium' | 'large' {
-  if (passengers <= 4) return 'small';
-  if (passengers <= 14) return 'medium';
-  return 'large';
-}
-
-/* ---------- Phase 10 — 교통 진화 (GDD §5-1 · §10-G ③) ---------- */
-/** 여객선 — Lv.3 해금 · 12명 · 11:00 · 16:00 */
-export const FERRY_LEVEL = 3;
-export const FERRY_GUESTS = 12;
-export const FERRY_ARRIVAL_MINUTES = [11 * 60, 16 * 60];
-/** 수상비행기 — Lv.5 해금 · 16명 · 12:00 1회 */
-export const SEAPLANE_LEVEL = 5;
-export const SEAPLANE_GUESTS = 16;
-export const SEAPLANE_ARRIVAL_MINUTE = 12 * 60;
-/** 열기구 — Lv.5 해금 · VIP 2명 · 맑은 날 17:00 (바람·비·눈이면 중단) */
-export const BALLOON_LEVEL = 5;
-export const BALLOON_VIP_GUESTS = 2;
-export const BALLOON_ARRIVAL_MINUTE = 17 * 60;
-/** 대형 크루즈 — Lv.7 해금 · 성수기(21~28일) · 60명 · 11:00 하루 한 번 */
-export const CRUISE_LEVEL = 7;
-export const CRUISE_NATURAL_GUESTS = 60;
-export const PEAK_START_DAY = 21;
+/* ---------- 2027-01-02 — 교통은 본토 ↔ 섬 항구 여객선 1척(하루 1회 왕복 08:00 · 22:00)뿐이다 ----------
+ * 옛 랜덤 손님 배(정기 돛단배 · 수시 배 · 여객선 12명 · 수상비행기 · 열기구 · 크루즈)는 없앴다.
+ * (ferry.ts FERRY_MAINLAND_DEPARTURE · FERRY_ISLAND_DEPARTURE · guests.ts stepMinute 여객선 블록) */
 
 export type TransportStage = 'sailboat' | 'ferry' | 'seaplane' | 'balloon' | 'cruise';
 
@@ -209,14 +172,11 @@ export function transportInfo(state: Pick<IslandState, 'island'>): TransportInfo
 
 /**
  * 2027-01-02 — 관광객 걷기 속도는 일꾼처럼 **고정 현실시간 속도(월드 칸/초)** 로 이동한다.
- * (지형·돌길에 따라 빨라지고 느려지지 않는다 — ferry.ts GUEST_TILES_PER_SEC 1.6칸/초 = 게임 1분당 0.16칸)
+ * (지형·돌길에 따라 빨라지고 느려지지 않는다 — ferry.ts GUEST_TILES_PER_SEC 2.4칸/초 = 게임 1분당 0.24칸)
  */
 export const WALK_TILES_PER_MINUTE = GUEST_TILES_PER_GAME_MINUTE;
 export { GRASS_TILES_PER_MINUTE, PATH_TILES_PER_MINUTE };
 export { GUEST_BUDGET_MIN, GUEST_BUDGET_MAX };
-/** 배 도착·출발 연출 길이 (게임 분) — 지도 바깥 먼 바다에서 오가므로 그만큼 길게 */
-export const BOAT_ARRIVE_MINUTES = 10;
-export const BOAT_LEAVE_MINUTES = 9;
 /** 반응 말풍선을 띄우고 서 있는 시간 (게임 분) */
 export const REACT_MINUTES = 2;
 /** 연출이 떠 있는 시간 (게임 분) */
@@ -433,21 +393,11 @@ export function pensionMorningCondition(state: IslandState, building: IslandStat
 
 /* ---------- 초기 상태 ---------- */
 
-/** 새 게임(또는 v2→v3 마이그레이션)의 손님 시뮬레이션 상태 — 지금 시각보다 지난 배는 건너뛴다 */
+/** 새 게임(또는 v2→v3 마이그레이션)의 손님 시뮬레이션 상태 — 옛 랜덤 배 시간표 칸은 비워 둔다 (2027-01-02 여객선 1척만 운항) */
 export function createInitialSim(minute: number = 6 * 60, dayIndex: number = 0, influencerInvited: boolean = false): GuestSimState {
-  let nextRegularIndex = 0;
-  while (
-    nextRegularIndex < REGULAR_ARRIVAL_MINUTES.length &&
-    REGULAR_ARRIVAL_MINUTES[nextRegularIndex] <= minute
-  ) {
-    nextRegularIndex += 1;
-  }
-  let nextOccasionalMinute: number | null = OCCASIONAL_FIRST_MINUTE;
-  if (minute >= OCCASIONAL_FIRST_MINUTE) {
-    const steps = Math.floor((minute - OCCASIONAL_FIRST_MINUTE) / OCCASIONAL_INTERVAL) + 1;
-    nextOccasionalMinute = OCCASIONAL_FIRST_MINUTE + steps * OCCASIONAL_INTERVAL;
-  }
-  if (nextOccasionalMinute !== null && nextOccasionalMinute > OCCASIONAL_LAST_MINUTE) nextOccasionalMinute = null;
+  void minute;
+  const nextRegularIndex = 0;
+  const nextOccasionalMinute: number | null = null;
   const todaySpecial = rollDailySpecial(dayIndex, influencerInvited);
   return {
     guests: [],
@@ -477,12 +427,10 @@ export function resetGuestDay(state: IslandState): IslandState {
   const stays = sim.guests
     .filter((g) => g.phase === 'stay')
     .map((g) => ({ ...g, visitsLeft: 0, timer: 0 }));
-  // 2027-01-02 — 새 날: 본토 관광객·여객선 시간표를 다시 연다 (부두가 있을 때만)
-  const hasDock = state.buildings.some((b) => b.kind === 'dock');
-  const touristSeed = Math.floor(Math.max(0, Math.min(0xffffffff, sim.seed + dayIndex * 7919 + 13)));
-  const spawned = hasDock
-    ? spawnMainlandTouristsForDay(state.island.width, state.island.height, 6 * 60, touristSeed, sim.nextId)
-    : { tourists: [], nextId: sim.nextId };
+  // 2027-01-02 — 새 날: 본토 관광객·여객선 시간표를 다시 연다 (항구(부두) 유무와 상관없이 본토 관광객은 늘 배회한다)
+  const dayOffset = Math.floor(Math.abs(dayIndex * 7919 + 13));
+  const touristSeed = Math.floor(Math.max(0, Math.min(0xffffffff, sim.seed + dayOffset)));
+  const spawned = spawnMainlandTouristsForDay(state.island.width, state.island.height, 6 * 60, touristSeed, sim.nextId);
   return {
     ...state,
     sim: {
@@ -492,7 +440,7 @@ export function resetGuestDay(state: IslandState): IslandState {
       fx: [],
       todayGuests: 0,
       nextRegularIndex: 0,
-      nextOccasionalMinute: OCCASIONAL_FIRST_MINUTE,
+      nextOccasionalMinute: null,
       todaySpecial: rollDailySpecial(dayIndex, invited),
       specialSpawned: { critic: false, influencer: false },
       viralBoats: 0,
@@ -698,11 +646,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   let ferry = sim.ferry ? { ...sim.ferry } : createInitialFerry();
   let mainlandTourists = (sim.mainlandTourists ?? []).map((t) => ({ ...t }));
   let ferryChanged = false;
-  // 부두가 없으면 배는 아예 나오지 않는다 — 옛 저장·철거로 남은 배도 즉시 치운다
-  let boats: IslandBoat[] = (state.buildings.some((b) => b.kind === 'dock') ? sim.boats : []).map((boat) => ({
-    ...boat,
-    ...(boat.specialQueue ? { specialQueue: [...boat.specialQueue] } : {}),
-  }));
+  // 옛 랜덤 손님 배(simBoats)는 없앴다 — 옛 저장에 남은 배도 첫 틱에서 즉시 치운다 (sim.boats 는 늘 빈 배열)
+  let boats: IslandBoat[] = [];
   let guests: IslandGuest[] = sim.guests.map((guest) => ({ ...guest }));
   let fx: IslandFx[] = sim.fx.filter((item) => minute - item.born < item.ttl);
   let nextId = sim.nextId;
@@ -761,134 +706,83 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     if (archChanged) archipelago = { ...archipelago, shuttle };
   }
 
-  /* ① 배 도착 —— 돛단배(정기·수시) + Phase 10 교통 진화: 여객선(Lv.3) · 수상비행기(Lv.5) · 열기구 VIP(Lv.5) ·
-   *    대형 크루즈(Lv.7 성수기·축제일 · 마케팅 예약) — 정원에 마케팅 × 날씨 × 계절 구간/축제 × 러시/급감 배율 */
-  const inflow = marketingInflow(state);
-  const inflowMult =
-    inflow.mult *
-    weatherInflowMult(state.weather.today) *
-    seasonInflowMult(state.time) *
-    flowInflowMult(state.flow, today) *
-    // Phase 13 — 섬 매력도: 낮은 매력도면 배가 작고 사람이 적게, 높으면 중간·큰 배로 스케일업
-    appealInflowMult(state.appeal);
+  /* ① 배 도착 — 2027-01-02: 옛 랜덤 손님 배(simBoats: 돛단배·수시배·여객선 12명·수상비행기·열기구·크루즈)는 완전히 없앴다.
+   *    손님은 오직 본토 선착장 ↔ 섬 항구 여객선 한 척(simFerry · 하루 1회 왕복 08:00 출항 / 22:00 회항)으로만 온다.
+   *    부두를 짓기 전에는 배가 나오지 않는다 — 옛 저장·철거로 남은 배도 즉시 치운다 (sim.boats 는 늘 빈 배열). */
   const hasDock = state.buildings.some((b) => b.kind === 'dock');
-  const spawnBoat = (
-    kind: IslandBoat['kind'],
-    baseSize: number,
-    extra: { vip?: boolean } = {},
-  ) => {
-    // 부두를 짓기 전에는 관광객 배가 들어오지 않는다
-    if (!hasDock) return;
-    let size = Math.max(1, Math.round(baseSize * inflowMult * boatTransportMult(state.gather)));
-    let boosted = inflow.flyer || inflow.sns || kind === 'cruise';
-    if (viralBoats > 0) {
-      size = Math.min(baseSize * 2, size * 2);
-      viralBoats -= 1;
-      boosted = true;
-    }
-    size = Math.min(MAX_BOAT_PASSENGERS, Math.max(1, size));
-    const specialQueue: SpecialGuestKind[] = [];
-    const canHostSpecial = kind === 'regular' || (kind === 'occasional' && nextRegularIndex >= REGULAR_ARRIVAL_MINUTES.length);
-    if (canHostSpecial) {
-      if (sim.todaySpecial.critic && !specialSpawned.critic) {
-        specialQueue.push('critic');
-        specialSpawned = { ...specialSpawned, critic: true };
-      }
-      if (sim.todaySpecial.influencer && !specialSpawned.influencer) {
-        specialQueue.push('influencer');
-        specialSpawned = { ...specialSpawned, influencer: true };
-      }
-    }
-    boats.push({
-      id: nextId++,
-      kind,
-      remaining: size,
-      total: size,
-      phase: 'arrive',
-      // 2027-01-02 — 배 항해는 거리와 상관없이 고정 현실시간 속도(칸/초): 항해 시간 = 항로 길이 / 속도
-      timer: boatTravelGameMinutes(dock.boatFar, dock.boatDock),
-      duration: boatTravelGameMinutes(dock.boatFar, dock.boatDock),
-      size: boatSizeFor(size),
-      ...(specialQueue.length > 0 ? { specialQueue } : {}),
-      ...(boosted ? { boosted: true } : {}),
-      ...(extra.vip ? { vip: true } : {}),
-    });
-  };
-  while (nextRegularIndex < REGULAR_ARRIVAL_MINUTES.length && REGULAR_ARRIVAL_MINUTES[nextRegularIndex] <= minute) {
-    // 저장을 건너뛰어 시각이 크게 뛴 경우 지난 배를 몰아서 부르지 않는다
-    if (minute - REGULAR_ARRIVAL_MINUTES[nextRegularIndex] <= 1) spawnBoat('regular', REGULAR_BOAT_SIZE);
-    nextRegularIndex += 1;
-  }
-  const occasionalInterval = CONTINUOUS_INTERVAL;
-  while (nextOccasionalMinute !== null && nextOccasionalMinute <= minute) {
-    const at = nextOccasionalMinute;
-    const collidesWithRegular = REGULAR_ARRIVAL_MINUTES.includes(at);
-    if (at <= OCCASIONAL_LAST_MINUTE && !collidesWithRegular && minute - at <= 1) {
-      const span = OCCASIONAL_MAX_GUESTS - OCCASIONAL_MIN_GUESTS + 1;
-      spawnBoat('occasional', OCCASIONAL_MIN_GUESTS + Math.floor(rand() * span));
-    }
-    const nextAt = at + occasionalInterval;
-    nextOccasionalMinute = nextAt <= OCCASIONAL_LAST_MINUTE ? nextAt : null;
-  }
-  // Phase 10 — 교통 진화 (GDD §10-G ③): 여객선 12명(Lv.3 · 11:00·16:00) · 수상비행기 16명(Lv.5 · 12:00)
-  if (FERRY_ARRIVAL_MINUTES.includes(minute)) {
-    spawnBoat('ferry', FERRY_GUESTS);
-  }
-  if (minute === SEAPLANE_ARRIVAL_MINUTE) {
-    spawnBoat('seaplane', SEAPLANE_GUESTS);
-  }
-  // 열기구 VIP 2명 — Lv.5 · 맑은 날(맑음·무지개) 17:00 · 바람·비·눈이면 중단
-  if (minute === BALLOON_ARRIVAL_MINUTE && (state.weather.today === 'sunny' || state.weather.today === 'rainbow')) {
-    spawnBoat('balloon', BALLOON_VIP_GUESTS, { vip: true });
-  }
-  // 대형 크루즈 60명 — Lv.7 성수기·축제일 11:00 하루 한 번 + 마케팅 예약 크루즈
-  const naturalCruise =
-    state.time.day >= PEAK_START_DAY && minute === CRUISE_ARRIVAL_MINUTE && marketing.cruiseDoneDay !== today;
-  if ((cruiseDueToday(state, today) || naturalCruise) && minute >= CRUISE_ARRIVAL_MINUTE && minute <= CRUISE_ARRIVAL_MINUTE + 1) {
-    spawnBoat('cruise', kindSizeFor('cruise'));
-    marketing = { ...marketing, cruiseDoneDay: today };
-    marketingChanged = true;
-  }
-
-  /* ② 배 진행 — arrive(6분, 바다에서 들어와 정박) → docked(손님 수 + 1분, 한 명씩 하선) → leave(5분) */
-  const leavingBoatIds = new Set<number>();
   const queueLenOf = (shopId: string) => guests.filter((g) => g.phase === 'queue' && g.shopId === shopId).length;
 
-  /* ②-1 2027-01-02 — 본토 관광객 배회 + 여객선 시간표 (항구(부두)가 1개 이상일 때만 운항) */
+  /* ② 본토 관광객 배회 + 여객선 시간표 (2027-01-02 — 하루 1회 왕복: 08:00 본토 출항 / 22:00 섬 회항) */
   const ferryPier = mainlandPier(state.island.width, state.island.height);
   const ferryBoardedIds = new Set<number>();
   const FW = state.island.width;
   const FH = state.island.height;
-  if (!hasDock || !ferryPier) {
-    // 항구 0개 — 여객선은 절대 운항하지 않고 본토 관광객도 없다
-    if (ferry.phase !== 'mainland' || ferry.passengers !== 0 || ferry.timer !== 0) {
-      ferry = { ...ferry, phase: 'mainland', timer: 0, duration: 0, passengers: 0 };
+  const resetIdleFerry = () => {
+    if (
+      ferry.phase !== 'mainland' ||
+      ferry.passengers !== 0 ||
+      ferry.timer !== 0 ||
+      ferry.duration !== 0 ||
+      ferry.nextMainlandDepart !== FERRY_MAINLAND_DEPARTURE ||
+      ferry.nextIslandDepart !== FERRY_ISLAND_DEPARTURE
+    ) {
+      ferry = {
+        ...ferry,
+        phase: 'mainland',
+        timer: 0,
+        duration: 0,
+        passengers: 0,
+        nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
+        nextIslandDepart: FERRY_ISLAND_DEPARTURE,
+      };
       ferryChanged = true;
     }
+  };
+  if (!ferryPier) {
+    // 작은 월드(본토 없음) — 여객선도 본토 관광객도 없다
+    resetIdleFerry();
     if (mainlandTourists.length > 0) {
       mainlandTourists = [];
       ferryChanged = true;
     }
   } else {
-    // 부두가 새로 지어졌거나 새 날 — 오늘 남은 본토 출항 시각의 관광객을 채운다
-    if (!mainlandTourists.some((t) => t.departAt >= minute) && minute < FERRY_LAST_MAINLAND_DEPARTURE) {
+    // ②-1 본토 관광객 — 항구(부두) 유무와 상관없이 본토 육지를 배회한다 (승선·출항은 부두가 있을 때만)
+    if (mainlandTourists.length === 0) {
       const seeded = spawnMainlandTouristsForDay(FW, FH, minute, (sim.seed + today * 7919 + minute) >>> 0, nextId);
       if (seeded.tourists.length > 0) {
-        mainlandTourists = [...mainlandTourists, ...seeded.tourists];
+        mainlandTourists = seeded.tourists;
         nextId = seeded.nextId;
         ferryChanged = true;
       }
     }
-    const travelMinutes = boatTravelGameMinutes(dock.boatDock, dock.boatFar);
-    // 본토 관광객 배회 — 고정 현실시간 속도(칸/초). 출항 시각이 가까워지면 선착장으로 모인다
     mainlandTourists.forEach((t, index) => {
-      if (t.phase === 'wander') {
-        if (minute >= t.departAt - FERRY_PIER_HEAD_MINUTES) {
-          const spot = mainlandPierSpot(index, ferryPier, FW, FH);
-          t.tx = spot.x;
-          t.ty = spot.y;
-          t.phase = 'toPier';
-        } else if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) {
+      if (t.phase === 'atPier') {
+        t.tx = t.gx;
+        t.ty = t.gy;
+        return;
+      }
+      // 08:00 출항 50게임분 전(07:10)부터 선착장으로 모인다 — 부두가 있고 배가 본토에 있을 때만
+      if (
+        t.phase === 'wander' &&
+        hasDock &&
+        ferry.phase === 'mainland' &&
+        minute >= t.departAt - FERRY_PIER_HEAD_MINUTES &&
+        minute <= t.departAt + 1
+      ) {
+        const spot = mainlandPierSpot(index, ferryPier, FW, FH);
+        t.tx = spot.x;
+        t.ty = spot.y;
+        t.phase = 'toPier';
+      }
+      if (t.phase === 'toPier') {
+        if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) {
+          t.phase = 'atPier';
+          t.tx = t.gx;
+          t.ty = t.gy;
+        }
+      } else if (t.phase === 'wander') {
+        // 고정 현실시간 속도(2.4칸/초)로 배회하고, 목적지에 닿으면 잠시 쉬었다가 다음 땅으로
+        if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) {
           t.timer -= 1;
           if (t.timer <= 0) {
             const target = nextWanderTarget(t, FW, FH);
@@ -897,161 +791,118 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             t.timer = 3 + Math.floor(rand() * 8);
           }
         }
-      } else if (t.phase === 'toPier') {
-        if (moveTouristFixedSpeed(t, GUEST_TILES_PER_GAME_MINUTE)) {
-          t.phase = 'atPier';
-          t.tx = t.gx;
-          t.ty = t.gy;
-        }
-      } else {
-        t.tx = t.gx;
-        t.ty = t.gy;
       }
     });
-    // 여객선 운항 — 본토 출항 → 섬 하선·체류 → 섬 출항 → 본토 회항
-    if (ferry.phase === 'mainland') {
-      if (ferry.nextMainlandDepart < minute) {
-        ferry.nextMainlandDepart = nextMainlandDepartureAtOrAfter(minute) ?? 26 * 60 + 60;
-      }
-      if (minute >= ferry.nextMainlandDepart && minute - ferry.nextMainlandDepart <= 1) {
-        let boarded = 0;
-        mainlandTourists = mainlandTourists.filter((t) => {
-          if (t.phase === 'atPier' && t.departAt <= ferry.nextMainlandDepart + 1) {
-            boarded += 1;
-            return false;
-          }
-          return true;
-        });
-        ferry = {
-          ...ferry,
-          phase: 'to-island',
-          passengers: boarded,
-          timer: travelMinutes,
-          duration: travelMinutes,
-          carriedToIsland: ferry.carriedToIsland + boarded,
-        };
-        ferryChanged = true;
-      }
-    } else if (ferry.phase === 'to-island') {
-      ferry.timer -= 1;
-      if (ferry.timer <= 0) {
-        ferry.phase = 'island';
-        ferry.timer = 0;
-        ferry.duration = 0;
-        // 섬 출항 시각 = 도착 + 정해진 정박 시간 (고정)
-        ferry.nextIslandDepart = minute + FERRY_ISLAND_DWELL_MINUTES;
-      }
-      ferryChanged = true;
-    } else if (ferry.phase === 'island') {
-      ferry.timer += 1;
-      if (ferry.passengers > 0) {
-        // 한 명씩 하선 — 예산을 들고 섬에 온다
-        const target = chooseGuestShop(state, runtimes, rand, { queueLenOf });
-        guests.push({
-          id: nextId++,
-          look: Math.floor(rand() * GUEST_LOOK_COUNT),
-          gx: dock.dockEnd.x + (((nextId * 37) % 5) - 2) * 0.14,
-          gy: dock.dockEnd.y + (((nextId * 53) % 5) - 2) * 0.1,
-          tx: dock.dockEnd.x,
-          ty: dock.dockEnd.y,
-          phase: 'walk',
-          timer: 0,
-          wp: 0,
-          born: minute,
-          budget: rollGuestBudget(rand),
-          ...(target ? { shopId: target.id, visitsLeft: rollExtraVisits(rand) } : {}),
-        });
-        ferry.passengers -= 1;
-        todayGuests += 1;
-        totalGuests += 1;
-        disembarked += 1;
-      }
-      ferryChanged = true;
-      if (minute >= ferry.nextIslandDepart && ferry.passengers === 0) {
-        // 섬 출항 — 항구에서 귀가를 기다리는 관광객이 승선한다
-        let boarding = 0;
-        for (const g of guests) {
-          if (g.phase === 'leave' && g.atDock && !ferryBoardedIds.has(g.id)) {
-            ferryBoardedIds.add(g.id);
-            boarding += 1;
+
+    if (!hasDock) {
+      // 항구 0개 — 여객선은 절대 운항하지 않는다 (운항 중이던 배는 즉시 회수)
+      resetIdleFerry();
+    } else {
+      // ②-2 여객선 운영 — 08:00 본토 출항 → 섬 항구 하선·22:00까지 정박 → 22:00 회항 → 본토 대기
+      const travelMinutes = boatTravelGameMinutes(dock.boatDock, dock.boatFar);
+      if (ferry.phase === 'mainland') {
+        // 다음 출항은 언제나 아침 08:00 한 번뿐
+        if (ferry.nextMainlandDepart !== FERRY_MAINLAND_DEPARTURE) {
+          ferry.nextMainlandDepart = FERRY_MAINLAND_DEPARTURE;
+          ferryChanged = true;
+        }
+        if (minute >= ferry.nextMainlandDepart && minute - ferry.nextMainlandDepart <= 1) {
+          let boarded = 0;
+          mainlandTourists = mainlandTourists.filter((t) => {
+            if (t.phase === 'atPier') {
+              boarded += 1;
+              return false;
+            }
+            return true;
+          });
+          ferry = {
+            ...ferry,
+            phase: 'to-island',
+            passengers: boarded,
+            timer: travelMinutes,
+            duration: travelMinutes,
+            carriedToIsland: ferry.carriedToIsland + boarded,
+          };
+          ferryChanged = true;
+          // 배가 떠난 뒤에도 본토에는 다음 날 08:00에 탈 다음 손님들이 배회한다
+          if (mainlandTourists.length === 0) {
+            const next = spawnMainlandTouristsForDay(FW, FH, minute, (sim.seed + today * 7919 + minute + 1) >>> 0, nextId);
+            if (next.tourists.length > 0) {
+              mainlandTourists = next.tourists;
+              nextId = next.nextId;
+            }
           }
         }
-        ferry = {
-          ...ferry,
-          phase: 'to-mainland',
-          passengers: boarding,
-          timer: travelMinutes,
-          duration: travelMinutes,
-          carriedHome: ferry.carriedHome + boarding,
-        };
+      } else if (ferry.phase === 'to-island') {
+        ferry.timer -= 1;
+        if (ferry.timer <= 0) {
+          ferry.phase = 'island';
+          ferry.timer = 0;
+          ferry.duration = 0;
+          // 저녁 22:00 회항까지 섬 항구에 정박
+          ferry.nextIslandDepart = FERRY_ISLAND_DEPARTURE;
+        }
+        ferryChanged = true;
+      } else if (ferry.phase === 'island') {
+        if (ferry.passengers > 0) {
+          // 도착하면 한 명씩 하선 — 예산을 들고 섬에서 하루 종일 자유 관광(카페 등 소비)
+          const target = chooseGuestShop(state, runtimes, rand, { queueLenOf });
+          guests.push({
+            id: nextId++,
+            look: Math.floor(rand() * GUEST_LOOK_COUNT),
+            gx: dock.dockEnd.x + (((nextId * 37) % 5) - 2) * 0.14,
+            gy: dock.dockEnd.y + (((nextId * 53) % 5) - 2) * 0.1,
+            tx: dock.dockEnd.x,
+            ty: dock.dockEnd.y,
+            phase: 'walk',
+            timer: 0,
+            wp: 0,
+            born: minute,
+            budget: rollGuestBudget(rand),
+            ...(target ? { shopId: target.id, visitsLeft: rollExtraVisits(rand) } : {}),
+          });
+          ferry.passengers -= 1;
+          todayGuests += 1;
+          totalGuests += 1;
+          disembarked += 1;
+        }
+        ferryChanged = true;
+        if (minute >= ferry.nextIslandDepart && ferry.passengers === 0) {
+          // 22:00 회항 — 항구에서 귀가를 기다리던 관광객 승선 → 본토로 출항
+          let boarding = 0;
+          for (const g of guests) {
+            if (g.phase === 'leave' && g.atDock && !ferryBoardedIds.has(g.id)) {
+              ferryBoardedIds.add(g.id);
+              boarding += 1;
+            }
+          }
+          ferry = {
+            ...ferry,
+            phase: 'to-mainland',
+            passengers: boarding,
+            timer: travelMinutes,
+            duration: travelMinutes,
+            carriedHome: ferry.carriedHome + boarding,
+          };
+          ferryChanged = true;
+        }
+      } else if (ferry.phase === 'to-mainland') {
+        ferry.timer -= 1;
+        if (ferry.timer <= 0) {
+          ferry = {
+            ...ferry,
+            phase: 'mainland',
+            passengers: 0,
+            timer: 0,
+            duration: 0,
+            trips: ferry.trips + 1,
+            nextMainlandDepart: FERRY_MAINLAND_DEPARTURE,
+          };
+        }
         ferryChanged = true;
       }
-    } else if (ferry.phase === 'to-mainland') {
-      ferry.timer -= 1;
-      if (ferry.timer <= 0) {
-        ferry = {
-          ...ferry,
-          phase: 'mainland',
-          passengers: 0,
-          timer: 0,
-          duration: 0,
-          trips: ferry.trips + 1,
-          nextMainlandDepart: nextMainlandDepartureAtOrAfter(minute) ?? 26 * 60 + 60,
-        };
-      }
-      ferryChanged = true;
     }
   }
-
-  for (const boat of boats) {
-    if (boat.phase === 'arrive') {
-      boat.timer -= 1;
-      if (boat.timer <= 0) {
-        boat.phase = 'docked';
-        boat.duration = boat.remaining + 1;
-        boat.timer = boat.duration;
-      }
-    } else if (boat.phase === 'docked') {
-      if (boat.remaining > 0) {
-        const special = boat.specialQueue && boat.specialQueue.length > 0 ? boat.specialQueue.shift() : undefined;
-        // Phase 10 — 다중 가게 배분: 내릴 때 갈 가게를 고른다 (대기줄이 덜 붐비는 곳 우선 · 몰리면 자동 분산)
-        const target = chooseGuestShop(state, runtimes, rand, { queueLenOf });
-        guests.push({
-          id: nextId++,
-          look: Math.floor(rand() * GUEST_LOOK_COUNT),
-          gx: dock.dockEnd.x + (((nextId * 37) % 5) - 2) * 0.14,
-          gy: dock.dockEnd.y + (((nextId * 53) % 5) - 2) * 0.1,
-          tx: dock.dockEnd.x,
-          ty: dock.dockEnd.y,
-          phase: 'walk',
-          timer: 0,
-          wp: 0,
-          born: minute,
-          budget: rollGuestBudget(rand),
-          ...(target ? { shopId: target.id, visitsLeft: rollExtraVisits(rand) } : {}),
-          ...(special ? { special } : {}),
-          ...(boat.boosted ? { boosted: true } : {}),
-          ...(boat.vip ? { vip: true } : {}),
-        });
-        boat.remaining -= 1;
-        todayGuests += 1;
-        totalGuests += 1;
-        disembarked += 1;
-      }
-      boat.timer -= 1;
-      if (boat.timer <= 0) {
-        boat.phase = 'leave';
-        // 귀항도 같은 고정 속도 — 거리 비례 항해 시간
-        const leaveMinutes = boatTravelGameMinutes(dock.boatDock, dock.boatFar);
-        boat.timer = leaveMinutes;
-        boat.duration = leaveMinutes;
-      }
-    } else {
-      boat.timer -= 1;
-      if (boat.timer <= 0) leavingBoatIds.add(boat.id);
-    }
-  }
-  if (leavingBoatIds.size > 0) boats = boats.filter((boat) => !leavingBoatIds.has(boat.id));
 
   /* ③ 손님 진행 */
   const queueOf = (shopId: string) =>
@@ -1840,7 +1691,24 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     !archChanged &&
     !ferryChanged &&
     (sim.ferry !== undefined && sim.ferry.phase === ferry.phase && sim.ferry.timer === ferry.timer && sim.ferry.passengers === ferry.passengers) &&
-    (sim.mainlandTourists !== undefined && sim.mainlandTourists.length === mainlandTourists.length) &&
+    // 2027-01-02 — 본토 관광객은 한 명이라도 배회·이동·승선 대기가 바뀌면 상태를 갱신해야 한다
+    // (예전에는 개수만 비교해, 섬에 손님이 없을 때 본토 관광객이 걷는 움직임이 통째로 버려졌다 — 그래서 안 돌아다녔다)
+    sim.mainlandTourists !== undefined &&
+    sim.mainlandTourists.length === mainlandTourists.length &&
+    mainlandTourists.every((t, i) => {
+      const o = sim.mainlandTourists[i];
+      return (
+        !!o &&
+        o.id === t.id &&
+        o.gx === t.gx &&
+        o.gy === t.gy &&
+        o.tx === t.tx &&
+        o.ty === t.ty &&
+        o.phase === t.phase &&
+        o.timer === t.timer &&
+        o.seed === t.seed
+      );
+    }) &&
     appeal === state.appeal &&
     disembarked === 0 &&
     trash === state.trash &&
@@ -1886,14 +1754,6 @@ function stepMinute(state: IslandState, minute: number): IslandState {
 
 function cleanLow(cond: PensionCondition): boolean {
   return cond.clean < 0.7;
-}
-
-function kindSizeFor(kind: IslandBoat['kind']): number {
-  if (kind === 'cruise') return CRUISE_GUESTS;
-  if (kind === 'ferry') return FERRY_GUESTS;
-  if (kind === 'seaplane') return SEAPLANE_GUESTS;
-  if (kind === 'balloon') return BALLOON_VIP_GUESTS;
-  return REGULAR_BOAT_SIZE;
 }
 
 /**
