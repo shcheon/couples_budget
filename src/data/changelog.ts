@@ -14,7 +14,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    version: 'v2.1.111',
+    version: 'v2.1.112',
     date: '2027-01-02',
     title: "봉봉 아일랜드 테이크아웃 카페 개편 · 본토 관광객·여객선 시간표 · 만족도 기반 예산 소비 · 모닥불 자리·시트 · 본토 거리",
     items: [
@@ -28,6 +28,14 @@ export const CHANGELOG: ChangelogEntry[] = [
       "[Fix] 모닥불 자리 — 등각(마름모) 화면 기준 12시 맨 위 꼭짓점 (-r,-r)부터 시계방향(12시→3시→6시→9시)으로 campfireSeatCandidates 정렬 · campfireSeatsFor 는 실제로 도착해 불을 쬐는(warm) 일꾼만 자리를 차지(이미 앉은 자리 유지·재배치 없음), 이동 중인 일꾼은 모닥불에 가까운 도착 순으로 빈 자리를 배정해 안쪽 자리를 미리 예약하지 않음 · 모닥불 뒤쪽(12시 방향) 자리 일꾼은 모닥불에 가리지 않게 깊이 보정",
       "[Change] 모닥불 시트에서 👷 인력 숫자 표시 제거 — 👷 인력 고용 · 10G · 🔥 모닥불 이동 · 우상단 철거 버튼(확인 단계)만 유지",
       "[Change] 저장고 납품 팝업을 금광석·텃밭 채소·낚시 물고기 모두 [공통 코인 아이콘 drawResourceGlyph('coin')] + +N 한 세트로 통일(흩날리는 다코인 drawRisingCoins 없음) · i18n en·ja·zh 31키 추가",
+    ],
+  },
+  {
+    version: 'v2.1.111',
+    date: '2027-01-02',
+    title: '봉봉 아일랜드 테이크아웃 건물 옆 사람 제거',
+    items: [
+      '[Remove] 테이크아웃 카페 옆에 고정으로 서 있던 바리스타 캐릭터 소품 제거 — 다른 건물처럼 건물만 표시',
     ],
   },
   {
