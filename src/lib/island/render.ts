@@ -5187,7 +5187,6 @@ interface CharLook {
 }
 
 const LOOKS: Record<string, CharLook> = {
-  barista: { skin: '#ffd9b6', hair: '#6b4226', shirt: '#fff7ea', pants: '#5a4636', apron: '#b5763f', tray: true },
   straw: { skin: '#ffd9b6', hair: '#5a3a22', shirt: '#f6c34c', pants: '#4f6d8f', hat: 'straw' },
   pink: { skin: '#ffe0c2', hair: '#ff8fb4', shirt: '#ffd6e2', pants: '#8f6bb0', hairLong: true },
   cap: { skin: '#ffd9b6', hair: '#33261d', shirt: '#6fa8dc', pants: '#3f5d7a', hat: 'cap' },
@@ -5204,7 +5203,7 @@ const LOOKS: Record<string, CharLook> = {
 function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const look = LOOKS[p.variant ?? 'straw'] ?? LOOKS.straw;
   const walking = p.walk === true;
-  const facing = p.face ?? (p.variant === 'barista' ? -1 : 1);
+  const facing = p.face ?? 1;
   const x = p.x;
   const y = p.y;
   // 대기 중(서 있을 때) — 숨쉬기·흔들림·둘러보기·기지개·깜빡임. 쟁반 든 사람은 기지개를 쉰다
