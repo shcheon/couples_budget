@@ -14,6 +14,18 @@
  *      직원 0명 → 기본 × 1.0 · 1명 → 기본 × 0.5 · n명(≥2) → 기본 × 0.5 × 0.8^(n-1)
  *      여기에 요리 숙련도 % 추가 단축 × (1 - cookingSkillPct)
  *
+ *  - 2027-01-02 (v2.1.118) 사용자 요청 9건:
+ *      · 웨이팅 강화 Lv.1~20 (`waitingLv`) — 대기 정원 `waitingCap` = Lv. (기본 2명 → 최대 20명), 비용 0
+ *      · `요리` → `숙련도`: Lv.1 0% → Lv.100 70% 를 매 레벨 고르게 배분 `((lv-1)/99) × 0.70`
+ *      · 직원 최대 5명 · 직원 1명당 제작 시간 -5% (0명 1.00 → 5명 0.75)
+ *      · 메뉴별 누적 매출액 `menuSales`
+ *
+ *  - 옛 확정값(2027-01-02 카페 개편):
+ *      응대 강화 Lv.1~100 = 리뷰 만족도 보너스 (cafeResponseBonus)
+ *      동시 제조 슬롯 = 직원 수만큼 (Math.max(1, staffCount)) — `machines` 필드는 옛 저장 호환용으로만 남긴다
+ *      메뉴 4종: 아메리카노 2,500G · 카푸치노 3,500G · 카페라떼 4,000G · 에이드 4,000G (해금 비용 전부 0)
+ *      제작 시간(현실 초, 1x 기준) = 기본 × 직원 배율 × (1 - 숙련도 %)
+ *
  * 모든 함수는 순수 함수다. 상태는 `IslandState.cafe` (가게 id 별) 에 저장한다.
  */
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
@@ -48,13 +60,13 @@ export function cafeMenu(id: CafeMenuId | string | undefined | null): CafeMenuDe
 }
 
 /**
- * 요리 숙련도 강화 Lv.1~100 — 음료 제작 시간 단축 비율.
- * Lv.1~5 는 기존 확정값(0% · 15% · 28% · 40% · 50%), Lv.6~100 은 완만하게 최대 90% 로 수렴한다
- * (100 레벨에서도 제작시간이 0초가 되지 않도록 cafeSeconds 에서 최소 0.15초로 클램프).
+ * 숙련도 강화 Lv.1~100 — 음료 제작 시간 단축 비율.
+ * 2027-01-02 (v2.1.118) 최종: **Lv.1 = 0% → Lv.100 = 70%** 를 매 레벨 고르게 배분한다 —
+ *  `((lv - 1) / 99) × 0.70` (레벨당 약 +0.71%).
  */
-export const CAFE_COOK_PCT = [0, 0.15, 0.28, 0.4, 0.5] as const;
-export const CAFE_COOK_PCT_MAX = 0.9;
-export const CAFE_COOK_PCT_DECAY = 0.94;
+export const CAFE_COOK_PCT_MAX = 0.7;
+/** 1레벨당 단축 배분 = 0.70 / 99 (약 0.7071%p) */
+export const CAFE_COOK_PCT_PER_LEVEL = CAFE_COOK_PCT_MAX / (100 - 1);
 /**
  * 고객 응대 강화 — 리뷰 만족도(품질 점수) 보너스.
  *  Lv.1 +0.0 · 1레벨마다 +0.25 · 최대 +4.0 (Lv.17 에서 도달) — `appeal.visitSatisfaction` 의 품질 점수에 더해진다.
@@ -84,14 +96,21 @@ export const CAFE_MACHINE_BASE = 1;
 export const CAFE_MACHINE_MAX = 5;
 export const CAFE_MACHINE_COST = 0;
 
-/** 고용 최대 인원 — 기존 가게와 같은 가게당 3명 (shopOps.STAFF_MAX) */
-export const CAFE_STAFF_MAX = 3;
+/** 고용 최대 인원 — 2027-01-02 (v2.1.118) 사용자 요청: 테이크아웃 카페는 최대 5명 */
+export const CAFE_STAFF_MAX = 5;
+/** 직원 1명당 제작 시간 감소 — 0명 1.00 · 1명 0.95 · … · 5명 0.75 (최대 -25%) */
+export const CAFE_STAFF_TIME_CUT_PER_STAFF = 0.05;
+/** 웨이팅(대기줄) 강화 — 대기 정원 Lv.1~20 (기본 2명 · 최대 20명), 비용 0 (테스트 무료화) */
+export const CAFE_WAITING_MIN = 1;
+export const CAFE_WAITING_MAX = 20;
+export const CAFE_WAITING_DEFAULT = 2;
+export const CAFE_WAITING_UPGRADE_COST = 0;
 
 /** 직원 0명 잠금 안내 문구 (i18n 키) */
 export const CAFE_NEED_STAFF_KEY = '직원을 먼저 고용해 주세요';
 
 export function defaultCafeShopState(): CafeShopState {
-  return { cookLv: 1, responseLv: 1, machines: CAFE_MACHINE_BASE, unlocked: [DEFAULT_CAFE_MENU] };
+  return { cookLv: 1, responseLv: 1, waitingLv: CAFE_WAITING_DEFAULT, machines: CAFE_MACHINE_BASE, unlocked: [DEFAULT_CAFE_MENU] };
 }
 
 export function createInitialCafeState(): CafeState {
@@ -103,7 +122,24 @@ function clampLevel(value: unknown, fallback = 1): number {
   return Math.min(CAFE_LEVEL_MAX, Math.max(CAFE_LEVEL_MIN, n));
 }
 
-/** 저장된 카페 상태 한 곳 — 없으면 기본값 (아메리카노만 해금 · 직원 0명 · Lv.1 · 머신 1대) */
+/** 웨이팅 강화 레벨 → 대기 정원 (1~20명) — 레벨이 곧 대기 인원 */
+export function cafeWaitingCap(waitingLv: unknown): number {
+  const n = typeof waitingLv === 'number' && Number.isFinite(waitingLv) ? Math.round(waitingLv) : CAFE_WAITING_DEFAULT;
+  return Math.min(CAFE_WAITING_MAX, Math.max(CAFE_WAITING_MIN, n));
+}
+
+/** 저장된 메뉴별 누적 매출 — 아는 메뉴 id · 0 이상의 유한한 수만 남긴다 */
+export function normalizeCafeMenuSales(raw: unknown): Partial<Record<CafeMenuId, number>> {
+  const out: Partial<Record<CafeMenuId, number>> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  for (const id of CAFE_MENU_IDS) {
+    const v = (raw as Record<string, unknown>)[id];
+    if (typeof v === 'number' && Number.isFinite(v) && v > 0) out[id] = Math.round(v);
+  }
+  return out;
+}
+
+/** 저장된 카페 상태 한 곳 — 없으면 기본값 (아메리카노만 해금 · 직원 0명 · Lv.1 · 웨이팅 2명 · 머신 1대) */
 export function cafeShopState(state: Pick<IslandState, 'cafe'>, shopId: string): CafeShopState {
   const raw = state.cafe?.shops?.[shopId];
   const base = defaultCafeShopState();
@@ -114,8 +150,10 @@ export function cafeShopState(state: Pick<IslandState, 'cafe'>, shopId: string):
   return {
     cookLv: clampLevel(raw.cookLv),
     responseLv: clampLevel(raw.responseLv),
+    waitingLv: cafeWaitingCap(raw.waitingLv),
     machines: Math.min(CAFE_MACHINE_MAX, Math.max(CAFE_MACHINE_BASE, Math.round(Number(raw.machines) || CAFE_MACHINE_BASE))),
     unlocked: unlocked.length > 0 ? unlocked : [DEFAULT_CAFE_MENU],
+    menuSales: normalizeCafeMenuSales(raw.menuSales),
   };
 }
 
@@ -127,13 +165,11 @@ export function withCafeShopState(state: IslandState, shopId: string, next: Cafe
 
 /* ---------- 제작 시간 공식 (현실 초) ---------- */
 
-/** 요리 숙련도 강화 레벨 → 단축 비율 (0 ~ 0.9) */
+/** 숙련도 강화 레벨 → 단축 비율 (0 ~ 0.70) — Lv.1 0% → Lv.100 70% 균등 배분 */
 export function cafeCookingPct(cookLv: number): number {
   const lv = clampLevel(cookLv);
-  if (lv <= CAFE_COOK_PCT.length) return CAFE_COOK_PCT[lv - 1];
-  if (lv >= CAFE_LEVEL_MAX) return CAFE_COOK_PCT_MAX;
-  const curve = CAFE_COOK_PCT_MAX - (CAFE_COOK_PCT_MAX - CAFE_COOK_PCT[CAFE_COOK_PCT.length - 1]) * Math.pow(CAFE_COOK_PCT_DECAY, lv - 5);
-  return Math.round(Math.min(CAFE_COOK_PCT_MAX, Math.max(0, curve)) * 10000) / 10000;
+  const pct = ((lv - 1) / (CAFE_LEVEL_MAX - 1)) * CAFE_COOK_PCT_MAX;
+  return Math.round(Math.min(CAFE_COOK_PCT_MAX, Math.max(0, pct)) * 10000) / 10000;
 }
 
 /**
@@ -145,11 +181,18 @@ export function cafeResponseBonus(responseLv: number): number {
   return Math.round(Math.min(CAFE_RESPONSE_QUALITY_MAX, Math.max(0, (lv - 1) * CAFE_RESPONSE_QUALITY_PER_LEVEL)) * 100) / 100;
 }
 
-/** 요리 숙련도 강화 다음 레벨 비용 — Lv.100 이면 null · 그 전엔 0 (2027-01-02 테스트용 공짜) */
+/** 숙련도 강화 다음 레벨 비용 — Lv.100 이면 null · 그 전엔 0 (2027-01-02 테스트용 공짜) */
 export function cafeCookUpgradeCost(cookLv: number): number | null {
   const lv = clampLevel(cookLv);
   if (lv >= CAFE_LEVEL_MAX) return null;
   return 0;
+}
+
+/** 웨이팅 강화 다음 레벨 비용 — Lv.20 이면 null · 그 전엔 0 (테스트 무료화) */
+export function cafeWaitingUpgradeCost(waitingLv: number): number | null {
+  const lv = cafeWaitingCap(waitingLv);
+  if (lv >= CAFE_WAITING_MAX) return null;
+  return CAFE_WAITING_UPGRADE_COST;
 }
 
 /** 고객 응대 강화 다음 레벨 비용 — Lv.100 이면 null · 그 전엔 0 (2027-01-02 테스트용 공짜) */
@@ -160,14 +203,17 @@ export function cafeResponseUpgradeCost(responseLv: number): number | null {
 }
 
 /**
- * 직원 수에 따른 제작 시간 배율:
- *  0명 → 1.0 · 1명 → 0.5 · n명(≥2) → 0.5 × 0.8^(n-1)  (이후 1명마다 20%씩 단축)
+ * 직원 수에 따른 제작 시간 배율 — 2027-01-02 (v2.1.118) 사용자 요청:
+ *  **직원 1명당 -5%** — 0명 1.00 · 1명 0.95 · 2명 0.90 · 3명 0.85 · 4명 0.80 · 5명 0.75 (최대 -25%).
  */
 export function cafeStaffFactor(staffCount: number): number {
-  const n = Math.max(0, Math.floor(staffCount));
-  if (n <= 0) return 1.0;
-  if (n === 1) return 0.5;
-  return 0.5 * Math.pow(0.8, n - 1);
+  const n = Math.min(CAFE_STAFF_MAX, Math.max(0, Math.floor(staffCount)));
+  return Math.round((1 - n * CAFE_STAFF_TIME_CUT_PER_STAFF) * 10000) / 10000;
+}
+
+/** 직원 수에 따른 제작 시간 단축률 (0 ~ 0.25) */
+export function cafeStaffTimeCut(staffCount: number): number {
+  return Math.round((1 - cafeStaffFactor(staffCount)) * 10000) / 10000;
 }
 
 /**
@@ -215,6 +261,16 @@ export function cafeOrderMinutesFor(state: Pick<IslandState, 'cafe' | 'staff'>, 
   return cafeSecondsFor(state, shopId, menuId) * GAME_MINUTES_PER_REAL_SECOND;
 }
 
+/** 지금 카페의 웨이팅 정원 (대기줄에 설 수 있는 최대 인원, 1~20명) */
+export function cafeWaitingCapFor(state: Pick<IslandState, 'cafe'>, shopId: string): number {
+  return cafeWaitingCap(cafeShopState(state, shopId).waitingLv);
+}
+
+/** 지금 카페의 메뉴별 누적 매출액 */
+export function cafeMenuSalesFor(state: Pick<IslandState, 'cafe'>, shopId: string): Partial<Record<CafeMenuId, number>> {
+  return cafeShopState(state, shopId).menuSales ?? {};
+}
+
 /* ---------- 메뉴 해금 · 소비 ---------- */
 
 export function cafeMenuUnlocked(state: Pick<IslandState, 'cafe'>, shopId: string, menuId: CafeMenuId): boolean {
@@ -260,7 +316,7 @@ function findCafe(state: IslandState, shopId: string): Building | undefined {
   return state.buildings.find((b) => b.id === shopId && b.kind === 'takeout-cafe');
 }
 
-/** 요리 숙련도 강화 — 직원 0명이면 잠금(no-staff) · Lv.1~5 · 비용 표 */
+/** 숙련도 강화 — 직원 0명이면 잠금(no-staff) · Lv.1~100 · 비용 표 */
 export function upgradeCafeCook(state: IslandState, shopId: string): CafeOpResult {
   const b = findCafe(state, shopId);
   if (!b) return { ok: false, state, reason: 'missing' };
@@ -286,6 +342,20 @@ export function upgradeCafeResponse(state: IslandState, shopId: string): CafeOpR
   if (state.resources.coin < cost) return { ok: false, state, reason: 'coin', cost };
   const next: CafeShopState = { ...cs, responseLv: cs.responseLv + 1 };
   return { ok: true, state: withCafeShopState(spend(state, cost), shopId, next), cost, level: next.responseLv };
+}
+
+/** 웨이팅 강화 — 대기 정원 +1명 (Lv.1~20 · 최대 20명) · 직원 0명이면 잠금(no-staff) · 비용 0 */
+export function upgradeCafeWaiting(state: IslandState, shopId: string): CafeOpResult {
+  const b = findCafe(state, shopId);
+  if (!b) return { ok: false, state, reason: 'missing' };
+  if (cafeStaffCount(state, shopId) <= 0) return { ok: false, state, reason: 'no-staff' };
+  const cs = cafeShopState(state, shopId);
+  if (cs.waitingLv >= CAFE_WAITING_MAX) return { ok: false, state, reason: 'max' };
+  const cost = cafeWaitingUpgradeCost(cs.waitingLv);
+  if (cost === null) return { ok: false, state, reason: 'max' };
+  if (state.resources.coin < cost) return { ok: false, state, reason: 'coin', cost };
+  const next: CafeShopState = { ...cs, waitingLv: Math.min(CAFE_WAITING_MAX, cs.waitingLv + 1) };
+  return { ok: true, state: withCafeShopState(spend(state, cost), shopId, next), cost, level: next.waitingLv };
 }
 
 /** 커피머신 추가 — 2027-01-02 지시로 시트에서 빠졌다 (옛 저장·호출 호환용으로만 남김) */

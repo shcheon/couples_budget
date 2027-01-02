@@ -16991,3 +16991,50 @@ html[data-theme='dark'] .isl-speed-fab.is-fast {
 .isl-game .isl-tray .isl-card { padding: 7px 9px; border-radius: 13px !important; }
 .isl-game .isl-tray .isl-sec-title { font-size: 11.5px; margin: 4px 0 3px; }
 .isl-game .isl-tray .isl-tab, .isl-game .isl-tray .isl-mkt-tab { height: 30px; min-height: 30px; font-size: 11.5px; padding: 0 10px; }
+
+/* ==========================================================================
+   2027-01-02 (v2.1.118) — 카페 시트: 생산 능력 헤더 누적 매출 · 직원 얼굴 개수 · 메뉴별 누적 매출
+   ========================================================================== */
+.isl-tpl-sec-headr { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.isl-tpl-sales {
+  display: inline-flex; align-items: center; gap: 3px;
+  padding: 2px 8px; border-radius: 999px;
+  background: linear-gradient(180deg, #fff8e2, #ffefc2);
+  border: 1px solid rgba(217, 155, 43, .42);
+  color: #4a2e05; font-size: 12px; font-weight: 900; line-height: 1.15;
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.isl-tpl-sales-label { font-size: 10px; font-weight: 800; color: #8a5a10; letter-spacing: -.01em; line-height: 1.05; margin-right: 1px; }
+.isl-tpl-sales b { font-size: 12.5px; line-height: 1.1; }
+.isl-shop-tpl .isl-tpl-sales svg { width: 13px; height: 13px; flex: none; }
+html[data-theme='dark'] .isl-tpl-sales { background: linear-gradient(180deg, rgba(58, 50, 30, .92), rgba(38, 33, 20, .92)); border-color: rgba(250, 204, 21, .4); color: #fff3cf; }
+html[data-theme='dark'] .isl-tpl-sales-label { color: #f5d27a; }
+.isl-tpl-menu-sales { display: inline-flex; align-items: center; gap: 2px; font-variant-numeric: tabular-nums; }
+/* 직원 고용 행 — 사람 얼굴 아이콘 개수 (현재 인원 진하게 + 빈 자리 흐리게) */
+.isl-tpl-faces { display: inline-flex; align-items: center; gap: 0; font-size: 12px; line-height: 1.1; }
+.isl-tpl-face { display: inline-block; }
+.isl-tpl-face.is-on { opacity: 1; filter: none; }
+.isl-tpl-face.is-off { opacity: .26; filter: grayscale(1); }
+
+/* ==========================================================================
+   2027-01-02 (v2.1.118) — 하단 탭 바 닫힘/열림 색상·크기 통일
+   · 닫힘(.isl-dock)도 열림(.isl-dock.is-merged)과 같은 종이 배경 · 같은 높이(46px) · 같은 아이콘(30px/18px)
+   ========================================================================== */
+.isl-game .isl-dock:not(.is-merged) .isl-actions {
+  border: 0 !important;
+  padding: 5px 8px calc(5px + env(safe-area-inset-bottom));
+  gap: 6px;
+  background: var(--ac-paper);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, .7), 0 -6px 18px -12px rgba(107, 79, 42, .5);
+}
+.isl-game .isl-dock:not(.is-merged) .isl-action {
+  height: 46px; min-height: 46px; border-radius: 15px !important;
+  background: rgba(169, 116, 63, .12); color: var(--ac-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+.isl-game .isl-dock:not(.is-merged) .isl-action.is-on {
+  background: var(--ac-leaf); color: #fff; transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 0 var(--ac-leaf-deep);
+}
+.isl-game .isl-dock:not(.is-merged) .isl-act-ico { width: 30px; height: 30px; border-radius: 11px !important; }
+.isl-game .isl-dock:not(.is-merged) .isl-act-ico svg { width: 18px; height: 18px; }

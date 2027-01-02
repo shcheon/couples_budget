@@ -7,9 +7,9 @@
  *
  * 위→아래 구성 (게임 메뉴처럼 깔끔한 카드/그리드):
  *  1. 헤더: 건물 아이콘 · 이름 · 우측 철거 / ✕ 닫기
- *  2. 상단 핵심 지표: 누적 매출 — 2027-01-02 지시 "누적 매출을 너무 쓸데없이 크게 잡아줬어" → 슬림 한 줄 칩(24~28px)
- *  3. 생산 능력: 직원 N명 + 활성(해금된) 메뉴 카드 + 실제 제작 시간(초)
- *  4. 직원 · 강화 카드: 코인(G) 전용 — 직원 고용 · 요리(Lv.1~100) · 응대(Lv.1~100 · ★ 리뷰 만족도)
+ *  2. 상단 핵심 지표(선택): 누적 매출 — 2027-01-02 v2.1.118 에서 카페는 생산 능력 헤더로 옮겨 중복 칩 제거
+ *  3. 생산 능력: 헤더 오른쪽(누적 매출 등) + 활성(해금된) 메뉴 카드 + 실제 제작 시간(초) + 메뉴별 누적 매출
+ *  4. 직원 · 강화 카드: 코인(G) 전용 — 직원 고용(얼굴 아이콘) · 숙련도(Lv.1~100) · 응대(Lv.1~100 · ★ 리뷰 만족도) · 웨이팅(Lv.1~20)
  *     ※ 2027-01-02 지시 "커피머신은 빼자" — 커피머신 행 없음
  *     ※ 잠금 · MAX · 코인 부족 행도 네이티브 disabled 로 막지 않고 탭하면 이유를 토스트로 알려 준다
  *       ("눌러도 아무 반응이 없는데" 제보 수정 — 소프트 비활성: 모양만 흐리게, 탭은 받는다)
@@ -46,7 +46,7 @@ export interface ShopSheetTemplateProductionItem {
   emoji: string;
   name: string;
   timeLabel: string;
-  /** 판매가 등 보조 정보 (예: 코인 아이콘 + `2.5K`) */
+  /** 보조 정보 (예: 코인 아이콘 + `2.5K` 누적 매출) */
   subLabel?: ReactNode;
   dataAttrs?: Record<string, string | number>;
 }
@@ -55,7 +55,7 @@ export interface ShopSheetTemplateLockedItem {
   id: string;
   emoji: string;
   name: string;
-  subLabel?: string;
+  /** 해금 버튼 비용 (K/M) */
   costLabel: string;
   buttonLabel: string;
   canBuy: boolean;
@@ -69,8 +69,8 @@ export interface ShopSheetTemplateRow {
   title: string;
   /** 레벨 표시 텍스트 (예: Lv.3 · 없으면 숨김) */
   levelLabel?: string;
-  /** 진행/효과 한 줄 (예: 제작 시간 -15% → -28%) */
-  effectLabel?: string;
+  /** 진행/효과 한줄 (예: 제작 시간 -15% → -28% · 직원 얼굴 아이콘 등 ReactNode 가능) */
+  effectLabel?: ReactNode;
   /** 최고 레벨(MAX) 표시 */
   isMax?: boolean;
   /** 직원 0명 등으로 잠금 */
@@ -101,13 +101,12 @@ export interface ShopSheetTemplateProps {
   title: string;
   onClose: () => void;
   demolish?: ShopSheetTemplateDemolish;
-  metric: ShopSheetTemplateMetric;
+  /** 상단 핵심 지표 칩 — 없으면 렌더하지 않는다 (2027-01-02 v2.1.118: 누적 매출을 생산 능력 헤더로 옮겨 중복 제거) */
+  metric?: ShopSheetTemplateMetric;
   production: {
     title: string;
-    staffLabel: string;
-    /** 2027-01-02 텍스트 최소화 — 헤더는 아이콘+숫자만 (예: 🧑‍🍳 2). 없으면 title·staffLabel 글자 */
-    staffIcon?: string;
-    staffCount?: number;
+    /** 헤더 오른쪽 — 카페 누적 매출(코인 아이콘 + K/M) 등을 깔끔하게 배치. 없으면 아무것도 표시하지 않는다 */
+    headRight?: ReactNode;
     items: ShopSheetTemplateProductionItem[];
     emptyLabel?: string;
     /** 생산 능력 잠금 안내 (직원 0명 등) */
@@ -199,21 +198,23 @@ export function ShopSheetTemplate({
           </h3>
         </div>
         <div className="isl-sheet-headr">
-          {/* 2027-01-02 — 누적 매출은 헤더 우측 슬림 칩(22px). 본문 맨 위 배너에서 옮겨 팝업을 더 쓸어 준다 */}
-          <div
-            className="isl-tpl-metric"
-            data-stat={metric.stat ?? 'totalSales'}
-            data-tpl-metric={metric.stat ?? 'totalSales'}
-            aria-label={`${metric.label} ${metric.value}${metric.unit ?? ''}`}
-            title={metric.label}
-          >
-            <span className="isl-tpl-metric-label">{metric.label}</span>
-            <b className="isl-tpl-metric-value" data-tpl-metric-value="1">
-              {metric.icon ? <span className="isl-tpl-metric-ico" aria-hidden="true">{metric.icon}</span> : null}
-              <span>{metric.value}</span>
-              {metric.unit ? <small>{metric.unit}</small> : null}
-            </b>
-          </div>
+          {/* 2027-01-02 (v2.1.118) — 헤더 슬림 칩은 생산 능력 헤더의 카페 누적 매출로 옮겼다 (중복 칩 제거) */}
+          {metric ? (
+            <div
+              className="isl-tpl-metric"
+              data-stat={metric.stat ?? 'totalSales'}
+              data-tpl-metric={metric.stat ?? 'totalSales'}
+              aria-label={`${metric.label} ${metric.value}${metric.unit ?? ''}`}
+              title={metric.label}
+            >
+              <span className="isl-tpl-metric-label">{metric.label}</span>
+              <b className="isl-tpl-metric-value" data-tpl-metric-value="1">
+                {metric.icon ? <span className="isl-tpl-metric-ico" aria-hidden="true">{metric.icon}</span> : null}
+                <span>{metric.value}</span>
+                {metric.unit ? <small>{metric.unit}</small> : null}
+              </b>
+            </div>
+          ) : null}
           {demolish ? <TemplateDemolishButton demolish={demolish} /> : null}
           <button className="icon-btn sheet-close is-icon" type="button" aria-label={t('닫기')} title={t('닫기')} onClick={onClose} data-tpl-close="1">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" aria-hidden="true" focusable="false">
@@ -225,19 +226,11 @@ export function ShopSheetTemplate({
 
       <div className="isl-tray-body isl-tpl-body">
 
-        {/* ② 생산 능력 — 🧑‍🍳 N + 해금된 메뉴 카드(아이콘 + ⏱시간 + 코인 가격) */}
+        {/* ② 생산 능력 — 헤더 오른쪽에 누적 매출 + 해금된 메뉴 카드(아이콘 + ⏱시간 + 메뉴별 누적 매출) */}
         <section className="isl-tpl-section isl-tpl-production" data-tpl-section="production" data-cafe-production="1">
           <header className="isl-tpl-sec-head">
-            {production.staffCount !== undefined ? (
-              <h4 className="isl-tpl-sec-title" aria-label={`${production.title} · ${production.staffLabel}`} title={`${production.title} · ${production.staffLabel}`}>
-                <span className="isl-tpl-staff-pill" data-cafe-staff-count={production.staffLabel}>
-                  <span aria-hidden="true">{production.staffIcon ?? '🧑‍🍳'}</span>
-                  <b>{production.staffCount}</b>
-                </span>
-              </h4>
-            ) : (
-              <h4 className="isl-tpl-sec-title">{production.title}</h4>
-            )}
+            <h4 className="isl-tpl-sec-title">{production.title}</h4>
+            {production.headRight ? <span className="isl-tpl-sec-headr">{production.headRight}</span> : null}
           </header>
           {production.locked ? (
             <p className="isl-tpl-lock-note" role="status" data-tpl-production-locked="1">
@@ -347,10 +340,6 @@ export function ShopSheetTemplate({
                   </span>
                   <span className="isl-tpl-locked-mid">
                     <b className="isl-tpl-prod-name">{item.name}</b>
-                    <small className="isl-tpl-locked-cost" data-unlock-cost-label={item.costLabel}>
-                      <ResourceIcon kind="gold" size={12} />
-                      <span>{item.costLabel}</span>
-                    </small>
                   </span>
                   <button
                     type="button"

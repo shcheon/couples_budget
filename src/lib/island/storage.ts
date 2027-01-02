@@ -456,7 +456,9 @@ function normalizeGuest(value: unknown, index: number): IslandGuest | null {
     born: num(value.born, DAY_START_MINUTE, { min: 0, max: DAY_END_MINUTE, int: true }),
   };
   if (value.phase === 'react' && isMood(value.mood)) guest.mood = value.mood;
-  if (value.phase === 'queue') guest.slot = num(value.slot, 0, { min: 0, max: 5, int: true });
+  if (value.phase === 'queue') guest.slot = num(value.slot, 0, { min: 0, max: 24, int: true });
+  // 2027-01-02 (v2.1.118) — 테이크아웃 카페 웨이팅 정원 안의 손님(대기 감점·불만·이탈 없음)
+  if (value.queueGrace === true) guest.queueGrace = true;
   if (value.phase === 'inside' && isGrade(value.grade)) guest.grade = value.grade;
   if (value.phase === 'inside' && isFreshState(value.fresh)) guest.fresh = value.fresh;
   // Phase 9 — 특별 손님 · 마케팅 손님 표시

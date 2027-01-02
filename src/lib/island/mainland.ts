@@ -352,3 +352,31 @@ export function mainlandDecor(width: number, height: number): MainlandDecor[] {
 export function hasMainland(width: number, height: number): boolean {
   return width >= MAINLAND_MIN_GRID && height >= MAINLAND_MIN_GRID;
 }
+
+/**
+ * 2027-01-02 (v2.1.118) — 본토 관광객이 아침에 나오고 저녁에 들어가는 **아파트(집) 문 앞** 좌표.
+ *  본토 항구 도시의 주거용 도시 건물(`townhouse` 연립주택 · `hotel` 아파트형 숙소) 앞마당(북쪽, 더 작은 행)이다.
+ *  관광객은 여기서 스폰되어 거리로 걸어 나오고, 22:00~06:00 밤에는 여기로 걸어 들어가 사라진다.
+ */
+export interface MainlandDoor {
+  gx: number;
+  gy: number;
+  /** 도시 건물 변형 (`townhouse` | `hotel`) */
+  variant: string;
+  seed: number;
+}
+
+export function mainlandApartmentDoors(width: number, height: number): MainlandDoor[] {
+  const doors: MainlandDoor[] = [];
+  for (const d of mainlandDecor(width, height)) {
+    if (d.kind !== 'cityBlock') continue;
+    if (d.variant !== 'townhouse' && d.variant !== 'hotel') continue;
+    // 건물은 남쪽(큰 행)에 서 있으므로 문 앞은 북쪽(더 작은 행) 쪽이다
+    const gy = Math.min(height - 0.8, Math.max(0.8, d.gy - 1.05));
+    const gx = Math.min(width - 0.8, Math.max(0.8, d.gx));
+    if (isMainlandTile(Math.floor(gx), Math.floor(gy), width, height)) {
+      doors.push({ gx, gy, variant: d.variant ?? 'townhouse', seed: d.seed });
+    }
+  }
+  return doors;
+}

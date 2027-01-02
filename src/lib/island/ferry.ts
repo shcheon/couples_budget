@@ -11,7 +11,7 @@
  *   선착장으로 모여 승선한다. (하루 종일 본토에 다음 손님들이 배회한다)
  */
 import { mulberry32 } from './iso';
-import { mainlandPier, isMainlandTile, mainlandTop, mainlandDecor } from './mainland';
+import { mainlandPier, isMainlandTile, mainlandTop, mainlandDecor, mainlandApartmentDoors } from './mainland';
 import { GAME_MINUTES_PER_REAL_SECOND } from './clock';
 import type { FerryState, IslandBoat, MainlandTourist } from './types';
 
@@ -311,19 +311,22 @@ export function spawnMainlandTouristsForDay(
   let id = nextIdStart;
   // 본토 대기줄 시각 표시 상한 12명 — 성능 유지 (탑승 인원 자체는 부두 정원까지 배 위 숫자 배지로)
   const perTrip = Math.max(1, Math.min(12, Math.round(touristsPerTrip)));
+  // 2027-01-02 (v2.1.118) — 관광객은 본토 주거 도시 건물(아파트) 문 앞에서 스폰되어 거리로 걸어 나온다
+  const doors = mainlandApartmentDoors(width, height);
   for (const departAt of FERRY_MAINLAND_DEPARTURES) {
     if (departAt < minute - 1) continue;
     for (let i = 0; i < perTrip; i += 1) {
       const spot = wanderSpot(width, height, pier, rng);
+      const door = doors.length > 0 ? doors[Math.floor(rng() * doors.length) % doors.length] : null;
       tourists.push({
         id: id++,
         look: Math.floor(rng() * 6),
-        gx: spot.x,
-        gy: spot.y,
+        gx: door ? door.gx : spot.x,
+        gy: door ? door.gy : spot.y,
         tx: spot.x,
         ty: spot.y,
         phase: 'wander',
-        timer: Math.floor(rng() * 4),
+        timer: Math.floor(rng() * 2),
         departAt,
         budget: rollGuestBudget(rng),
         seed: Math.floor(rng() * 0x7fffffff),
@@ -365,6 +368,12 @@ export function nextWanderTarget(t: MainlandTourist, width: number, height: numb
 export function mainlandHomeTarget(touristId: number, width: number, height: number): Pt {
   const pier = mainlandPier(width, height);
   if (!pier) return { x: 0, y: 0 };
+  // 2027-01-02 (v2.1.118) — 먼저 본토 아파트(주거 도시 건물) 문 앞으로 귀가시킨다
+  const doors = mainlandApartmentDoors(width, height);
+  if (doors.length > 0) {
+    const d = doors[Math.abs(Math.floor(touristId) * 7 + 3) % doors.length];
+    return { x: d.gx, y: d.gy };
+  }
   const blocks = mainlandDecor(width, height).filter((d) => d.kind === 'cityBlock');
   if (blocks.length > 0) {
     const b = blocks[Math.abs(Math.floor(touristId) * 7 + 3) % blocks.length];
