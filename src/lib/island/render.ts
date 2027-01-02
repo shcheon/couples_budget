@@ -1177,7 +1177,7 @@ export function ghostActionAnchor(
   g: { x: number; y: number; w: number; h: number },
   camX: number, camY: number, zoom: number, width: number, height: number,
 ): GhostActionAnchor {
-  const BAR_W = 128;
+  const BAR_W = 168;
   const BAR_H = 34;
   const mid = tileCenter(g.x + (g.w - 1) / 2, g.y + (g.h - 1) / 2);
   const topTile = tileCenter(g.x, g.y);
@@ -2517,6 +2517,23 @@ const SHOP_LOOKS: Record<string, ShopLook> = {
     wall: '#bfe0e8', wallShade: '#9cc5d0', trim: '#2f6f86', roof: '#3f9ab8', roofEdge: '#2c748d',
     awnA: '#f06292', awnB: '#fff5fa', sign: '#1f4452',
   },
+  // 2027-01-03 (v2.1.120) — 🍻 주점 4종: 포장마차(붉은 천막) · 이자카야(등롱) · 바(네온) · 호프집(황금 맥주)
+  pojangmacha: {
+    wall: '#c9483c', wallShade: '#a3352d', trim: '#5c211b', roof: '#dd5a4a', roofEdge: '#a83a2e',
+    awnA: '#e5493c', awnB: '#ffe9c4', sign: '#3d1410',
+  },
+  izakaya: {
+    wall: '#6a4a34', wallShade: '#543827', trim: '#2c1a10', roof: '#7a2f28', roofEdge: '#571e1a',
+    awnA: '#c0392b', awnB: '#fff0d0', sign: '#2a1510',
+  },
+  bar: {
+    wall: '#3c3c58', wallShade: '#2d2d44', trim: '#16161f', roof: '#26263c', roofEdge: '#15152a',
+    awnA: '#b84fd4', awnB: '#eafcff', sign: '#f7f0ff',
+  },
+  hof: {
+    wall: '#d8a35e', wallShade: '#b8823f', trim: '#6b431f', roof: '#8a5a2c', roofEdge: '#613b1a',
+    awnA: '#f2b632', awnB: '#fff8e3', sign: '#3a2410',
+  },
 };
 
 /* ==========================================================================
@@ -2765,6 +2782,45 @@ function drawSignPictogram(
       ctx.beginPath(); ctx.arc(4.4, -0.8, 6, -0.6, 0.6); ctx.stroke();
       break;
     }
+    case 'pojangmacha': {
+      // 포장마차 — 어묵 꼬치 + 김
+      ctx.beginPath(); ctx.moveTo(-8.8, 8.2); ctx.lineTo(8.8, -8.2); ctx.stroke();
+      ctx.fillStyle = accent;
+      for (const [px, py] of [[-4.2, 3.8], [0, 0], [4.2, -3.8]] as const) {
+        ctx.beginPath(); ctx.ellipse(px, py, 3.4, 2.5, -0.78, 0, TAU); ctx.fill(); ctx.stroke();
+      }
+      steam(-5.4, -3.2, 4.6); steam(2.8, -6, 4.2);
+      break;
+    }
+    case 'izakaya': {
+      // 이자카야 — 매달린 붉은 등롱
+      ctx.fillStyle = accent;
+      rrPath(ctx, -4.8, -5.8, 9.6, 12.6, 4.4); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = ink;
+      rrPath(ctx, -5.8, -7.8, 11.6, 2.6, 1); ctx.fill();
+      rrPath(ctx, -5.4, 6.6, 10.8, 2.4, 1); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(-4.8, -0.8); ctx.lineTo(4.8, -0.8); ctx.moveTo(-4.8, 2.6); ctx.lineTo(4.8, 2.6); ctx.stroke();
+      break;
+    }
+    case 'bar': {
+      // 바 — 칵테일 마티니 잔 + 올리브
+      ctx.beginPath(); ctx.moveTo(-8, -6); ctx.lineTo(8, -6); ctx.lineTo(0, 2.4); ctx.closePath(); ctx.fillStyle = accent; ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, 2.4); ctx.lineTo(0, 7.6); ctx.moveTo(-4.4, 7.6); ctx.lineTo(4.4, 7.6); ctx.stroke();
+      ctx.fillStyle = ink; ctx.beginPath(); ctx.arc(-2.2, -2.6, 1.8, 0, TAU); ctx.fill();
+      ctx.strokeStyle = ink; ctx.beginPath(); ctx.moveTo(-2.2, -2.6); ctx.lineTo(5.2, -7.8); ctx.stroke();
+      break;
+    }
+    case 'hof': {
+      // 호프집 — 거품 넘치는 생맥주 머그컵
+      ctx.fillStyle = accent;
+      rrPath(ctx, -6.6, -4.2, 11.6, 12.2, 2.4); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(5, -1); ctx.quadraticCurveTo(9.6, -0.4, 5, 5.6); ctx.stroke();
+      ctx.fillStyle = '#fffaf0';
+      ctx.beginPath(); ctx.arc(-4.4, -5.4, 2.4, 0, TAU); ctx.arc(-0.8, -6.4, 2.8, 0, TAU); ctx.arc(2.8, -5.4, 2.2, 0, TAU); ctx.fill();
+      ctx.strokeStyle = ink;
+      ctx.beginPath(); ctx.moveTo(-4.4, 0.2); ctx.lineTo(2.4, 0.2); ctx.moveTo(-4.4, 3.4); ctx.lineTo(2.4, 3.4); ctx.stroke();
+      break;
+    }
     case 'warehouse':
     case 'marketingOffice': {
       // 저장고 — 나무 상자 + X자 버팀목
@@ -2782,76 +2838,47 @@ function drawSignPictogram(
 }
 
 /**
- * 2027-01-03 (v2.1.119) — 🏖 해수욕장: 목재 비치 데크 + 아치, 알록달록 파라솔 3개, 비치 타월,
- * 튜브, 서핑보드, 반짝이는 바닷바람까지 — 휴양지 감성 가득한 등각 소품.
+ * 2027-01-03 (v2.1.120) — 🏖 해수욕장: 모래사장 바닥을 덮지 않고 **모래 위에 직접** 펼치는 비치 소품!
+ *  (사용자 요청 "해수욕장은 건물처럼 덮어씌우는 개념이 아니야 · 모래사장에서만 짓게 해")
+ *  파라솔 · 비치 타월 · 튜브 · 서핑보드 · 줄 깃발 · 안전요원 망루 · 아치 간판 — 전부 투명하게 모래를 살려 그린다.
+ *  가로(4×2) · 세로(2×4) 어느 방향이든 발자국(fw×fd) 비율에 맞춰 소품을 배치한다.
  */
 function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const fw = p.fw ?? 4;
-  const fd = p.fd ?? 4;
+  const fd = p.fd ?? 2;
   const gx0 = p.gx0 ?? 0;
   const gy0 = p.gy0 ?? 0;
-  const c = boxCorners(p.x, p.y, fw, fd);
-  const deckTop = 4;
-  const cx = (c.top.x + c.bt.x) / 2;
-  const cy = (c.top.y + c.bt.y) / 2;
+  const cx = iso(gx0 + fw / 2, gy0 + fd / 2).x;
+  const cy = iso(gx0 + fw / 2, gy0 + fd / 2).y;
   const sway = Math.sin(t * 1.4 + p.seed) * 0.6;
-  // ① 부드러운 그림자 (데크 아래)
-  ctx.fillStyle = 'rgba(40, 52, 40, 0.22)';
-  ctx.beginPath();
-  ctx.ellipse(cx, cy + 6, fw * 21, fd * 11, 0, 0, TAU);
-  ctx.fill();
-  // ② 목재 비치 데크 상판
-  ctx.save();
-  ctx.transform(HW, HH, -HW, HH, c.top.x, c.top.y - deckTop);
-  ctx.fillStyle = '#e2b77a';
-  ctx.fillRect(0, 0, fw, fd);
-  for (let u = 0; u < fw; u += 0.42) {
-    ctx.fillStyle = Math.round(u / 0.42) % 2 === 0 ? '#e8c086' : '#d9a96a';
-    ctx.fillRect(u, 0, 0.4, fd);
-    ctx.fillStyle = 'rgba(110, 70, 30, 0.28)';
-    ctx.fillRect(u + 0.4, 0, 0.02, fd);
-  }
-  ctx.restore();
-  // 데크 옆면 두께
-  ctx.save();
-  ctx.transform(HW, HH, 0, 1, c.left.x, c.left.y - deckTop);
-  ctx.fillStyle = '#b98650';
-  ctx.fillRect(0, 0, fw, 5);
-  ctx.restore();
-  ctx.save();
-  ctx.transform(-HW, HH, 0, 1, c.right.x, c.right.y - deckTop);
-  ctx.fillStyle = '#a07242';
-  ctx.fillRect(0, 0, fd, 5);
-  ctx.restore();
-
-  const at = (gx: number, gy: number, lift = 0) => {
-    const q = iso(gx, gy);
-    return { x: q.x, y: q.y - deckTop - lift };
+  // 발자국 안의 비율 좌표(0~1) → 월드 좌표 (가로·세로 모두 대응)
+  const fx = (u: number) => gx0 + fw * u;
+  const fy = (v: number) => gy0 + fd * v;
+  const at = (u: number, v: number, lift = 0) => {
+    const q = iso(fx(u), fy(v));
+    return { x: q.x, y: q.y - lift };
   };
-  // ③ 비치 타월 2장 (줄무늬)
-  const towel = (gx: number, gy: number, c1: string, c2: string) => {
-    const q = at(gx, gy);
+  // ① 비치 타월 2장 (줄무늬) — 모래 위에 살포시
+  const towel = (u: number, v: number, c1: string, c2: string) => {
+    const q = at(u, v, 0.5);
     ctx.save();
     ctx.translate(q.x, q.y);
-    // 등각 마름모꼴 타월
     ctx.transform(1, 0.55, -1, 0.55, 0, 0);
+    ctx.fillStyle = 'rgba(90, 66, 30, 0.16)';
+    rrPath(ctx, -6.6, -4.4, 13.2, 8.8, 2);
+    ctx.fill();
     ctx.fillStyle = c1;
     rrPath(ctx, -6, -4, 12, 8, 2);
     ctx.fill();
     ctx.fillStyle = c2;
     for (let k = -5; k < 6; k += 3.2) ctx.fillRect(k, -4, 1.3, 8);
-    ctx.strokeStyle = 'rgba(120, 80, 40, 0.35)';
-    ctx.lineWidth = 0.7;
-    rrPath(ctx, -6, -4, 12, 8, 2);
-    ctx.stroke();
     ctx.restore();
   };
-  towel(gx0 + 0.9, gy0 + 2.7, '#ff8fa3', '#fff1e6');
-  towel(gx0 + 3.2, gy0 + 2.9, '#6ec6ff', '#ffffff');
-
-  // ④ 튜브 (도넛 링) — 타월 옆에 살짝 눕혀 빛난다
+  towel(0.2, 0.74, '#ff8fa3', '#fff1e6');
+  towel(0.74, 0.82, '#6ec6ff', '#ffffff');
+  // ② 튜브 (도넛 링) — 타월 옆에 살짝 눕혀 빛난다
   {
-    const q = at(gx0 + 1.9, gy0 + 3.25, 1.2);
+    const q = at(0.4, 0.78, 1.6);
     ctx.save();
     ctx.translate(q.x, q.y);
     ctx.scale(1, 0.62);
@@ -2865,45 +2892,35 @@ function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.beginPath(); ctx.arc(0, 0, 2.4, 0, TAU); ctx.fill();
     ctx.restore();
   }
-  // ⑤ 서핑보드 2개 — 아치 옆에 세워 둔 알록달록 보드
-  const board = (gx: number, gy: number, fill: string, stripe: string, tilt: number) => {
-    const q = at(gx, gy, 0);
+  // ③ 서핑보드 2개 — 뒤쪽에 세워 둔 알록달록 보드
+  const board = (u: number, v: number, fill: string, stripe: string, tilt: number) => {
+    const q = at(u, v, 0);
     ctx.save();
     ctx.translate(q.x, q.y);
     ctx.rotate(tilt);
+    ctx.fillStyle = 'rgba(90, 66, 30, 0.18)';
+    ctx.beginPath(); ctx.ellipse(2.4, 2.2, 3.4, 3.2, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = fill;
-    ctx.beginPath();
-    ctx.ellipse(0, -13, 3.6, 14, 0, 0, TAU);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -13, 3.6, 14, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = stripe;
-    ctx.beginPath();
-    ctx.ellipse(0, -13, 1.0, 13, 0, 0, TAU);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -13, 1.0, 13, 0, 0, TAU); ctx.fill();
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
-    ctx.beginPath();
-    ctx.ellipse(-1.4, -18, 0.9, 5.5, 0.1, 0, TAU);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-1.4, -18, 0.9, 5.5, 0.1, 0, TAU); ctx.fill();
     ctx.restore();
   };
-  board(gx0 + 0.45, gy0 + 0.9, '#ffd166', '#ef476f', -0.16);
-  board(gx0 + 1.05, gy0 + 0.72, '#4cc9f0', '#ffffff', 0.1);
-
-  // ⑥ 알록달록 파라솔 3개
-  const umbrella = (gx: number, gy: number, colors: [string, string], poleH: number) => {
-    const q = at(gx, gy, 0);
-    // 그림자
-    ctx.fillStyle = 'rgba(60, 50, 24, 0.20)';
-    ctx.beginPath();
-    ctx.ellipse(q.x + 3, q.y + 1.2, 11, 4.6, 0, 0, TAU);
-    ctx.fill();
-    // 폴대
+  board(0.08, 0.34, '#ffd166', '#ef476f', -0.16);
+  board(0.13, 0.22, '#4cc9f0', '#ffffff', 0.1);
+  // ④ 알록달록 파라솔 3개 — 모래 위에 직접 꽂힌 우산
+  const umbrella = (u: number, v: number, colors: [string, string], poleH: number) => {
+    const q = at(u, v, 0);
+    ctx.fillStyle = 'rgba(70, 54, 24, 0.2)';
+    ctx.beginPath(); ctx.ellipse(q.x + 3, q.y + 1.4, 11, 4.6, 0, 0, TAU); ctx.fill();
     ctx.strokeStyle = '#f5f1e6';
     ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(q.x, q.y);
     ctx.lineTo(q.x + sway * 0.4, q.y - poleH);
     ctx.stroke();
-    // 우산꼭지 + 줄무늬 캐노피 (반원 6조각)
     const topX = q.x + sway * 0.4;
     const topY = q.y - poleH;
     ctx.fillStyle = '#e8d9b8';
@@ -2921,18 +2938,97 @@ function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.fill();
     }
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
-    ctx.beginPath();
-    ctx.ellipse(topX - 4, topY - 4.6, 3.6, 1.7, -0.5, 0, TAU);
-    ctx.fill();
+    ctx.beginPath(); ctx.ellipse(topX - 4, topY - 4.6, 3.6, 1.7, -0.5, 0, TAU); ctx.fill();
   };
-  umbrella(gx0 + 2.55, gy0 + 1.75, ['#ff6b8a', '#fff6ea'], 24);
-  umbrella(gx0 + 3.35, gy0 + 3.05, ['#4cc9f0', '#fff6ea'], 21);
-  umbrella(gx0 + 1.55, gy0 + 1.55, ['#ffd166', '#fff6ea'], 20);
-
-  // ⑦ 작은 목재 비치 아치 (뒤쪽 입구) + 깃발
+  umbrella(0.22, 0.42, ['#ff6b8a', '#fff6ea'], 24);
+  umbrella(0.8, 0.56, ['#4cc9f0', '#fff6ea'], 21);
+  umbrella(0.56, 0.3, ['#ffd166', '#fff6ea'], 20);
+  // ⑤ 줄 깃발(가랜드) — 뒤쪽 기둥 2개 사이로 알록달록 삼각 깃발
   {
-    const aL = at(gx0 + 2.4, gy0 + 0.38);
-    const aR = at(gx0 + 3.5, gy0 + 0.38);
+    const a = at(0.3, 0.12, 0);
+    const b2 = at(0.7, 0.12, 0);
+    const poleH = 27;
+    ctx.strokeStyle = '#b07a45';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y); ctx.lineTo(a.x, a.y - poleH);
+    ctx.moveTo(b2.x, b2.y); ctx.lineTo(b2.x, b2.y - poleH);
+    ctx.stroke();
+    ctx.strokeStyle = '#7a5a3a';
+    ctx.lineWidth = 1.1;
+    const midY = (a.y + b2.y) / 2 - poleH + 7;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - poleH + 2);
+    ctx.quadraticCurveTo((a.x + b2.x) / 2, midY, b2.x, b2.y - poleH + 2);
+    ctx.stroke();
+    const cols = ['#ff6b6b', '#ffd166', '#4cc9f0', '#5cbf7a', '#ff8fb0', '#b388ff', '#ff9b3d'];
+    for (let i = 1; i < 10; i += 1) {
+      const k = i / 10;
+      const qx = (1 - k) * (1 - k) * a.x + 2 * (1 - k) * k * ((a.x + b2.x) / 2) + k * k * b2.x;
+      const qy = (1 - k) * (1 - k) * (a.y - poleH + 2) + 2 * (1 - k) * k * midY + k * k * (b2.y - poleH + 2);
+      ctx.fillStyle = cols[i % cols.length];
+      ctx.beginPath();
+      ctx.moveTo(qx - 3.2, qy);
+      ctx.lineTo(qx + 3.2, qy);
+      ctx.lineTo(qx + sway * 0.5, qy + 7.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+  // ⑥ 안전요원 망루 — 뒤쪽 오른편 작은 목재 타워 (빨간 지붕 + 깃발)
+  {
+    const w0 = at(0.84, 0.26, 0);
+    const towerH = 20;
+    ctx.strokeStyle = '#a06a3c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(w0.x - 7, w0.y); ctx.lineTo(w0.x - 4.4, w0.y - towerH);
+    ctx.moveTo(w0.x + 7, w0.y); ctx.lineTo(w0.x + 4.4, w0.y - towerH);
+    ctx.moveTo(w0.x - 5, w0.y - 6); ctx.lineTo(w0.x + 5.4, w0.y - 14);
+    ctx.moveTo(w0.x + 5, w0.y - 6); ctx.lineTo(w0.x - 5.4, w0.y - 14);
+    ctx.stroke();
+    // 플랫폼 + 난간
+    ctx.fillStyle = '#c98f54';
+    rrPath(ctx, w0.x - 8.4, w0.y - towerH - 3, 16.8, 4, 1.4);
+    ctx.fill();
+    ctx.strokeStyle = '#8a5a30';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(w0.x - 7.4, w0.y - towerH - 3); ctx.lineTo(w0.x - 7.4, w0.y - towerH - 9);
+    ctx.moveTo(w0.x + 7.4, w0.y - towerH - 3); ctx.lineTo(w0.x + 7.4, w0.y - towerH - 9);
+    ctx.moveTo(w0.x - 7.4, w0.y - towerH - 8); ctx.lineTo(w0.x + 7.4, w0.y - towerH - 8);
+    ctx.stroke();
+    // 지붕 (빨강·흰 줄무늬)
+    for (let i = 0; i < 4; i += 1) {
+      ctx.fillStyle = i % 2 === 0 ? '#e5493c' : '#fff7e6';
+      ctx.beginPath();
+      ctx.moveTo(w0.x - 9 + i * 4.5, w0.y - towerH - 9);
+      ctx.lineTo(w0.x - 6.4 + i * 4.5, w0.y - towerH - 16);
+      ctx.lineTo(w0.x - 1.9 + i * 4.5, w0.y - towerH - 16);
+      ctx.lineTo(w0.x - 4.5 + i * 4.5, w0.y - towerH - 9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 깃발
+    ctx.strokeStyle = '#6b4a2a';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(w0.x + 6.4, w0.y - towerH - 15);
+    ctx.lineTo(w0.x + 6.4, w0.y - towerH - 26);
+    ctx.stroke();
+    ctx.fillStyle = '#ff7a59';
+    ctx.beginPath();
+    ctx.moveTo(w0.x + 6.4, w0.y - towerH - 26);
+    ctx.lineTo(w0.x + 14 + sway * 1.2, w0.y - towerH - 23.6);
+    ctx.lineTo(w0.x + 6.4, w0.y - towerH - 20.6);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // ⑦ 작은 목재 아치 간판 (뒤쪽 가운데) + 파도 무늬
+  {
+    const aL = at(0.4, 0.16, 0);
+    const aR = at(0.55, 0.16, 0);
     const h = 30;
     ctx.strokeStyle = '#b07a45';
     ctx.lineWidth = 3.2;
@@ -2946,7 +3042,6 @@ function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.moveTo(aL.x, aL.y - h);
     ctx.quadraticCurveTo((aL.x + aR.x) / 2, aL.y - h - 9, aR.x, aR.y - h);
     ctx.stroke();
-    // 작은 그림 간판 (해수욕장)
     ctx.fillStyle = '#fff3d6';
     const sx0 = (aL.x + aR.x) / 2;
     const sy0 = aL.y - h - 4;
@@ -2956,7 +3051,6 @@ function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.lineWidth = 1;
     rrPath(ctx, sx0 - 8, sy0 - 5, 16, 9, 2);
     ctx.stroke();
-    // 잔잔한 파도 무늬 2줄
     ctx.strokeStyle = '#3fa6d8';
     ctx.lineWidth = 1.1;
     for (const dy of [-1.4, 1.2]) {
@@ -2966,14 +3060,6 @@ function drawBeachResort(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
       ctx.quadraticCurveTo(sx0 + 2.5, sy0 + dy + 1.6, sx0 + 5, sy0 + dy);
       ctx.stroke();
     }
-    // 깃발 (삼각) — 살랑 흔들림
-    ctx.fillStyle = '#ff7a59';
-    ctx.beginPath();
-    ctx.moveTo(aR.x, aR.y - h + 1);
-    ctx.lineTo(aR.x + 7 + sway * 1.2, aR.y - h + 3.4);
-    ctx.lineTo(aR.x, aR.y - h + 6.4);
-    ctx.closePath();
-    ctx.fill();
   }
   // ⑧ 반짝이는 바닷바람 포인트
   const sp = 0.5 + 0.5 * Math.sin(t * 2.1 + p.seed);
@@ -3397,6 +3483,123 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
     drawOffSeasonSign(ctx, p, v.offSeasonLabel ?? '시즌 휴업');
   }
 
+  // 2027-01-03 (v2.1.120) — 🍻 주점 4종 특색 장식: 붉은 천막(포장마차) · 등롱(이자카야·포장마차) · 네온(바) · 전구줄(호프집)
+  if (variant === 'pojangmacha' || variant === 'izakaya' || variant === 'bar' || variant === 'hof') {
+    const pubNight = dockNightFactor(v);
+    const along = (k: number, lift: number) => {
+      const q = iso(gx0 + 0.08 + (fw - 0.16) * k, gy0 + fd - 0.04);
+      return { x: q.x, y: q.y - lift };
+    };
+    if (variant === 'pojangmacha') {
+      // 붉은 비닐 천막 차양 — 앞벽 위로 뻗은 포장마차 지붕
+      const a0 = along(0, h * 1.24 + 4);
+      const a1 = along(1, h * 1.24 + 4);
+      ctx.fillStyle = 'rgba(30, 10, 8, 0.28)';
+      ctx.beginPath();
+      ctx.moveTo(a0.x, a0.y + 2); ctx.lineTo(a1.x, a1.y + 2); ctx.lineTo(a1.x + 10, a1.y + 16); ctx.lineTo(a0.x - 10, a0.y + 16);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#d9453c';
+      ctx.beginPath();
+      ctx.moveTo(a0.x - 4, a0.y - 4); ctx.lineTo(a1.x + 4, a1.y - 4); ctx.lineTo(a1.x + 12, a1.y + 10); ctx.lineTo(a0.x - 12, a0.y + 10);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 226, 186, 0.75)';
+      ctx.lineWidth = 1.6;
+      for (let i = 1; i < 4; i += 1) {
+        const m0 = along(i / 4, h * 1.24 + 4);
+        ctx.beginPath();
+        ctx.moveTo(m0.x, m0.y - 3);
+        ctx.lineTo(m0.x + (i < 2 ? -8 : 8) * (i === 2 ? 0 : 1) + (i === 1 ? -6 : i === 3 ? 6 : 0), m0.y + 9);
+        ctx.stroke();
+      }
+    }
+    if (variant === 'izakaya' || variant === 'pojangmacha') {
+      // 처마에 매달린 붉은 등롱 2개 (밤에는 은은한 불빛)
+      for (const k of [0.2, 0.8]) {
+        const q = along(k, h * 1.24 - 2);
+        ctx.strokeStyle = '#2a1710';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.lineTo(q.x, q.y + 5); ctx.stroke();
+        ctx.fillStyle = variant === 'izakaya' ? '#e5493c' : '#ff9b3d';
+        rrPath(ctx, q.x - 4.4, q.y + 5, 8.8, 10.6, 4);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(255, 240, 190, 0.85)';
+        rrPath(ctx, q.x - 2.4, q.y + 7.2, 4.8, 6.2, 2.2);
+        ctx.fill();
+        ctx.fillStyle = '#2a1710';
+        rrPath(ctx, q.x - 5.0, q.y + 3.8, 10.0, 1.8, 0.8);
+        ctx.fill();
+        rrPath(ctx, q.x - 4.4, q.y + 15.2, 8.8, 1.6, 0.7);
+        ctx.fill();
+        if (pubNight > 0.05) {
+          const g = ctx.createRadialGradient(q.x, q.y + 10, 0, q.x, q.y + 10, 20);
+          g.addColorStop(0, `rgba(255, 150, 90, ${(0.55 * pubNight).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(255, 150, 90, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(q.x, q.y + 10, 20, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+    if (variant === 'bar') {
+      // 네온 간판 빛 — 마젠타·시안 네온 테두리 + 밤에 번지는 발광
+      const sW = Math.max(50, fw * HW - 2);
+      const sTop = { x: leftBase.x - Math.max(0, sW - fw * HW) / 2, y: leftBase.y - (h + 30) };
+      ctx.save();
+      ctx.transform(1, HH / HW, 0, 1, sTop.x, sTop.y);
+      ctx.shadowColor = '#ff5be0';
+      ctx.shadowBlur = 8 + pubNight * 12;
+      ctx.strokeStyle = '#ff7ae6';
+      ctx.lineWidth = 1.8;
+      rrPath(ctx, 1.4, 0.4, sW - 2.8, 24.2, 4);
+      ctx.stroke();
+      ctx.shadowColor = '#5ff0ff';
+      ctx.strokeStyle = '#7df2ff';
+      ctx.lineWidth = 1.2;
+      rrPath(ctx, 4.4, 3.4, sW - 8.8, 17.8, 3);
+      ctx.stroke();
+      ctx.restore();
+      const ctr = along(0.5, h * 1.24 - 8);
+      if (pubNight > 0.05) {
+        const g = ctx.createRadialGradient(ctr.x, ctr.y, 0, ctr.x, ctr.y, 44);
+        g.addColorStop(0, `rgba(255, 110, 230, ${(0.32 * pubNight).toFixed(3)})`);
+        g.addColorStop(0.6, `rgba(110, 220, 255, ${(0.16 * pubNight).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(110, 220, 255, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(ctr.x, ctr.y, 44, 0, TAU);
+        ctx.fill();
+      }
+    }
+    if (variant === 'hof') {
+      // 처마 전구 줄 + 노란 어닝 포인트
+      const a0 = along(0, h * 1.24 - 2);
+      const a1 = along(1, h * 1.24 - 2);
+      ctx.strokeStyle = '#5c3a1c';
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(a0.x, a0.y + 2);
+      ctx.quadraticCurveTo((a0.x + a1.x) / 2, (a0.y + a1.y) / 2 + 8, a1.x, a1.y + 2);
+      ctx.stroke();
+      for (let i = 1; i <= 6; i += 1) {
+        const k = i / 7;
+        const bx = a0.x + (a1.x - a0.x) * k;
+        const by = a0.y + (a1.y - a0.y) * k + 2 + Math.sin(k * Math.PI) * 6;
+        const on = pubNight > 0.1;
+        ctx.fillStyle = on ? '#ffe27a' : 'rgba(255, 226, 122, 0.55)';
+        ctx.beginPath();
+        ctx.arc(bx, by + 2, 2.1, 0, TAU);
+        ctx.fill();
+        if (on) {
+          const g = ctx.createRadialGradient(bx, by + 2, 0, bx, by + 2, 12);
+          g.addColorStop(0, `rgba(255, 226, 122, ${(0.5 * pubNight).toFixed(3)})`);
+          g.addColorStop(1, 'rgba(255, 226, 122, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath(); ctx.arc(bx, by + 2, 12, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+  }
+
   // 2027-01-02 — 재고 기능 제거: 품절 팻말(맵 배지) 없음
 }
 
@@ -3717,6 +3920,296 @@ function drawDockUpgrades(
     const q = iso(gx, gy);
     return { x: q.x, y: q.y - deckTop - lift };
   };
+
+  /* ---------- 2027-01-03 (v2.1.120) — 바다 쪽 잔교(길목) · 정박 데크 확장 ----------
+   * 사용자 요청 "부두가 레벨이 올라가면 바다쪽으로 길목이 생기고 배가 정박할 수 있는 공간이 더 화려해줘야 해"
+   *  Lv.2~6: 바다 쪽(+gy)으로 뻗는 나무 잔교가 단계마다 길어지고, 끝 정박 데크 · 볼라드 · 등불 ·
+   *          어닝 · 파란 카펫 · 아치 · 깃발이 단계별로 더해진다 (Lv.1 은 기본 부두 그대로). */
+  {
+    const pierLen = level >= 6 ? 1.22 : level >= 5 ? 1.06 : level >= 4 ? 0.88 : level >= 3 ? 0.64 : 0.42;
+    const endDeckW = level >= 6 ? 1.56 : level >= 5 ? 1.34 : level >= 4 ? 1.12 : 0;
+    const endDeckL = level >= 4 ? 0.5 : 0;
+    const jw = level >= 4 ? 0.46 : 0.36;
+    const xc = gx0 + len * 0.5;
+    const px0 = xc - jw;
+    const px1 = xc + jw;
+    const py0 = gy0 + wid;
+    const py1 = py0 + pierLen;
+    const lerpPt = (a: { x: number; y: number }, b: { x: number; y: number }, k: number) => ({ x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k });
+    const pierPost = (gx: number, gy: number, topH = 0) => {
+      const q = iso(gx, gy);
+      const top = q.y - deckTop - topH;
+      const bottom = q.y + CLIFF + 2;
+      ctx.fillStyle = '#8f5e33';
+      rrPath(ctx, q.x - 2.4, top, 4.8, bottom - top, 2);
+      ctx.fill();
+      ctx.fillStyle = '#d6a069';
+      ctx.beginPath();
+      ctx.ellipse(q.x, top + 0.5, 2.4, 1.3, 0, 0, TAU);
+      ctx.fill();
+    };
+    // ① 잔교 상판(나무 플랭크) — 바다 위로 뻗는다
+    const tL = topAt(px0, py0, 0);
+    const tT = topAt(px1, py0, 0);
+    const tR = topAt(px1, py1, 0);
+    const tB = topAt(px0, py1, 0);
+    // 옆면 두께
+    ctx.fillStyle = '#7d512b';
+    ctx.beginPath();
+    ctx.moveTo(tB.x, tB.y);
+    ctx.lineTo(tR.x, tR.y);
+    ctx.lineTo(tR.x, tR.y + 5);
+    ctx.lineTo(tB.x, tB.y + 5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#8a5a31';
+    ctx.beginPath();
+    ctx.moveTo(tT.x, tT.y);
+    ctx.lineTo(tR.x, tR.y);
+    ctx.lineTo(tR.x, tR.y + 5);
+    ctx.lineTo(tT.x, tT.y + 5);
+    ctx.closePath();
+    ctx.fill();
+    // 상판 플랭크 줄무늬
+    const steps = Math.max(4, Math.round(pierLen / 0.13));
+    for (let i = 0; i < steps; i += 1) {
+      const k0 = i / steps;
+      const k1 = (i + 1) / steps;
+      const a0 = lerpPt(tL, tB, k0);
+      const b0 = lerpPt(tT, tR, k0);
+      const b1 = lerpPt(tT, tR, k1);
+      const a1 = lerpPt(tL, tB, k1);
+      ctx.fillStyle = i % 2 === 0 ? '#c58c54' : '#b9814a';
+      ctx.beginPath();
+      ctx.moveTo(a0.x, a0.y);
+      ctx.lineTo(b0.x, b0.y);
+      ctx.lineTo(b1.x, b1.y);
+      ctx.lineTo(a1.x, a1.y);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(84, 50, 22, 0.35)';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.moveTo(a1.x, a1.y);
+      ctx.lineTo(b1.x, b1.y);
+      ctx.stroke();
+    }
+    // ② 잔교 기둥 (양쪽 가장자리)
+    for (let k = 0; k <= steps; k += 2) {
+      const v = (k / steps) * pierLen;
+      pierPost(px0 + 0.04, py0 + Math.min(pierLen - 0.02, v));
+      pierPost(px1 - 0.04, py0 + Math.min(pierLen - 0.02, v));
+    }
+    // ③ Lv.4+ — 끝 정박 데크(넓어진 플랫폼) + 석재 테두리
+    if (endDeckW > 0) {
+      const ex0 = xc - endDeckW / 2;
+      const ex1 = xc + endDeckW / 2;
+      const ey0 = py1;
+      const ey1 = py1 + endDeckL;
+      const eA = topAt(ex0, ey0, 0.02);
+      const eB = topAt(ex1, ey0, 0.02);
+      const eC = topAt(ex1, ey1, 0.02);
+      const eD = topAt(ex0, ey1, 0.02);
+      ctx.fillStyle = '#6f4a2a';
+      ctx.beginPath();
+      ctx.moveTo(eD.x, eD.y);
+      ctx.lineTo(eC.x, eC.y);
+      ctx.lineTo(eC.x, eC.y + 6);
+      ctx.lineTo(eD.x, eD.y + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#855b34';
+      ctx.beginPath();
+      ctx.moveTo(eB.x, eB.y);
+      ctx.lineTo(eC.x, eC.y);
+      ctx.lineTo(eC.x, eC.y + 6);
+      ctx.lineTo(eB.x, eB.y + 6);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = level >= 5 ? '#cdbfa4' : '#c58c54';
+      ctx.beginPath();
+      ctx.moveTo(eA.x, eA.y);
+      ctx.lineTo(eB.x, eB.y);
+      ctx.lineTo(eC.x, eC.y);
+      ctx.lineTo(eD.x, eD.y);
+      ctx.closePath();
+      ctx.fill();
+      // 데크 플랭크 줄
+      ctx.strokeStyle = 'rgba(70, 50, 26, 0.35)';
+      ctx.lineWidth = 0.9;
+      for (let i = 1; i < 5; i += 1) {
+        const a = lerpPt(eA, eD, i / 5);
+        const b = lerpPt(eB, eC, i / 5);
+        ctx.beginPath();
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
+        ctx.stroke();
+      }
+      // ④ Lv.5+ — 정박 데크 파란 카펫 (부두 앞 → 잔교 → 데크)
+      if (level >= 5) {
+        const cwHalf = 0.16;
+        const ca = topAt(xc - cwHalf, gy0 + wid * 0.4, 0.04);
+        const cb = topAt(xc + cwHalf, gy0 + wid * 0.4, 0.04);
+        const cc = topAt(xc + cwHalf, ey1 - 0.06, 0.04);
+        const cd = topAt(xc - cwHalf, ey1 - 0.06, 0.04);
+        ctx.fillStyle = level >= 6 ? '#2f7fb5' : '#3a8fc4';
+        ctx.beginPath();
+        ctx.moveTo(ca.x, ca.y);
+        ctx.lineTo(cb.x, cb.y);
+        ctx.lineTo(cc.x, cc.y);
+        ctx.lineTo(cd.x, cd.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffd76b';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(ca.x, ca.y);
+        ctx.lineTo(cb.x, cb.y);
+        ctx.moveTo(cd.x, cd.y);
+        ctx.lineTo(cc.x, cc.y);
+        ctx.stroke();
+      }
+      // ⑤ Lv.6 — 정박 데크 금색 난간 · 앵커 볼라드
+      if (level >= 6) {
+        ctx.strokeStyle = 'rgba(255, 215, 107, 0.9)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(eA.x, eA.y - 5);
+        ctx.lineTo(eB.x, eB.y - 5);
+        ctx.moveTo(eB.x, eB.y - 5);
+        ctx.lineTo(eC.x, eC.y - 5);
+        ctx.moveTo(eC.x, eC.y - 5);
+        ctx.lineTo(eD.x, eD.y - 5);
+        ctx.moveTo(eD.x, eD.y - 5);
+        ctx.lineTo(eA.x, eA.y - 5);
+        ctx.stroke();
+        for (const [gx, gy] of [[ex0, ey0], [ex1, ey0], [ex1, ey1], [ex0, ey1]] as const) {
+          const q = topAt(gx, gy, 5);
+          ctx.fillStyle = '#5c4a2a';
+          rrPath(ctx, q.x - 1.8, q.y - 7, 3.6, 8, 1.2);
+          ctx.fill();
+          ctx.fillStyle = '#ffd76b';
+          ctx.beginPath();
+          ctx.arc(q.x, q.y - 7.4, 2.2, 0, TAU);
+          ctx.fill();
+        }
+      }
+    }
+    // ⑥ 볼라드(계선 말뚝) — 잔교 양쪽 가장자리
+    const bollards: [number, number][] = level >= 3 ? [[px0 + 0.05, py0 + pierLen * 0.55], [px1 - 0.05, py0 + pierLen * 0.55]] : [];
+    if (level >= 2) {
+      bollards.push([px0 + 0.05, py0 + 0.08], [px1 - 0.05, py0 + 0.08]);
+      if (level >= 5) bollards.push([px0 + 0.05, py1 - 0.04], [px1 - 0.05, py1 - 0.04]);
+    }
+    for (const [bx, by] of bollards) {
+      const q = topAt(bx, by, 0);
+      ctx.fillStyle = '#4b3a28';
+      rrPath(ctx, q.x - 2.4, q.y - 8, 4.8, 9, 1.8);
+      ctx.fill();
+      ctx.fillStyle = '#8a6a44';
+      ctx.beginPath();
+      ctx.ellipse(q.x, q.y - 8, 2.6, 1.4, 0, 0, TAU);
+      ctx.fill();
+      // 밧줄 고리
+      ctx.strokeStyle = '#e6cf9e';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(q.x, q.y - 3.6, 3.4, 1.6, 0, 0, TAU);
+      ctx.stroke();
+    }
+    // ⑦ 잔교 등불 — Lv.3+ 끝등 1개, Lv.5+ 양쪽 2개, Lv.6+ 데크 모서리 2개 더
+    const pierLamp = (gx: number, gy: number, h = 17) => {
+      const base = topAt(gx, gy, 0);
+      ctx.fillStyle = '#6b4422';
+      rrPath(ctx, base.x - 1.7, base.y - h, 3.4, h + 2, 1.3);
+      ctx.fill();
+      const lx = base.x;
+      const ly = base.y - h - 3.4;
+      ctx.fillStyle = night > 0.2 ? '#fff3c2' : '#ffe4a2';
+      rrPath(ctx, lx - 3.2, ly - 3.4, 6.4, 6.6, 1.8);
+      ctx.fill();
+      ctx.fillStyle = '#3f2a14';
+      rrPath(ctx, lx - 3.8, ly - 4.6, 7.6, 1.8, 0.8);
+      ctx.fill();
+      if (night > 0.05) {
+        const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, 22);
+        glow.addColorStop(0, `rgba(255, 232, 150, ${(0.6 * night).toFixed(3)})`);
+        glow.addColorStop(1, 'rgba(255, 232, 150, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(lx, ly, 22, 0, TAU);
+        ctx.fill();
+      }
+    };
+    pierLamp(xc, py1 - (level >= 4 ? 0.06 : 0.04), level >= 6 ? 22 : 17);
+    if (level >= 5) {
+      const ey = py0 + pierLen;
+      pierLamp(px0 - 0.02, ey, 19);
+      pierLamp(px1 + 0.02, ey, 19);
+    }
+    // ⑧ Lv.5+ — 잔교 위 파란 아치 게이트 · Lv.6 — 깃발 라인
+    if (level >= 5) {
+      const gx = xc - jw - 0.04;
+      const gr = xc + jw + 0.04;
+      const g0 = topAt(gx, py0 + 0.18, 0);
+      const g1 = topAt(gr, py0 + 0.18, 0);
+      ctx.strokeStyle = level >= 6 ? '#2f7fb5' : '#4a9fcf';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.moveTo(g0.x, g0.y);
+      ctx.lineTo(g0.x, g0.y - 15);
+      ctx.lineTo(g1.x, g1.y - 15);
+      ctx.lineTo(g1.x, g1.y);
+      ctx.stroke();
+      ctx.fillStyle = level >= 6 ? '#ffd76b' : '#fff7e6';
+      ctx.beginPath();
+      ctx.arc((g0.x + g1.x) / 2, (g0.y + g1.y) / 2 - 15, 2.2, 0, TAU);
+      ctx.fill();
+      // 어닝(차양) Lv.5+ — 정박 데크 위 줄무늬 천막
+      const aw = topAt(xc, py1 + 0.08, 0);
+      const awW = level >= 6 ? 26 : 20;
+      ctx.fillStyle = 'rgba(20, 50, 70, 0.2)';
+      rrPath(ctx, aw.x - awW / 2 + 1.5, aw.y - 16 + 1.5, awW, 4, 2);
+      ctx.fill();
+      for (let i = 0; i < 6; i += 1) {
+        ctx.fillStyle = i % 2 === 0 ? '#fff7e6' : '#4a9fcf';
+        rrPath(ctx, aw.x - awW / 2 + (awW / 6) * i, aw.y - 16, awW / 6, 4.2, 0.8);
+        ctx.fill();
+      }
+      ctx.strokeStyle = '#6b4a2a';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(aw.x - awW / 2 + 1, aw.y - 16);
+      ctx.lineTo(aw.x - awW / 2 + 1, aw.y - 1);
+      ctx.moveTo(aw.x + awW / 2 - 1, aw.y - 16);
+      ctx.lineTo(aw.x + awW / 2 - 1, aw.y - 1);
+      ctx.stroke();
+      if (level >= 6) {
+        // 깃발 라인 — 잔교 아치 → 데크 어닝
+        const f0 = { x: (g0.x + g1.x) / 2, y: (g0.y + g1.y) / 2 - 17 };
+        const f1 = { x: aw.x, y: aw.y - 17 };
+        ctx.strokeStyle = '#5c3a1c';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(f0.x, f0.y);
+        ctx.quadraticCurveTo((f0.x + f1.x) / 2, (f0.y + f1.y) / 2 + 5, f1.x, f1.y);
+        ctx.stroke();
+        const cols = ['#e5493c', '#ffd76b', '#4a9fcf', '#5cbf7a', '#ff8fb0'];
+        for (let i = 1; i < 6; i += 1) {
+          const k = i / 6;
+          const fx = (1 - k) * (1 - k) * f0.x + 2 * (1 - k) * k * ((f0.x + f1.x) / 2) + k * k * f1.x;
+          const fy = (1 - k) * (1 - k) * f0.y + 2 * (1 - k) * k * ((f0.y + f1.y) / 2 + 5) + k * k * f1.y;
+          ctx.fillStyle = cols[i % cols.length];
+          ctx.beginPath();
+          ctx.moveTo(fx - 2.2, fy);
+          ctx.lineTo(fx + 2.2, fy);
+          ctx.lineTo(fx, fy + 5.2);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    }
+  }
 
   /* Lv.2+ — 난간 보강 + 구명튜브 + 밧줄 말뚝 */
   {
@@ -4933,6 +5426,111 @@ function drawFerryPassengerBadge(ctx: CanvasRenderingContext2D, x: number, y: nu
   ctx.restore();
 }
 
+/**
+ * 2027-01-03 (v2.1.120) — 여객선 창문 승객 실루엣.
+ * 탑승 인원(`passengers`)이 0명이면 빈 유리창, 늘어날수록 창문 안에 귀여운 사람 머리·어깨 실루엣이
+ * 왼쪽 창부터 차례로 채워진다 (5개 창문 × 2자리 = 10명 + 2층 조타실 선장 1명).
+ */
+function drawFerryWindows(ctx: CanvasRenderingContext2D, passengers: number, t: number, seed: number) {
+  const glassTop = '#c9edf8';
+  const glassBot = '#7fc0da';
+  const pane = (wx: number, wy: number, ww: number, wh: number) => {
+    const g = ctx.createLinearGradient(0, wy, 0, wy + wh);
+    g.addColorStop(0, glassTop);
+    g.addColorStop(1, glassBot);
+    ctx.fillStyle = g;
+    rrPath(ctx, wx, wy, ww, wh, 1.4);
+    ctx.fill();
+    ctx.strokeStyle = '#3a86b8';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+    // 유리 반사광
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath();
+    ctx.moveTo(wx + 0.9, wy + wh - 0.8);
+    ctx.lineTo(wx + ww * 0.45, wy + 1.0);
+    ctx.lineTo(wx + ww * 0.68, wy + 1.0);
+    ctx.lineTo(wx + 2.0, wy + wh - 0.8);
+    ctx.closePath();
+    ctx.fill();
+  };
+  const shirts = ['#e5493c', '#f2b632', '#5cb85c', '#f06292', '#7b61b8', '#ff8f6b', '#2f9e8f', '#3a8fc4', '#e97ab5', '#d9a441'];
+  const skins = ['#ffd9b3', '#f7cfa5', '#ffe2c4', '#f2c39b'];
+  const hairs = ['#3a2c22', '#5a4636', '#2e2a26', '#6d4a33', '#4a3528'];
+  const n = Math.round(Math.max(0, passengers));
+  const filled = Math.min(10, n);
+  // 1층 창문 5개 — 왼쪽부터 2자리씩 채워진다
+  let slot = 0;
+  for (let i = 0; i < 5; i += 1) {
+    const wx = -22.2 + i * 9.3;
+    const wy = -29.6;
+    const ww = 6.2;
+    const wh = 8.8;
+    pane(wx, wy, ww, wh);
+    for (let k = 0; k < 2; k += 1) {
+      if (slot >= filled) break;
+      const idx = slot;
+      slot += 1;
+      const bob = Math.sin(t * 2.4 + seed + idx * 1.37) * 0.45;
+      const hx = wx + (k === 0 ? ww * 0.32 : ww * 0.69);
+      const hy = wy + wh - 3.1 + bob;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(wx + 0.4, wy + 0.4, ww - 0.8, wh - 0.8);
+      ctx.clip();
+      // 어깨(옷)
+      ctx.fillStyle = shirts[(seed + idx * 3) % shirts.length];
+      ctx.beginPath();
+      ctx.ellipse(hx, hy + 3.0, 2.35, 2.15, 0, 0, TAU);
+      ctx.fill();
+      // 얼굴
+      ctx.fillStyle = skins[(seed + idx) % skins.length];
+      ctx.beginPath();
+      ctx.arc(hx, hy, 1.55, 0, TAU);
+      ctx.fill();
+      // 머리카락
+      ctx.fillStyle = hairs[(seed + idx * 2) % hairs.length];
+      ctx.beginPath();
+      ctx.arc(hx, hy - 0.35, 1.55, Math.PI, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+  // 2층 조타실 창 — 탑승객이 있으면 선장 실루엣(모자 쓴 머리)이 보인다
+  const bx = -10;
+  const by = -40.4;
+  const bw = 20;
+  const bh = 5.6;
+  const bg = ctx.createLinearGradient(0, by, 0, by + bh);
+  bg.addColorStop(0, glassTop);
+  bg.addColorStop(1, glassBot);
+  ctx.fillStyle = bg;
+  rrPath(ctx, bx, by, bw, bh, 1.2);
+  ctx.fill();
+  ctx.strokeStyle = '#3a86b8';
+  ctx.lineWidth = 0.8;
+  ctx.stroke();
+  if (n > 0) {
+    const cx = bx + bw * 0.5;
+    const cy = by + bh - 2.6 + Math.sin(t * 2.0 + seed) * 0.3;
+    ctx.fillStyle = '#274b6d';
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + 2.4, 3.1, 2.0, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#ffd9b3';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 1.7, 0, TAU);
+    ctx.fill();
+    // 선장 모자
+    ctx.fillStyle = '#ffffff';
+    rrPath(ctx, cx - 2.3, cy - 2.5, 4.6, 1.9, 0.8);
+    ctx.fill();
+    ctx.fillStyle = '#1f3a57';
+    rrPath(ctx, cx - 1.5, cy - 1.2, 3.0, 0.9, 0.4);
+    ctx.fill();
+  }
+}
+
 /** Phase 10/13 — 중간 배 (5~14명 · 여객선): 흰 1층 객실 + 조타실 + 굴뚝 (작은 돛단배보다 크고 큰 관광선보다 작다) */
 function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const { bob, tilt, swell } = boatFloat(p, t, 3.2, 1.15, 0.022);
@@ -4960,15 +5558,12 @@ function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.fill();
   ctx.fillStyle = '#3a8fc4';
   ctx.fillRect(-24, -18, 46, 3);
-  // 창문
-  ctx.fillStyle = '#ffe9a8';
-  for (let i = 0; i < 5; i += 1) ctx.fillRect(-21 + i * 9, -28, 5, 5);
   // 2층 조타실
   ctx.fillStyle = '#ffffff';
   rrPath(ctx, -14, -44, 28, 14, 3);
   ctx.fill();
-  ctx.fillStyle = '#ffe9a8';
-  ctx.fillRect(-10, -40, 20, 5);
+  // 창문 — 빈 창은 유리, 탑승객 수만큼 창문 안에 사람 실루엣이 차례로 찬다 (2027-01-03 v2.1.120)
+  drawFerryWindows(ctx, p.passengers ?? 0, t, p.seed);
   // 굴뚝
   ctx.fillStyle = '#d9503f';
   ctx.fillRect(8, -52, 6, 10);
@@ -4983,7 +5578,6 @@ function drawFerry(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   railing(ctx, -25, 23, -34);
   lifeRing(ctx, 26, -24);
   bowFoam(ctx, 0, 12, 42, t, p.seed);
-  drawPassengers(ctx, p.passengers ?? 0, -2, -45, 34, t, p.seed);
   ctx.restore();
 }
 

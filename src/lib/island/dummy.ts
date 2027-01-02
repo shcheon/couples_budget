@@ -145,7 +145,7 @@ export const SHOPS: DummyShop[] = [
     stockUse: 0, category: 'activity', season: 'autumn',
   },
   {
-    id: 'beach-resort', emoji: '🏖', name: '해수욕장', size: '4×4',
+    id: 'beach-resort', emoji: '🏖', name: '해수욕장', size: '4×2',
     coin: 0, price: 90, sec: 16, capacity: 12, capacityKey: '{n}명', skill: ['service'],
     stockUse: 0, category: 'activity',
   },
@@ -153,6 +153,27 @@ export const SHOPS: DummyShop[] = [
     id: 'ski', emoji: '🎿', name: '겨울 스키장', size: '4×4',
     coin: 22000, wood: 50, steel: 50, price: 260, sec: 25, capacity: 14, capacityKey: '{n}명', skill: ['speed', 'service'],
     stockUse: 0, category: 'activity', season: 'winter',
+  },
+  // 2027-01-03 (v2.1.120) — 🍻 주점 카테고리 신설: 포장마차 · 이자카야 · 바 · 호프집 (저녁 22:00까지 영업)
+  {
+    id: 'pojangmacha', emoji: '🏮', name: '포장마차', size: '2×2',
+    coin: 1000, wood: 12, stone: 6, price: 55, sec: 8, capacity: 4, capacityKey: '{n}명', skill: ['speed'],
+    stockUse: 1, category: 'food',
+  },
+  {
+    id: 'izakaya', emoji: '🍶', name: '이자카야', size: '2×2',
+    coin: 2400, wood: 18, stone: 10, price: 95, sec: 12, capacity: 4, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 1, category: 'food',
+  },
+  {
+    id: 'bar', emoji: '🍸', name: '바', size: '2×2',
+    coin: 3800, wood: 20, stone: 14, steel: 4, price: 120, sec: 10, capacity: 4, capacityKey: '{n}명', skill: ['service'],
+    stockUse: 1, category: 'food',
+  },
+  {
+    id: 'hof', emoji: '🍺', name: '호프집', size: '3×3',
+    coin: 5200, wood: 28, stone: 18, steel: 6, price: 140, sec: 14, capacity: 6, capacityKey: '{n}명', skill: ['speed', 'service'],
+    stockUse: 1, category: 'food',
   },
 ];
 

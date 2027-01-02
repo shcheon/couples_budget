@@ -470,6 +470,7 @@ export function BuildSheet({
   const categories = [
     { id: 'food', emoji: '🍽️', name: '음식점', ids: ['sandwich', 'korean', 'pork', 'chinese', 'sushi', 'western', 'beef'] },
     { id: 'cafe', emoji: '☕', name: '카페', ids: ['takeout-cafe', 'drip-coffee', 'bakery'] },
+    { id: 'pub', emoji: '🍻', name: '주점', ids: ['pojangmacha', 'izakaya', 'bar', 'hof'] },
     { id: 'tour', emoji: '🏨', name: '숙박·관광', ids: ['souvenir', 'observatory', 'museum', 'pool', 'garden', 'ski', 'bathhouse', 'pension', 'onsen', 'beach-resort'] },
     { id: 'props', emoji: '🌺', name: '조경·휴식·도로', ids: [] as string[] },
     { id: 'resource', emoji: '⛏️', name: '자원채취', ids: [] as string[] },

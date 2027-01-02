@@ -134,10 +134,14 @@ export function shopHeight(kind: Building['kind']): number {
     case 'drip-coffee':
     case 'souvenir':
     case 'sushi':
+    case 'pojangmacha':
+    case 'izakaya':
+    case 'bar':
       return 30;
     case 'bathhouse':
     case 'western':
     case 'beef':
+    case 'hof':
       return 34;
     case 'observatory':
       return 44;

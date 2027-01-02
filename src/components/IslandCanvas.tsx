@@ -118,6 +118,8 @@ export interface CanvasTool {
   kind: string;
   w: number;
   h: number;
+  /** 2027-01-03 (v2.1.120) — 해수욕장 가로(4×2) ↔ 세로(2×4) 회전 방향 */
+  rotated?: boolean;
   buildingId?: string;
 }
 
@@ -657,7 +659,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
             { x: L.ghostPin.x, y: L.ghostPin.y, w: L.tool.w, h: L.tool.h },
             S.cam.x, S.cam.y, S.cam.zoom, S.w, S.h,
           );
-          const uiSig = `${anchor.x},${anchor.y},${S.ghost && S.ghost.valid ? 1 : 0}`;
+          const uiSig = `${anchor.x},${anchor.y},${S.ghost && S.ghost.valid ? 1 : 0},${L.tool.w}x${L.tool.h},${L.tool.rotated ? 1 : 0}`;
           if (uiSig !== S.lastGhostUi) {
             S.lastGhostUi = uiSig;
             L.onGhostUi({ x: anchor.x, y: anchor.y, valid: !!(S.ghost && S.ghost.valid) });

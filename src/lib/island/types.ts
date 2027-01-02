@@ -84,7 +84,12 @@ export type BuildingKind =
   | 'fishing-spot'
   | 'marketing-office'
   // 2027-01-03 (v2.1.119) — 숙박·관광 카테고리: 해수욕장 (알록달록 파라솔·비치 타월·튜브·서핑보드)
-  | 'beach-resort';
+  | 'beach-resort'
+  // 2027-01-03 (v2.1.120) — 주점 카테고리: 포장마차 · 이자카야 · 바 · 호프집
+  | 'pojangmacha'
+  | 'izakaya'
+  | 'bar'
+  | 'hof';
 
 /** 가게 건물 종류 (손님이 이용하는 19종 가게·시설 — GDD §8-7 · §8-12) */
 export type ShopBuildingKind =
@@ -107,7 +112,11 @@ export type ShopBuildingKind =
   | 'pool'
   | 'garden'
   | 'ski'
-  | 'beach-resort';
+  | 'beach-resort'
+  | 'pojangmacha'
+  | 'izakaya'
+  | 'bar'
+  | 'hof';
 
 /**
  * Phase 7 — 자재 채집 노드 종류. Phase 13 — 자원 6종 무제한 해금:
@@ -707,6 +716,12 @@ export interface IslandGuest {
   queueGrace?: boolean;
   /** 2027-01-03 (v2.1.119) — 같은 가게 재방문 6시간(360분) 쿨타임: 가게 id → 다시 이용할 수 있는 절대 게임 분 */
   shopCooldowns?: Record<string, number>;
+  /** 2027-01-03 (v2.1.120) — 20:00 밤 선택: 'stay' 숙소 숙박 · 'leave' 페리 타고 본토 귀가 (하루 1회) */
+  nightChoice?: 'stay' | 'leave';
+  /** 2027-01-03 (v2.1.120) — 밤 선택을 내린 절대 일차 (하루 1회만 결정) */
+  nightDecisionDay?: number;
+  /** 2027-01-03 (v2.1.120) — 20:00 밤 선택으로 숙소에 체크인한 숙박객 (체크인 때 매출·리뷰 기록, 아침에 깨어 관광 재개) */
+  nightLodging?: boolean;
 }
 
 /** 2027-01-02 — 본토에서 배회하다 여객선 시간표에 맞춰 섬으로 건너오는 관광객 */

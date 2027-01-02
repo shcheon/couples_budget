@@ -3,6 +3,20 @@
   "updated": "2027-01-03",
   "versions": [
     {
+      "version": "v2.1.120",
+      "date": "2027-01-03",
+      "title": "봉봉 아일랜드 20시 마감 & 관광객 숙박 vs 페리 귀가 · 주점 4종 · 해수욕장 모래사장 전용 · 페리 창문 승객 · 부두 잔교 확장 · 육지 이탈 수정",
+      "items": [
+        "[Feat] 음식점·카페 20:00 영업 종료 & 대기줄 즉시 해산 — `guests.ts` `FOOD_CAFE_CLOSE_MINUTE=1200`·`FOOD_CAFE_KINDS`(음식점 7 + 카페·베이커리 3)·`isFoodOrCafeShop`·`shopAcceptingOrders` 갱신(20:00 마감·다음 날 06:00 재개장) · `chooseGuestShop(minute)` 20:00 이후 음식점·카페 무조건 제외 · 20:00 에 주문·제조 전 대기줄(queue) 손님은 결제·제조·리뷰 없이 전원 즉시 해산(inside 주문 중 손님은 계속) · 잘못된 마감 악평 리뷰 제거",
+        "[Feat] 20:00 관광객 밤 선택(숙박 vs 페리 본토 귀가) — `types.ts` `IslandGuest.nightChoice·nightDecisionDay·nightLodging` · `guests.ts` `NIGHT_DECISION_START=1200`·`LODGING_KINDS=['pension','onsen']`·`isNightDecisionWindow`·`nightStayChance`(최소 50% · 부유·만족도 비례 최대 95%)·`decideNight`·`checkInNightLodging`(체크인 즉시 숙박 매출·숙소 totalSales·숙박 리뷰·예산 차감) · 숙박객은 밤 동안 stay 로 숙소 안에서 쉬고 다음 날 06:00~08:00 기상해 관광 재개(이중 결제·이중 리뷰 없음) · 숙소 없음/숙박료 부족/귀가 선택은 `leave` → 20:00~22:00 부두 승선 → 22:00 본토 귀가 · 펜션·온천 정원 초과 시 귀가 · `storage.ts` 게스트 정규화 호환",
+        "[Feat] 🍻 주점 카테고리 신설 — 포장마차(`pojangmacha`)·이자카야(`izakaya`)·바(`bar`)·호프집(`hof`) 4종 추가 (`dummy.ts` SHOPS · `types.ts` BuildingKind/ShopBuildingKind · `storage.ts` · `appeal.ts` DINING_KINDS · `shopStockNames.ts` 재고 프로필 · 4개 언어 i18n · `render.ts` SHOP_LOOKS·간판 픽토그램·붉은 천막/등롱/네온 간판/전구줄 장식 · `IslandSheets.tsx` 건설 7번째 카테고리 `주점` · 22:00까지 영업)",
+        "[Feat] 🏖 해수욕장 모래사장 전용 · 가로(4×2)↔세로(2×4) 회전 — `dummy.ts` 크기 4×2 · `build.ts` `dimsFor`·`rectAllSand`·`checkPlacement`/`tryPlaceBuilding(rotated)` + `sand` 오류 · `checkBuildingMove` 모래 검사 · `IslandView.tsx`/`IslandCanvas.tsx` 배치 고스트 ⇄ 회전 버튼 · `render.ts` `drawBeachResort` 목재 데크 상자를 없애고 모래 위에 직접 파라솔·비치 타월·튜브·서핑보드·줄 깃발·안전요원 망루·아치 간판 배치",
+        "[Feat] 여객선 창문 승객 실루엣 — `render.ts` `drawFerryWindows`·`drawFerry`: `ferry.passengers` 0명이면 빈 유리창, 탑승 인원에 비례해 창문 안에 사람 머리·어깨 실루엣이 왼쪽부터 차례로 충전(1층 5창문×2자리 + 2층 조타실 선장)",
+        "[Feat] 부두 레벨업 잔교(바다 쪽 길목)·정박 데크 확장 — `render.ts` `drawDockUpgrades`: Lv.2~6 바다 쪽으로 뻗는 나무 잔교가 단계마다 길어지고 볼라드·등불·석재 정박 데크·파란 카펫·아치 게이트·어닝·깃발 라인·금색 난간이 더해지는 화려한 정박 공간",
+        "[Fix] 관광객 육지 이탈(바다 위 떠다님) 버그 — `guests.ts` `isGuestPositionOnLand`·`clampGuestToLand`: 매 게임분 모든 이동·위치 갱신 뒤 관광객 좌표가 물 타일이면 직전 육지 자리로 복귀(직전 자리도 없으면 가장 가까운 육지로) — 산책·가게 이동·대기줄·귀가·도착·숙박 전 단계 적용(본토 관광객·페리 탑승 순간 제외)"
+      ]
+    },
+    {
       "version": "v2.1.119",
       "date": "2027-01-03",
       "title": "봉봉 아일랜드 부두 변신 연출 · 쓰레기 청소 일꾼 · 6시간 재방문 쿨타임 · SS~D 정규분포 품질 · 해수욕장 · 지형 카테고리 · 관광객 정보 팝업",

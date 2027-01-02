@@ -309,6 +309,10 @@ export const DINING_KINDS: readonly string[] = [
   'sushi',
   'western',
   'beef',
+  'pojangmacha',
+  'izakaya',
+  'bar',
+  'hof',
 ];
 
 /** 휴식 시설 가중치 (0~100) — 펜션·온천·목욕탕 + 쉼터(벤치·모닥불) */

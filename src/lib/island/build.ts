@@ -123,7 +123,26 @@ function costDelta(cost: BuildCost, sign: 1 | -1): BuildCost {
   };
 }
 
-export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast' | 'distance';
+export type PlacementError = 'bounds' | 'water' | 'overlap' | 'cost' | 'locked' | 'coast' | 'distance' | 'sand';
+
+/**
+ * 2027-01-03 (v2.1.120) — 배치 발자국 크기. 해수욕장은 기본 가로 4×2, 회전(세로)하면 2×4 로 놓는다.
+ */
+export function dimsFor(kind: BuildingKind, rotated = false): { w: number; h: number } {
+  const spec = specFor(kind);
+  if (!spec) return { w: 1, h: 1 };
+  return rotated ? { w: spec.h, h: spec.w } : { w: spec.w, h: spec.h };
+}
+
+/** 발자국(x,y,w,h) 전부가 모래사장(sand) 타일인가 — 해수욕장은 모래사장 위에만 지을 수 있다 */
+export function rectAllSand(island: IslandState['island'], x: number, y: number, w: number, h: number): boolean {
+  for (let j = 0; j < h; j += 1) {
+    for (let i = 0; i < w; i += 1) {
+      if (island.tiles[y + j]?.[x + i] !== 'sand') return false;
+    }
+  }
+  return true;
+}
 
 /** 저장고는 자원 노드에서 이 칸 수 이상 떨어져야 한다 (2027-01-02 사용자 요청) */
 export const WAREHOUSE_MIN_NODE_DISTANCE = 5;
@@ -238,38 +257,41 @@ export function checkRect(
 }
 
 /** 놓을 수 있는지 — 자재·코인까지 포함한 최종 판정 (고스트 초록/빨강) */
-export function checkPlacement(state: IslandState, kind: BuildingKind, x: number, y: number): PlacementError | null {
+export function checkPlacement(state: IslandState, kind: BuildingKind, x: number, y: number, rotated = false): PlacementError | null {
   const spec = specFor(kind);
   if (!spec) return 'bounds';
+  const { w, h } = dimsFor(kind, rotated);
   // 2027-01-02 사용자 요청 "낚시를 육지 바깥 바다에 지을수잇게해줘" — 낚시터(2×2)가 전부 바다이고
   // 본섬 육지에 맞닿은 해안 바다면 물 위 배치를 허용한다. 내륙·먼 바다(안개 속)는 불가.
-  const waterSpot = kind === 'fishing-spot' && rectAllWater(state, x, y, spec.w, spec.h);
-  const rect = checkRect(state, x, y, spec.w, spec.h, undefined, waterSpot ? { allowWater: true } : undefined);
+  const waterSpot = kind === 'fishing-spot' && rectAllWater(state, x, y, w, h);
+  const rect = checkRect(state, x, y, w, h, undefined, waterSpot ? { allowWater: true } : undefined);
   if (rect) return rect;
   // 전장의 안개 — 본섬과 땅으로 이어진 곳에만 지을 수 있다 (안개 속 섬은 이어져야 건설 가능)
   const home = homeLand(state);
   if (waterSpot) {
-    if (!adjacentHomeLand(home, x, y, spec.w, spec.h)) return 'coast';
+    if (!adjacentHomeLand(home, x, y, w, h)) return 'coast';
   } else {
-    for (let j = 0; j < spec.h; j += 1) {
-      for (let i = 0; i < spec.w; i += 1) {
+    for (let j = 0; j < h; j += 1) {
+      for (let i = 0; i < w; i += 1) {
         if (!home.isHome(x + i, y + j)) return 'bounds';
       }
     }
   }
+  // 2027-01-03 (v2.1.120) — 해수욕장은 모든 발자국 타일이 모래사장(sand)이어야만 지을 수 있다 (잔디·물 위 불가)
+  if (kind === 'beach-resort' && !rectAllSand(state.island, x, y, w, h)) return 'sand';
   // 부두는 배가 남쪽 바다에서 들어오므로 남쪽이 바다인 해안에 하나만
   if (kind === 'dock') {
     if (state.buildings.some((b) => b.kind === 'dock')) return 'coast';
-    for (let i = 0; i < spec.w; i += 1) {
-      const below = state.island.tiles[y + spec.h]?.[x + i];
+    for (let i = 0; i < w; i += 1) {
+      const below = state.island.tiles[y + h]?.[x + i];
       if (below !== undefined && below !== 'water') return 'coast';
     }
   }
   // 낚시터(육지 배치)는 바다와 닿은 해안 타일에만 — 물 위 낚시터(waterSpot)는 이미 해안 바다 검사를 마쳤다
   if (kind === 'fishing-spot' && !waterSpot) {
     let coastal = false;
-    for (let j = 0; j < spec.h && !coastal; j += 1) {
-      for (let i = 0; i < spec.w && !coastal; i += 1) {
+    for (let j = 0; j < h && !coastal; j += 1) {
+      for (let i = 0; i < w && !coastal; i += 1) {
         const tx = x + i;
         const ty = y + j;
         if (tx === 0 || ty === 0 || tx === state.island.width - 1 || ty === state.island.height - 1) coastal = true;
@@ -282,7 +304,7 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
     if (!coastal) return 'coast';
   }
   // 저장고는 자원 반경 5칸 이상 떨어진 곳에만 (배치 미리보기 고스트도 빨갛게 표시)
-  if (kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, spec.w, spec.h)) return 'distance';
+  if (kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, w, h)) return 'distance';
   if (!canAfford(state.resources, scaledBuildCost(state, spec.cost))) return 'cost';
   return null;
 }
@@ -313,11 +335,12 @@ export interface PlaceResult {
 }
 
 /** 건설 모드 확정 배치 — 비용 차감 후 건물 추가 (돌길은 타일도 'path' 로) */
-export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: number, y: number): PlaceResult {
+export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: number, y: number, rotated = false): PlaceResult {
   const spec = specFor(kind);
   if (!spec) return { ok: false, state, reason: 'bounds' };
-  const err = checkPlacement(state, kind, x, y);
+  const err = checkPlacement(state, kind, x, y, rotated);
   if (err) return { ok: false, state, reason: err };
+  const { w, h } = dimsFor(kind, rotated);
 
   let next = applyResourceDelta(state, costDelta(scaledBuildCost(state, spec.cost), -1));
   const building: Building = {
@@ -326,8 +349,8 @@ export function tryPlaceBuilding(state: IslandState, kind: BuildingKind, x: numb
     name: spec.name,
     x,
     y,
-    w: spec.w,
-    h: spec.h,
+    w,
+    h,
   };
   if (spec.category === 'shop') {
     building.todaySales = 0;
@@ -378,6 +401,8 @@ export function checkBuildingMove(state: IslandState, id: string, x: number, y: 
     }
   }
   if (b.kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, b.w, b.h)) return 'distance';
+  // 2027-01-03 (v2.1.120) — 해수욕장은 옮길 때도 발자국 전부가 모래사장이어야 한다
+  if (b.kind === 'beach-resort' && !rectAllSand(state.island, x, y, b.w, b.h)) return 'sand';
   if (b.kind === 'campfire') {
     for (const other of state.buildings) {
       if (other.id === b.id) continue;

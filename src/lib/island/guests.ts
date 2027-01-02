@@ -148,10 +148,51 @@ export const TAKEOUT_KINDS = new Set(['takeout-cafe', 'sandwich', 'bakery', 'dri
 export const ORDER_MINUTES = 1;
 /** 영업 종료 시각 (게임 분) — 이 뒤에는 새 주문을 받지 않는다 (밤 시설 제외) */
 export const SHOP_CLOSE_MINUTE = 22 * 60;
-const NIGHT_KINDS = new Set(['pension', 'onsen', 'bathhouse', 'observatory', 'western']);
+/**
+ * 2027-01-03 (v2.1.120) 사용자 요청 "음식점이랑 카페는 20시에 영업 종료해야해 웨이팅으로 못한사람은 끝이야"
+ *  — 음식점·카페는 20:00에 영업 종료(다음 날 06:00 재개장). 다른 시설은 기존 영업시간 그대로.
+ */
+export const FOOD_CAFE_CLOSE_MINUTE = 20 * 60;
+/** 20:00 마감 대상 — 건설 탭 '음식점' 7종 + '카페' 3종(테이크아웃 카페·드립커피·베이커리) */
+export const FOOD_CAFE_KINDS: readonly string[] = [
+  'sandwich', 'korean', 'pork', 'chinese', 'sushi', 'western', 'beef',
+  'takeout-cafe', 'drip-coffee', 'bakery',
+];
+/** 음식점·카페 가게인가 — 20:00에 즉시 마감한다 */
+export function isFoodOrCafeShop(kind: string): boolean {
+  return FOOD_CAFE_KINDS.includes(kind);
+}
+/** 22:00까지 영업하는 밤 시설(숙박·야간 관광) */
+const NIGHT_KINDS = new Set(['pension', 'onsen', 'bathhouse', 'observatory']);
 /** 지금 주문을 받는 가게인가 — 영업시간이 지났으면 거절한다 */
 export function shopAcceptingOrders(kind: string, minute: number): boolean {
+  // 2027-01-03 (v2.1.120) — 음식점·카페는 20:00 영업 종료 (19:59까지 입장 가능 · 20:00부터 무조건 마감 · 다음 날 06:00 재개장)
+  if (isFoodOrCafeShop(kind)) return minute < FOOD_CAFE_CLOSE_MINUTE;
   return NIGHT_KINDS.has(kind) || minute < SHOP_CLOSE_MINUTE;
+}
+/**
+ * 2027-01-03 (v2.1.120) — 20:00 관광객 밤 선택: 숙소 숙박(stay) vs 페리 타고 본토 귀가(leave)
+ *  — 20:00~22:00(여객선 섬 항구 정박 중) 사이에 자유롭게 돌아다니는 관광객이 하루 1회 결정한다.
+ */
+export const NIGHT_DECISION_START = 20 * 60;
+/** 숙박 시설 종류 — 펜션 · 온천 (현재 계절 오픈 상태인 것만 후보) */
+export const LODGING_KINDS: readonly string[] = ['pension', 'onsen'];
+/** 숙박 시설인가 */
+export function isLodgingKind(kind: string): boolean {
+  return LODGING_KINDS.includes(kind);
+}
+/** 지금이 관광객 밤 선택 창구인가 — 20:00~22:00 이고 여객선이 섬 항구에 정박 중 */
+export function isNightDecisionWindow(minute: number, ferry: { phase: string }): boolean {
+  return minute >= NIGHT_DECISION_START && minute < FERRY_ISLAND_DEPARTURE && ferry.phase === 'island';
+}
+/**
+ * 숙박 선택 확률 — 최소 50%, 부유할수록(보유금/숙박료)·만족도가 높을수록 올라간다 (최대 95%).
+ *  예: 숙박료 딱 맞는 돈 + 만족도 보통 → 60% · 큰손 + 만족도 높음 → 95%
+ */
+export function nightStayChance(budget: number, fee: number, avgSat: number | null): number {
+  const wealth = Math.min(1, Math.max(0, (budget - fee) / Math.max(1, fee * 4)));
+  const sat = avgSat === null ? 0.5 : Math.min(1, Math.max(0, avgSat / 10));
+  return Math.min(0.95, Math.max(0.5, 0.5 + 0.25 * wealth + 0.2 * sat));
 }
 /** 대기줄 인내 한계 (게임 분) — 손님마다 조금씩 다르다. 넘으면 줄을 떠나 이탈 */
 export function queuePatience(guestId: number): number {
@@ -258,6 +299,56 @@ export const MAX_REPUTATION_LOG = 50;
 /** 손님 그림 종류 (render.ts 의 guest0..guest5) */
 export const GUEST_LOOK_COUNT = 6;
 
+/**
+ * 2027-01-03 (v2.1.120) — 관광객이 물 타일(육지 밖)로 나가지 않게 하는 안전 가드.
+ * 사용자 신고 "관광객이 육지 밖으로 튀어나가는 버그" — 산책·가게 이동·대기·귀가·도착 등
+ * 모든 이동 뒤에 좌표가 물 타일이면 직전 육지 자리로 되돌리고, 직전 자리도 없으면 가장 가까운 육지로 복귀시킨다.
+ */
+export function isGuestPositionOnLand(state: Pick<IslandState, 'island'>, x: number, y: number): boolean {
+  const { island } = state;
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  const tx = Math.floor(x);
+  const ty = Math.floor(y);
+  if (tx < 0 || ty < 0 || tx >= island.width || ty >= island.height) return false;
+  return island.tiles[ty]?.[tx] !== undefined && island.tiles[ty][tx] !== 'water';
+}
+/** 관광객을 육지 안으로 안전 복귀시킨다 — 옮겼으면 true */
+export function clampGuestToLand(
+  state: IslandState,
+  guest: IslandGuest,
+  previous?: { x: number; y: number },
+): boolean {
+  if (isGuestPositionOnLand(state, guest.gx, guest.gy)) return false;
+  if (previous && isGuestPositionOnLand(state, previous.x, previous.y)) {
+    guest.gx = previous.x;
+    guest.gy = previous.y;
+  } else {
+    const W = state.island.width;
+    const H = state.island.height;
+    const sx = Math.min(W - 1, Math.max(0, Math.floor(Number.isFinite(guest.gx) ? guest.gx : W / 2)));
+    const sy = Math.min(H - 1, Math.max(0, Math.floor(Number.isFinite(guest.gy) ? guest.gy : H / 2)));
+    let found: { x: number; y: number } | null = null;
+    for (let r = 1; r <= 12 && !found; r += 1) {
+      for (let dy = -r; dy <= r && !found; dy += 1) {
+        for (let dx = -r; dx <= r && !found; dx += 1) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const tx = sx + dx;
+          const ty = sy + dy;
+          if (isGuestPositionOnLand(state, tx + 0.5, ty + 0.5) && isWalkableTile(state, tx, ty)) {
+            found = { x: tx + 0.5, y: ty + 0.5 };
+          }
+        }
+      }
+    }
+    guest.gx = found ? found.x : sx + 0.5;
+    guest.gy = found ? found.y : sy + 0.5;
+  }
+  guest.tx = guest.gx;
+  guest.ty = guest.gy;
+  clearRoute(guest);
+  return true;
+}
+
 /** 반응별 평점 — 😍 5 · 😐 3 · 😤 1 */
 export const MOOD_RATING: Record<ReviewMood, number> = { love: 5, ok: 3, bad: 1 };
 
@@ -295,6 +386,10 @@ export const SHOP_LOVE_LINES: Record<string, string[]> = {
   garden: ['단풍 터널이 인생샷 명소…'],
   ski: ['설산 슬로프가 진짜 스키장급…'],
   'beach-resort': ['파라솔 아래서 불어오는 바닷바람, 최고의 휴가예요!'],
+  pojangmacha: ['어묵 국물에 떡볶이, 밤바다 포장마차 최고!'],
+  izakaya: ['노릇한 꼬치 한 점에 사케 한 잔, 분위기 미쳤어요'],
+  bar: ['조명 예쁜 바에서 칵테일 한 잔… 인생샷 건짐!'],
+  hof: ['시원한 생맥주에 바삭한 안주, 못 참지!'],
 };
 
 /** Phase 10 — 펜션 아침 리뷰 (숙소 컨디션 기반 · GDD §8-8) */
@@ -643,6 +738,8 @@ export interface ShopChoiceOptions {
   cooldowns?: Record<string, number>;
   /** 지금 절대 게임 분 — 쿨타임 판정 기준 */
   nowAbsMinute?: number;
+  /** 2027-01-03 (v2.1.120) — 지금 하루 시각(게임 분). 20:00 마감 판정을 한 틱 안에서도 정확히 하려고 쓴다 (없으면 state.time.minute) */
+  minute?: number;
 }
 
 /**
@@ -660,13 +757,15 @@ export function chooseGuestShop(
 ): IslandState['buildings'][number] | null {
   const weather = state.weather.today;
   const season: Season = state.time.season;
+  const nowMinute = opts.minute ?? state.time.minute;
   const candidates: { b: IslandState['buildings'][number]; w: number }[] = [];
   for (const rt of runtimes.values()) {
     const b = rt.b;
     if (b.id === opts.excludeId) continue;
     // 2027-01-03 (v2.1.119) — 같은 가게 재방문 6시간(360분) 쿨타임: 남은 동안은 무조건 제외
     if (isShopOnCooldown(opts.cooldowns, b.id, opts.nowAbsMinute ?? 0)) continue;
-    if (!shopAcceptingOrders(b.kind, state.time.minute)) continue; // 영업 종료 — 주문 안 받음
+    // 2027-01-03 (v2.1.120) — 음식점·카페는 20:00부터 무조건 제외 (영업 종료 — 주문 안 받음)
+    if (!shopAcceptingOrders(b.kind, nowMinute)) continue;
     // 2027-01-02 — 보유금에 맞는 곳만: 카페는 살 수 있는 해금 메뉴가 있어야, 다른 가게는 기본가 이상 있어야
     if (opts.budget !== undefined) {
       if (b.kind === 'takeout-cafe') {
@@ -1021,7 +1120,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           // 도착하면 한 명씩 하선 — 예산을 들고 섬에서 하루 종일 자유 관광(카페 등 소비)
           // 2027-01-02 — 관광객마다 보유금이 다르다(거지형·일반·부자형): 예산에 맞는 가게만 고른다
           const guestBudget = rollGuestBudget(rand);
-          const target = chooseGuestShop(state, runtimes, rand, { queueLenOf, budget: guestBudget });
+          const target = chooseGuestShop(state, runtimes, rand, { queueLenOf, budget: guestBudget, minute });
           guests.push({
             id: nextId++,
             look: Math.floor(rand() * GUEST_LOOK_COUNT),
@@ -1415,6 +1514,121 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     return null;
   };
 
+  /* ---------- 2027-01-03 (v2.1.120) — 20:00 밤 선택: 숙소 숙박(stay) vs 페리 타고 본토 귀가(leave) ---------- */
+  /** 지금까지 방문 만족도 평균 (방문 전이면 null) */
+  const avgSatOf = (guest: IslandGuest): number | null =>
+    guest.satCount && guest.satCount > 0 ? (guest.satSum ?? 0) / guest.satCount : null;
+  /** 이 관광객이 묵을 수 있는 숙소 후보 — 계절 오픈 · 정원 여유 · 숙박료 이상 보유 */
+  const nightLodgingCandidates = (guest: IslandGuest): ShopRuntime[] => {
+    const budget = guest.budget ?? GUEST_BUDGET_MAX;
+    const out: ShopRuntime[] = [];
+    for (const rt of runtimes.values()) {
+      if (!isLodgingKind(rt.b.kind)) continue;
+      if (!isShopOpen(rt.b, state.time.season)) continue;
+      if (budget < shopBasePrice(rt.b.kind)) continue;
+      const occupied = guests.filter(
+        (g) => g.shopId === rt.b.id && (g.phase === 'stay' || (g.nightChoice === 'stay' && g.phase === 'walk')),
+      ).length;
+      if (occupied >= rt.stayCap) continue;
+      out.push(rt);
+    }
+    return out;
+  };
+  /** 밤 숙박 체크인 — 숙박 매출(코인 + 숙소 누적 매출) · 숙소 리뷰 기록 → 아침까지 stay(숙소 안에서 취침) */
+  const checkInNightLodging = (guest: IslandGuest, rt: ShopRuntime) => {
+    const b = rt.b;
+    const cond = pensionMorningCondition(state, b);
+    const satBase = visitSatisfaction(state, b, { waitedMinutes: 0, grade: 'basic', fresh: 'none' });
+    const condShift = Math.round((cond.chance - 0.5) * 4);
+    const sat = Math.min(10, Math.max(1, satBase.score + condShift));
+    const mood = moodForSatisfaction(sat);
+    const sale = saleBreakdown(state, b, { mood, grade: 'basic', fresh: 'none', special: guest.special, vip: guest.vip });
+    const prevBudget = guest.budget ?? GUEST_BUDGET_MAX;
+    guest.budget = Math.max(0, prevBudget - sale.total);
+    coinEarned += sale.total;
+    salesByShop[b.id] = (salesByShop[b.id] ?? 0) + sale.total;
+    if (guest.boosted) {
+      marketing = { ...marketing, todayExtraSales: marketing.todayExtraSales + sale.total };
+      marketingChanged = true;
+    }
+    const cause: ReviewCause | undefined = mood === 'bad' ? (cleanLow(cond) ? 'trash' : 'other') : undefined;
+    const lines = PENSION_MORNING_LINES[mood];
+    let text = lines[Math.floor(rand() * lines.length)];
+    if (guest.special === 'critic' && mood === 'bad') text = CRITIC_BAD_LINES[0];
+    if (guest.special === 'influencer' && mood === 'bad') text = INFLUENCER_BAD_LINES[0];
+    recordReview(b.id, mood, ratingForSatisfaction(sat), text, cause, sat);
+    guest.satSum = (guest.satSum ?? 0) + sat;
+    guest.satCount = (guest.satCount ?? 0) + 1;
+    guest.phase = 'stay';
+    guest.nightChoice = 'stay';
+    guest.nightLodging = true;
+    guest.stayStartDay = today;
+    guest.mood = mood;
+    guest.visitsLeft = 0;
+    guest.grade = undefined;
+    guest.fresh = undefined;
+    guest.special = undefined;
+    guest.boosted = undefined;
+    guest.vip = undefined;
+    guest.slot = undefined;
+    guest.waited = undefined;
+    guest.queueGrace = undefined;
+    guest.queuedAt = undefined;
+    guest.atDock = false;
+    guest.timer = 0;
+    guest.wp = 0;
+    guest.holdingDrink = undefined;
+    guest.drinkUntil = undefined;
+    guest.gx = rt.windowSpot.x;
+    guest.gy = rt.windowSpot.y;
+    guest.tx = rt.windowSpot.x;
+    guest.ty = rt.windowSpot.y;
+    clearRoute(guest);
+    pushCommentFx(rt.windowSpot.x, rt.windowSpot.y, pickGuestComment(sat, satBase, rand), sat, appealDirection(sat));
+    fx.push({ id: nextId++, kind: 'coin', gx: rt.windowSpot.x, gy: rt.windowSpot.y, text: `+${sale.total}G`, born: minute, ttl: FX_COIN_TTL });
+  };
+  /** 밤 선택 — 숙소가 있고 숙박료를 낼 수 있으면 확률(nightStayChance ≥ 50%)로 숙박, 아니면/또는 귀가 */
+  const decideNight = (guest: IslandGuest) => {
+    guest.nightDecisionDay = today;
+    const budget = guest.budget ?? GUEST_BUDGET_MAX;
+    const candidates = nightLodgingCandidates(guest);
+    let chosen: ShopRuntime | null = null;
+    if (candidates.length > 0) {
+      const pick = candidates[Math.floor(rand() * candidates.length)] ?? candidates[0];
+      const fee = shopBasePrice(pick.b.kind);
+      if (rand() < nightStayChance(budget, fee, avgSatOf(guest))) chosen = pick;
+    }
+    guest.slot = undefined;
+    guest.waited = undefined;
+    guest.queueGrace = undefined;
+    guest.queuedAt = undefined;
+    guest.atDock = false;
+    guest.timer = 0;
+    guest.wp = 0;
+    guest.visitsLeft = 0;
+    clearRoute(guest);
+    if (chosen) {
+      // 숙박 — 숙소로 걸어가 체크인
+      guest.nightChoice = 'stay';
+      guest.shopId = chosen.b.id;
+      guest.phase = 'walk';
+      return;
+    }
+    // 숙소 없음 · 숙박료 부족 · 귀가 선택 — 부두로 걸어가 20:00~22:00 페리 탑승 → 22:00 본토 귀가
+    guest.nightChoice = 'leave';
+    guest.shopId = undefined;
+    guest.phase = 'leave';
+    guest.tx = guest.gx;
+    guest.ty = guest.gy;
+  };
+  /** 밤 결정 창구이고 아직 오늘 결정 전이면 결정한다 (이미 결정했으면 false) */
+  const maybeDecideNight = (guest: IslandGuest): boolean => {
+    if (!isNightDecisionWindow(minute, ferry)) return false;
+    if (guest.nightDecisionDay === today) return false;
+    decideNight(guest);
+    return true;
+  };
+
   /**
    * 2027-01-02 — 섬을 돌아다니는 관광객: 산책(stroll) 목적지는 지금 선 육지(같은 섬)에서 **걸어 다닐 수 있는
    * 아무 땅 한 칸**. 처음 불릴 때 한 번만 모아 두고(걷는 칸이 바뀌지 않는다) 무작위로 고른다 —
@@ -1461,6 +1675,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
   };
   /** 가게를 이용하지 않는 관광객을 산책으로 보낸다 (20:00 승선 창구면 그대로 귀가 시작) */
   const sendToStroll = (guest: IslandGuest) => {
+    // 2027-01-03 (v2.1.120) — 20:00~22:00 밤 결정 창구: 아직 결정 전이면 숙소 숙박 vs 귀가를 먼저 고른다
+    if (maybeDecideNight(guest)) return;
     if (isIslandBoardingWindow(minute, ferry)) {
       guest.phase = 'leave';
       guest.atDock = false;
@@ -1482,6 +1698,32 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     clearRoute(guest);
   };
 
+  /* 2027-01-03 (v2.1.120) — 20:00 음식점·카페 영업 종료: 주문·제조 중이 아닌 대기줄(queue) 손님은
+   *  결제·제조 없이 즉시 마감 해산한다 (리뷰 없음 · 아래 밤 선택으로 이동한다). */
+  if (minute >= FOOD_CAFE_CLOSE_MINUTE) {
+    for (const g of guests) {
+      if (ferryBoardedIds.has(g.id)) continue;
+      if (g.phase !== 'queue' || !g.shopId) continue;
+      const b = shopById.get(g.shopId);
+      if (!b || !isFoodOrCafeShop(b.kind)) continue;
+      g.phase = 'stroll';
+      g.slot = undefined;
+      g.waited = undefined;
+      g.queueGrace = undefined;
+      g.queuedAt = undefined;
+      g.shopId = undefined;
+      g.visitsLeft = 0;
+      g.atDock = false;
+      g.timer = 0;
+      g.tx = g.gx;
+      g.ty = g.gy;
+      clearRoute(g);
+    }
+  }
+
+  // 2027-01-03 (v2.1.120) — 물 타일 안전 가드용 직전 좌표 (이번 분에 물 밖으로 나가면 되돌린다)
+  const guestPrevPos = new Map<number, { x: number; y: number }>();
+  for (const guest of guests) guestPrevPos.set(guest.id, { x: guest.gx, y: guest.gy });
   for (const guest of guests) {
     if (ferryBoardedIds.has(guest.id)) continue;
     // 들고 있던 테이크아웃 음료는 시간이 지나면(다 마시면) 사라진다
@@ -1489,6 +1731,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       guest.holdingDrink = undefined;
       guest.drinkUntil = undefined;
     }
+    // 2027-01-03 (v2.1.120) — 20:00~22:00 밤 결정: 자유롭게 돌아다니는(산책·이동·새로 해산된) 관광객은
+    //   하루 1회 숙소 숙박 vs 페리 귀가를 고른다 — 고른 뒤 이번 분부터 바로 새 목적지로 움직인다
+    if (guest.phase === 'stroll' || guest.phase === 'walk') maybeDecideNight(guest);
     // 2027-01-02 — 조경 감상: 지나가는 길(걷기·산책·대기줄)에 반경 2.6칸 안의 조경을 감상한다 (같은 관광객·같은 조경은 한 번만)
     if (decorSpots.length > 0 && guest.phase !== 'inside' && guest.phase !== 'stay' && guest.phase !== 'shuttle') {
       for (const spot of decorSpots) {
@@ -1507,6 +1752,46 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       }
     }
     if (guest.phase === 'walk') {
+      // 2027-01-03 (v2.1.120) — 20:00 밤 선택으로 숙소에 가는 길: 숙소 입구에 닿으면 바로 체크인한다 (대기줄 없음)
+      if (guest.nightChoice === 'stay' && guest.shopId) {
+        const stayRt = runtimes.get(guest.shopId);
+        const fallbackLeave = () => {
+          guest.nightChoice = 'leave';
+          guest.shopId = undefined;
+          guest.visitsLeft = 0;
+          guest.atDock = false;
+          guest.wp = 0;
+          guest.timer = 0;
+          guest.phase = isIslandBoardingWindow(minute, ferry) ? 'leave' : 'stroll';
+          clearRoute(guest);
+        };
+        if (!stayRt || !isLodgingKind(stayRt.b.kind) || !isShopOpen(stayRt.b, state.time.season)) {
+          // 숙소가 사라졌다(철거·비시즌) — 귀가로 전환
+          fallbackLeave();
+          continue;
+        }
+        const plan = ensureRoute(guest, `lodging:${stayRt.b.id}`, () => routeToward(guest, stayRt.entrance));
+        const { done } = advanceAlongRoute(state, guest, 1);
+        if (!done) continue;
+        if (plan.stopId && plan.destStopId) {
+          // 다른 섬의 숙소 — 셔틀 정류장에서 기다린다
+          guest.phase = 'shuttle';
+          guest.atStop = plan.stopId;
+          guest.destStop = plan.destStopId;
+          guest.rideTimer = undefined;
+          guest.tx = guest.gx;
+          guest.ty = guest.gy;
+          continue;
+        }
+        const occupied = guests.filter((g) => g.shopId === stayRt.b.id && g.phase === 'stay').length;
+        if (occupied >= stayRt.stayCap) {
+          // 만실 — 귀가로 전환
+          fallbackLeave();
+          continue;
+        }
+        checkInNightLodging(guest, stayRt);
+        continue;
+      }
       let rt = guest.shopId ? runtimes.get(guest.shopId) : undefined;
       if (!rt) {
         // 가게가 사라졌거나(철거·비시즌) 아직 정하지 않았으면 새로 고른다
@@ -1516,6 +1801,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           budget: guest.budget ?? GUEST_BUDGET_MAX,
           cooldowns: guest.shopCooldowns,
           nowAbsMinute,
+          minute,
         });
         if (!alt) {
           // 상가를 이용할 곳이 없다 — 제자리에 멈추거나 사라지지 않고 섬을 산책한다 (20:00~22:00 이면 부두로)
@@ -1553,40 +1839,9 @@ function stepMinute(state: IslandState, minute: number): IslandState {
             continue;
           }
           if (!shopAcceptingOrders(rt.b.kind, minute)) {
-            // 주문 거절 — 영업 종료 (재고와 무관 — 재고 기능 제거)
-            const soSat = visitSatisfaction(state, rt.b, {
-              waitedMinutes: Math.max(0, guest.waited ?? 0),
-              grade: 'basic',
-              fresh: 'none',
-              soldOut: true,
-            }).score;
-            recordReview(
-              rt.b.id,
-              'bad',
-              ratingForSatisfaction(soSat),
-              '영업이 끝나서 주문을 못 받았어요…',
-              'other',
-              soSat,
-            );
-            guest.satSum = (guest.satSum ?? 0) + soSat;
-            guest.satCount = (guest.satCount ?? 0) + 1;
-            guest.phase = 'react';
-            guest.timer = REACT_MINUTES;
-            guest.mood = 'bad';
-            guest.tx = guest.gx;
-            guest.ty = guest.gy;
-            clearRoute(guest);
-            pushCommentFx(
-              rt.windowSpot.x,
-              rt.windowSpot.y,
-              pickGuestComment(
-                soSat,
-                { soldOut: false, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 1 },
-                rand,
-              ),
-              soSat,
-              appealDirection(soSat),
-            );
+            // 2027-01-03 (v2.1.120) — 도착했더니 영업 종료(20:00 음식점·카페 마감 등): 불만 리뷰 없이 산책·밤 선택으로
+            sendToStroll(guest);
+            continue;
           } else if (waiting.length < rt.queueMax) {
             // 줄 맨 뒤에 선다 — 순서대로 한 명씩 주문·수령
             guest.phase = 'queue';
@@ -1608,6 +1863,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               budget: guest.budget ?? GUEST_BUDGET_MAX,
               cooldowns: guest.shopCooldowns,
               nowAbsMinute,
+              minute,
             });
             if (alt) {
               guest.shopId = alt.id;
@@ -1664,6 +1920,40 @@ function stepMinute(state: IslandState, minute: number): IslandState {
       if (guest.stayStartDay !== undefined && today > guest.stayStartDay) {
         const rt = runtimes.get(b.id);
         const windowSpot = rt ? rt.windowSpot : { x: guest.gx, y: guest.gy };
+        if (guest.nightLodging) {
+          // 2027-01-03 (v2.1.120) — 20:00 밤 숙박객: 체크인 때 숙박 매출·리뷰를 이미 기록했다 —
+          //   아침(06:00~08:00)에 같은 섬에서 깨어 관광을 다시 시작한다 (shopCooldowns 는 밤새 자연 경과)
+          guest.phase = 'react';
+          guest.timer = REACT_MINUTES;
+          guest.visitsLeft = 1;
+          guest.stayStartDay = undefined;
+          guest.nightLodging = undefined;
+          guest.nightChoice = undefined;
+          guest.grade = undefined;
+          guest.fresh = undefined;
+          guest.special = undefined;
+          guest.boosted = undefined;
+          guest.vip = undefined;
+          guest.atDock = false;
+          guest.slot = undefined;
+          guest.waited = undefined;
+          guest.queueGrace = undefined;
+          guest.queuedAt = undefined;
+          guest.gx = windowSpot.x;
+          guest.gy = windowSpot.y;
+          guest.tx = windowSpot.x;
+          guest.ty = windowSpot.y;
+          clearRoute(guest);
+          const wakeSat = guest.mood === 'love' ? 9 : guest.mood === 'bad' ? 3 : 6;
+          pushCommentFx(
+            windowSpot.x,
+            windowSpot.y,
+            pickGuestComment(wakeSat, { soldOut: false, waitScore: 5, speedScore: 5, funScore: entertainmentScore(state), qualityScore: 5 }, rand),
+            wakeSat,
+            appealDirection(wakeSat),
+          );
+          continue;
+        }
         const cond = pensionMorningCondition(state, b);
         const grade: IngredientGrade = guest.grade ?? 'basic';
         const fresh: FreshState = guest.fresh ?? freshStateOf(grade, null);
@@ -1757,6 +2047,8 @@ function stepMinute(state: IslandState, minute: number): IslandState {
     } else if (guest.phase === 'react') {
       guest.timer -= 1;
       if (guest.timer <= 0) {
+        // 2027-01-03 (v2.1.120) — 20:00~22:00 밤 결정 창구면 다음 가게로 가지 않고 밤 선택(숙박 vs 귀가)부터
+        if (maybeDecideNight(guest)) continue;
         // 2027-01-02 — 만족도 기반 예산 소비:
         //  불만(😤, 만족도 기준 미달)이면 돈을 더 쓰지 않고 바로 항구로 가서 배를 타고 떠난다
         //  만족(😍/😐)이면 남은 예산으로 살 메뉴가 있을 때까지 즐겁게 소비한다
@@ -1774,11 +2066,12 @@ function stepMinute(state: IslandState, minute: number): IslandState {
           const visitsLeft = guest.visitsLeft ?? 0;
           if (lastKind === 'takeout-cafe') {
             // 같은 카페에 다시 줄 서거나, 다른 가게가 있으면 그곳으로
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget, cooldowns: guest.shopCooldowns, nowAbsMinute });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget, cooldowns: guest.shopCooldowns, nowAbsMinute, minute });
             const same =
               guest.shopId &&
               runtimes.has(guest.shopId) &&
               !isShopOnCooldown(guest.shopCooldowns, guest.shopId, nowAbsMinute) &&
+              shopAcceptingOrders(shopById.get(guest.shopId)?.kind ?? '', minute) &&
               cafeAffordableMenus(state, guest.shopId, budget).length > 0
                 ? shopById.get(guest.shopId) ?? null
                 : null;
@@ -1792,7 +2085,7 @@ function stepMinute(state: IslandState, minute: number): IslandState {
               leaveNow();
             }
           } else if (visitsLeft > 0) {
-            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget, cooldowns: guest.shopCooldowns, nowAbsMinute });
+            const alt = chooseGuestShop(state, runtimes, rand, { excludeId: guest.shopId, queueLenOf, budget, cooldowns: guest.shopCooldowns, nowAbsMinute, minute });
             if (alt) {
               guest.visitsLeft = visitsLeft - 1;
               guest.shopId = alt.id;
@@ -1910,6 +2203,14 @@ function stepMinute(state: IslandState, minute: number): IslandState {
         guest.ty = guest.gy;
       }
     }
+  }
+  // 2027-01-03 (v2.1.120) — 모든 이동·위치 갱신 뒤 안전 가드: 관광객이 물 타일(육지 밖)에 있으면 즉시 육지로 되돌린다
+  //   (본토 관광객 · 여객선 탑승 순간은 제외 — 섬에 남은 관광객만)
+  for (const guest of guests) {
+    if (ferryBoardedIds.has(guest.id)) continue;
+    if (guest.phase === 'stay') continue;
+    if (guest.phase === 'shuttle' && guest.rideTimer !== undefined) continue;
+    clampGuestToLand(state, guest, guestPrevPos.get(guest.id));
   }
   // 여객선 출항으로 본토로 돌아간 관광객 — 섬 체류 종료 처리
   for (const id of ferryBoardedIds) goneGuestIds.add(id);
