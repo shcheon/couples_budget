@@ -14,7 +14,7 @@
  * 00:00~02:00 은 1440~1560 으로 이어서 센다. 표시할 때만 1440 으로 나눈 나머지를 쓴다.
  */
 import { effectiveLighting } from './lighting';
-import type { IslandState, Season } from './types';
+import type { GameSpeed, IslandState, Season } from './types';
 
 /** 하루 시작 06:00 (분) */
 export const DAY_START_MINUTE = 6 * 60;
@@ -43,10 +43,25 @@ export function displayMinute(minute: number): number {
   return Math.floor(minute / CLOCK_DISPLAY_STEP) * CLOCK_DISPLAY_STEP;
 }
 
-/** 현실 경과(ms) → 흘러야 할 게임 분 (소수 포함, 항상 1x) */
-export function gameMinutesForRealMs(realMs: number): number {
+/** 현실 경과(ms) → 흘러야 할 게임 분 (소수 포함) — 배속(speed)을 곱해 그만큼 빠르게 흐른다 (기본 1x) */
+export function gameMinutesForRealMs(realMs: number, speed: GameSpeed = 1): number {
   if (realMs <= 0) return 0;
-  return realMs / REAL_MS_PER_GAME_MINUTE;
+  return (realMs / REAL_MS_PER_GAME_MINUTE) * Math.max(1, speed);
+}
+
+/** 2027-01-02 사용자 요청 "우측에 배속 아이콘도 추가해줘 테스트좀 하게" — 탭할 때마다 1× → 2× → 4× → 10× 순환 */
+export const GAME_SPEEDS: readonly GameSpeed[] = [1, 2, 4, 10];
+
+/** 다음 배속 — 1× → 2× → 4× → 10× → 1× */
+export function nextGameSpeed(current: GameSpeed): GameSpeed {
+  const index = GAME_SPEEDS.indexOf(current);
+  return GAME_SPEEDS[(index + 1) % GAME_SPEEDS.length];
+}
+
+/** 배속 변경 — 같은 배속이면 그대로 둔다 */
+export function withSpeed(state: IslandState, speed: GameSpeed): IslandState {
+  if (state.time.speed === speed) return state;
+  return { ...state, time: { ...state.time, speed } };
 }
 
 /**

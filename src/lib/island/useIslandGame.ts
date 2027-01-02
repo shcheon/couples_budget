@@ -187,7 +187,9 @@ export function useIslandGame(): IslandGame {
         accum = 0;
         return;
       }
-      accum += gameMinutesForRealMs(dt);
+      // 2027-01-02 — 배속(time.speed: 1×·2×·4×·10×)만큼 게임 분을 빠르게 쌓는다
+      //  (게임 시계·여객선·관광객·일꾼·리뷰 흐름이 모두 이 게임 분을 따라 함께 빨라진다)
+      accum += gameMinutesForRealMs(dt, time.speed);
       if (accum < 1) return;
       const whole = Math.floor(accum);
       accum -= whole;

@@ -281,7 +281,7 @@ function seaLayer(w: number, h: number, dpr: number): HTMLCanvasElement | Offscr
 
 /** 물속 그림자 + 섬 바닥(정적) — 씬·카메라·줌·화면 크기가 바뀔 때만 다시 그린다 */
 function baseLayer(S: SceneData, v: IslandViewState, sceneSig: string): HTMLCanvasElement | OffscreenCanvas | null {
-  const key = `${sceneSig}|${v.width}x${v.height}@${v.dpr}|${v.camX.toFixed(2)},${v.camY.toFixed(2)},${v.zoom.toFixed(3)}`;
+  const key = `${sceneSig}|${v.width}x${v.height}@${v.dpr}|${v.camX.toFixed(2)},${v.camY.toFixed(2)},${v.zoom.toFixed(3)}|${v.buildGrid ? 1 : 0}`;
   if (BASE_CACHE && BASE_KEY === key) return BASE_CACHE;
   const c = makeOffscreen(v.width * v.dpr, v.height * v.dpr);
   if (!c) return null;
@@ -294,7 +294,7 @@ function baseLayer(S: SceneData, v: IslandViewState, sceneSig: string): HTMLCanv
   g2.translate(-v.camX, -v.camY);
   g2.fillStyle = 'rgba(5, 52, 82, 0.30)';
   g2.fill(S.shadowPath);
-  drawIslandBase(g2 as CanvasRenderingContext2D, S);
+  drawIslandBase(g2 as CanvasRenderingContext2D, S, !!v.buildGrid);
   BASE_CACHE = c;
   BASE_KEY = key;
   return c;
@@ -602,7 +602,7 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
     ctx.translate(-v.camX, -v.camY);
     ctx.fillStyle = 'rgba(5, 52, 82, 0.30)';
     ctx.fill(S.shadowPath);
-    drawIslandBase(ctx, S);
+    drawIslandBase(ctx, S, !!v.buildGrid);
     ctx.restore();
   }
 
@@ -641,8 +641,8 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   // Phase 11 — 저녁·심야·새벽 반딧불이 & 가끔 흐르는 유성 (움직임 줄이기면 ambientTime 이 멈춰 정지한다)
   drawNightAmbientFx(ctx, v);
 
-  // 선택 이름표·철거 말풍선은 화면 좌표 고정 크기로, 서로 겹치지 않게 쌓아 그린다
-  drawNameplate(ctx, v);
+  // 2027-01-02 사용자 요청 "건물마다 가게이름 텍스트 안넣어도 돼" · "저장고를 저장고라고 텍스트가 없어도 돼":
+  //  맵 위 건물 이름표(명패)를 그리지 않는다 (이름은 건물 탭 시 여는 시트 헤더에만). 철거 말풍선만 그린다
   drawDemolishIcon(ctx, v);
 
   // Phase 9 — 특별 손님 왕관/카메라 배지 · 터치 이벤트 (조명 위에 또렷하게)
@@ -793,45 +793,6 @@ export function demolishBubbleRect(
   const x = clamp(cx, w / 2 + 6, Math.max(w / 2 + 6, width - w / 2 - 6));
   const y = clamp(centerY, 92 + h / 2, Math.max(92 + h / 2, height - 120));
   return { x, y, w, h, tailX: clamp(cx, x - w / 2 + 16, x + w / 2 - 16), flipped };
-}
-
-/** 선택한 건물 위 이름표 — 화면 고정 크기, 철거 말풍선과 겹치지 않는 자리 */
-function drawNameplate(ctx: CanvasRenderingContext2D, v: IslandViewState) {
-  if (!v.selectedId) return;
-  const b = v.buildings.find((item) => item.id === v.selectedId);
-  if (!b) return;
-  const { cx, cy, roofY } = buildingScreenAnchor(b, v.camX, v.camY, v.zoom, v.width, v.height);
-  const name = v.labels[b.kind] ?? b.name;
-  const label = b.waiting !== undefined ? `${name} · ${b.waiting}` : name;
-  ctx.save();
-  ctx.font = '700 12px system-ui, sans-serif';
-  const tw = Math.min(v.width - 16, ctx.measureText(label).width + 20);
-  // 철거 말풍선이 뒤집혔으면 이름표도 건물 아래쪽에 함께 둔다
-  const demolish = v.demolishIcon
-    ? demolishBubbleRect(b, v.camX, v.camY, v.zoom, v.width, v.height, v.demolishIcon.confirm, v.demolishIcon.label)
-    : null;
-  const flipped = demolish ? demolish.flipped : roofY - 26 < 92;
-  const centerY = flipped
-    ? cy + Math.max(26, (30 + b.h * 7) * v.zoom) + 14
-    : roofY - 14;
-  const x = clamp(cx, tw / 2 + 6, Math.max(tw / 2 + 6, v.width - tw / 2 - 6));
-  const y = clamp(centerY, 100, Math.max(100, v.height - 110));
-  ctx.shadowColor = 'rgba(60, 35, 10, 0.28)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-  ctx.fillStyle = 'rgba(255, 251, 240, 0.97)';
-  rrPath(ctx, x - tw / 2, y - 12, tw, 24, 12);
-  ctx.fill();
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
-  ctx.strokeStyle = 'rgba(190, 140, 60, 0.75)';
-  ctx.lineWidth = 1.4;
-  ctx.stroke();
-  ctx.fillStyle = '#5a3d16';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, x, y + 0.5, tw - 14);
-  ctx.restore();
 }
 
 /** 선택한 배치 항목 위에 뜨는 철거 말풍선 — 둥근 말풍선 + 건물 쪽 꼬리, 화면 고정 크기 */
@@ -1227,7 +1188,7 @@ function drawShore(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
 
 /* ---------- 섬 바닥 (절벽·모래·잔디·돌길·꽃) ---------- */
 
-function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData) {
+function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData, showChecker = false) {
   // 흙 절벽 3단 단면
   ctx.fillStyle = '#a9744f';
   ctx.fill(S.cliffLow);
@@ -1236,10 +1197,11 @@ function drawIslandBase(ctx: CanvasRenderingContext2D, S: SceneData) {
   ctx.fillStyle = '#d9a877';
   ctx.fill(S.cliffTop);
 
-  // 잔디 체커
-  ctx.fillStyle = '#b7e39a';
+  // 잔디 — 2027-01-02 사용자 요청 "건물 지을 때만 격자무늬 있게 해":
+  //  평소 맵(일반 플레이)은 매끈한 풀밭 한 색(#a9dc8c) · 건설/이동/땅 구매(선택) 모드에서만 체커(#b7e39a/#9bd67f)를 보여 준다
+  ctx.fillStyle = showChecker ? '#b7e39a' : '#a9dc8c';
   ctx.fill(S.grassA);
-  ctx.fillStyle = '#9bd67f';
+  ctx.fillStyle = showChecker ? '#9bd67f' : '#a9dc8c';
   ctx.fill(S.grassB);
 
   // 2027-01-02 — 본토 항구 도시 바닥: 깔끔한 석재·베이지·슬레이트 톤
@@ -1409,7 +1371,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       y: w.y,
       depth: w.y / HH + S.depthOffset + 0.02,
       seed: 200 + g.id,
-      variant: `guest${g.look}`,
+      variant: guestVariant(g.look, g.budget),
       walk: walking,
       face,
       dir: walking ? screenDir(g.tx - pos.x, g.ty - pos.y) : undefined,
@@ -1453,7 +1415,7 @@ function drawProps(ctx: CanvasRenderingContext2D, S: SceneData, v: IslandViewSta
       y: w.y,
       depth: w.y / HH + S.depthOffset + 0.02,
       seed: 400 + tm.id,
-      variant: `guest${tm.look}`,
+      variant: guestVariant(tm.look, tm.budget),
       walk: moving,
       face,
       dir: moving ? screenDir(tm.tx - dispT.x, tm.ty - dispT.y) : undefined,
@@ -2386,7 +2348,7 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   const over = Math.max(0, signW - faceW) / 2;
   const signTop = { x: leftBase.x - over, y: leftBase.y - (h + 29) - over * (HH / HW) };
   const signH = 25;
-  const label = v.labels?.[p.variant ?? ''] ?? p.label ?? p.variant ?? '';
+  // 2027-01-02 사용자 요청 "건물마다 가게이름 텍스트 안넣어도 돼" — 간판 판(장식 그림)은 그대로 두고 가게 이름 글자만 뺀다
   ctx.save();
   ctx.transform(1, HH / HW, 0, 1, signTop.x, signTop.y);
   ctx.fillStyle = look.trim;
@@ -2397,12 +2359,15 @@ function drawShop(ctx: CanvasRenderingContext2D, p: PropDef, v: IslandViewState)
   ctx.fillRect(2.4, 2.4, signW - 4.8, signH - 4.8);
   ctx.fillStyle = look.awnA;
   ctx.fillRect(2.4, signH - 4.2, signW - 4.8, 1.8);
+  // 글자 대신 작은 장식 점 세 개 (간판 장식)
   ctx.fillStyle = look.sign;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const fs = Math.max(7.5, Math.min(10, signW / 5.2));
-  ctx.font = `800 ${fs}px "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif`;
-  ctx.fillText(label, signW / 2, signH / 2 - 1.6, signW - 8);
+  ctx.globalAlpha = 0.55;
+  for (const dx of [-1, 0, 1]) {
+    ctx.beginPath();
+    ctx.arc(signW / 2 + dx * 6.2, signH / 2 - 2.2, 1.5, 0, TAU);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
   ctx.restore();
 
   // Phase 10 — 펜션 숙박 인원 배지 (숙박 중인 팀)
@@ -4471,6 +4436,46 @@ function drawCarriedCrate(ctx: CanvasRenderingContext2D, kind: string, cx: numbe
  * 채취는 자원별 동작이 다르다 — 나무 도끼질 · 광석 곡괭이질(들어 올렸다 빠르게 내리찍기),
  * 채소 허리 굽히기+호미질, 물고기 낚싯대 드리우기+찌. 자원을 들고 갈 땐 몸 앞에 상자를 안정적으로 든다.
  */
+/** 2027-01-02 사용자 요청 "일꾼들이 자원을 캘 때마다 복장을 바꿔줘" — 담당/운반 자원에 따른 작업복 */
+type WorkerOutfit = 'default' | 'lumber' | 'miner' | 'farmer' | 'fisher';
+
+interface WorkerLook {
+  body: string;
+  bodyShade: string;
+  trim: string;
+  pocket: string;
+  strap: string;
+  hat: 'straw' | 'beanie' | 'hardhat' | 'bucket';
+  hatMain: string;
+  hatDark: string;
+  hatBand?: string;
+  flannel?: boolean;
+}
+
+const WORKER_LOOKS: Record<WorkerOutfit, WorkerLook> = {
+  // 유휴·모닥불(warm/idle) — 기존 기본 일꾼 복장 (초록 작업복 + 밀집모자)
+  default: { body: '#3f9a78', bodyShade: '#2e7a5f', trim: '#2e7a5f', pocket: '#358a6a', strap: '#8a5a33', hat: 'straw', hatMain: '#e8c66a', hatDark: '#c9a94c' },
+  // 나무(wood) — 벌목꾼: 빨간 체크 플란넬 상의 + 어두운 비니
+  lumber: { body: '#c9483c', bodyShade: '#a5372d', trim: '#7e2a22', pocket: '#b83f34', strap: '#5a3a22', hat: 'beanie', hatMain: '#333846', hatDark: '#22252f', hatBand: '#8a2c24', flannel: true },
+  // 돌·철·금(stone/iron/gold) — 광부: 남색 작업복 + 노란 안전모 (철·금은 헤드램프 반짝)
+  miner: { body: '#3b56a0', bodyShade: '#2c4280', trim: '#24376b', pocket: '#34509a', strap: '#f2b632', hat: 'hardhat', hatMain: '#f8c21c', hatDark: '#d39a08', hatBand: '#33415c' },
+  // 채소(veggie) — 농부: 초록 멜빵바지 + 밀짚모자
+  farmer: { body: '#5aa845', bodyShade: '#3f8233', trim: '#356f2b', pocket: '#4f9a3d', strap: '#c79a54', hat: 'straw', hatMain: '#f1d27a', hatDark: '#cfa94e', hatBand: '#3f8233' },
+  // 물고기(fish) — 어부: 파란 조끼 + 베이지/네이비 버킷햇
+  fisher: { body: '#4c8fd6', bodyShade: '#3571b3', trim: '#2a5b94', pocket: '#3f82c8', strap: '#e9e1cf', hat: 'bucket', hatMain: '#e7d8b6', hatDark: '#b8a47c', hatBand: '#274a78' },
+};
+
+/** 지금 복장 — 유휴·모닥불은 기본, 그 외에는 운반 중인 자원(있으면) 또는 담당 자원의 복장 */
+function workerOutfitFor(phase: string, focus: string, carryKind?: string): WorkerOutfit {
+  if (phase === 'warm' || phase === 'idle') return 'default';
+  const kind = carryKind ?? focus;
+  if (kind === 'wood') return 'lumber';
+  if (kind === 'stone' || kind === 'iron' || kind === 'steel' || kind === 'gold') return 'miner';
+  if (kind === 'veggie') return 'farmer';
+  if (kind === 'fish') return 'fisher';
+  return 'default';
+}
+
 function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const x = p.x;
   const y = p.y;
@@ -4484,6 +4489,12 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   const idle = !gathering && !walking && !warming && !unloading;
   const un = unloading ? unloadPose(p.unloadProgress ?? 0) : null;
   const toolKind = p.variant ?? 'wood';
+  // 2027-01-02 — 자원별 작업복: 벌목꾼(wood) · 광부(stone/iron/gold) · 농부(veggie) · 어부(fish) · 기본(warm/idle)
+  const outfitKind = workerOutfitFor(phase, toolKind, p.carryKind);
+  const look = WORKER_LOOKS[outfitKind];
+  const minerLamp =
+    outfitKind === 'miner' &&
+    (toolKind === 'iron' || toolKind === 'gold' || p.carryKind === 'iron' || p.carryKind === 'gold');
   const face: 1 | -1 = p.face ?? 1;
   const seed = p.seed;
   // 이동 방향별 모습 — 위=뒷모습 · 아래=앞모습 · 좌우=옆모습 (채취·대기는 기존 모습)
@@ -4613,25 +4624,55 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     armStroke(ctx, -3.1, -8.4, -3.1 + Math.sin(a) * 6.0, -8.4 + Math.cos(a) * 6.0, 2.1);
   }
 
-  // 몸통 (초록 작업복) — 기지개 때는 살짝 길어진다
-  ctx.fillStyle = '#3f9a78';
-  rrPath(ctx, -5.2, -10.6 - idleM.stretch * 0.6, 10.4, 11.2 + idleM.stretch * 0.6, 3.4);
+  // 몸통 (자원별 작업복) — 기지개 때는 살짝 길어진다
+  const bodyTop = -10.6 - idleM.stretch * 0.6;
+  const bodyH = 11.2 + idleM.stretch * 0.6;
+  ctx.fillStyle = look.body;
+  rrPath(ctx, -5.2, bodyTop, 10.4, bodyH, 3.4);
   ctx.fill();
-  ctx.fillStyle = '#2e7a5f';
+  if (look.flannel) {
+    // 벌목꾼 — 빨간 플란넬 체크 무늬
+    ctx.save();
+    rrPath(ctx, -5.2, bodyTop, 10.4, bodyH, 3.4);
+    ctx.clip();
+    ctx.fillStyle = 'rgba(255, 214, 198, 0.5)';
+    for (const gx of [-3.6, -0.2, 3.2]) ctx.fillRect(gx, bodyTop, 1.5, bodyH);
+    for (const gy of [-9.2, -6.4, -3.8]) ctx.fillRect(-5.4, gy, 10.8, 1.3);
+    ctx.restore();
+  } else if (outfitKind === 'miner') {
+    // 광부 — 남색 작업복 위 노란 멜빵끈 두 줄
+    ctx.fillStyle = look.strap;
+    ctx.fillRect(-3.9, bodyTop + 0.2, 1.4, 5.4);
+    ctx.fillRect(2.5, bodyTop + 0.2, 1.4, 5.4);
+  } else if (outfitKind === 'farmer') {
+    // 농부 — 초록 멜빵바지: 밝은 셔츠 소매 위에 멜빵끈
+    ctx.fillStyle = 'rgba(255, 248, 225, 0.9)';
+    ctx.fillRect(-5.0, bodyTop + 0.6, 10.0, 2.2);
+    ctx.fillStyle = look.strap;
+    ctx.fillRect(-3.6, bodyTop + 0.2, 1.3, 5.8);
+    ctx.fillRect(2.3, bodyTop + 0.2, 1.3, 5.8);
+  } else if (outfitKind === 'fisher') {
+    // 어부 — 하늘색 조끼 위 흰 셔츠 소매 라인
+    ctx.fillStyle = 'rgba(240, 249, 255, 0.92)';
+    ctx.fillRect(-5.0, bodyTop + 5.4, 10.0, 1.6);
+  }
+  ctx.fillStyle = look.trim;
   ctx.fillRect(-5.2, -3.3, 10.4, 2);
   if (dirFront) {
-    // 앞모습 — 단추 줄과 가슴 주머니
-    ctx.fillStyle = '#2e7a5f';
-    ctx.fillRect(-0.5, -10.2, 1, 6.6);
-    ctx.fillStyle = '#eaf6ef';
+    // 앞모습 — 단추 줄과 가슴 주머니 (플란넬은 단추만)
+    if (!look.flannel) {
+      ctx.fillStyle = look.trim;
+      ctx.fillRect(-0.5, -10.2, 1, 6.6);
+    }
+    ctx.fillStyle = look.flannel ? '#ffe9d6' : '#eaf6ef';
     for (const by of [-9.2, -7.2, -5.2]) { ctx.beginPath(); ctx.arc(0, by, 0.55, 0, TAU); ctx.fill(); }
-    ctx.fillStyle = '#358a6a';
+    ctx.fillStyle = look.pocket;
     rrPath(ctx, 1.8, -9.4, 2.6, 2.4, 0.6); ctx.fill();
   } else if (dirBack) {
     // 뒷모습 — 어깨끈 X자와 등판 그늘
-    ctx.fillStyle = 'rgba(30, 90, 70, 0.35)';
+    ctx.fillStyle = 'rgba(10, 20, 30, 0.22)';
     rrPath(ctx, -5.2, -10.6, 10.4, 11.2, 3.4); ctx.fill();
-    ctx.strokeStyle = '#8a5a33';
+    ctx.strokeStyle = look.strap;
     ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(-3.6, -10.2); ctx.lineTo(3.6, -3.8);
@@ -4660,16 +4701,78 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.arc(hx + 4.3, hy + 0.7, 1.15, 0, TAU);
     ctx.fill();
   }
-  // 밀집모자
-  ctx.fillStyle = '#e8c66a';
-  ctx.beginPath();
-  ctx.ellipse(hx + (dirSide ? 1.1 : 0), hy - 2.9, dirSide ? 7.0 : 6.4, 2.3, idleM.look * 0.08, 0, TAU);
-  ctx.fill();
-  ctx.beginPath();
-  ctx.arc(hx, hy - 3.9, 3.7, Math.PI, 0);
-  ctx.fill();
-  ctx.fillStyle = '#c9a94c';
-  ctx.fillRect(hx - 3.6, hy - 4.5, 7.2, 1.2);
+  // 모자 — 자원별 작업복: 밀짚모자(기본·농부) · 비니(벌목꾼) · 안전모(광부) · 버킷햇(어부)
+  if (look.hat === 'beanie') {
+    ctx.fillStyle = look.hatMain;
+    ctx.beginPath();
+    ctx.arc(hx, hy - 2.5, 4.1, Math.PI, 0);
+    ctx.fill();
+    ctx.fillRect(hx - 4.1, hy - 3.4, 8.2, 3.3);
+    ctx.fillStyle = look.hatDark;
+    for (const rx of [-2.9, -1.0, 0.9, 2.8]) ctx.fillRect(hx + rx - 0.35, hy - 3.2, 0.7, 2.9);
+    if (look.hatBand) {
+      ctx.fillStyle = look.hatBand;
+      ctx.beginPath();
+      ctx.arc(hx, hy - 6.9, 1.5, 0, TAU);
+      ctx.fill();
+    }
+  } else if (look.hat === 'hardhat') {
+    ctx.fillStyle = look.hatMain;
+    ctx.beginPath();
+    ctx.arc(hx, hy - 2.4, 4.4, Math.PI, 0);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(hx + (dirSide ? 1.2 : 0), hy - 2.2, dirSide ? 6.6 : 5.1, 1.7, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = look.hatDark;
+    ctx.fillRect(hx - 0.75, hy - 6.5, 1.5, 3.7);
+    if (minerLamp) {
+      // 철·금광석 광부 — 안전모 헤드램프 반짝
+      const lx = hx + (dirSide ? 3.4 : 0);
+      ctx.fillStyle = '#fffbe0';
+      ctx.beginPath();
+      ctx.arc(lx, hy - 3.5, 1.6, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 236, 140, 0.95)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 242, 170, 0.35)';
+      ctx.beginPath();
+      ctx.arc(lx, hy - 3.5, 2.9, 0, TAU);
+      ctx.fill();
+    }
+  } else if (look.hat === 'bucket') {
+    ctx.fillStyle = look.hatMain;
+    ctx.beginPath();
+    ctx.moveTo(hx - 3.4, hy - 5.8);
+    ctx.lineTo(hx + 3.4, hy - 5.8);
+    ctx.lineTo(hx + 4.3, hy - 2.4);
+    ctx.lineTo(hx - 4.3, hy - 2.4);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.ellipse(hx + (dirSide ? 1.1 : 0), hy - 2.3, dirSide ? 6.9 : 6.3, 1.9, 0, 0, TAU);
+    ctx.fill();
+    if (look.hatBand) {
+      ctx.fillStyle = look.hatBand;
+      ctx.fillRect(hx - 3.8, hy - 4.4, 7.6, 1.3);
+    }
+  } else {
+    // 밀짚모자 (기본 일꾼 · 농부)
+    ctx.fillStyle = look.hatMain;
+    ctx.beginPath();
+    ctx.ellipse(hx + (dirSide ? 1.1 : 0), hy - 2.9, dirSide ? 7.0 : 6.4, 2.3, idleM.look * 0.08, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(hx, hy - 3.9, 3.7, Math.PI, 0);
+    ctx.fill();
+    ctx.fillStyle = look.hatDark;
+    ctx.fillRect(hx - 3.6, hy - 4.5, 7.2, 1.2);
+    if (look.hatBand) {
+      ctx.fillStyle = look.hatBand;
+      ctx.fillRect(hx - 3.6, hy - 3.4, 7.2, 0.9);
+    }
+  }
   // 눈 — 뒷모습은 없고, 앞모습은 양눈, 옆모습은 한 눈. 깜빡이거나 기지개 켤 때는 감는다
   const eyeXs = dirBack ? [] : dirFront ? [-1.6, 1.6] : dirSide ? [2.7] : [1.3, 3.0];
   if (idleM.blink || idleM.stretch > 0.55) {
@@ -4935,14 +5038,14 @@ function drawWorker(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     // 뒷모습 운반 — 상자는 몸 앞에 있어 몸 뒤에서는 양쪽 가장자리만 살짝 보인다
     const swayX = walking ? Math.sin(stride) * 0.35 : 0;
     drawCarriedCrate(ctx, p.carryKind!, swayX, -1.2);
-    // 몸통을 다시 덮어 상자 가운데를 가린다 (등판·끈 유지)
-    ctx.fillStyle = '#3f9a78';
+    // 몸통을 다시 덮어 상자 가운데를 가린다 (등판·끈 유지 — 자원별 작업복 색)
+    ctx.fillStyle = look.body;
     rrPath(ctx, -5.2, -10.6, 10.4, 11.2, 3.4); ctx.fill();
-    ctx.fillStyle = 'rgba(30, 90, 70, 0.35)';
+    ctx.fillStyle = 'rgba(10, 20, 30, 0.22)';
     rrPath(ctx, -5.2, -10.6, 10.4, 11.2, 3.4); ctx.fill();
-    ctx.fillStyle = '#2e7a5f';
+    ctx.fillStyle = look.trim;
     ctx.fillRect(-5.2, -3.3, 10.4, 2);
-    ctx.strokeStyle = '#8a5a33';
+    ctx.strokeStyle = look.strap;
     ctx.lineWidth = 1.7;
     ctx.beginPath();
     ctx.moveTo(-3.6, -10.2); ctx.lineTo(3.6, -3.8);
@@ -6140,8 +6243,56 @@ const LOOKS: Record<string, CharLook> = {
   guest5: { skin: '#ffe0c2', hair: '#7a4b2a', shirt: '#f28b5c', pants: '#5a4636', hat: 'cap' },
 };
 
+/** 2027-01-02 사용자 요청 "돈많은 관광객 거지관광객 일반 관광객 즉 돈에 따라 관광객 생김새를 다르게" — 보유금 계층 */
+type GuestTier = 'broke' | 'normal' | 'rich';
+
+function guestTierOf(budget: number | undefined): GuestTier {
+  const b = budget ?? 8000;
+  if (b < 3000) return 'broke';
+  if (b >= 15000) return 'rich';
+  return 'normal';
+}
+
+/** 관광객 외형 variant — 일반은 기존 guest{look}, 거지·부자는 계층 접두사를 붙인다 */
+function guestVariant(look: number, budget: number | undefined): string {
+  const tier = guestTierOf(budget);
+  return tier === 'normal' ? `guest${look}` : `guest_${tier}_${look}`;
+}
+
+/** 계층별 옷차림 — 거지/알뜰은 수수한 회색·갈색(모자·스카프 없음), 부자는 짙은 네이비·버건디·크림 코트 */
+function tierLook(base: CharLook, tier: Exclude<GuestTier, 'normal'>, lookIndex: number): CharLook {
+  if (tier === 'broke') {
+    return {
+      skin: base.skin,
+      hair: base.hair,
+      shirt: lookIndex % 2 === 0 ? '#8d8377' : '#7d7468',
+      pants: lookIndex % 2 === 0 ? '#6a6055' : '#59524a',
+      hairLong: lookIndex % 2 === 1 ? base.hairLong : undefined,
+    };
+  }
+  // 부자/VIP — 짙은 네이비 · 버건디 · 크림 코트 (관광객 번호로 색이 조금씩 다르다)
+  const coats: { shirt: string; pants: string }[] = [
+    { shirt: '#213a63', pants: '#1b2433' },
+    { shirt: '#7a2440', pants: '#2a2229' },
+    { shirt: '#e6d5ad', pants: '#33405a' },
+  ];
+  const c = coats[lookIndex % coats.length];
+  return {
+    skin: base.skin,
+    hair: base.hair,
+    shirt: c.shirt,
+    pants: c.pants,
+    hairLong: base.hairLong,
+  };
+}
+
 function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
-  const look = LOOKS[p.variant ?? 'straw'] ?? LOOKS.straw;
+  // 2027-01-02 — 보유금 계층(broke/normal/rich)별 외형: variant 가 guest_{tier}_{look} 면 그 옷차림으로
+  const variantName = p.variant ?? 'straw';
+  const tierMatch = /^guest_(broke|rich)_(\d)$/.exec(variantName);
+  const guestTier: GuestTier = tierMatch ? (tierMatch[1] as GuestTier) : 'normal';
+  const baseLook = tierMatch ? LOOKS[`guest${tierMatch[2]}`] ?? LOOKS.guest0 : LOOKS[variantName] ?? LOOKS.straw;
+  const look = tierMatch ? tierLook(baseLook, guestTier as Exclude<GuestTier, 'normal'>, Number(tierMatch[2])) : baseLook;
   const walking = p.walk === true;
   const facing = p.face ?? 1;
   const x = p.x;
@@ -6183,10 +6334,49 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
   ctx.save();
   ctx.translate(m.sway * 0.7, -m.breathe * 0.5 - m.stretch * 1.7);
 
+  // 거지/알뜰형 — 등 뒤에 멘 작은 천 보따리 (몸통보다 먼저 그려 뒤에 놓인다)
+  if (guestTier === 'broke') {
+    const bx = -5.4 - facing * 0.6;
+    ctx.fillStyle = '#a99476';
+    ctx.beginPath();
+    ctx.ellipse(bx, -12.2 + (walking ? Math.sin(t * 8.5) * 0.5 : 0), 3.6, 4.3, -0.25, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#7c6a52';
+    ctx.beginPath();
+    ctx.ellipse(bx, -15.9, 1.6, 1.0, 0, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = '#8a6f4e';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(bx, -16.4);
+    ctx.lineTo(bx + facing * 2.6, -17.2);
+    ctx.stroke();
+  }
+
   // 몸통 (기지개 때는 살짝 길어진다)
   ctx.fillStyle = look.shirt;
   rrPath(ctx, -4.8, -17.5 - m.stretch * 0.9, 9.6, 11.6 + m.stretch * 0.9, 3.4);
   ctx.fill();
+  if (guestTier === 'rich') {
+    // 부자/VIP — 코트 깃(라펠)과 허리띠 라인
+    if (!dirBack) {
+      ctx.fillStyle = 'rgba(255, 248, 224, 0.9)';
+      ctx.beginPath();
+      ctx.moveTo(-0.2, -17.4);
+      ctx.lineTo(-3.4, -14.4);
+      ctx.lineTo(-0.2, -12.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0.2, -17.4);
+      ctx.lineTo(3.4, -14.4);
+      ctx.lineTo(0.2, -12.2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.22)';
+    ctx.fillRect(-4.6, -10.2, 9.2, 1.1);
+  }
   if (look.apron && !dirBack) {
     ctx.fillStyle = look.apron;
     rrPath(ctx, -3.2, -16.2, 6.4, 10.6, 2);
@@ -6233,6 +6423,30 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.beginPath();
     ctx.arc(handX, handY, 1.5, 0, TAU);
     ctx.fill();
+  }
+
+  // 부자/VIP — 금빛 쇼핑백 (앞손에 들고 반짝임)
+  if (guestTier === 'rich') {
+    const bagX = (walking ? 6.0 * facing + (dirVert ? step * 0.4 * facing : 0) : 6.4 * facing);
+    const bagY = -7.6 + (walking ? -Math.abs(Math.sin(t * 8.5)) * 0.6 : m.breathe * 0.3);
+    ctx.fillStyle = '#f0b429';
+    rrPath(ctx, bagX - 1.9, bagY - 2.6, 3.8, 5.2, 0.9);
+    ctx.fill();
+    ctx.strokeStyle = '#b9820c';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.arc(bagX, bagY - 2.6, 1.5, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    ctx.fillStyle = '#ffe9a3';
+    ctx.fillRect(bagX - 1.1, bagY - 1.2, 2.2, 0.8);
+    // 반짝이 포인트
+    const tw = 0.55 + 0.45 * Math.sin(t * 4.2 + (p.seed % 7));
+    ctx.strokeStyle = `rgba(255, 240, 170, ${(0.55 + 0.45 * tw).toFixed(3)})`;
+    ctx.lineWidth = 1.0;
+    ctx.beginPath();
+    ctx.moveTo(bagX + 3.6, bagY - 3.6); ctx.lineTo(bagX + 5.4, bagY - 5.2);
+    ctx.moveTo(bagX + 4.4, bagY - 4.6); ctx.lineTo(bagX + 5.6, bagY - 3.4);
+    ctx.stroke();
   }
 
   // 쟁반
@@ -6319,6 +6533,43 @@ function drawChar(ctx: CanvasRenderingContext2D, p: PropDef, t: number) {
     ctx.beginPath();
     ctx.arc(0, -19.9, 1.2, 0.15 * Math.PI, 0.85 * Math.PI);
     ctx.stroke();
+  }
+
+  // 부자/VIP — 선글라스 (앞·옆모습) 과 작은 금빛 왕관
+  if (guestTier === 'rich' && !dirBack) {
+    ctx.fillStyle = '#1b1d24';
+    if (dirSide) {
+      rrPath(ctx, facing * 2.0 - 2.4, -22.3, 4.6, 2.4, 1.1);
+      ctx.fill();
+    } else {
+      rrPath(ctx, -3.9 + faceOff + m.look * 1.2, -22.3, 3.5, 2.4, 1.1);
+      ctx.fill();
+      rrPath(ctx, 0.4 + faceOff + m.look * 1.2, -22.3, 3.5, 2.4, 1.1);
+      ctx.fill();
+      ctx.fillRect(-0.6 + faceOff + m.look * 1.2, -21.7, 1.2, 0.8);
+    }
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.7)';
+    ctx.fillRect((dirSide ? facing * 2.0 - 1.5 : -3.1 + faceOff + m.look * 1.2), -21.8, 1.2, 0.7);
+  }
+  if (guestTier === 'rich') {
+    // 작은 금빛 왕관
+    ctx.fillStyle = '#f6c53a';
+    ctx.beginPath();
+    ctx.moveTo(-3.6, -27.2);
+    ctx.lineTo(-3.9, -31.2);
+    ctx.lineTo(-1.8, -29.2);
+    ctx.lineTo(0, -31.9);
+    ctx.lineTo(1.8, -29.2);
+    ctx.lineTo(3.9, -31.2);
+    ctx.lineTo(3.6, -27.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#ffe98f';
+    ctx.fillRect(-3.5, -27.6, 7.0, 1.1);
+    ctx.fillStyle = '#e14b6a';
+    ctx.beginPath();
+    ctx.arc(0, -28.9, 0.75, 0, TAU);
+    ctx.fill();
   }
 
   // 모자

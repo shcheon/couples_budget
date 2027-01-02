@@ -30,12 +30,12 @@ export interface CafeMenuDef {
   baseSeconds: number;
 }
 
-/** 메뉴 4종 (확정 수치) */
+/** 메뉴 4종 (확정 수치) — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용): 해금 비용 전부 0 */
 export const CAFE_MENUS: CafeMenuDef[] = [
   { id: 'americano', name: '아메리카노', emoji: '☕', price: 2500, unlockCost: 0, baseSeconds: 2.0 },
-  { id: 'cappuccino', name: '카푸치노', emoji: '🥛', price: 3500, unlockCost: 100000, baseSeconds: 3.0 },
-  { id: 'latte', name: '카페라떼', emoji: '🍮', price: 4000, unlockCost: 200000, baseSeconds: 4.0 },
-  { id: 'ade', name: '에이드', emoji: '🍹', price: 4000, unlockCost: 300000, baseSeconds: 2.0 },
+  { id: 'cappuccino', name: '카푸치노', emoji: '🥛', price: 3500, unlockCost: 0, baseSeconds: 3.0 },
+  { id: 'latte', name: '카페라떼', emoji: '🍮', price: 4000, unlockCost: 0, baseSeconds: 4.0 },
+  { id: 'ade', name: '에이드', emoji: '🍹', price: 4000, unlockCost: 0, baseSeconds: 2.0 },
 ];
 
 export const CAFE_MENU_IDS: CafeMenuId[] = CAFE_MENUS.map((m) => m.id);
@@ -69,10 +69,10 @@ export const CAFE_RESPONSE_UPGRADE_EXP = 1.7;
 /** 음료 제작 시간 최소 하한 (초) — 99 레벨에서도 0초로 폭발하지 않게 */
 export const CAFE_MIN_SECONDS = 0.15;
 
-/** 커피머신 — 기본 1대 · 최대 5대 · 추가 비용 40,000G (개편 기본값, 문서화) */
+/** 커피머신 — 기본 1대 · 최대 5대 · 추가 비용 0 (2027-01-02 테스트용 공짜) */
 export const CAFE_MACHINE_BASE = 1;
 export const CAFE_MACHINE_MAX = 5;
-export const CAFE_MACHINE_COST = 40000;
+export const CAFE_MACHINE_COST = 0;
 
 /** 고용 최대 인원 — 기존 가게와 같은 가게당 3명 (shopOps.STAFF_MAX) */
 export const CAFE_STAFF_MAX = 3;
@@ -133,18 +133,18 @@ export function cafeResponseSlots(responseLv: number): number {
   return 5 + Math.floor((lv - 5) / 4);
 }
 
-/** 요리 숙련도 강화 다음 레벨 비용 — Lv.99 면 null (코인 전용) */
+/** 요리 숙련도 강화 다음 레벨 비용 — Lv.100 이면 null · 그 전엔 0 (2027-01-02 테스트용 공짜) */
 export function cafeCookUpgradeCost(cookLv: number): number | null {
   const lv = clampLevel(cookLv);
   if (lv >= CAFE_LEVEL_MAX) return null;
-  return Math.round(CAFE_COOK_UPGRADE_BASE * Math.pow(lv, CAFE_COOK_UPGRADE_EXP));
+  return 0;
 }
 
-/** 고객 응대 강화 다음 레벨 비용 — Lv.99 면 null (코인 전용) */
+/** 고객 응대 강화 다음 레벨 비용 — Lv.100 이면 null · 그 전엔 0 (2027-01-02 테스트용 공짜) */
 export function cafeResponseUpgradeCost(responseLv: number): number | null {
   const lv = clampLevel(responseLv);
   if (lv >= CAFE_LEVEL_MAX) return null;
-  return Math.round(CAFE_RESPONSE_UPGRADE_BASE * Math.pow(lv, CAFE_RESPONSE_UPGRADE_EXP));
+  return 0;
 }
 
 /**

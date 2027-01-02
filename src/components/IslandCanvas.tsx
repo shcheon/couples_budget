@@ -14,6 +14,8 @@ import { isShopKind } from '../lib/island/shopOps';
 import { CARRY_SPEED_MULT, GATHER_MINUTES, WORKER_SPEED, workerDisplayPos } from '../lib/island/gather';
 import { workerBodyBob, workerSeed, lookTargetFor, gatherSwing, campfireLookTarget, deliveryLookTarget } from '../lib/island/motion';
 import { GAME_MINUTES_PER_REAL_SECOND } from '../lib/island/clock';
+import { homeLand } from '../lib/island/fog';
+import { MAINLAND_MIN_GRID, MAINLAND_X0, MAINLAND_X1, mainlandTop } from '../lib/island/mainland';
 import { LIGHTING_BANDS } from '../lib/island/lighting';
 import { fireflyCount, meteorState, petalCount, summerGlintCount } from '../lib/island/ambientFx';
 import type {
@@ -277,9 +279,76 @@ function defaultZoom(cw: number, ch: number, gw: number, gh: number) {
   return clamp(fitZoom(cw, ch, Math.min(gw, 30), Math.min(gh, 30)), 0.08, 1.35);
 }
 
-/** 최소 줌 — 큰 섬도 전체가 보이도록 섬 크기에 맞춰 낮아진다 (전체 뷰보다 살짝 더 축소 가능) */
-function zoomMin(cw: number, ch: number, gw: number, gh: number) {
-  return Math.min(0.55, fitZoom(cw, ch, gw, gh) * 0.92);
+/** 최소 줌 — 2027-01-02 사용자 요청 "맵을 축소하면 본토가 너무 잘려 보여서 이상해 · 축소했을 때 맵의 제일 끝에 배치" /
+ *  "맵 사이즈가 너무 커지면 이상하니까":
+ *  80×80 월드 전체(쓸모없는 빈 바다)가 아니라 **실제로 보이는 내용(본섬+해협+본토 항구도시)** 을 감싸는 경계에 맞춘다.
+ *  최대로 축소하면 본섬·해협·본토 도시가 가로를 꽉 채우고 화면 안에 온전히 들어온다. */
+interface WorldBox { minX: number; maxX: number; minY: number; maxY: number }
+
+/** 실제로 보이는 내용(본섬과 이어진 땅 + 본토 항구도시)의 월드 좌표 경계 (건물 지붕·절벽·물결 여유 포함) */
+function contentWorldBounds(L: { island: IslandGrid; buildings: Building[] }): WorldBox {
+  const { island } = L;
+  const W = island.width;
+  const H = island.height;
+  let gx0 = Infinity;
+  let gx1 = -Infinity;
+  let gy0 = Infinity;
+  let gy1 = -Infinity;
+  try {
+    const home = homeLand(L);
+    for (let y = 0; y < H; y += 1) {
+      for (let x = 0; x < W; x += 1) {
+        if (!home.isHome(x, y)) continue;
+        if (x < gx0) gx0 = x;
+        if (x > gx1) gx1 = x;
+        if (y < gy0) gy0 = y;
+        if (y > gy1) gy1 = y;
+      }
+    }
+  } catch {
+    /* 폴백 — 계산 실패 시 월드 전체 */
+  }
+  if (!Number.isFinite(gx0)) {
+    gx0 = 0;
+    gy0 = 0;
+    gx1 = Math.max(0, W - 1);
+    gy1 = Math.max(0, H - 1);
+  }
+  // 본토 항구도시(그리기 전용) — 큰 월드(80×80)에만 그린다. 맵 아래 가장자리 끝까지 본토다
+  if (W >= MAINLAND_MIN_GRID && H >= MAINLAND_MIN_GRID) {
+    gx0 = Math.min(gx0, MAINLAND_X0);
+    gx1 = Math.max(gx1, MAINLAND_X1);
+    gy1 = Math.max(gy1, H - 1);
+    let top = H - 1;
+    for (let x = MAINLAND_X0; x <= MAINLAND_X1; x += 1) top = Math.min(top, mainlandTop(x, W, H));
+    gy0 = Math.min(gy0, top);
+  }
+  // 격자 범위의 네 모서리(연속 좌표)를 월드 좌표로 — iso() 와 같은 공식 (섬 한가운데가 원점)
+  const toWorld = (gx: number, gy: number) => ({ x: (gx - gy) * (TILE_W / 2), y: (gx + gy - W) * (TILE_H / 2) });
+  const pts = [toWorld(gx0, gy0), toWorld(gx1 + 1, gy0), toWorld(gx0, gy1 + 1), toWorld(gx1 + 1, gy1 + 1)];
+  const xs = pts.map((p) => p.x);
+  const ys = pts.map((p) => p.y);
+  // 여유 — 절벽 두께·건물 지붕/간판 높이·둘레 물결
+  return {
+    minX: Math.min(...xs) - 44,
+    maxX: Math.max(...xs) + 44,
+    minY: Math.min(...ys) - 76,
+    maxY: Math.max(...ys) + 76,
+  };
+}
+
+/** 내용(본섬+해협+본토)이 화면에 꽉 들어오는 줌 — 상단 HUD·하단 도크에 가리지 않는 영역 기준 */
+function contentFitZoom(cw: number, ch: number, box: WorldBox) {
+  const padX = 10;
+  const fitW = Math.max(1, cw - padX * 2) / Math.max(1, box.maxX - box.minX);
+  const usableH = Math.max(140, ch - 96 - 104);
+  const fitH = usableH / Math.max(1, box.maxY - box.minY);
+  return Math.min(fitW, fitH);
+}
+
+/** 최소 줌 — 내용이 화면에 딱 들어오는 줌 (기본 30×30 맞춤보다 깊게는 못 줄인다) */
+function zoomMin(cw: number, ch: number, L: { island: IslandGrid; buildings: Building[] }) {
+  return Math.min(0.55, Math.max(0.1, contentFitZoom(cw, ch, contentWorldBounds(L))));
 }
 
 function worldBounds(gw: number, gh: number) {
@@ -425,6 +494,14 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       const L = liveRef.current;
       const bounds = worldBounds(L.island.width, L.island.height);
       const z = S.cam.zoom;
+      // 2027-01-02 — 최대로 축소하면(내용 맞춤 줌) 본섬+해협+본토 항구도시를 화면 가운데에 놓는다.
+      //  본토 도시가 화면 밖으로 잘려 보이지 않고 맵 가장자리(왼쪽 아래 끝)까지 온전히 보인다
+      if (z <= zoomMinNow() + 0.0005) {
+        const box = contentWorldBounds(L);
+        S.cam.x = (box.minX + box.maxX) / 2;
+        S.cam.y = (box.minY + box.maxY) / 2;
+        return;
+      }
       const halfW = S.w / (2 * z);
       const halfH = S.h / (2 * z);
       const minX = bounds.minX + halfW;
@@ -443,10 +520,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
       clampCam();
     };
 
-    const zoomMinNow = () => {
-      const L = liveRef.current;
-      return zoomMin(S.w, S.h, L.island.width, L.island.height);
-    };
+    const zoomMinNow = () => zoomMin(S.w, S.h, liveRef.current);
 
     /** 화면(CSS px) → 월드 좌표 */
     const toWorld = (px: number, py: number) => ({
@@ -594,8 +668,8 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         rasterDay: L.rasterDay,
         labels: L.labels,
         ghost: L.tool ? S.ghost : null,
-        // 2027-01-01 — 건설·이동 모드: 섬 타일 칸 경계 격자선
-        buildGrid: !!L.tool && (L.tool.type === 'place' || L.tool.type === 'move'),
+        // 2027-01-01 건설·이동 모드 + 2027-01-02 땅 구매(선택) 모드: 섬 타일 칸 경계 격자선 · 체커
+        buildGrid: !!L.tool,
         selectedId: L.selectedId,
         buildFx,
         trash: L.trash,
@@ -873,7 +947,7 @@ export default function IslandCanvas(props: IslandCanvasProps) {
         canvas.dataset.nodesReady = String(L.nodes.filter((n) => n.readyOnDay <= L.rasterDay).length);
         canvas.dataset.ghost = ghostSig;
         canvas.dataset.ghostPinned = L.ghostPin && L.tool ? '1' : '0';
-        canvas.dataset.buildGrid = !!L.tool && (L.tool.type === 'place' || L.tool.type === 'move') ? '1' : '0';
+        canvas.dataset.buildGrid = L.tool ? '1' : '0';
         canvas.dataset.mode = L.tool ? L.tool.type : L.editMode ? 'edit' : 'normal';
         canvas.dataset.tool = L.tool ? `${L.tool.type}:${L.tool.kind}:${L.tool.buildingId ?? ''}` : '';
         if (cafePos) {

@@ -130,8 +130,8 @@ export function gradeEmoji(grade: IngredientGrade): string {
 
 /** 가게당 최대 직원 3명 (GDD §10-G ④) */
 export const STAFF_MAX = 3;
-/** n번째 고용비 — 지금 직원 수가 인덱스 (1번째 300G · 2번째 800G · 3번째 1,800G) */
-export const HIRE_COSTS = [300, 800, 1800] as const;
+/** n번째 고용비 — 2027-01-02 사용자 요청 "지금 모든 건설 업그레이드 비용은 공짜로 해봐"(테스트용): 전부 0 */
+export const HIRE_COSTS = [0, 0, 0] as const;
 /** 스킬 축별 1레벨당 보정 (GDD §10-G ④) */
 export const SKILL_COOK_PER_LEVEL = 0.012;
 export const SKILL_SPEED_PER_LEVEL = 0.03;
