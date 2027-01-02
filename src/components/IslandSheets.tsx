@@ -242,7 +242,21 @@ export function BuildingSheet({ building, state, onClose, demolish, onMove, onHi
       ) : null}
       {building.kind === 'campfire' ? (
         <>
-          <p className="isl-note">{t('모닥불 곁에서 쉬는 일꾼들이 이 자리로 모여요')}</p>
+          {/* 2027-01-02 사용자 요청 "모닥불에 인력 현황숫자만 보여줘" — 긴 안내 대신 숫자만(현재 유휴 / 최대 8명) */}
+          {state ? (
+            <div
+              className="isl-campfire-count"
+              data-campfire-count="1"
+              data-campfire-idle={campfireIdleCount(state, building.id)}
+              data-campfire-max={CAMPFIRE_MAX_IDLE}
+              aria-label={t('모닥불 일꾼 {n}/{max}명', { n: campfireIdleCount(state, building.id), max: CAMPFIRE_MAX_IDLE })}
+            >
+              <span className="isl-campfire-count-ico" aria-hidden="true">👷</span>
+              <b>{campfireIdleCount(state, building.id)}</b>
+              <span className="isl-campfire-count-sep" aria-hidden="true">/</span>
+              <span className="isl-campfire-count-max">{CAMPFIRE_MAX_IDLE}</span>
+            </div>
+          ) : null}
           {/* 2027-01-02 사용자 요청 "인력 고용은 모닥불에서만 할 수 있도록" — 모닥불 시트 안에서 바로 고용 */}
           {state && onHireWorker ? (
             <div className="isl-campfire-actions">
@@ -921,6 +935,8 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
   const { t } = useI18n();
   void onToast;
   const g = state.gather;
+  // 2027-01-02 사용자 요청 "자원탭 누르면 인력현황 제거하자" — 처음 열면 인력 현황을 숨기고, [해고] 를 누를 때만 펼친다
+  const [fireOpen, setFireOpen] = useState(false);
   // 일꾼 이동 속도는 현실 초당 칸 수로 보여 준다 (Lv.1 2칸/초 → Lv.5 4.2칸/초)
   const workerSpeedValue = t('속도 {n}칸/초', { n: workerTilesPerSec(g).toFixed(1).replace(/\.0$/, '') });
 
@@ -931,54 +947,68 @@ export function GatherSheet({ state, onClose, onToast, onUpgrade, onUpgradeResou
       className="isl-gather"
       onClose={onClose}
     >
-      {/* 2027-01-02 사용자 요청 — 인력 고용은 모닥불 시트로 이동. 자원 탭은 일꾼 목록·위치 포커스·해고 관리 전용 */}
+      {/* 2027-01-02 — 자원 탭은 기본 상태에서 인력 현황 목록을 보여 주지 않는다.
+          [해고] 버튼을 누르면 일꾼 선택 목록(탭 시 화면 포커스 + 행별 해고)이 펼쳐진다. */}
       <section className="isl-card isl-gather-workers">
-        <div className="isl-block-head">
-          <h4 className="isl-sec-title">{t('인력 현황')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
+        <div className="isl-block-head isl-gather-fire-head">
+          <h4 className="isl-sec-title">{t('일꾼 관리')} <small>{t('{n}/{max}명', { n: g.workers.length, max: MAX_WORKERS })}</small></h4>
+          <button
+            type="button"
+            className={fireOpen ? 'isl-mini-btn isl-gather-fire-toggle is-on' : 'isl-mini-btn isl-gather-fire-toggle'}
+            data-toggle-fire-workers="1"
+            aria-expanded={fireOpen ? 'true' : 'false'}
+            onClick={() => setFireOpen((cur) => !cur)}
+          >
+            {t('해고')}
+          </button>
         </div>
-        <ul className="isl-worker-list">
-          {g.workers.map((w) => {
-            const info = RESOURCE_INFO[w.focus];
-            return (
-              <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
-                <button
-                  type="button"
-                  className="isl-worker-pick"
-                  data-focus-worker={w.id}
-                  onClick={() => onFocusWorker?.(w.id)}
-                >
-                  <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : '🧑‍🌾'}</span>
-                  <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
-                  <span className="isl-worker-focus">
-                    {w.phase === 'wait'
-                      ? <>⏳ {t('순서를 기다리는 중')}</>
-                      : w.nodeId
-                        ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
-                        : w.phase === 'warm'
-                          ? `🔥 ${t('불 쬐는 중')}`
-                          : w.phase === 'toCampfire'
-                            ? `🚶 ${t('모닥불로 가는 중')}`
-                            : w.phase === 'toPoint'
-                              ? `🚶 ${t('이동 중')}`
-                              : `💤 ${t('유휴')}`}
-                  </span>
-                </button>
-                {g.workers.length > 1 ? (
-                  <button
-                    type="button"
-                    className="isl-mini-btn"
-                    data-fire-worker={w.id}
-                    onClick={() => onFireWorker(w.id)}
-                  >
-                    {t('해고')}
-                  </button>
-                ) : null}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
-        <p className="isl-note">{t('노드를 누르면 남은 자원 숫자만 보여요')}</p>
+        {fireOpen ? (
+          <>
+            <ul className="isl-worker-list" data-fire-worker-list="1">
+              {g.workers.map((w) => {
+                const info = RESOURCE_INFO[w.focus];
+                return (
+                  <li key={w.id} className="isl-worker-row" data-worker={w.id} data-focus={w.focus} data-worker-node={w.nodeId ?? ''} data-worker-phase={w.phase}>
+                    <button
+                      type="button"
+                      className="isl-worker-pick"
+                      data-focus-worker={w.id}
+                      onClick={() => onFocusWorker?.(w.id)}
+                    >
+                      <span className="isl-worker-ico" aria-hidden="true">{w.phase === 'warm' ? '🔥' : w.phase === 'toCampfire' ? '🚶' : w.phase === 'wait' ? '⏳' : '🧑‍🌾'}</span>
+                      <b className="isl-worker-name">{t('일꾼 {n}', { n: Number(w.id.replace(/\D/g, '')) || 1 })}</b>
+                      <span className="isl-worker-focus">
+                        {w.phase === 'wait'
+                          ? <>⏳ {t('순서를 기다리는 중')}</>
+                          : w.nodeId
+                            ? <><ResourceIcon kind={w.focus} size={16} /> {t(info.name)}</>
+                            : w.phase === 'warm'
+                              ? `🔥 ${t('불 쬐는 중')}`
+                              : w.phase === 'toCampfire'
+                                ? `🚶 ${t('모닥불로 가는 중')}`
+                                : w.phase === 'toPoint'
+                                  ? `🚶 ${t('이동 중')}`
+                                  : `💤 ${t('유휴')}`}
+                      </span>
+                    </button>
+                    {g.workers.length > 1 ? (
+                      <button
+                        type="button"
+                        className="isl-mini-btn"
+                        data-fire-worker={w.id}
+                        onClick={() => onFireWorker(w.id)}
+                      >
+                        {t('해고')}
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="isl-note">{t('캘 자원은 지도에서 일꾼을 눌러 머리 위 말풍선으로 지정해요')}</p>
+            <p className="isl-note">{t('노드를 누르면 남은 자원 숫자만 보여요')}</p>
+          </>
+        ) : null}
       </section>
 
       {/* 2027-01-01: "자원 탭에서 자원 노드는 지워줘" · "텃밭·낚시터·저장고는 건설 탭으로" —

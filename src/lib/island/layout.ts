@@ -11,6 +11,7 @@
  *  - 탭 히트테스트 — 아이소메트릭 기둥 높이를 고려한 건물·노드 판정
  */
 import { iso, gridFromWorld, TILE_W, TILE_H, tileCenter } from './iso';
+import { homeLand } from './fog';
 import type {
   Building,
   IslandGrid,
@@ -164,12 +165,42 @@ export function shopWindowWorld(b: Building): Pt {
   return { x: q.x, y: q.y - shopHeight(b.kind) * 0.42 };
 }
 
+/** 건물 발자국에 물 타일이 하나라도 있는가 (해안 바다 낚시터 판정) */
+function footprintHasWater(island: IslandGrid, b: Building): boolean {
+  for (let j = 0; j < b.h; j += 1) {
+    for (let i = 0; i < b.w; i += 1) {
+      const x = b.x + i;
+      const y = b.y + j;
+      if (x >= 0 && y >= 0 && x < island.width && y < island.height && island.tiles[y][x] === 'water') return true;
+    }
+  }
+  return false;
+}
+
 /** 가게 정면(+gy) 쪽에 붙은 걸어 다닐 수 있는 입구 타일 */
 export function findEntranceTile(
   layout: { island: IslandGrid; buildings: Building[]; nodes: ResourceNode[] },
   shop: Building,
 ): TileXY {
   const centerX = shop.x + shop.w / 2;
+  const centerY = shop.y + shop.h / 2;
+  // 2027-01-02 해안 바다 낚시터 — 일꾼이 물 위를 걷지 않고, 낚시터 둘레의 본섬 육지(해안) 타일에 서서 낚시한다
+  if (shop.kind === 'fishing-spot' && footprintHasWater(layout.island, shop)) {
+    const home = homeLand(layout);
+    const boundary: TileXY[] = [];
+    for (let i = 0; i < shop.w; i += 1) boundary.push({ x: shop.x + i, y: shop.y + shop.h });
+    for (let j = 0; j < shop.h; j += 1) {
+      boundary.push({ x: shop.x - 1, y: shop.y + j });
+      boundary.push({ x: shop.x + shop.w, y: shop.y + j });
+    }
+    for (let i = 0; i < shop.w; i += 1) boundary.push({ x: shop.x + i, y: shop.y - 1 });
+    const walkable = boundary
+      .filter((t) => isWalkableTile(layout, t.x, t.y) && home.isHome(t.x, t.y))
+      .sort((a, b) => Math.hypot(a.x + 0.5 - centerX, a.y + 0.5 - centerY) - Math.hypot(b.x + 0.5 - centerX, b.y + 0.5 - centerY));
+    if (walkable.length > 0) return walkable[0];
+    const shore = boundary.filter((t) => home.isHome(t.x, t.y));
+    if (shore.length > 0) return shore[0];
+  }
   const front: TileXY[] = [];
   for (let i = 0; i < shop.w; i += 1) front.push({ x: shop.x + i, y: shop.y + shop.h });
   front.sort((a, b) => Math.abs(a.x + 0.5 - centerX) - Math.abs(b.x + 0.5 - centerX));

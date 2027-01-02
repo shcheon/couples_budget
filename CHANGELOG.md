@@ -6,6 +6,16 @@
 
 ---
 
+## v2.1.106 (2027-01-02) — 낚시터 해안 바다 건설 · 물고기/채소 코인 납품 · 자원 탭·모닥불 인력 정리 · 이동 마커
+
+- [Feature] 낚시터를 해안 바다(물) 위에 건설 — build.ts checkPlacement·checkRect(allowWater)·rectAllWater·adjacentHomeLand 로 2×2 전부 물이면서 본섬 연결 육지에 맞닿은 해안선 바다만 허용 (내륙·섞인 발자국·먼 바다·미연결 섬 불가, 고스트 초록/빨강) · storage.ts repairBuildingOverlaps 가 물 위 낚시터를 옮기지 않게 유지
+- [Feature] 물 위 낚시터 렌더 — scene.ts fishWater:<방향> 수상 데크·잔교(육지 해안 쪽 연결), render.ts drawFishWater (2×2 나무 데크·물결 고리·낚싯대·찌·튀는 물고기)
+- [Fix] 물 위 낚시터 일꾼 동선 — layout.ts findEntranceTile·gather.ts waitSeatTile 이 물 위를 걷지 않고 인접 본섬 해안 육지 타일에서 낚시(다중 일꾼 대기·바통터치 유지) · fog.ts isBuildingHomeConnected 로 isTargetConnected·storage 재할당이 인접 본섬 육지를 연결로 인정
+- [Change] 물고기·채소 저장고 납품 코인 통일 — gather.ts advanceGather 팝업을 금광석·채소·물고기 모두 🪙 +NG(res:'gold')로, render.ts drawSimFx·drawCoinPopup 이 공통 코인 아이콘(drawResourceGlyph('coin'))·drawRisingCoins·상단 HUD 코인 카운트업으로 표시
+- [Change] 자원 탭(GatherSheet) 처음 열 때 인력 현황 목록 숨김 — [해고] 토글(data-toggle-fire-workers)을 누를 때만 일꾼 선택 목록(탭 시 카메라 포커스 + 행별 해고) 펼침
+- [Change] 모닥불 시트(BuildingSheet) 인력 현황을 숫자만(👷 3 / 8 — 유휴/최대 8명) 깔끔하게 표시 (인력 고용·모닥불 이동·철거 버튼 유지)
+- [Feature] 일꾼 이동 명령 클릭 마커 — 땅 탭 moveWorkerToPoint 성공 시 탭한 좌표에 0.72초 퍼졌다 사라지는 초록 링·화살표(drawMoveMarker · IslandView moveMarker)
+
 ## v2.1.105 (2027-01-02) — 스타크래프트식 채취 복구 — 다중 일꾼·대기·바통터치 + 모닥불 고용·무료 건설·UI 정리
 
 - [Fix] 스타크래프트식 다중 일꾼 채취·FIFO 대기·바통터치 복구 — v2.1.99 병합에서 되돌아간 gather.ts 알고리즘을 최신 v2.1.104(전장의 안개·땅 이동 명령) 위에 복구 (노드당 1명 제약 제거 · 연결된 같은 종류 노드 자동 분산 · 노드 소진 재할당 · toPoint/hold 보존)

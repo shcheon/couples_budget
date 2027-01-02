@@ -229,6 +229,8 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
   const [selectedWorkerId, setSelectedWorkerId] = useState<string | null>(null);
   /** 자원 지시 직후 일꾼 머리 위 자원 이미지 말풍선 */
   const [orderFx, setOrderFx] = useState<CanvasOrderFxProp | null>(null);
+  /** 2027-01-02 — 일꾼 이동 명령(땅 탭) 클릭 마커 (탭한 좌표에 0.7초 퍼졌다 사라짐) */
+  const [moveMarker, setMoveMarker] = useState<{ x: number; y: number; born: number } | null>(null);
   /** 2027-01-02 — 자원 탭 일꾼 목록에서 위치로 화면 포커스 요청 */
   const [focusRequest, setFocusRequest] = useState<{ x: number; y: number; seq: number } | null>(null);
   const focusSeqRef = useRef(1);
@@ -961,6 +963,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
       update(() => res.state);
       audio.playSfx('gather');
       setSelectedWorkerId(null);
+      setMoveMarker({ x, y, born: performance.now() });
     },
     [state, update, showToast, t],
   );
@@ -1379,6 +1382,7 @@ export default function IslandView({ onBackToMenu }: { onBackToMenu: () => void 
           promotedIds={promotedIds}
           promotedLabel={promotedLabel}
           fxLabel={t}
+          moveMarker={moveMarker}
           onMarketingTap={handleMarketingTap}
         />
         {festivalTitleKey ? (

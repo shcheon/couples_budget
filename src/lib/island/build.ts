@@ -133,8 +133,51 @@ export function scaledBuildCost(_state: IslandState, _cost: BuildCost): BuildCos
 }
 
 /**
+ * 직사각형(x, y, w, h)이 모두 바다(물) 타일인가 — 경계 안일 때만 true.
+ * 2027-01-02 낚시터 해안 바다 건설: 물 타일 위 낚시터를 구분하는 데 쓴다.
+ */
+export function rectAllWater(
+  state: Pick<IslandState, 'island'>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): boolean {
+  const { island } = state;
+  if (!Number.isInteger(x) || !Number.isInteger(y)) return false;
+  if (x < 0 || y < 0 || x + w > island.width || y + h > island.height) return false;
+  for (let j = 0; j < h; j += 1) {
+    for (let i = 0; i < w; i += 1) {
+      if (island.tiles[y + j][x + i] !== 'water') return false;
+    }
+  }
+  return true;
+}
+
+/** 발자국(또는 그 사방 1칸)에 본섬과 땅으로 이어진 육지 타일이 있는가 — 해안 바다 판정 */
+function adjacentHomeLand(
+  home: ReturnType<typeof homeLand>,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): boolean {
+  for (let j = 0; j < h; j += 1) {
+    for (let i = 0; i < w; i += 1) {
+      const tx = x + i;
+      const ty = y + j;
+      if (home.isHome(tx - 1, ty) || home.isHome(tx + 1, ty) || home.isHome(tx, ty - 1) || home.isHome(tx, ty + 1)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+/**
  * 직사각형(x, y, w, h)을 놓을 수 있는지 겹침·물·경계 검사.
  * `ignoreId` 는 겹침 검사에서 자기 자신을 빼기 위한 것.
+ * `opts.allowWater` 는 물 타일만으로 된 발자국을 허용한다 (해안 바다 낚시터 전용 — 땅과 섞인 발자국은 'water').
  * 통과하면 null, 아니면 이유.
  */
 export function checkRect(
@@ -144,18 +187,26 @@ export function checkRect(
   w: number,
   h: number,
   ignoreId?: string,
+  opts?: { allowWater?: boolean },
 ): PlacementError | null {
   const { island, buildings, nodes } = state;
   if (!Number.isInteger(x) || !Number.isInteger(y)) return 'bounds';
   if (x < 0 || y < 0 || x + w > island.width || y + h > island.height) return 'bounds';
+  let sawLand = false;
   for (let j = 0; j < h; j += 1) {
     for (let i = 0; i < w; i += 1) {
       const tx = x + i;
       const ty = y + j;
       if (!inBounds(island, tx, ty)) return 'bounds';
-      if (island.tiles[ty][tx] === 'water') return 'water';
+      if (island.tiles[ty][tx] === 'water') {
+        if (!opts?.allowWater) return 'water';
+      } else {
+        sawLand = true;
+      }
     }
   }
+  // 물 전용 배치인데 땅 타일이 섞였으면 불가
+  if (opts?.allowWater && sawLand) return 'water';
   for (const b of buildings) {
     if (b.id === ignoreId) continue;
     if (x < b.x + b.w && x + w > b.x && y < b.y + b.h && y + h > b.y) return 'overlap';
@@ -175,13 +226,20 @@ export function checkRect(
 export function checkPlacement(state: IslandState, kind: BuildingKind, x: number, y: number): PlacementError | null {
   const spec = specFor(kind);
   if (!spec) return 'bounds';
-  const rect = checkRect(state, x, y, spec.w, spec.h);
+  // 2027-01-02 사용자 요청 "낚시를 육지 바깥 바다에 지을수잇게해줘" — 낚시터(2×2)가 전부 바다이고
+  // 본섬 육지에 맞닿은 해안 바다면 물 위 배치를 허용한다. 내륙·먼 바다(안개 속)는 불가.
+  const waterSpot = kind === 'fishing-spot' && rectAllWater(state, x, y, spec.w, spec.h);
+  const rect = checkRect(state, x, y, spec.w, spec.h, undefined, waterSpot ? { allowWater: true } : undefined);
   if (rect) return rect;
   // 전장의 안개 — 본섬과 땅으로 이어진 곳에만 지을 수 있다 (안개 속 섬은 이어져야 건설 가능)
   const home = homeLand(state);
-  for (let j = 0; j < spec.h; j += 1) {
-    for (let i = 0; i < spec.w; i += 1) {
-      if (!home.isHome(x + i, y + j)) return 'bounds';
+  if (waterSpot) {
+    if (!adjacentHomeLand(home, x, y, spec.w, spec.h)) return 'coast';
+  } else {
+    for (let j = 0; j < spec.h; j += 1) {
+      for (let i = 0; i < spec.w; i += 1) {
+        if (!home.isHome(x + i, y + j)) return 'bounds';
+      }
     }
   }
   // 부두는 배가 남쪽 바다에서 들어오므로 남쪽이 바다인 해안에 하나만
@@ -192,8 +250,8 @@ export function checkPlacement(state: IslandState, kind: BuildingKind, x: number
       if (below !== undefined && below !== 'water') return 'coast';
     }
   }
-  // 낚시터는 바다와 닿은 해안 타일에만 (섬 가장자리 또는 물 타일 옆)
-  if (kind === 'fishing-spot') {
+  // 낚시터(육지 배치)는 바다와 닿은 해안 타일에만 — 물 위 낚시터(waterSpot)는 이미 해안 바다 검사를 마쳤다
+  if (kind === 'fishing-spot' && !waterSpot) {
     let coastal = false;
     for (let j = 0; j < spec.h && !coastal; j += 1) {
       for (let i = 0; i < spec.w && !coastal; i += 1) {
@@ -289,13 +347,18 @@ export interface MoveResult {
 export function checkBuildingMove(state: IslandState, id: string, x: number, y: number): PlacementError | 'missing' | null {
   const b = state.buildings.find((it) => it.id === id);
   if (!b) return 'missing';
-  const rect = checkRect(state, x, y, b.w, b.h, id);
+  const waterSpot = b.kind === 'fishing-spot' && rectAllWater(state, x, y, b.w, b.h);
+  const rect = checkRect(state, x, y, b.w, b.h, id, waterSpot ? { allowWater: true } : undefined);
   if (rect) return rect;
-  // 전장의 안개 — 본섬과 이어진 땅 안에서만 옮길 수 있다
+  // 전장의 안개 — 본섬과 이어진 땅 안에서만 옮길 수 있다 (물 위 낚시터는 해안 바다만)
   const home = homeLand(state);
-  for (let j = 0; j < b.h; j += 1) {
-    for (let i = 0; i < b.w; i += 1) {
-      if (!home.isHome(x + i, y + j)) return 'bounds';
+  if (waterSpot) {
+    if (!adjacentHomeLand(home, x, y, b.w, b.h)) return 'coast';
+  } else {
+    for (let j = 0; j < b.h; j += 1) {
+      for (let i = 0; i < b.w; i += 1) {
+        if (!home.isHome(x + i, y + j)) return 'bounds';
+      }
     }
   }
   if (b.kind === 'warehouse' && warehouseTooCloseToNode(state, x, y, b.w, b.h)) return 'distance';
@@ -523,12 +586,18 @@ export function buyableLandTiles(state: IslandState): LandTile[] {
     if (b.kind !== 'dock') continue;
     for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) dockCells.add(`${b.x + i},${b.y + j}`);
   }
+  // 물 위에 지은 건물(낚시터)이 차지한 바다 칸은 살 수 없다 — 물 타일을 땅으로 바꾸면 건물 밑이 뒤집힌다
+  const buildingCells = new Set<string>();
+  for (const b of buildings) {
+    for (let j = 0; j < b.h; j += 1) for (let i = 0; i < b.w; i += 1) buildingCells.add(`${b.x + i},${b.y + j}`);
+  }
   const seen = new Set<string>();
   const out: LandTile[] = [];
   for (let y = -1; y <= island.height; y += 1) {
     for (let x = -1; x <= island.width; x += 1) {
       if (isLandTile(state, x, y)) continue;
       if (dockCells.has(`${x},${y}`)) continue;
+      if (buildingCells.has(`${x},${y}`)) continue;
       const adjacent =
         (home.isHome(x - 1, y) && !dockCells.has(`${x - 1},${y}`)) ||
         (home.isHome(x + 1, y) && !dockCells.has(`${x + 1},${y}`)) ||
