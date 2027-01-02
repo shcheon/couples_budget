@@ -14,6 +14,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+      "version": "v2.1.105",
+      "date": "2027-01-02",
+      "title": "일꾼 이동 목적지 마커",
+      "items": [
+          "[Feature] 일꾼을 땅 탭·모닥불로 이동시킬 때 목적지에 펄스 링과 통통 튀는 핀 마커 표시 (render drawMoveMarkers)"
+      ]
+  },
+  {
       "version": "v2.1.104",
       "date": "2027-01-02",
       "title": "건설 카테고리 정리 — 음식점·카페 합침·자원채취 카테고리",

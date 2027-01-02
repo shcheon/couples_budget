@@ -472,6 +472,7 @@ export function renderIsland(ctx: CanvasRenderingContext2D, v: IslandViewState) 
   // 2027-01-01 — 건설·이동 모드: 칸 경계 격자선 (바닥 위 · 건물과 고스트 아래)
   drawBuildGrid(ctx, v);
   drawProps(ctx, S, v);
+  drawMoveMarkers(ctx, v);
 
   ctx.restore();
 
@@ -539,6 +540,54 @@ function drawSelection(ctx: CanvasRenderingContext2D, v: IslandViewState) {
     for (let i = 0; i < b.w; i += 1) {
       drawTileOutline(ctx, b.x + i, b.y + j, 'rgba(255, 214, 84, 0.26)', 'rgba(255, 252, 220, 0.95)', 1.8);
     }
+  }
+}
+
+/** 일꾼 이동 목적지 마커 — 땅 탭 이동·모닥불 이동 중 목적지에 펄스 링 + 통통 튀는 핀 */
+function drawMoveMarkers(ctx: CanvasRenderingContext2D, v: IslandViewState) {
+  if (!v.workers) return;
+  const t = v.reduceMotion ? 0.35 : v.time;
+  for (const w of v.workers) {
+    let dest: { x: number; y: number } | null = null;
+    if (w.phase === 'toPoint' && w.hold) dest = { x: w.hold.x, y: w.hold.y };
+    else if (w.phase === 'toCampfire') dest = { x: Math.floor(w.tx), y: Math.floor(w.ty) };
+    if (!dest) continue;
+    const c = tileCenter(dest.x, dest.y);
+    // 퍼져 나가는 링 2개 (엇갈려 반복)
+    for (let i = 0; i < 2; i += 1) {
+      const p = (t * 0.9 + i * 0.5) % 1;
+      const rx = 6 + p * (TILE_W / 2 - 4);
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, rx, rx * (TILE_H / TILE_W), 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(46, 204, 113, ${(1 - p) * 0.85})`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+    // 가운데 점
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, 4.5, 2.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(46, 204, 113, 0.95)';
+    ctx.fill();
+    // 통통 튀는 핀
+    const bob = Math.abs(Math.sin(t * 4.2)) * 7;
+    const px = c.x;
+    const py = c.y - 16 - bob;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.3)';
+    ctx.shadowBlur = 3;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.moveTo(px, py + 13);
+    ctx.quadraticCurveTo(px - 8, py + 2, px - 8, py - 3);
+    ctx.arc(px, py - 3, 8, Math.PI, 0);
+    ctx.quadraticCurveTo(px + 8, py + 2, px, py + 13);
+    ctx.fillStyle = '#2ecc71';
+    ctx.fill();
+    ctx.restore();
+    ctx.beginPath();
+    ctx.arc(px, py - 3, 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fill();
   }
 }
 
